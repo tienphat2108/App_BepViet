@@ -1,0 +1,914 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  ShieldCheck, 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  Flame, 
+  Award, 
+  Users, 
+  BookOpen, 
+  TrendingUp, 
+  Trash2, 
+  Edit3, 
+  Plus, 
+  Search, 
+  Globe, 
+  RefreshCw, 
+  LogOut, 
+  Eye, 
+  Star, 
+  Check, 
+  ChevronRight,
+  Filter,
+  CheckSquare
+} from 'lucide-react';
+import { 
+  Recipe, 
+  User, 
+  DishVerificationSubmission, 
+  LeaderboardUser, 
+  Language, 
+  CuisineZone 
+} from '../types';
+import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
+import confetti from 'canvas-confetti';
+
+interface AdminDashboardProps {
+  user: User;
+  allRecipes: Recipe[];
+  submissions: DishVerificationSubmission[];
+  leaderboard: LeaderboardUser[];
+  onApproveSubmission: (submissionId: string, score: number, xp: number, feedback: string) => void;
+  onRejectSubmission: (submissionId: string, reason: string) => void;
+  onDeleteRecipe: (recipeId: string) => void;
+  onOpenCreateRecipe: () => void;
+  onSelectRecipeForDetail: (recipe: Recipe) => void;
+  onRewardUserXP: (userName: string, xpAmount: number) => void;
+  onExitAdmin: () => void;
+  language: Language;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  user,
+  allRecipes,
+  submissions,
+  leaderboard,
+  onApproveSubmission,
+  onRejectSubmission,
+  onDeleteRecipe,
+  onOpenCreateRecipe,
+  onSelectRecipeForDetail,
+  onRewardUserXP,
+  onExitAdmin,
+  language,
+}) => {
+  const isEn = language === 'en';
+
+  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'recipes' | 'users' | 'analytics'>('verifications');
+  
+  // Verification moderation state
+  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
+  const [reviewingSubmission, setReviewingSubmission] = useState<DishVerificationSubmission | null>(null);
+  const [reviewScore, setReviewScore] = useState<number>(9.5);
+  const [reviewXP, setReviewXP] = useState<number>(200);
+  const [reviewFeedback, setReviewFeedback] = useState<string>('Món ăn trình bày rất bắt mắt, chuẩn định lượng và màu sắc hấp dẫn. Chúc mừng bạn đã hoàn thành xuất sắc!');
+  const [rejectReason, setRejectReason] = useState<string>('Ảnh thành phẩm không rõ nét hoặc chưa khớp với công thức nấu. Bạn vui lòng chụp lại nhé.');
+
+  // Recipe management state
+  const [recipeSearch, setRecipeSearch] = useState('');
+  const [recipeCountryFilter, setRecipeCountryFilter] = useState('all');
+  const [recipeZoneFilter, setRecipeZoneFilter] = useState<string>('all');
+
+  // User management state
+  const [userSearch, setUserSearch] = useState('');
+  const [selectedUserForReward, setSelectedUserForReward] = useState<string | null>(null);
+  const [customXPAmount, setCustomXPAmount] = useState<number>(100);
+
+  // Filtered submissions
+  const filteredSubmissions = useMemo(() => {
+    return submissions.filter((s) => {
+      if (filterStatus === 'all') return true;
+      return s.status === filterStatus;
+    });
+  }, [submissions, filterStatus]);
+
+  const pendingCount = submissions.filter((s) => s.status === 'pending').length;
+  const approvedCount = submissions.filter((s) => s.status === 'approved').length;
+  const rejectedCount = submissions.filter((s) => s.status === 'rejected').length;
+
+  // Filtered recipes
+  const filteredRecipes = useMemo(() => {
+    return allRecipes.filter((r) => {
+      if (recipeSearch.trim()) {
+        const query = recipeSearch.toLowerCase();
+        const matchTitle = r.title.toLowerCase().includes(query) || (r.titleEn && r.titleEn.toLowerCase().includes(query));
+        const matchCountry = r.country && r.country.toLowerCase().includes(query);
+        const matchTag = r.tags.some((t) => t.toLowerCase().includes(query));
+        if (!matchTitle && !matchCountry && !matchTag) return false;
+      }
+      if (recipeCountryFilter !== 'all') {
+        const match =
+          (r.countryCode && r.countryCode.toLowerCase() === recipeCountryFilter.toLowerCase()) ||
+          (r.country && r.country.toLowerCase().includes(recipeCountryFilter.toLowerCase()));
+        if (!match) return false;
+      }
+      if (recipeZoneFilter !== 'all' && r.cuisineZone !== recipeZoneFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [allRecipes, recipeSearch, recipeCountryFilter, recipeZoneFilter]);
+
+  // Handle Approve Submission
+  const handleConfirmApproval = () => {
+    if (!reviewingSubmission) return;
+    onApproveSubmission(
+      reviewingSubmission.id,
+      reviewScore,
+      reviewXP,
+      reviewFeedback.trim() || 'Thành phẩm nấu ăn xuất sắc, đạt chuẩn món ngon gia đình.'
+    );
+    confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+    setReviewingSubmission(null);
+  };
+
+  // Handle Reject Submission
+  const handleConfirmRejection = () => {
+    if (!reviewingSubmission) return;
+    onRejectSubmission(
+      reviewingSubmission.id,
+      rejectReason.trim() || 'Hình ảnh chưa đạt tiêu chuẩn phê duyệt.'
+    );
+    setReviewingSubmission(null);
+  };
+
+  // Handle quick reward XP
+  const handleReward = (userName: string, amount: number) => {
+    onRewardUserXP(userName, amount);
+    confetti({ particleCount: 50, spread: 50, origin: { y: 0.6 } });
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Top Banner: Admin Authentication and Identity */}
+      <div className="bg-gradient-to-r from-stone-900 via-rose-950 to-stone-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-rose-900/40 relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-start gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-rose-600/30 border border-rose-500/50 flex items-center justify-center text-rose-400 shrink-0 shadow-inner">
+              <ShieldCheck className="w-8 h-8" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider">
+                  {isEn ? 'Super Admin Portal' : 'Hệ Thống Quản Trị Viên'}
+                </span>
+                <span className="text-xs text-rose-300">
+                  {isEn ? 'Signed in as' : 'Đăng nhập với tài khoản'} <strong className="text-white">admin@bepviet.vn</strong>
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                {isEn ? 'Culinary Platform Command Center' : 'Bảng Điều Khiển Quản Trị Bếp Việt'}
+              </h1>
+              <p className="mt-1 text-xs sm:text-sm text-stone-300 max-w-2xl leading-relaxed">
+                {isEn
+                  ? 'Approve user cooking photos to grant ranking points, manage international and Western recipe collections, and oversee community users.'
+                  : 'Kiểm duyệt ảnh chụp món ăn sau khi nấu để chấm điểm và cộng xếp hạng, quản lý toàn diện công thức món ăn phương Tây và các nước, giám sát người dùng.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={onOpenCreateRecipe}
+              className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isEn ? 'Add Global Recipe' : 'Thêm Món Mới'}</span>
+            </button>
+            <button
+              onClick={onExitAdmin}
+              className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white rounded-xl text-xs sm:text-sm font-semibold transition-all border border-white/15 flex items-center gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>{isEn ? 'Back to User View' : 'Quay Lại Giao Diện Người Dùng'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Summary Metrics Row */}
+        <div className="mt-6 pt-6 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+              {isEn ? 'Pending Submissions' : 'Ảnh Chờ Phê Duyệt'}
+            </span>
+            <span className="text-xl sm:text-2xl font-black text-amber-400 mt-1 block tabular-nums">
+              {pendingCount}
+            </span>
+          </div>
+
+          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+              {isEn ? 'Total Recipes' : 'Tổng Số Công Thức'}
+            </span>
+            <span className="text-xl sm:text-2xl font-black text-rose-400 mt-1 block tabular-nums">
+              {allRecipes.length}
+            </span>
+          </div>
+
+          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+              {isEn ? 'Approved Dishes' : 'Thành Phẩm Đã Duyệt'}
+            </span>
+            <span className="text-xl sm:text-2xl font-black text-emerald-400 mt-1 block tabular-nums">
+              {approvedCount}
+            </span>
+          </div>
+
+          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+              {isEn ? 'Leaderboard Cooks' : 'Người Dùng Xếp Hạng'}
+            </span>
+            <span className="text-xl sm:text-2xl font-black text-sky-400 mt-1 block tabular-nums">
+              {leaderboard.length}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Navigation Sub-Tabs */}
+      <div className="flex items-center gap-2 border-b border-stone-200 dark:border-stone-800 pb-2 overflow-x-auto custom-scrollbar">
+        <button
+          onClick={() => setActiveAdminTab('verifications')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            activeAdminTab === 'verifications'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+          }`}
+        >
+          <CheckSquare className="w-4 h-4" />
+          <span>{isEn ? 'Cooking Verifications' : 'Duyệt Ảnh Nấu Ăn'}</span>
+          {pendingCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
+              {pendingCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveAdminTab('recipes')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            activeAdminTab === 'recipes'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          <span>{isEn ? 'Global Recipe Catalog' : 'Quản Lý Công Thức Quốc Tế'}</span>
+          <span className="text-xs text-stone-400">({allRecipes.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveAdminTab('users')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            activeAdminTab === 'users'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>{isEn ? 'Users & Leaderboard' : 'Người Dùng & Bảng Xếp Hạng'}</span>
+        </button>
+
+        <button
+          onClick={() => setActiveAdminTab('analytics')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            activeAdminTab === 'analytics'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+          }`}
+        >
+          <TrendingUp className="w-4 h-4" />
+          <span>{isEn ? 'System Analytics' : 'Báo Cáo & Thống Kê'}</span>
+        </button>
+      </div>
+
+      {/* TAB CONTENT 1: COOKING PHOTO VERIFICATION MODERATION */}
+      {activeAdminTab === 'verifications' && (
+        <div className="space-y-6">
+          {/* Status filter bar */}
+          <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider mr-2">
+                {isEn ? 'Filter Submissions:' : 'Trạng thái kiểm duyệt:'}
+              </span>
+              <button
+                onClick={() => setFilterStatus('pending')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  filterStatus === 'pending'
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                }`}
+              >
+                {isEn ? 'Pending' : 'Chờ Duyệt'} ({pendingCount})
+              </button>
+              <button
+                onClick={() => setFilterStatus('approved')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  filterStatus === 'approved'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                }`}
+              >
+                {isEn ? 'Approved' : 'Đã Phê Duyệt'} ({approvedCount})
+              </button>
+              <button
+                onClick={() => setFilterStatus('rejected')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  filterStatus === 'rejected'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                }`}
+              >
+                {isEn ? 'Rejected' : 'Từ Chối'} ({rejectedCount})
+              </button>
+              <button
+                onClick={() => setFilterStatus('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  filterStatus === 'all'
+                    ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-900'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                }`}
+              >
+                {isEn ? 'All' : 'Tất Cả'} ({submissions.length})
+              </button>
+            </div>
+
+            <span className="text-xs text-stone-500 dark:text-stone-400">
+              Quy tắc: Người dùng phải chụp ảnh nấu xong và được Admin duyệt mới nhận điểm XP xếp hạng.
+            </span>
+          </div>
+
+          {/* Submissions List */}
+          {filteredSubmissions.length === 0 ? (
+            <div className="p-12 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800">
+              <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
+              <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
+                {isEn ? 'No submissions found in this tab' : 'Không có ảnh chụp nào trong mục này'}
+              </h3>
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-md mx-auto">
+                {filterStatus === 'pending'
+                  ? 'Hiện tại không còn ảnh nấu ăn nào chờ kiểm duyệt. Mọi thành phẩm của người dùng đã được xử lý.'
+                  : 'Hãy chọn bộ lọc trạng thái khác để xem lịch sử kiểm duyệt.'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredSubmissions.map((sub) => {
+                const isPending = sub.status === 'pending';
+                const isApproved = sub.status === 'approved';
+                const isRejected = sub.status === 'rejected';
+
+                return (
+                  <div
+                    key={sub.id}
+                    className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-sm flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Photo Header */}
+                      <div className="relative aspect-[4/3] bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                        <img
+                          src={sub.photoUrl}
+                          alt={sub.recipeTitle}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute top-3 left-3">
+                          <span
+                            className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-sm ${
+                              isPending
+                                ? 'bg-amber-500 text-stone-950'
+                                : isApproved
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-rose-600 text-white'
+                            }`}
+                          >
+                            {isPending
+                              ? 'Chờ Duyệt'
+                              : isApproved
+                              ? 'Đã Duyệt (+ ' + sub.xpAwarded + ' XP)'
+                              : 'Bị Từ Chối'}
+                          </span>
+                        </div>
+                        <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-semibold backdrop-blur-sm">
+                          {new Date(sub.submittedAt).toLocaleDateString('vi-VN')}
+                        </div>
+                      </div>
+
+                      {/* Content details */}
+                      <div className="p-5 space-y-3">
+                        {/* User author info */}
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={sub.userAvatar}
+                            alt={sub.userName}
+                            className="w-9 h-9 rounded-full object-cover ring-2 ring-stone-200 dark:ring-stone-700"
+                          />
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate">
+                              {sub.userName}
+                            </h4>
+                            <span className="text-[11px] text-stone-500 block truncate">
+                              ID: {sub.userId}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
+                            Món Ăn Nấu Thành Phẩm:
+                          </span>
+                          <h3 className="text-base font-bold text-stone-900 dark:text-stone-100 line-clamp-1">
+                            {sub.recipeTitle}
+                          </h3>
+                        </div>
+
+                        {/* Note from user */}
+                        {sub.note && (
+                          <div className="p-3 bg-stone-50 dark:bg-stone-800/60 rounded-xl text-xs text-stone-600 dark:text-stone-300 border border-stone-200/60 dark:border-stone-700/60">
+                            <span className="font-bold block text-stone-500 text-[10px] uppercase">
+                              Ghi chú từ người nấu:
+                            </span>
+                            <p className="mt-0.5 italic">"{sub.note}"</p>
+                          </div>
+                        )}
+
+                        {/* Chef Feedback if already moderated */}
+                        {sub.chefFeedback && (
+                          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">
+                            <div className="flex items-center justify-between font-bold text-[11px] mb-1">
+                              <span>Nhận xét của Admin / Bếp Trưởng:</span>
+                              <span>{sub.score}/10 Điểm</span>
+                            </div>
+                            <p>{sub.chefFeedback}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Footer Actions */}
+                    <div className="p-5 pt-0">
+                      {isPending ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setReviewingSubmission(sub);
+                              setReviewScore(9.5);
+                              setReviewXP(200);
+                              setReviewFeedback('Món ăn trình bày chuẩn chỉnh, màu sắc hấp dẫn. Chúc mừng bạn đã hoàn thành xuất sắc!');
+                            }}
+                            className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Duyệt & Tặng Điểm</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setReviewingSubmission(sub);
+                              setRejectReason('Ảnh chưa khớp với món ăn hoặc góc chụp không rõ. Bạn vui lòng chụp lại nhé.');
+                            }}
+                            className="py-2.5 px-3 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900 transition-colors"
+                          >
+                            Từ Chối
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between text-xs text-stone-500 pt-2 border-t border-stone-100 dark:border-stone-800">
+                          <span>Trạng thái: <strong>{isApproved ? 'Đã cộng vào BXH' : 'Đã gửi lý do từ chối'}</strong></span>
+                          <button
+                            onClick={() => {
+                              setReviewingSubmission(sub);
+                              setReviewScore(sub.score || 9);
+                              setReviewXP(sub.xpAwarded || 150);
+                              setReviewFeedback(sub.chefFeedback || '');
+                            }}
+                            className="text-rose-600 dark:text-rose-400 font-bold hover:underline"
+                          >
+                            Xem Chi Tiết
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Review & Approval Modal Dialog */}
+          {reviewingSubmission && (
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white dark:bg-stone-900 w-full max-w-lg rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                <div className="p-6 bg-gradient-to-r from-stone-900 to-rose-950 text-white flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-rose-400 block">
+                      Thẩm Định Thành Phẩm
+                    </span>
+                    <h3 className="text-lg font-black">
+                      {reviewingSubmission.recipeTitle}
+                    </h3>
+                  </div>
+                  <button
+                    onClick={() => setReviewingSubmission(null)}
+                    className="p-2 text-stone-400 hover:text-white rounded-full transition-colors"
+                  >
+                    <XCircle className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                  <div className="relative aspect-video rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">
+                    <img
+                      src={reviewingSubmission.photoUrl}
+                      alt={reviewingSubmission.recipeTitle}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3 p-3 bg-stone-50 dark:bg-stone-800/60 rounded-xl">
+                    <img
+                      src={reviewingSubmission.userAvatar}
+                      alt={reviewingSubmission.userName}
+                      className="w-10 h-10 rounded-full object-cover"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block">
+                        Đầu bếp gửi ảnh: {reviewingSubmission.userName}
+                      </span>
+                      <span className="text-[11px] text-stone-500">
+                        Thời gian gửi: {new Date(reviewingSubmission.submittedAt).toLocaleString('vi-VN')}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Review Score */}
+                  <div>
+                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
+                      <span>Điểm đánh giá món ăn (Thang 10):</span>
+                      <span className="text-rose-600 dark:text-rose-400 text-sm font-black tabular-nums">
+                        {reviewScore} / 10
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="5"
+                      max="10"
+                      step="0.5"
+                      value={reviewScore}
+                      onChange={(e) => setReviewScore(Number(e.target.value))}
+                      className="w-full accent-rose-600"
+                    />
+                  </div>
+
+                  {/* Award XP */}
+                  <div>
+                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
+                      <span>Điểm kinh nghiệm trao thưởng (XP):</span>
+                      <span className="text-amber-500 text-sm font-black tabular-nums">
+                        +{reviewXP} XP
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {[100, 150, 200, 250, 300].map((xp) => (
+                        <button
+                          key={xp}
+                          type="button"
+                          onClick={() => setReviewXP(xp)}
+                          className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                            reviewXP === xp
+                              ? 'bg-amber-500 text-stone-950 font-black'
+                              : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                          }`}
+                        >
+                          +{xp}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Feedback Message */}
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
+                      Lời nhận xét & động viên của Bếp Trưởng:
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={reviewFeedback}
+                      onChange={(e) => setReviewFeedback(e.target.value)}
+                      className="w-full p-3 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    />
+                  </div>
+
+                  {/* Rejection Note if user rejects */}
+                  <div className="pt-2 border-t border-stone-200 dark:border-stone-800">
+                    <label className="block text-[11px] font-bold text-stone-500 mb-1">
+                      Nếu từ chối, lý do gửi cho người dùng:
+                    </label>
+                    <input
+                      type="text"
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      className="w-full px-3 py-2 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-6 bg-stone-50 dark:bg-stone-800/80 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
+                  <button
+                    onClick={handleConfirmRejection}
+                    className="px-4 py-2.5 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-bold transition-colors"
+                  >
+                    Xác Nhận Từ Chối
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setReviewingSubmission(null)}
+                      className="px-4 py-2.5 text-stone-600 dark:text-stone-400 hover:text-stone-900 text-xs font-semibold"
+                    >
+                      Hủy Bỏ
+                    </button>
+                    <button
+                      onClick={handleConfirmApproval}
+                      className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Phê Duyệt & Trao Điểm</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB CONTENT 2: GLOBAL RECIPE CATALOG MANAGEMENT */}
+      {activeAdminTab === 'recipes' && (
+        <div className="space-y-6">
+          {/* Controls Bar */}
+          <div className="p-5 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="relative flex-1 max-w-md">
+                <Search className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
+                <input
+                  type="text"
+                  value={recipeSearch}
+                  onChange={(e) => setRecipeSearch(e.target.value)}
+                  placeholder="Tìm theo tên món, nguyên liệu, quốc gia..."
+                  className="w-full pl-10 pr-3 py-2 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={onOpenCreateRecipe}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Thêm Công Thức Mới</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Country and Zone Selectors */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
+              <span className="text-[11px] font-bold text-stone-400 flex items-center gap-1 mr-1">
+                <Globe className="w-3.5 h-3.5 text-rose-500" />
+                <span>Phân Vùng Quốc Gia:</span>
+              </span>
+
+              {COUNTRIES.map((c) => (
+                <button
+                  key={c.code}
+                  onClick={() => setRecipeCountryFilter(c.code)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    recipeCountryFilter === c.code
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+                  }`}
+                >
+                  {isEn ? c.nameEn : c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Recipes Table / Grid */}
+          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs">
+            <div className="p-4 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between text-xs text-stone-500 font-bold">
+              <span>Hiển thị {filteredRecipes.length} công thức nấu ăn</span>
+              <span>Quản lý danh mục món ăn phương Tây & toàn cầu</span>
+            </div>
+
+            <div className="divide-y divide-stone-100 dark:divide-stone-800">
+              {filteredRecipes.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <img
+                      src={r.image}
+                      alt={r.title}
+                      className="w-16 h-16 rounded-2xl object-cover shrink-0 ring-1 ring-stone-200 dark:ring-stone-700"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 mb-1 flex-wrap">
+                        <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold border border-rose-200 dark:border-rose-900">
+                          {r.country || 'Việt Nam'}
+                        </span>
+                        <span className="text-xs text-stone-400">
+                          {r.prepTimeMinutes + r.cookTimeMinutes} phút · {r.calories} kcal · {r.servings} người ăn
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate">
+                        {r.title}
+                      </h4>
+                      <p className="text-xs text-stone-500 truncate max-w-lg mt-0.5">
+                        {r.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    <button
+                      onClick={() => onSelectRecipeForDetail(r)}
+                      className="px-3 py-1.5 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Xem</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (confirm(`Bạn có chắc chắn muốn xóa công thức "${r.title}" khỏi hệ thống?`)) {
+                          onDeleteRecipe(r.id);
+                        }
+                      }}
+                      className="p-2 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                      title="Xóa công thức"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB CONTENT 3: USERS & LEADERBOARD MODERATION */}
+      {activeAdminTab === 'users' && (
+        <div className="space-y-6">
+          <div className="p-5 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
+                Bảng Xếp Hạng & Quản Lý Thành Viên
+              </h3>
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                Xem bảng thành tích học nấu ăn hàng ngày, cộng điểm thưởng XP hoặc quản trị viên.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-stone-500">
+                Tổng số: {leaderboard.length} thành viên tích cực
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs">
+            <div className="divide-y divide-stone-100 dark:divide-stone-800">
+              {leaderboard.map((lb) => (
+                <div
+                  key={lb.name}
+                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 flex items-center justify-center text-xs font-black shrink-0">
+                      #{lb.rank}
+                    </span>
+
+                    <img
+                      src={lb.avatar}
+                      alt={lb.name}
+                      className="w-12 h-12 rounded-full object-cover ring-2 ring-stone-200 dark:ring-stone-700 shrink-0"
+                    />
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate">
+                          {lb.name}
+                        </h4>
+                        <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                          {lb.badgeTitle}
+                        </span>
+                      </div>
+                      <span className="text-xs text-stone-500 block mt-0.5">
+                        {lb.dishesCooked} món đã nấu · Chuỗi {lb.streakDays} ngày · <strong>{lb.xp.toLocaleString()} XP</strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-center">
+                    <button
+                      onClick={() => handleReward(lb.name, 100)}
+                      className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 rounded-lg text-xs font-bold transition-colors"
+                    >
+                      +100 XP Thưởng
+                    </button>
+                    <button
+                      onClick={() => handleReward(lb.name, 300)}
+                      className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-bold transition-colors"
+                    >
+                      +300 XP
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB CONTENT 4: SYSTEM ANALYTICS & AUDIT */}
+      {activeAdminTab === 'analytics' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="p-6 bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 space-y-3">
+              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider block">
+                Phân Bố Món Ăn Quốc Tế
+              </span>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between font-semibold">
+                  <span>Việt Nam (Cơm nhà & Vùng miền)</span>
+                  <span className="text-rose-600 font-bold">14 món</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Phương Tây & Châu Âu (Ý, Pháp, Mỹ, Anh, Đức, Tây Ban Nha, Hy Lạp)</span>
+                  <span className="text-amber-600 font-bold">12 món</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Châu Á & Toàn Cầu (Nhật Bản, Hàn Quốc, Trung Quốc, Thái Lan, Ấn Độ, Mexico, Úc)</span>
+                  <span className="text-sky-600 font-bold">10 món</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 space-y-3">
+              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider block">
+                Tiến Trình Chấm Điểm & Kiểm Duyệt
+              </span>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between font-semibold">
+                  <span>Tổng số lượt gửi ảnh thành phẩm:</span>
+                  <span className="font-bold">{submissions.length} lượt</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Tỷ lệ duyệt thành công:</span>
+                  <span className="text-emerald-600 font-bold">
+                    {submissions.length > 0 ? Math.round((approvedCount / submissions.length) * 100) : 100}%
+                  </span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Điểm trung bình thành phẩm:</span>
+                  <span className="text-amber-600 font-bold">9.2 / 10</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 space-y-3">
+              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider block">
+                Bảo Mật & Bộ Nhớ Ngoại Tuyến
+              </span>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between font-semibold">
+                  <span>Bộ nhớ lưu trữ thiết bị:</span>
+                  <span className="text-emerald-600 font-bold">Đồng bộ liên tục</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Quyền truy cập Admin:</span>
+                  <span className="text-rose-600 font-bold">Xác thực độc lập</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Cập nhật hệ thống:</span>
+                  <span>Phiên bản 2026.1</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

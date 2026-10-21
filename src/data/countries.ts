@@ -1,0 +1,177 @@
+import { CuisineZone } from '../types';
+
+export interface CountryInfo {
+  code: string;
+  name: string;
+  nameEn: string;
+  cuisineZone: CuisineZone;
+  zoneName: string;
+  zoneNameEn: string;
+  descriptionVi: string;
+}
+
+export const COUNTRIES: CountryInfo[] = [
+  {
+    code: 'all',
+    name: 'Tất Cả Quốc Gia',
+    nameEn: 'All Countries',
+    cuisineZone: 'all',
+    zoneName: 'Toàn Cầu',
+    zoneNameEn: 'Global Cuisine',
+    descriptionVi: 'Khám phá tinh hoa ẩm thực phong phú từ khắp các châu lục trên thế giới.',
+  },
+  {
+    code: 'VN',
+    name: 'Việt Nam',
+    nameEn: 'Vietnam',
+    cuisineZone: 'vietnam',
+    zoneName: 'Việt Nam',
+    zoneNameEn: 'Vietnamese Cuisine',
+    descriptionVi: 'Đậm đà hương vị gia đình, hài hòa âm dương ngũ hành, mâm cơm 1 mặn 1 canh 1 xào thanh tao.',
+  },
+  {
+    code: 'IT',
+    name: 'Ý (Italy)',
+    nameEn: 'Italy',
+    cuisineZone: 'western',
+    zoneName: 'Phương Tây & Châu Âu',
+    zoneNameEn: 'Western & European',
+    descriptionVi: 'Nổi tiếng thế giới với Pasta, Pizza, dầu ô liu hảo hạng và phô mai Parmigiano thơm ngậy.',
+  },
+  {
+    code: 'FR',
+    name: 'Pháp (France)',
+    nameEn: 'France',
+    cuisineZone: 'western',
+    zoneName: 'Phương Tây & Châu Âu',
+    zoneNameEn: 'Western & European',
+    descriptionVi: 'Cái nôi ẩm thực tinh tế, hầm vang đỏ công phu, sốt bơ kem mịn màng và nghệ thuật nêm nếm đỉnh cao.',
+  },
+  {
+    code: 'US',
+    name: 'Mỹ (USA)',
+    nameEn: 'United States',
+    cuisineZone: 'americas',
+    zoneName: 'Châu Mỹ',
+    zoneNameEn: 'Americas',
+    descriptionVi: 'Phong cách phóng khoáng, bít tết bò Ribeye nướng bơ tỏi, sườn heo BBQ hun khói gỗ sồi đậm đà.',
+  },
+  {
+    code: 'JP',
+    name: 'Nhật Bản (Japan)',
+    nameEn: 'Japan',
+    cuisineZone: 'asia_east',
+    zoneName: 'Đông Á',
+    zoneNameEn: 'East Asia',
+    descriptionVi: 'Tôn trọng vị ngọt tự nhiên thanh khiết (Umami), mì Ramen hầm xương đậm đà, cơm cà ri ấm bụng.',
+  },
+  {
+    code: 'KR',
+    name: 'Hàn Quốc (Korea)',
+    nameEn: 'Korea',
+    cuisineZone: 'asia_east',
+    zoneName: 'Đông Á',
+    zoneNameEn: 'East Asia',
+    descriptionVi: 'Cơm trộn thố đá thơm lừng sốt tương ớt Gochujang, canh kim chi cay nồng béo ngậy làm ấm cơ thể.',
+  },
+  {
+    code: 'TH',
+    name: 'Thái Lan (Thailand)',
+    nameEn: 'Thailand',
+    cuisineZone: 'asia_southeast',
+    zoneName: 'Đông Nam Á',
+    zoneNameEn: 'Southeast Asia',
+    descriptionVi: 'Bùng nổ 4 vị chua cay mặn ngọt với cốt dừa béo bùi, lá chanh sả thơm nức mũi trong Tom Yum trứ danh.',
+  },
+  {
+    code: 'IN',
+    name: 'Ấn Độ (India)',
+    nameEn: 'India',
+    cuisineZone: 'south_asia',
+    zoneName: 'Nam Á',
+    zoneNameEn: 'South Asia',
+    descriptionVi: 'Thiên đường gia vị thảo mộc huyền thoại, gà nướng sốt bơ cà chua Garam Masala quyến rũ vị giác.',
+  },
+  {
+    code: 'MX',
+    name: 'Mexico',
+    nameEn: 'Mexico',
+    cuisineZone: 'americas',
+    zoneName: 'Châu Mỹ',
+    zoneNameEn: 'Americas',
+    descriptionVi: 'Bánh Tacos bắp giòn rụm, sốt bơ Guacamole ngậy béo và sốt Salsa cà chua ớt nồng nàn rực rỡ.',
+  },
+  {
+    code: 'ES',
+    name: 'Tây Ban Nha (Spain)',
+    nameEn: 'Spain',
+    cuisineZone: 'western',
+    zoneName: 'Phương Tây & Châu Âu',
+    zoneNameEn: 'Western & European',
+    descriptionVi: 'Chảo cơm hải sản Paella vàng óng nhụy hoa nghệ tây, hải sản tươi rói Địa Trung Hải ngập tràn.',
+  },
+  {
+    code: 'GB',
+    name: 'Anh Quốc (UK)',
+    nameEn: 'United Kingdom',
+    cuisineZone: 'western',
+    zoneName: 'Phương Tây & Châu Âu',
+    zoneNameEn: 'Western & European',
+    descriptionVi: 'Ẩm thực cổ điển xứ sương mù với cá tuyết chiên giòn Fish & Chips sốt Tartar và bò cuộn bánh nướng Beef Wellington trứ danh.',
+  },
+  {
+    code: 'DE',
+    name: 'Đức (Germany)',
+    nameEn: 'Germany',
+    cuisineZone: 'western',
+    zoneName: 'Phương Tây & Châu Âu',
+    zoneNameEn: 'Western & European',
+    descriptionVi: 'Hương vị Trung Âu đậm đà với xúc xích nướng sốt cà ri Currywurst trứ danh và thịt heo tẩm bột chiên giòn Schnitzel.',
+  },
+  {
+    code: 'GR',
+    name: 'Hy Lạp (Greece)',
+    nameEn: 'Greece',
+    cuisineZone: 'western',
+    zoneName: 'Phương Tây & Châu Âu',
+    zoneNameEn: 'Western & European',
+    descriptionVi: 'Ẩm thực Địa Trung Hải trong lành với dầu ô liu nguyên chất, rau củ quả ngập nắng, phô mai Feta và món Moussaka đút lò.',
+  },
+  {
+    code: 'CN',
+    name: 'Trung Quốc (China)',
+    nameEn: 'China',
+    cuisineZone: 'asia_east',
+    zoneName: 'Đông Á',
+    zoneNameEn: 'East Asia',
+    descriptionVi: 'Cái nôi ẩm thực Á Đông nghìn năm với kỹ thuật quay vịt da giòn bánh tráng, dimsum há cảo hấp lồng tre và đậu phụ Ma Po Tứ Xuyên.',
+  },
+  {
+    code: 'ID',
+    name: 'Indonesia',
+    nameEn: 'Indonesia',
+    cuisineZone: 'asia_southeast',
+    zoneName: 'Đông Nam Á',
+    zoneNameEn: 'Southeast Asia',
+    descriptionVi: 'Cơm chiên Nasi Goreng đượm sốt tương ngọt Kecap Manis, xiên que thịt nướng sốt đậu phộng Satay béo bùi.',
+  },
+  {
+    code: 'AU',
+    name: 'Úc (Australia)',
+    nameEn: 'Australia',
+    cuisineZone: 'americas',
+    zoneName: 'Châu Mỹ & Châu Đại Dương',
+    zoneNameEn: 'Americas & Oceania',
+    descriptionVi: 'Bánh nướng nhân thịt bò hầm Australian Meat Pie vỏ ngàn lớp giòn tan và bít tết cừu nướng thảo mộc rosemary.',
+  },
+];
+
+export const CUISINE_ZONES = [
+  { id: 'all', nameVi: 'Tất Cả Vùng', nameEn: 'All Regions' },
+  { id: 'vietnam', nameVi: 'Ẩm Thực Việt Nam', nameEn: 'Vietnamese' },
+  { id: 'western', nameVi: 'Ẩm Thực Phương Tây & Châu Âu', nameEn: 'Western & European' },
+  { id: 'asia_east', nameVi: 'Ẩm Thực Đông Á (Nhật, Hàn)', nameEn: 'East Asian' },
+  { id: 'asia_southeast', nameVi: 'Ẩm Thực Đông Nam Á (Thái, Việt)', nameEn: 'Southeast Asian' },
+  { id: 'americas', nameVi: 'Ẩm Thực Châu Mỹ (Mỹ, Mexico)', nameEn: 'Americas' },
+  { id: 'south_asia', nameVi: 'Ẩm Thực Nam Á (Ấn Độ)', nameEn: 'South Asian' },
+];

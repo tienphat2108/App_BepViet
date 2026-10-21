@@ -1,0 +1,489 @@
+import React, { useState } from 'react';
+import { 
+  X, 
+  Clock, 
+  Flame, 
+  Heart, 
+  Share2, 
+  ShoppingCart, 
+  ChefHat, 
+  Play, 
+  Pause, 
+  Star, 
+  MessageSquare, 
+  Check, 
+  Send,
+  Video,
+  Camera,
+  Download
+} from 'lucide-react';
+import { Recipe, Language, ShoppingItem, RecipeComment } from '../types';
+import { getTranslation } from '../utils/i18n';
+
+interface RecipeDetailModalProps {
+  recipe: Recipe;
+  onClose: () => void;
+  isFavorite: boolean;
+  isDownloaded?: boolean;
+  onToggleFavorite: (id: string) => void;
+  onToggleDownload?: (recipe: Recipe) => void;
+  onStartCooking: (recipe: Recipe) => void;
+  onOpenPhotoVerification?: (recipe: Recipe) => void;
+  onAddShoppingItem: (item: ShoppingItem) => void;
+  onAddAllIngredientsToShopping: (items: ShoppingItem[]) => void;
+  onAddComment: (recipeId: string, comment: RecipeComment) => void;
+  language: Language;
+}
+
+export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
+  recipe,
+  onClose,
+  isFavorite,
+  isDownloaded,
+  onToggleFavorite,
+  onToggleDownload,
+  onStartCooking,
+  onOpenPhotoVerification,
+  onAddShoppingItem,
+  onAddAllIngredientsToShopping,
+  onAddComment,
+  language,
+}) => {
+  const t = getTranslation(language);
+  const isEn = language === 'en';
+
+  const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState('');
+  const [commentRating, setCommentRating] = useState(5);
+  const [addedAllSuccess, setAddedAllSuccess] = useState(false);
+
+  const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
+  const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
+
+  const handleDownload = () => {
+    if (onToggleDownload) {
+      onToggleDownload(recipe);
+      const isNowDownloaded = !isDownloaded;
+      setDownloadNotice(
+        isNowDownloaded
+          ? 'Đã tải thành công công thức vào bộ nhớ ngoại tuyến! Bạn có thể xem chi tiết nấu ăn khi không có internet.'
+          : 'Đã gỡ công thức khỏi danh sách lưu ngoại tuyến.'
+      );
+      setTimeout(() => setDownloadNotice(null), 3000);
+    }
+  };
+
+  const handleShare = () => {
+    navigator.clipboard.writeText(
+      `Cùng nấu món "${title}" với ứng dụng Bếp Việt! Nguyên liệu thơm ngon, công thức chuẩn vị.`
+    );
+    setCopiedShare(true);
+    setTimeout(() => setCopiedShare(false), 2500);
+  };
+
+  const handleAddAllIngredients = () => {
+    const items: ShoppingItem[] = recipe.ingredients.map((ing) => ({
+      id: `shop-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      name: ing.name,
+      nameEn: ing.nameEn,
+      quantity: `${ing.amount} ${ing.unit}`,
+      aisle: ing.aisle,
+      checked: false,
+      recipeOrigin: recipe.title,
+      estimatedPriceVnd: 15000,
+    }));
+    onAddAllIngredientsToShopping(items);
+    setAddedAllSuccess(true);
+    setTimeout(() => setAddedAllSuccess(false), 2500);
+  };
+
+  const handleSubmitComment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+    const newComment: RecipeComment = {
+      id: `comment-${Date.now()}`,
+      userName: 'Bạn',
+      userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+      content: commentText.trim(),
+      createdAt: 'Vừa xong',
+      rating: commentRating,
+    };
+    onAddComment(recipe.id, newComment);
+    setCommentText('');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+      <div className="bg-white dark:bg-stone-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        {/* Modal Top Bar */}
+        <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-stone-900 overflow-hidden shrink-0">
+          {recipe.videoPreviewUrl && isPlayingVideo ? (
+            <video
+              src={recipe.videoPreviewUrl}
+              autoPlay
+              controls
+              loop
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <img
+              src={recipe.image}
+              alt={title}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover opacity-90"
+            />
+          )}
+
+          {/* Scrim Overlay */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/30 pointer-events-none" />
+
+          {/* Close & Action Buttons */}
+          <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
+            {/* Download Offline Button */}
+            {onToggleDownload && (
+              <button
+                onClick={handleDownload}
+                className={`p-2.5 rounded-full backdrop-blur-md transition-colors ${
+                  isDownloaded
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-black/40 hover:bg-black/60 text-white'
+                }`}
+                title={isDownloaded ? 'Đã lưu xem ngoại tuyến (Không cần mạng)' : 'Tải xuống để xem chi tiết khi không có internet'}
+              >
+                {isDownloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+              </button>
+            )}
+
+            <button
+              onClick={() => onToggleFavorite(recipe.id)}
+              className={`p-2.5 rounded-full backdrop-blur-md transition-colors ${
+                isFavorite
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-black/40 hover:bg-black/60 text-white'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
+            </button>
+
+            <button
+              onClick={handleShare}
+              className="p-2.5 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-md transition-colors"
+              title={t.shareRecipe}
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={onClose}
+              className="p-2.5 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-md transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Video Toggle Button if available */}
+          {recipe.videoPreviewUrl && (
+            <button
+              onClick={() => setIsPlayingVideo(!isPlayingVideo)}
+              className="absolute bottom-4 right-4 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg transition-all"
+            >
+              {isPlayingVideo ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              <span>{isPlayingVideo ? 'Dừng Video' : 'Xem Video Hướng Dẫn'}</span>
+            </button>
+          )}
+
+          {/* Title on Scrim */}
+          <div className="absolute bottom-4 left-4 sm:left-6 right-36 text-white">
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-xs tracking-wide">
+                {recipe.country || 'Việt Nam'}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-black/60 text-white/90 font-medium text-xs">
+                {recipe.category === 'man' ? 'Món Mặn' : recipe.category === 'canh' ? 'Món Canh' : recipe.category === 'xao' ? 'Món Xào' : 'Món Ăn'}
+              </span>
+              {isDownloaded && (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-600/90 text-white font-semibold text-[11px] flex items-center gap-1">
+                  <Check className="w-3 h-3" />
+                  <span>Đã lưu ngoại tuyến</span>
+                </span>
+              )}
+            </div>
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight drop-shadow-sm line-clamp-1">
+              {title}
+            </h1>
+            <div className="flex items-center gap-3 text-xs sm:text-sm text-stone-200 mt-1">
+              <span>{recipe.author.name}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{recipe.prepTimeMinutes + recipe.cookTimeMinutes} phút</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{recipe.calories} kcal</span>
+            </div>
+          </div>
+        </div>
+
+        {downloadNotice && (
+          <div className="p-3 bg-emerald-600 text-white text-xs font-semibold text-center animate-in fade-in flex items-center justify-center gap-2">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{downloadNotice}</span>
+          </div>
+        )}
+
+        {copiedShare && (
+          <div className="p-2.5 bg-amber-500 text-white text-xs font-semibold text-center">
+            Đã sao chép nội dung chia sẻ công thức vào bộ nhớ tạm!
+          </div>
+        )}
+
+        {/* Modal Scrollable Body */}
+        <div className="p-6 sm:p-8 flex-1 overflow-y-auto space-y-8">
+          {/* Description & Macro Strip */}
+          <div>
+            <p className="text-stone-700 dark:text-stone-300 text-sm sm:text-base leading-relaxed">
+              {description}
+            </p>
+
+            {/* Nutrition Macro Strip */}
+            <div className="mt-4 grid grid-cols-4 gap-2.5 p-3.5 bg-stone-50 dark:bg-stone-800/80 rounded-2xl text-center">
+              <div>
+                <span className="text-[11px] text-stone-500 block">Calo</span>
+                <span className="text-sm sm:text-base font-extrabold text-stone-900 dark:text-stone-100 tabular-nums">
+                  {recipe.calories}
+                </span>
+                <span className="text-[10px] text-stone-400">kcal</span>
+              </div>
+              <div>
+                <span className="text-[11px] text-stone-500 block">Đạm (Protein)</span>
+                <span className="text-sm sm:text-base font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                  {recipe.protein}g
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] text-stone-500 block">Tinh bột (Carb)</span>
+                <span className="text-sm sm:text-base font-extrabold text-stone-800 dark:text-stone-200 tabular-nums">
+                  {recipe.carbs}g
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] text-stone-500 block">Chất béo (Fat)</span>
+                <span className="text-sm sm:text-base font-extrabold text-stone-800 dark:text-stone-200 tabular-nums">
+                  {recipe.fat}g
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Ingredients Section */}
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                <span>{t.ingredientsHeader}</span>
+                <span className="text-xs font-normal text-stone-500">
+                  ({recipe.servings} khẩu phần)
+                </span>
+              </h3>
+
+              <button
+                onClick={handleAddAllIngredients}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors flex items-center gap-1.5"
+              >
+                {addedAllSuccess ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
+                <span>{addedAllSuccess ? 'Đã thêm vào đi chợ!' : 'Thêm tất cả vào đi chợ'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {recipe.ingredients.map((ing, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 bg-stone-50 dark:bg-stone-800/60 rounded-xl border border-stone-200/60 dark:border-stone-700/60 flex items-center justify-between text-xs sm:text-sm"
+                >
+                  <span className="font-medium text-stone-800 dark:text-stone-200">
+                    {ing.name}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-amber-600 dark:text-amber-400">
+                      {ing.amount} {ing.unit}
+                    </span>
+                    <button
+                      onClick={() =>
+                        onAddShoppingItem({
+                          id: `shop-${recipe.id}-${ing.name}-${Date.now()}`,
+                          name: ing.name,
+                          quantity: `${ing.amount} ${ing.unit}`,
+                          aisle: ing.aisle,
+                          checked: false,
+                          recipeOrigin: recipe.title,
+                          estimatedPriceVnd: 15000,
+                        })
+                      }
+                      title="Thêm nguyên liệu này vào đi chợ"
+                      className="p-1 hover:bg-stone-200 dark:hover:bg-stone-700 rounded text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Cooking Steps */}
+          <div>
+            <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 mb-4">
+              {t.instructionsHeader}
+            </h3>
+
+            <div className="space-y-4">
+              {recipe.steps.map((st) => (
+                <div
+                  key={st.stepNumber}
+                  className="p-4 bg-white dark:bg-stone-800/80 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 flex gap-4"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0">
+                    {st.stepNumber}
+                  </div>
+                  <div className="flex-1 space-y-1.5">
+                    <p className="text-xs sm:text-sm text-stone-800 dark:text-stone-200 leading-relaxed font-medium">
+                      {isEn ? st.instructionEn : st.instruction}
+                    </p>
+                    {st.tip && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400 italic">
+                        Mẹo: {st.tip}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Comments & Reviews Section */}
+          <div className="pt-4 border-t border-stone-200 dark:border-stone-800">
+            <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 mb-4 flex items-center gap-2">
+              <MessageSquare className="w-5 h-5 text-amber-500" />
+              <span>Đánh Giá & Nhận Xét ({recipe.comments.length})</span>
+            </h3>
+
+            {/* Submit Comment Form */}
+            <form onSubmit={handleSubmitComment} className="mb-6 space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-stone-500 font-medium">Chấm điểm:</span>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      type="button"
+                      key={star}
+                      onClick={() => setCommentRating(star)}
+                      className="p-1 focus:outline-none"
+                    >
+                      <Star
+                        className={`w-4 h-4 ${
+                          star <= commentRating
+                            ? 'text-amber-400 fill-amber-400'
+                            : 'text-stone-300 dark:text-stone-600'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Chia sẻ cảm nhận sau khi nấu món này..."
+                  className="flex-1 px-4 py-2.5 text-xs sm:text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Gửi</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Comment List */}
+            {recipe.comments.length > 0 ? (
+              <div className="space-y-3">
+                {recipe.comments.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-3.5 bg-stone-50 dark:bg-stone-800/50 rounded-xl border border-stone-100 dark:border-stone-800 flex items-start gap-3"
+                  >
+                    <img
+                      src={c.userAvatar}
+                      alt={c.userName}
+                      referrerPolicy="no-referrer"
+                      className="w-8 h-8 rounded-full object-cover shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs text-stone-900 dark:text-stone-100">
+                          {c.userName}
+                        </span>
+                        <div className="flex items-center">
+                          {[...Array(c.rating)].map((_, i) => (
+                            <Star key={i} className="w-3 h-3 text-amber-400 fill-amber-400" />
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">
+                        {c.content}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-stone-400 italic">
+                Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận!
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Modal Bottom CTA Bar */}
+        <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/40 flex items-center justify-between gap-4">
+          <button
+            onClick={onClose}
+            className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
+          >
+            Đóng
+          </button>
+
+          <div className="flex items-center gap-2">
+            {onOpenPhotoVerification && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenPhotoVerification(recipe);
+                }}
+                className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 border border-stone-200 dark:border-stone-700"
+              >
+                <Camera className="w-4 h-4 text-amber-500" />
+                <span>{isEn ? 'Submit Photo (+75 XP)' : 'Gửi Ảnh Duyệt Điểm'}</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                onClose();
+                onStartCooking(recipe);
+              }}
+              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
+            >
+              <ChefHat className="w-4 h-4" />
+              <span>{t.startCooking}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

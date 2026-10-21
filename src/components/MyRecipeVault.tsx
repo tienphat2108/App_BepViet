@@ -1,0 +1,587 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  BookOpen, 
+  Lock, 
+  Globe, 
+  Plus, 
+  Search, 
+  Heart, 
+  Download, 
+  Trash2, 
+  ChefHat, 
+  Clock, 
+  Flame, 
+  Eye, 
+  Check, 
+  SlidersHorizontal,
+  FolderHeart,
+  Share2,
+  Sparkles,
+  WifiOff
+} from 'lucide-react';
+import { Recipe, RecipeCategory, Language, User } from '../types';
+
+interface MyRecipeVaultProps {
+  user: User;
+  customRecipes: Recipe[];
+  allRecipes: Recipe[];
+  downloadedRecipeIds: string[];
+  favoriteRecipeIds: string[];
+  onOpenCreateRecipe: () => void;
+  onTogglePrivacy: (recipeId: string) => void;
+  onDeleteRecipe: (recipeId: string) => void;
+  onToggleFavorite: (recipeId: string) => void;
+  onToggleDownload: (recipeId: string) => void;
+  onSelectRecipe: (recipe: Recipe) => void;
+  onStartCooking: (recipe: Recipe) => void;
+  language: Language;
+}
+
+type VaultFilterTab = 'all' | 'private' | 'public' | 'favorites' | 'offline';
+
+export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
+  user,
+  customRecipes,
+  allRecipes,
+  downloadedRecipeIds,
+  favoriteRecipeIds,
+  onOpenCreateRecipe,
+  onTogglePrivacy,
+  onDeleteRecipe,
+  onToggleFavorite,
+  onToggleDownload,
+  onSelectRecipe,
+  onStartCooking,
+  language,
+}) => {
+  const isEn = language === 'en';
+
+  const [activeTab, setActiveTab] = useState<VaultFilterTab>('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
+  const [privacyToast, setPrivacyToast] = useState<string | null>(null);
+
+  // Trigger feedback toast
+  const notifyPrivacyChange = (title: string, willBePrivate: boolean) => {
+    const msg = willBePrivate
+      ? (isEn ? `"${title}" is now Private (Only you can view)` : `"${title}" đã chuyển sang Riêng tư (Chỉ mình bạn xem)`)
+      : (isEn ? `"${title}" is now Public (Shared to community)` : `"${title}" đã chuyển sang Công khai (Cộng đồng có thể tìm thấy)`);
+    setPrivacyToast(msg);
+    setTimeout(() => {
+      setPrivacyToast(null);
+    }, 3500);
+  };
+
+  // Derive counts
+  const privateCount = customRecipes.filter((r) => r.isPrivate).length;
+  const publicCount = customRecipes.filter((r) => !r.isPrivate).length;
+  const favoriteRecipes = allRecipes.filter((r) => favoriteRecipeIds.includes(r.id));
+  const offlineRecipes = allRecipes.filter((r) => downloadedRecipeIds.includes(r.id));
+
+  // Determine current list to display based on active tab
+  const baseList = useMemo(() => {
+    switch (activeTab) {
+      case 'private':
+        return customRecipes.filter((r) => r.isPrivate);
+      case 'public':
+        return customRecipes.filter((r) => !r.isPrivate);
+      case 'favorites':
+        return favoriteRecipes;
+      case 'offline':
+        return offlineRecipes;
+      case 'all':
+      default:
+        return customRecipes;
+    }
+  }, [activeTab, customRecipes, favoriteRecipes, offlineRecipes]);
+
+  // Apply search term and category filters
+  const filteredList = useMemo(() => {
+    return baseList.filter((r) => {
+      // Search text match
+      if (searchTerm.trim()) {
+        const query = searchTerm.toLowerCase();
+        const matchTitle = (r.title || '').toLowerCase().includes(query) || (r.titleEn || '').toLowerCase().includes(query);
+        const matchDesc = (r.description || '').toLowerCase().includes(query);
+        const matchIng = r.ingredients.some((i) => i.name.toLowerCase().includes(query));
+        const matchTag = (r.tags || []).some((t) => t.toLowerCase().includes(query));
+        if (!matchTitle && !matchDesc && !matchIng && !matchTag) return false;
+      }
+
+      // Category match
+      if (selectedCategory !== 'all' && r.category !== selectedCategory) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [baseList, searchTerm, selectedCategory]);
+
+  return (
+    <div className="space-y-6">
+      {/* Toast Notification */}
+      {privacyToast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 px-4 py-3 rounded-2xl shadow-xl border border-stone-700 dark:border-stone-200 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 duration-200">
+          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="text-xs font-semibold">{privacyToast}</span>
+        </div>
+      )}
+
+      {/* Hero Banner for Personal Recipe Vault */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-amber-700 via-stone-800 to-stone-900 text-white shadow-xl p-6 sm:p-8">
+        <div className="absolute right-0 bottom-0 translate-x-10 translate-y-10 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="max-w-2xl">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-bold uppercase tracking-wider backdrop-blur-md flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Personal Cookbook' : 'Sổ Tay Công Thức Cá Nhân'}</span>
+              </span>
+              <span className="text-xs text-stone-300">
+                {user.name}
+              </span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight">
+              {isEn ? 'My Recipes & Culinary Vault' : 'Nơi Lưu Giữ Công Thức Của Bạn'}
+            </h1>
+
+            <p className="mt-2 text-stone-300 text-xs sm:text-sm leading-relaxed max-w-xl">
+              {isEn
+                ? 'Keep your secret family dishes private, or publish delicious creations to the community. You have full control over privacy.'
+                : 'Lưu giữ những bí quyết nấu ăn gia truyền độc quyền, hoặc chia sẻ món ngon cùng cộng đồng. Dễ dàng đổi chế độ Riêng tư (Private) và Công khai (Public) bất cứ lúc nào.'}
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <button
+              onClick={onOpenCreateRecipe}
+              className="px-5 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-amber-500/25 transition-all flex items-center justify-center gap-2 active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isEn ? 'Create New Recipe' : 'Thêm Công Thức Mới'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Stats Strip */}
+        <div className="mt-6 pt-6 border-t border-white/10 grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+            <span className="text-[11px] text-stone-400 block font-medium">
+              {isEn ? 'Created Recipes' : 'Món Tự Nấu'}
+            </span>
+            <span className="text-xl font-black text-amber-400 mt-0.5 block">
+              {customRecipes.length}
+            </span>
+          </div>
+
+          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
+              <Lock className="w-3 h-3 text-amber-400" />
+              {isEn ? 'Private (Only Me)' : 'Riêng Tư'}
+            </span>
+            <span className="text-xl font-black text-white mt-0.5 block">
+              {privateCount}
+            </span>
+          </div>
+
+          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
+              <Globe className="w-3 h-3 text-emerald-400" />
+              {isEn ? 'Public' : 'Công Khai'}
+            </span>
+            <span className="text-xl font-black text-emerald-400 mt-0.5 block">
+              {publicCount}
+            </span>
+          </div>
+
+          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
+              <Heart className="w-3 h-3 text-rose-400" />
+              {isEn ? 'Favorites' : 'Yêu Thích'}
+            </span>
+            <span className="text-xl font-black text-rose-400 mt-0.5 block">
+              {favoriteRecipeIds.length}
+            </span>
+          </div>
+
+          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10 col-span-2 sm:col-span-1">
+            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
+              <Download className="w-3 h-3 text-sky-400" />
+              {isEn ? 'Offline Saved' : 'Ngoại Tuyến'}
+            </span>
+            <span className="text-xl font-black text-sky-400 mt-0.5 block">
+              {downloadedRecipeIds.length}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Vault Navigation Tabs & Filters */}
+      <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Main Vault Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs">
+            <button
+              onClick={() => setActiveTab('all')}
+              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                activeTab === 'all'
+                  ? 'bg-amber-600 text-white shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{isEn ? 'All My Recipes' : 'Tất Cả Món Của Tôi'} ({customRecipes.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('private')}
+              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                activeTab === 'private'
+                  ? 'bg-stone-800 text-white shadow-xs dark:bg-stone-700'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 text-amber-500" />
+              <span>{isEn ? 'Private (Only Me)' : 'Riêng Tư (Chỉ mình tôi)'} ({privateCount})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('public')}
+              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                activeTab === 'public'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 text-emerald-300" />
+              <span>{isEn ? 'Public (Community)' : 'Công Khai (Cộng đồng)'} ({publicCount})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('favorites')}
+              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                activeTab === 'favorites'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <Heart className="w-3.5 h-3.5 text-rose-400" />
+              <span>{isEn ? 'Favorites' : 'Món Yêu Thích'} ({favoriteRecipes.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('offline')}
+              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                activeTab === 'offline'
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <Download className="w-3.5 h-3.5 text-sky-400" />
+              <span>{isEn ? 'Offline Saved' : 'Đã Tải Ngoại Tuyến'} ({offlineRecipes.length})</span>
+            </button>
+          </div>
+
+          {/* Quick Search inside vault */}
+          <div className="relative min-w-[240px]">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={isEn ? 'Search my cookbook...' : 'Tìm trong sổ tay món ăn...'}
+              className="w-full pl-9 pr-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+            />
+          </div>
+        </div>
+
+        {/* Category Pills inside vault */}
+        <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs">
+          <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider pl-1 pr-1 shrink-0">
+            {isEn ? 'Category:' : 'Danh mục:'}
+          </span>
+          {[
+            { id: 'all', label: isEn ? 'All Categories' : 'Tất Cả' },
+            { id: 'man', label: isEn ? 'Savory Dishes' : 'Món Mặn' },
+            { id: 'canh', label: isEn ? 'Soups' : 'Món Canh' },
+            { id: 'xao', label: isEn ? 'Stir-fried' : 'Món Xào' },
+            { id: 'chay', label: isEn ? 'Vegetarian / Dessert' : 'Món Chay / Tráng Miệng' },
+            { id: 'sang', label: isEn ? 'Breakfast' : 'Ăn Sáng' },
+          ].map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                selectedCategory === cat.id
+                  ? 'bg-amber-600 text-white font-bold shadow-xs'
+                  : 'bg-stone-50 dark:bg-stone-800/60 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700/60 hover:bg-stone-100 dark:hover:bg-stone-700'
+              }`}
+            >
+              <span>{cat.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Recipe Grid */}
+      {filteredList.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          {filteredList.map((recipe) => {
+            const isFav = favoriteRecipeIds.includes(recipe.id);
+            const isDown = downloadedRecipeIds.includes(recipe.id);
+            const isCreatedByUser = customRecipes.some((c) => c.id === recipe.id);
+            const isPriv = Boolean(recipe.isPrivate);
+
+            return (
+              <div
+                key={recipe.id}
+                className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col group"
+              >
+                {/* Image and Top Badges */}
+                <div className="relative aspect-[4/3] overflow-hidden bg-stone-100 dark:bg-stone-800">
+                  <img
+                    src={recipe.image}
+                    alt={recipe.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+
+                  {/* Privacy Badge on Image */}
+                  <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
+                    {isCreatedByUser ? (
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold backdrop-blur-md shadow-xs flex items-center gap-1.5 ${
+                          isPriv
+                            ? 'bg-stone-900/90 text-amber-300 border border-amber-500/40'
+                            : 'bg-emerald-900/90 text-emerald-300 border border-emerald-500/40'
+                        }`}
+                      >
+                        {isPriv ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
+                        <span>{isPriv ? (isEn ? 'Private' : 'Riêng Tư') : (isEn ? 'Public' : 'Công Khai')}</span>
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-black/60 text-white backdrop-blur-md border border-white/20">
+                        {isEn ? 'Catalog Recipe' : 'Món Bếp Việt'}
+                      </span>
+                    )}
+
+                    {isDown && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-600/90 text-white backdrop-blur-md flex items-center gap-1">
+                        <Download className="w-3 h-3" />
+                        <span>{isEn ? 'Offline Ready' : 'Đã Tải'}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Actions (Heart & Offline Download) */}
+                  <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                    <button
+                      onClick={() => onToggleDownload(recipe.id)}
+                      title={isDown ? 'Đã tải ngoại tuyến' : 'Tải xuống để xem khi không có mạng'}
+                      className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all ${
+                        isDown
+                          ? 'bg-emerald-600 text-white shadow-md'
+                          : 'bg-black/50 text-white hover:bg-black/70'
+                      }`}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      onClick={() => onToggleFavorite(recipe.id)}
+                      className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all ${
+                        isFav
+                          ? 'bg-rose-500 text-white shadow-md'
+                          : 'bg-black/50 text-white hover:bg-black/70'
+                      }`}
+                    >
+                      <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+
+                  {/* Title on lower edge of image */}
+                  <div className="absolute bottom-3 left-3 right-3 text-white">
+                    <h3 className="font-extrabold text-sm sm:text-base leading-snug line-clamp-1 drop-shadow-md">
+                      {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
+                    </h3>
+                    <div className="flex items-center gap-3 text-[11px] text-stone-200 mt-1">
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-amber-400" />
+                        {recipe.cookTimeMinutes}p
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Flame className="w-3 h-3 text-orange-400" />
+                        {recipe.calories} kcal
+                      </span>
+                      <span>·</span>
+                      <span>{recipe.ingredients.length} {isEn ? 'ingr' : 'ng.liệu'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Body Details */}
+                <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                  <p className="text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">
+                    {isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description}
+                  </p>
+
+                  {/* Privacy Toggle Bar for Custom Dishes */}
+                  {isCreatedByUser && (
+                    <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700/80 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs text-stone-700 dark:text-stone-300 font-semibold truncate">
+                        {isPriv ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <span className="truncate">{isEn ? 'Private Mode' : 'Chế độ Riêng tư'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Globe className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span className="truncate">{isEn ? 'Public Mode' : 'Chế độ Công khai'}</span>
+                          </>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          onTogglePrivacy(recipe.id);
+                          notifyPrivacyChange(recipe.title, !isPriv);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
+                          isPriv
+                            ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
+                            : 'bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600 text-stone-800 dark:text-stone-200'
+                        }`}
+                        title={isPriv ? 'Mở quyền công khai cho cộng đồng xem' : 'Chuyển về chỉ mình tôi xem'}
+                      >
+                        {isPriv ? (isEn ? 'Make Public' : 'Đổi Công Khai') : (isEn ? 'Make Private' : 'Đổi Riêng Tư')}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Bottom Actions */}
+                  <div className="pt-2 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
+                    <button
+                      onClick={() => onSelectRecipe(recipe)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1 transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-stone-400" />
+                      <span>{isEn ? 'Detail' : 'Chi Tiết'}</span>
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      {isCreatedByUser && (
+                        <button
+                          onClick={() => setRecipeToDelete(recipe)}
+                          className="p-1.5 rounded-xl text-stone-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                          title="Xóa món này khỏi sổ tay"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => onStartCooking(recipe)}
+                        className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
+                      >
+                        <ChefHat className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Cook' : 'Vào Bếp'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* Empty State */
+        <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-12 text-center max-w-xl mx-auto shadow-xs">
+          <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-4">
+            <BookOpen className="w-8 h-8" />
+          </div>
+
+          <h3 className="text-base font-bold text-stone-800 dark:text-stone-200">
+            {activeTab === 'private'
+              ? (isEn ? 'No private recipes found' : 'Chưa có món ăn Riêng tư nào')
+              : activeTab === 'public'
+              ? (isEn ? 'No public recipes found' : 'Chưa có món ăn Công khai nào')
+              : activeTab === 'favorites'
+              ? (isEn ? 'No favorite recipes bookmarked' : 'Bạn chưa lưu món ăn yêu thích nào')
+              : activeTab === 'offline'
+              ? (isEn ? 'No offline recipes downloaded' : 'Chưa có món ăn nào được tải ngoại tuyến')
+              : (isEn ? 'Your cookbook is empty' : 'Sổ tay công thức của bạn đang trống')}
+          </h3>
+
+          <p className="text-xs text-stone-500 dark:text-stone-400 mt-2 leading-relaxed">
+            {activeTab === 'private'
+              ? 'Lưu lại những món gia truyền độc quyền của bạn để chỉ mình bạn xem và thực hành.'
+              : activeTab === 'public'
+              ? 'Chia sẻ công thức nấu nướng của bạn với cộng đồng Bếp Việt.'
+              : 'Hãy lưu giữ món ăn tâm đắc của bản thân hoặc bấm yêu thích các món ngon trên ứng dụng.'}
+          </p>
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={onOpenCreateRecipe}
+              className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isEn ? 'Add Recipe Now' : 'Thêm Công Thức Ngay'}</span>
+            </button>
+            {activeTab !== 'all' && (
+              <button
+                onClick={() => {
+                  setActiveTab('all');
+                  setSearchTerm('');
+                  setSelectedCategory('all');
+                }}
+                className="px-4 py-2.5 bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 rounded-xl text-xs font-semibold transition-colors"
+              >
+                {isEn ? 'View All Recipes' : 'Xem Tất Cả'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {recipeToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-stone-900 rounded-3xl p-6 max-w-sm w-full border border-stone-200 dark:border-stone-800 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center mb-4">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <h3 className="font-extrabold text-base text-stone-900 dark:text-stone-100">
+              {isEn ? 'Delete Recipe from Vault?' : 'Xóa Món Khỏi Sổ Tay?'}
+            </h3>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-2 leading-relaxed">
+              Bạn có chắc chắn muốn xóa <span className="font-bold text-stone-700 dark:text-stone-200">"{recipeToDelete.title}"</span>? Thao tác này không thể hoàn tác.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2.5">
+              <button
+                onClick={() => setRecipeToDelete(null)}
+                className="px-4 py-2 text-xs font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-xl transition-colors"
+              >
+                Hủy
+              </button>
+              <button
+                onClick={() => {
+                  onDeleteRecipe(recipeToDelete.id);
+                  setRecipeToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors"
+              >
+                Xác Nhận Xóa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
