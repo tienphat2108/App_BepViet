@@ -31,13 +31,17 @@ import {
   Badge,
   LeaderboardUser,
   DishVerificationSubmission,
-  WeightLossMealCombo
+  WeightLossMealCombo,
+  SystemUserAccount,
+  UserRole
 } from './types';
 import { INITIAL_RECIPES } from './data/recipes';
 import { INITIAL_BADGES, INITIAL_CHALLENGES, INITIAL_LEADERBOARD } from './data/gamification';
 import { 
   loadUser, 
   saveUser, 
+  loadSystemUsers,
+  saveSystemUsers,
   loadCustomRecipes, 
   saveCustomRecipes, 
   loadShoppingList, 
@@ -72,12 +76,12 @@ import { AuthModal } from './components/AuthModal';
 import { SettingsModal } from './components/SettingsModal';
 import { PhotoVerificationModal } from './components/PhotoVerificationModal';
 import { AdminDashboard } from './components/AdminDashboard';
-import { AdminLoginModal } from './components/AdminLoginModal';
 import { MyRecipeVault } from './components/MyRecipeVault';
 
 export default function App() {
   // Persistence state
   const [user, setUser] = useState<User>(() => loadUser());
+  const [systemUsers, setSystemUsers] = useState<SystemUserAccount[]>(() => loadSystemUsers());
   const [customRecipes, setCustomRecipes] = useState<Recipe[]>(() => loadCustomRecipes());
   const [shoppingList, setShoppingList] = useState<ShoppingItem[]>(() => loadShoppingList());
   const [reminders, setReminders] = useState<ReminderSettings>(() => loadReminders());
@@ -94,15 +98,10 @@ export default function App() {
     }
   });
 
-  // Admin authentication state
-  const [isAdminSession, setIsAdminSession] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('bepviet_is_admin') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [isOpenAdminLogin, setIsOpenAdminLogin] = useState(false);
+  // Role permissions
+  const isSuperAdmin = user.role === 'super_admin';
+  const isAdminSmall = user.role === 'admin';
+  const hasAdminAccess = isSuperAdmin || isAdminSmall;
 
   // Merge built-in and user-created recipes with offline status
   const allRecipes = useMemo(() => {
@@ -209,6 +208,48 @@ export default function App() {
     }, 60000);
     return () => clearInterval(interval);
   }, [reminders]);
+
+  useEffect(() => {
+    saveSystemUsers(systemUsers);
+  }, [systemUsers]);
+
+  // RBAC Role Assignment Handlers (Super Admin controls all accounts)
+  const handleUpdateUserRole = (userId: string, newRole: UserRole) => {
+    setSystemUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
+    );
+
+    // Synchronize active session if current user is the one being modified
+    const targetUser = systemUsers.find((u) => u.id === userId);
+    if (targetUser && (targetUser.email.toLowerCase() === user.email.toLowerCase() || targetUser.id === user.id)) {
+      setUser((prev) => ({ ...prev, role: newRole }));
+    }
+  };
+
+  const handleToggleUserStatus = (userId: string) => {
+    setSystemUsers((prev) =>
+      prev.map((u) =>
+        u.id === userId ? { ...u, status: u.status === 'active' ? 'suspended' : 'active' } : u
+      )
+    );
+  };
+
+  // Safe hash navigation for #admin
+  useEffect(() => {
+    const handleHash = () => {
+      const hash = window.location.hash.toLowerCase();
+      if (hash === '#admin') {
+        if (hasAdminAccess) {
+          setCurrentTab('admin');
+        } else {
+          setIsOpenAuth(true);
+        }
+      }
+    };
+    handleHash();
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, [hasAdminAccess]);
 
   const t = getTranslation(language);
 
@@ -422,23 +463,7 @@ export default function App() {
     });
   };
 
-  const handleAdminLoginSuccess = (adminInfo: { email: string; name: string }) => {
-    setIsAdminSession(true);
-    try {
-      localStorage.setItem('bepviet_is_admin', 'true');
-    } catch {}
-    setUser((prev) => ({
-      ...prev,
-      role: 'admin',
-    }));
-    setCurrentTab('admin');
-  };
-
   const handleAdminLogout = () => {
-    setIsAdminSession(false);
-    try {
-      localStorage.setItem('bepviet_is_admin', 'false');
-    } catch {}
     setUser((prev) => ({
       ...prev,
       role: 'user',
@@ -528,8 +553,7 @@ export default function App() {
         onOpenAuth={() => setIsOpenAuth(true)}
         onOpenSettings={() => setIsOpenSettings(true)}
         onOpenCreateRecipe={() => setIsOpenCreateRecipe(true)}
-        onOpenAdminLogin={() => setIsOpenAdminLogin(true)}
-        isAdmin={isAdminSession}
+        isAdmin={hasAdminAccess}
         isOffline={isOffline}
         language={language}
         onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
@@ -743,20 +767,41 @@ export default function App() {
         {/* TAB 7: ADMIN CONSOLE */}
         {currentTab === 'admin' && (
           <div className="animate-in fade-in duration-300">
-            <AdminDashboard
-              user={user}
-              allRecipes={allRecipes}
-              submissions={submissions}
-              leaderboard={leaderboard}
-              onApproveSubmission={handleApproveSubmission}
-              onRejectSubmission={handleRejectSubmission}
-              onDeleteRecipe={handleDeleteRecipe}
-              onOpenCreateRecipe={() => setIsOpenCreateRecipe(true)}
-              onSelectRecipeForDetail={setSelectedRecipeForDetail}
-              onRewardUserXP={handleRewardUserXP}
-              onExitAdmin={handleAdminLogout}
-              language={language}
-            />
+            {hasAdminAccess ? (
+              <AdminDashboard
+                user={user}
+                systemUsers={systemUsers}
+                onUpdateUserRole={handleUpdateUserRole}
+                onToggleUserStatus={handleToggleUserStatus}
+                allRecipes={allRecipes}
+                submissions={submissions}
+                leaderboard={leaderboard}
+                onApproveSubmission={handleApproveSubmission}
+                onRejectSubmission={handleRejectSubmission}
+                onDeleteRecipe={handleDeleteRecipe}
+                onOpenCreateRecipe={() => setIsOpenCreateRecipe(true)}
+                onSelectRecipeForDetail={setSelectedRecipeForDetail}
+                onRewardUserXP={handleRewardUserXP}
+                onExitAdmin={handleAdminLogout}
+                language={language}
+              />
+            ) : (
+              <div className="p-12 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 space-y-4">
+                <h3 className="text-lg font-bold text-stone-900 dark:text-stone-100">
+                  Yêu Cầu Quyền Quản Trị Viên
+                </h3>
+                <p className="text-xs text-stone-500 max-w-md mx-auto">
+                  Bạn cần đăng nhập bằng tài khoản Quản Trị Viên (Super Admin hoặc Admin Nhỏ) để truy cập trang này.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsOpenAuth(true)}
+                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md transition-all"
+                >
+                  Đăng Nhập Tài Khoản Quản Trị
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -787,6 +832,20 @@ export default function App() {
             </button>
             <button onClick={() => setCurrentTab('shopping')} className="hover:text-stone-900 dark:hover:text-stone-100">
               {t.navShopping}
+            </button>
+            <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>
+            <button
+              onClick={() => {
+                if (hasAdminAccess) {
+                  setCurrentTab('admin');
+                } else {
+                  setIsOpenAuth(true);
+                }
+              }}
+              className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors font-medium"
+              title="Bảng Quản Trị Hệ Thống"
+            >
+              {isSuperAdmin ? 'Super Admin' : isAdminSmall ? 'Admin Nhỏ' : (language === 'vi' ? 'Quản Trị' : 'Admin Portal')}
             </button>
           </div>
         </div>
@@ -830,7 +889,7 @@ export default function App() {
         />
       )}
 
-      {/* 3. Photo Verification Modal (Must take photo and be approved to receive ranking points) */}
+      {/* 3. Photo Verification Modal */}
       {recipeForVerification && (
         <PhotoVerificationModal
           recipe={recipeForVerification}
@@ -847,6 +906,7 @@ export default function App() {
           user={user}
           onClose={() => setIsOpenCreateRecipe(false)}
           onSaveRecipe={handleSaveCustomRecipe}
+          isAdmin={hasAdminAccess || currentTab === 'admin'}
           language={language}
         />
       )}
@@ -857,6 +917,7 @@ export default function App() {
           user={user}
           onClose={() => setIsOpenAuth(false)}
           onUpdateUser={setUser}
+          onNavigateToAdmin={() => setCurrentTab('admin')}
           language={language}
         />
       )}
@@ -877,14 +938,6 @@ export default function App() {
           onApplySyncedData={handleApplySyncedData}
         />
       )}
-
-      {/* 7. Dedicated Admin Portal Sign In Modal */}
-      <AdminLoginModal
-        isOpen={isOpenAdminLogin}
-        onClose={() => setIsOpenAdminLogin(false)}
-        onAdminLoginSuccess={handleAdminLoginSuccess}
-        language={language}
-      />
     </div>
   );
 }

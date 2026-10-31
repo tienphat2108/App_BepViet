@@ -147,6 +147,22 @@ export interface Challenge {
   daysRemaining: number;
 }
 
+export type UserRole = 'super_admin' | 'admin' | 'user';
+
+export interface SystemUserAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  avatar: string;
+  joinedDate: string;
+  status: 'active' | 'suspended';
+  dishesCooked: number;
+  xpPoints: number;
+  phone?: string;
+  assignedBy?: string;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -163,7 +179,9 @@ export interface User {
   unlockedBadgeIds: string[];
   healthProfile: UserHealthProfile;
   lastActiveDate: string;
-  role?: 'user' | 'admin';
+  role?: UserRole;
+  status?: 'active' | 'suspended';
+  joinedDate?: string;
 }
 
 export interface ShoppingItem {

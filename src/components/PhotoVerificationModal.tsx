@@ -107,17 +107,40 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
     }
   };
 
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [botHoneypot, setBotHoneypot] = useState('');
+
+  const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB Limit
+  const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFileError(null);
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setPhotoUrl(event.target.result as string);
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    // Security Check: MIME type validation
+    if (!ALLOWED_MIME_TYPES.includes(file.type.toLowerCase())) {
+      setFileError('Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP.');
+      return;
     }
+
+    // Security Check: File size limit (5MB)
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setFileError(`Kích thước tệp quá lớn (${(file.size / (1024 * 1024)).toFixed(1)}MB). Giới hạn tối đa là 5MB.`);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      if (event.target?.result) {
+        setPhotoUrl(event.target.result as string);
+        setMode('upload');
+      }
+    };
+    reader.onerror = () => {
+      setFileError('Không thể đọc tệp ảnh. Vui lòng thử lại với ảnh khác.');
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleUsePreset = () => {
@@ -387,6 +410,24 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                       <span>{cameraError}</span>
                     </div>
                   )}
+
+                  {fileError && (
+                    <div className="p-3 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-xl text-xs flex items-center gap-2 border border-rose-200 dark:border-rose-800">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{fileError}</span>
+                    </div>
+                  )}
+
+                  {/* Honeypot field for bot prevention */}
+                  <input
+                    type="text"
+                    value={botHoneypot}
+                    onChange={(e) => setBotHoneypot(e.target.value)}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    className="hidden"
+                  />
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {/* Option 1: Open Camera */}

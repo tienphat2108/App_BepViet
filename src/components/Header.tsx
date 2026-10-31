@@ -9,7 +9,8 @@ import {
   User as UserIcon,
   Plus,
   ShieldCheck,
-  BookOpen
+  BookOpen,
+  Crown
 } from 'lucide-react';
 import { User, Language, ThemeMode } from '../types';
 import { getTranslation } from '../utils/i18n';
@@ -21,7 +22,6 @@ interface HeaderProps {
   onOpenAuth: () => void;
   onOpenSettings: () => void;
   onOpenCreateRecipe: () => void;
-  onOpenAdminLogin: () => void;
   isAdmin: boolean;
   isOffline: boolean;
   language: Language;
@@ -37,7 +37,6 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAuth,
   onOpenSettings,
   onOpenCreateRecipe,
-  onOpenAdminLogin,
   isAdmin,
   isOffline,
   language,
@@ -48,6 +47,10 @@ export const Header: React.FC<HeaderProps> = ({
   const t = getTranslation(language);
   const isEn = language === 'en';
 
+  const isSuperAdmin = user.role === 'super_admin';
+  const isAdminSmall = user.role === 'admin';
+  const hasAdminAccess = isSuperAdmin || isAdminSmall;
+
   const navItems = [
     { id: 'discover', label: t.navDiscover },
     { id: 'my-recipes', label: isEn ? 'My Recipes' : 'Sổ Tay Công Thức' },
@@ -56,7 +59,12 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'shopping', label: t.navShopping },
     { id: 'community', label: t.navCommunity },
     { id: 'challenges', label: t.navChallenges },
-    ...(isAdmin ? [{ id: 'admin', label: isEn ? 'Admin Console' : 'Quản Trị Viên' }] : []),
+    ...(hasAdminAccess ? [{ 
+      id: 'admin', 
+      label: isSuperAdmin 
+        ? (isEn ? 'Super Admin' : 'Super Admin') 
+        : (isEn ? 'Admin Console' : 'Admin Nhỏ') 
+    }] : []),
   ];
 
   return (
@@ -134,23 +142,25 @@ export const Header: React.FC<HeaderProps> = ({
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {/* Admin Portal Button */}
-            {isAdmin ? (
+            {/* Admin Console Access (Only visible when user has authenticated as Super Admin or Admin Nhỏ) */}
+            {hasAdminAccess && (
               <button
                 onClick={() => onSelectTab('admin')}
-                title={isEn ? 'Admin Console' : 'Bảng Điều Khiển Quản Trị'}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-rose-600 text-white hover:bg-rose-700 rounded-lg text-xs font-bold shadow-xs transition-colors"
+                title={isEn ? 'Admin Console' : (isSuperAdmin ? 'Trang Super Admin' : 'Trang Admin Nhỏ')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all ${
+                  currentTab === 'admin'
+                    ? 'ring-2 ring-rose-400 text-white'
+                    : ''
+                } ${
+                  isSuperAdmin 
+                    ? 'bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-700 hover:to-amber-700 text-white'
+                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{isEn ? 'Admin' : 'Quản Trị'}</span>
-              </button>
-            ) : (
-              <button
-                onClick={onOpenAdminLogin}
-                title={isEn ? 'Admin Sign In' : 'Đăng Nhập Quản Trị Viên'}
-                className="p-2 text-stone-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-              >
-                <ShieldCheck className="w-4 h-4" />
+                {isSuperAdmin ? <Crown className="w-3.5 h-3.5 text-amber-200" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">
+                  {isSuperAdmin ? 'Super Admin' : (isEn ? 'Admin' : 'Admin Nhỏ')}
+                </span>
               </button>
             )}
 

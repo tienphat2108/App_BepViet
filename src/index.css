@@ -1,6 +1,69 @@
 @import "tailwindcss";
 
 /* ============================================================
+   DESIGN TOKENS: BẾP VIỆT CULINARY DESIGN SYSTEM
+   Optimized for High-Legibility Kitchen Recipe Reading & Gastronomy UX
+   ============================================================ */
+@theme {
+  /* Typography System */
+  --font-heading: "Fraunces", Georgia, serif;
+  --font-body: "Nunito", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+
+  /* Line Heights for Kitchen Glancing */
+  --leading-recipe-step: 1.75;
+  --leading-recipe-snug: 1.35;
+
+  /* Color Palette: Canvas & Surfaces */
+  --color-canvas-cream: #FAF7F2;
+  --color-canvas-white: #FFFFFF;
+  --color-canvas-muted: #F3EFEA;
+  --color-canvas-dark: #161412;
+  --color-canvas-dark-surface: #211D1A;
+
+  /* Color Palette: High Contrast Typographic Tokens */
+  --color-ink-primary: #1C1917;
+  --color-ink-secondary: #57534E;
+  --color-ink-muted: #78716C;
+  --color-ink-dark-primary: #FAF8F5;
+  --color-ink-dark-secondary: #A8A29E;
+
+  /* Color Palette: Appetite & Action Accents (CTA) */
+  --color-cta-orange: #EA580C;
+  --color-cta-orange-hover: #C2410C;
+  --color-cta-orange-light: #FFEDD5;
+  --color-flame-red: #DC2626;
+  --color-flame-red-hover: #B91C1C;
+  --color-saffron-gold: #D97706;
+  --color-saffron-gold-light: #FEF3C7;
+  --color-fresh-herb: #16A34A;
+  --color-fresh-herb-light: #DCFCE7;
+}
+
+/* Base Reading Setup */
+body {
+  font-family: var(--font-body);
+}
+
+h1, h2, h3, .font-heading {
+  font-family: var(--font-heading);
+}
+
+/* Dedicated Typography Utility for Kitchen Instruction Reading */
+.recipe-step-text {
+  font-family: var(--font-body);
+  font-size: 1.0625rem; /* 17px base for comfortable scanning at distance */
+  line-height: var(--leading-recipe-step);
+  letter-spacing: 0.012em;
+}
+
+.recipe-ingredient-text {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+/* ============================================================
    Custom Themed Scrollbars (Harmonious with Bếp Việt Warm Colors)
    ============================================================ */
 

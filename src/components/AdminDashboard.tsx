@@ -21,7 +21,13 @@ import {
   Check, 
   ChevronRight,
   Filter,
-  CheckSquare
+  CheckSquare,
+  Crown,
+  UserCheck,
+  UserX,
+  UserPlus,
+  ShieldAlert,
+  KeyRound
 } from 'lucide-react';
 import { 
   Recipe, 
@@ -29,13 +35,18 @@ import {
   DishVerificationSubmission, 
   LeaderboardUser, 
   Language, 
-  CuisineZone 
+  CuisineZone,
+  SystemUserAccount,
+  UserRole
 } from '../types';
 import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
 import confetti from 'canvas-confetti';
 
 interface AdminDashboardProps {
   user: User;
+  systemUsers: SystemUserAccount[];
+  onUpdateUserRole: (userId: string, newRole: UserRole) => void;
+  onToggleUserStatus?: (userId: string) => void;
   allRecipes: Recipe[];
   submissions: DishVerificationSubmission[];
   leaderboard: LeaderboardUser[];
@@ -51,6 +62,9 @@ interface AdminDashboardProps {
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
+  systemUsers,
+  onUpdateUserRole,
+  onToggleUserStatus,
   allRecipes,
   submissions,
   leaderboard,
@@ -64,8 +78,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   language,
 }) => {
   const isEn = language === 'en';
+  const isSuperAdmin = user.role === 'super_admin';
+  const isAdminSmall = user.role === 'admin';
 
-  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'recipes' | 'users' | 'analytics'>('verifications');
+  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'recipes' | 'rbac' | 'analytics'>('verifications');
+
+  // RBAC user management filter states
+  const [rbacSearch, setRbacSearch] = useState('');
+  const [rbacRoleFilter, setRbacRoleFilter] = useState<'all' | 'super_admin' | 'admin' | 'user'>('all');
+  const [roleChangeSuccessMessage, setRoleChangeSuccessMessage] = useState<string>('');
   
   // Verification moderation state
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
@@ -120,6 +141,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [allRecipes, recipeSearch, recipeCountryFilter, recipeZoneFilter]);
 
+  // Filtered system users for RBAC management
+  const filteredSystemUsers = useMemo(() => {
+    return systemUsers.filter((u) => {
+      if (rbacRoleFilter !== 'all' && u.role !== rbacRoleFilter) {
+        return false;
+      }
+      if (rbacSearch.trim()) {
+        const q = rbacSearch.toLowerCase();
+        const matchName = u.name.toLowerCase().includes(q);
+        const matchEmail = u.email.toLowerCase().includes(q);
+        const matchPhone = u.phone ? u.phone.includes(q) : false;
+        if (!matchName && !matchEmail && !matchPhone) return false;
+      }
+      return true;
+    });
+  }, [systemUsers, rbacRoleFilter, rbacSearch]);
+
+  const superAdminCount = systemUsers.filter((u) => u.role === 'super_admin').length;
+  const adminSmallCount = systemUsers.filter((u) => u.role === 'admin').length;
+  const standardUserCount = systemUsers.filter((u) => u.role === 'user').length;
+
   // Handle Approve Submission
   const handleConfirmApproval = () => {
     if (!reviewingSubmission) return;
@@ -155,143 +197,162 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="bg-gradient-to-r from-stone-900 via-rose-950 to-stone-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-rose-900/40 relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-rose-600/30 border border-rose-500/50 flex items-center justify-center text-rose-400 shrink-0 shadow-inner">
-              <ShieldCheck className="w-8 h-8" />
+            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-inner ${
+              isSuperAdmin 
+                ? 'bg-rose-600/30 border border-rose-500/50 text-rose-400'
+                : 'bg-indigo-600/30 border border-indigo-500/50 text-indigo-400'
+            }`}>
+              {isSuperAdmin ? <Crown className="w-8 h-8" /> : <ShieldCheck className="w-8 h-8" />}
             </div>
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider">
-                  {isEn ? 'Super Admin Portal' : 'Hệ Thống Quản Trị Viên'}
-                </span>
-                <span className="text-xs text-rose-300">
-                  {isEn ? 'Signed in as' : 'Đăng nhập với tài khoản'} <strong className="text-white">admin@bepviet.vn</strong>
-                </span>
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  {isSuperAdmin ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
+                      <Crown className="w-3 h-3" />
+                      <span>{isEn ? 'Super Admin Portal (Highest Authority)' : 'Quản Trị Viên Tối Cao (Super Admin)'}</span>
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>{isEn ? 'Moderator / Small Admin' : 'Admin Nhỏ (Kiểm Duyệt Viên)'}</span>
+                    </span>
+                  )}
+
+                  <span className="text-xs text-rose-300">
+                    {isEn ? 'Signed in as' : 'Tài khoản:'} <strong className="text-white">{user.name} ({user.email})</strong>
+                  </span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                  {isEn ? 'Culinary Platform Command Center' : 'Bảng Điều Khiển Quản Trị Bếp Việt'}
+                </h1>
+                <p className="mt-1 text-xs sm:text-sm text-stone-300 max-w-2xl leading-relaxed">
+                  {isSuperAdmin
+                    ? 'Bạn đang nắm quyền cao nhất trong hệ thống: Toàn quyền quản trị công thức, kiểm duyệt thành phẩm và phân quyền tất cả tài khoản người dùng.'
+                    : 'Chế độ Admin Nhỏ: Bạn có quyền quản lý công thức quốc tế và kiểm duyệt ảnh thành phẩm của người dùng. (Phần phân quyền tài khoản được bảo mật và ẩn khỏi giao diện này).'}
+                </p>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-                {isEn ? 'Culinary Platform Command Center' : 'Bảng Điều Khiển Quản Trị Bếp Việt'}
-              </h1>
-              <p className="mt-1 text-xs sm:text-sm text-stone-300 max-w-2xl leading-relaxed">
-                {isEn
-                  ? 'Approve user cooking photos to grant ranking points, manage international and Western recipe collections, and oversee community users.'
-                  : 'Kiểm duyệt ảnh chụp món ăn sau khi nấu để chấm điểm và cộng xếp hạng, quản lý toàn diện công thức món ăn phương Tây và các nước, giám sát người dùng.'}
-              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={onOpenCreateRecipe}
+                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{isEn ? 'Add Global Recipe' : 'Thêm Món Mới'}</span>
+              </button>
+              <button
+                onClick={onExitAdmin}
+                className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white rounded-xl text-xs sm:text-sm font-semibold transition-all border border-white/15 flex items-center gap-2"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>{isEn ? 'Back to User View' : 'Quay Lại Giao Diện Người Dùng'}</span>
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={onOpenCreateRecipe}
-              className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{isEn ? 'Add Global Recipe' : 'Thêm Món Mới'}</span>
-            </button>
-            <button
-              onClick={onExitAdmin}
-              className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white rounded-xl text-xs sm:text-sm font-semibold transition-all border border-white/15 flex items-center gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>{isEn ? 'Back to User View' : 'Quay Lại Giao Diện Người Dùng'}</span>
-            </button>
+          {/* Quick Summary Metrics Row */}
+          <div className="mt-6 pt-6 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+              <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+                {isEn ? 'Pending Submissions' : 'Ảnh Chờ Phê Duyệt'}
+              </span>
+              <span className="text-xl sm:text-2xl font-black text-amber-400 mt-1 block tabular-nums">
+                {pendingCount}
+              </span>
+            </div>
+
+            <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+              <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+                {isEn ? 'Total Recipes' : 'Tổng Số Công Thức'}
+              </span>
+              <span className="text-xl sm:text-2xl font-black text-rose-400 mt-1 block tabular-nums">
+                {allRecipes.length}
+              </span>
+            </div>
+
+            <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+              <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+                {isEn ? 'Approved Dishes' : 'Thành Phẩm Đã Duyệt'}
+              </span>
+              <span className="text-xl sm:text-2xl font-black text-emerald-400 mt-1 block tabular-nums">
+                {approvedCount}
+              </span>
+            </div>
+
+            <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+              <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
+                {isSuperAdmin ? 'Tài Khoản Hệ Thống' : 'Thành Viên Xếp Hạng'}
+              </span>
+              <span className="text-xl sm:text-2xl font-black text-sky-400 mt-1 block tabular-nums">
+                {isSuperAdmin ? systemUsers.length : leaderboard.length}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Quick Summary Metrics Row */}
-        <div className="mt-6 pt-6 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
-            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
-              {isEn ? 'Pending Submissions' : 'Ảnh Chờ Phê Duyệt'}
-            </span>
-            <span className="text-xl sm:text-2xl font-black text-amber-400 mt-1 block tabular-nums">
-              {pendingCount}
-            </span>
-          </div>
+        {/* Navigation Sub-Tabs */}
+        <div className="flex items-center gap-2 border-b border-stone-200 dark:border-stone-800 pb-2 overflow-x-auto custom-scrollbar">
+          <button
+            onClick={() => setActiveAdminTab('verifications')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeAdminTab === 'verifications'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <CheckSquare className="w-4 h-4" />
+            <span>{isEn ? 'Cooking Verifications' : 'Duyệt Ảnh Nấu Ăn'}</span>
+            {pendingCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
+                {pendingCount}
+              </span>
+            )}
+          </button>
 
-          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
-            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
-              {isEn ? 'Total Recipes' : 'Tổng Số Công Thức'}
-            </span>
-            <span className="text-xl sm:text-2xl font-black text-rose-400 mt-1 block tabular-nums">
-              {allRecipes.length}
-            </span>
-          </div>
+          <button
+            onClick={() => setActiveAdminTab('recipes')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeAdminTab === 'recipes'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>{isEn ? 'Global Recipe Catalog' : 'Quản Lý Công Thức Quốc Tế'}</span>
+            <span className="text-xs text-stone-400">({allRecipes.length})</span>
+          </button>
 
-          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
-            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
-              {isEn ? 'Approved Dishes' : 'Thành Phẩm Đã Duyệt'}
-            </span>
-            <span className="text-xl sm:text-2xl font-black text-emerald-400 mt-1 block tabular-nums">
-              {approvedCount}
-            </span>
-          </div>
-
-          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
-            <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
-              {isEn ? 'Leaderboard Cooks' : 'Người Dùng Xếp Hạng'}
-            </span>
-            <span className="text-xl sm:text-2xl font-black text-sky-400 mt-1 block tabular-nums">
-              {leaderboard.length}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-2 border-b border-stone-200 dark:border-stone-800 pb-2 overflow-x-auto custom-scrollbar">
-        <button
-          onClick={() => setActiveAdminTab('verifications')}
-          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
-            activeAdminTab === 'verifications'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
-          }`}
-        >
-          <CheckSquare className="w-4 h-4" />
-          <span>{isEn ? 'Cooking Verifications' : 'Duyệt Ảnh Nấu Ăn'}</span>
-          {pendingCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
-              {pendingCount}
-            </span>
+          {/* TAB: Phân Quyền & Quản Lý Người Dùng - CHỈ HIỂN THỊ KHI LÀ SUPER ADMIN (Quyền cao nhất) */}
+          {isSuperAdmin && (
+            <button
+              onClick={() => setActiveAdminTab('rbac')}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+                activeAdminTab === 'rbac'
+                  ? 'bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow-md'
+                  : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border border-rose-300/80 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+              }`}
+            >
+              <Crown className="w-4 h-4 text-amber-300" />
+              <span>{isEn ? 'RBAC & User Permissions' : 'Phân Quyền & Quản Lý Người Dùng'}</span>
+              <span className="px-2 py-0.5 rounded-full bg-black/20 text-amber-200 text-[10px] font-black">
+                {systemUsers.length}
+              </span>
+            </button>
           )}
-        </button>
 
-        <button
-          onClick={() => setActiveAdminTab('recipes')}
-          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
-            activeAdminTab === 'recipes'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>{isEn ? 'Global Recipe Catalog' : 'Quản Lý Công Thức Quốc Tế'}</span>
-          <span className="text-xs text-stone-400">({allRecipes.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveAdminTab('users')}
-          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
-            activeAdminTab === 'users'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>{isEn ? 'Users & Leaderboard' : 'Người Dùng & Bảng Xếp Hạng'}</span>
-        </button>
-
-        <button
-          onClick={() => setActiveAdminTab('analytics')}
-          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
-            activeAdminTab === 'analytics'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          <span>{isEn ? 'System Analytics' : 'Báo Cáo & Thống Kê'}</span>
-        </button>
-      </div>
+          <button
+            onClick={() => setActiveAdminTab('analytics')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeAdminTab === 'analytics'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4" />
+            <span>{isEn ? 'System Analytics' : 'Báo Cáo & Thống Kê'}</span>
+          </button>
+        </div>
 
       {/* TAB CONTENT 1: COOKING PHOTO VERIFICATION MODERATION */}
       {activeAdminTab === 'verifications' && (
@@ -727,6 +788,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold border border-rose-200 dark:border-rose-900">
                           {r.country || 'Việt Nam'}
                         </span>
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
+                          <Globe className="w-3 h-3 text-emerald-500" />
+                          <span>{isEn ? 'Public' : 'Công Khai'}</span>
+                        </span>
                         <span className="text-xs text-stone-400">
                           {r.prepTimeMinutes + r.cookTimeMinutes} phút · {r.calories} kcal · {r.servings} người ăn
                         </span>
@@ -767,77 +832,336 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB CONTENT 3: USERS & LEADERBOARD MODERATION */}
-      {activeAdminTab === 'users' && (
-        <div className="space-y-6">
-          <div className="p-5 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div>
-              <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
-                Bảng Xếp Hạng & Quản Lý Thành Viên
-              </h3>
-              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                Xem bảng thành tích học nấu ăn hàng ngày, cộng điểm thưởng XP hoặc quản trị viên.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-stone-500">
-                Tổng số: {leaderboard.length} thành viên tích cực
-              </span>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs">
-            <div className="divide-y divide-stone-100 dark:divide-stone-800">
-              {leaderboard.map((lb) => (
-                <div
-                  key={lb.name}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors"
-                >
-                  <div className="flex items-center gap-4 min-w-0">
-                    <span className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 flex items-center justify-center text-xs font-black shrink-0">
-                      #{lb.rank}
-                    </span>
-
-                    <img
-                      src={lb.avatar}
-                      alt={lb.name}
-                      className="w-12 h-12 rounded-full object-cover ring-2 ring-stone-200 dark:ring-stone-700 shrink-0"
-                    />
-
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate">
-                          {lb.name}
-                        </h4>
-                        <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
-                          {lb.badgeTitle}
-                        </span>
-                      </div>
-                      <span className="text-xs text-stone-500 block mt-0.5">
-                        {lb.dishesCooked} món đã nấu · Chuỗi {lb.streakDays} ngày · <strong>{lb.xp.toLocaleString()} XP</strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-center">
-                    <button
-                      onClick={() => handleReward(lb.name, 100)}
-                      className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 rounded-lg text-xs font-bold transition-colors"
-                    >
-                      +100 XP Thưởng
-                    </button>
-                    <button
-                      onClick={() => handleReward(lb.name, 300)}
-                      className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-bold transition-colors"
-                    >
-                      +300 XP
-                    </button>
-                  </div>
+      {/* TAB CONTENT 3: RBAC & USER ROLE MANAGEMENT (SUPER ADMIN ONLY) */}
+      {activeAdminTab === 'rbac' && isSuperAdmin && (
+        <div className="space-y-6 animate-in fade-in">
+          {/* Header & Success Alert */}
+          <div className="p-6 bg-gradient-to-r from-stone-900 via-rose-950 to-stone-900 rounded-3xl border border-rose-800/50 text-white shadow-lg space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+                  <Crown className="w-6 h-6" />
                 </div>
-              ))}
+                <div>
+                  <h3 className="text-lg font-black tracking-tight text-white flex items-center gap-2">
+                    <span>Phân Quyền & Quản Lý Toàn Bộ Tài Khoản</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-[10px] font-black uppercase tracking-wider text-white">
+                      Super Admin Exclusive
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-300 mt-0.5 max-w-2xl leading-relaxed">
+                    Tại đây, Quản Trị Viên Tối Cao có thể phân chia và cấp quyền cho tất cả thành viên trong hệ thống: 
+                    <strong> Super Admin</strong> (Toàn quyền), <strong>Admin Nhỏ</strong> (Chỉ vào trang quản lý công thức & duyệt ảnh, không thấy tab phân quyền này), hoặc <strong>Người Dùng</strong> thường.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold text-amber-300 border border-white/10 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Quyền Hạn Cao Nhất</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Role Change Success Notification */}
+            {roleChangeSuccessMessage && (
+              <div className="p-3 bg-emerald-500/20 border border-emerald-500/50 rounded-xl text-xs font-bold text-emerald-200 flex items-center gap-2 animate-in fade-in">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{roleChangeSuccessMessage}</span>
+              </div>
+            )}
+
+            {/* Quick Metrics by Role */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-white/10">
+              <div className="p-3 bg-white/5 rounded-xl border border-white/10">
+                <span className="text-[11px] font-semibold text-stone-400 block">Tổng Tài Khoản</span>
+                <span className="text-xl font-black text-white mt-0.5 block tabular-nums">{systemUsers.length}</span>
+              </div>
+              <div className="p-3 bg-rose-500/10 rounded-xl border border-rose-500/30">
+                <span className="text-[11px] font-semibold text-rose-300 block flex items-center gap-1">
+                  <Crown className="w-3 h-3" />
+                  <span>Super Admin</span>
+                </span>
+                <span className="text-xl font-black text-rose-300 mt-0.5 block tabular-nums">{superAdminCount}</span>
+              </div>
+              <div className="p-3 bg-indigo-500/10 rounded-xl border border-indigo-500/30">
+                <span className="text-[11px] font-semibold text-indigo-300 block flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>Admin Nhỏ</span>
+                </span>
+                <span className="text-xl font-black text-indigo-300 mt-0.5 block tabular-nums">{adminSmallCount}</span>
+              </div>
+              <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/30">
+                <span className="text-[11px] font-semibold text-emerald-300 block">Người Dùng</span>
+                <span className="text-xl font-black text-emerald-300 mt-0.5 block tabular-nums">{standardUserCount}</span>
+              </div>
             </div>
           </div>
+
+          {/* Search & Filter Bar */}
+          <div className="p-4 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-3 top-2.5 w-4 h-4 text-stone-400" />
+              <input
+                type="text"
+                value={rbacSearch}
+                onChange={(e) => setRbacSearch(e.target.value)}
+                placeholder="Tìm theo tên, email hoặc SĐT..."
+                className="w-full pl-9 pr-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+              <span className="text-[11px] font-bold text-stone-400 mr-1 flex items-center gap-1">
+                <Filter className="w-3 h-3" />
+                <span>Lọc vai trò:</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setRbacRoleFilter('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  rbacRoleFilter === 'all'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
+                }`}
+              >
+                Tất cả ({systemUsers.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRbacRoleFilter('super_admin')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
+                  rbacRoleFilter === 'super_admin'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
+                }`}
+              >
+                <Crown className="w-3 h-3 text-amber-400" />
+                <span>Super Admin ({superAdminCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRbacRoleFilter('admin')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
+                  rbacRoleFilter === 'admin'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3" />
+                <span>Admin Nhỏ ({adminSmallCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRbacRoleFilter('user')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  rbacRoleFilter === 'user'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
+                }`}
+              >
+                Người Dùng ({standardUserCount})
+              </button>
+            </div>
+          </div>
+
+          {/* Accounts RBAC Table */}
+          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs">
+            <div className="p-4 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between text-xs text-stone-500 font-bold">
+              <span>Danh Sách Tài Khoản Trong Hệ Thống ({filteredSystemUsers.length} tài khoản)</span>
+              <span>Cấp quyền theo thời gian thực (Real-time RBAC)</span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300 border-b border-stone-200 dark:border-stone-800 uppercase tracking-wider text-[11px]">
+                  <tr>
+                    <th className="py-3 px-4 font-bold">Thành Viên</th>
+                    <th className="py-3 px-4 font-bold">Ngày Tham Gia</th>
+                    <th className="py-3 px-4 font-bold">Hoạt Động</th>
+                    <th className="py-3 px-4 font-bold">Vai Trò Hiện Tại</th>
+                    <th className="py-3 px-4 font-bold text-center">Phân Quyền Hệ Thống</th>
+                    <th className="py-3 px-4 font-bold text-right">Trạng Thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
+                  {filteredSystemUsers.map((acc) => {
+                    const isAccSuperAdmin = acc.role === 'super_admin';
+                    const isAccAdminSmall = acc.role === 'admin';
+                    const isCurrentActiveUser = acc.email === user.email;
+
+                    return (
+                      <tr 
+                        key={acc.id}
+                        className={`hover:bg-stone-50/80 dark:hover:bg-stone-800/40 transition-colors ${
+                          isCurrentActiveUser ? 'bg-amber-50/40 dark:bg-amber-950/20' : ''
+                        }`}
+                      >
+                        {/* 1. Member info */}
+                        <td className="py-4 px-4">
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={acc.avatar}
+                              alt={acc.name}
+                              referrerPolicy="no-referrer"
+                              className="w-10 h-10 rounded-full object-cover ring-2 ring-stone-200 dark:ring-stone-700 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-extrabold text-stone-900 dark:text-stone-100 text-sm">
+                                  {acc.name}
+                                </span>
+                                {isCurrentActiveUser && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-black uppercase">
+                                    Bạn
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-stone-500 block text-[11px] font-mono truncate">
+                                {acc.email}
+                              </span>
+                              {acc.phone && (
+                                <span className="text-stone-400 block text-[10px]">
+                                  SĐT: {acc.phone}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* 2. Joined Date */}
+                        <td className="py-4 px-4 text-stone-600 dark:text-stone-300 text-xs">
+                          <span className="font-medium block">{acc.joinedDate}</span>
+                          <span className="text-[10px] text-stone-400">Cấp bởi: {acc.assignedBy || 'Root'}</span>
+                        </td>
+
+                        {/* 3. Cooking Stats */}
+                        <td className="py-4 px-4 text-stone-600 dark:text-stone-300">
+                          <span className="font-bold text-stone-900 dark:text-stone-100 block">
+                            {acc.dishesCooked} món đã nấu
+                          </span>
+                          <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
+                            {acc.xpPoints.toLocaleString()} XP
+                          </span>
+                        </td>
+
+                        {/* 4. Current Role Badge */}
+                        <td className="py-4 px-4">
+                          {isAccSuperAdmin ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-[11px] shadow-xs">
+                              <Crown className="w-3.5 h-3.5" />
+                              <span>Super Admin</span>
+                            </span>
+                          ) : isAccAdminSmall ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-600 text-white font-bold text-[11px] shadow-xs">
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>Admin Nhỏ</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 font-semibold text-[11px] border border-stone-200 dark:border-stone-700">
+                              <span>Người Dùng</span>
+                            </span>
+                          )}
+                        </td>
+
+                        {/* 5. RBAC Action: Role Assignment Dropdown */}
+                        <td className="py-4 px-4 text-center">
+                          <div className="inline-flex items-center">
+                            <select
+                              value={acc.role}
+                              onChange={(e) => {
+                                const newRole = e.target.value as UserRole;
+                                onUpdateUserRole(acc.id, newRole);
+                                confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 } });
+                                setRoleChangeSuccessMessage(
+                                  `Đã cập nhật vai trò của "${acc.name}" thành: ${
+                                    newRole === 'super_admin'
+                                      ? 'Quản Trị Viên Tối Cao (Super Admin)'
+                                      : newRole === 'admin'
+                                      ? 'Admin Nhỏ (Kiểm Duyệt)'
+                                      : 'Người Dùng Tiêu Chuẩn'
+                                  }`
+                                );
+                                setTimeout(() => setRoleChangeSuccessMessage(''), 4000);
+                              }}
+                              className={`px-3 py-1.5 text-xs font-bold rounded-xl border focus:outline-none transition-all cursor-pointer ${
+                                isAccSuperAdmin
+                                  ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-800'
+                                  : isAccAdminSmall
+                                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800'
+                                  : 'bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700'
+                              }`}
+                            >
+                              <option value="super_admin">👑 Cấp quyền: Super Admin</option>
+                              <option value="admin">🛡️ Cấp quyền: Admin Nhỏ (Kiểm duyệt)</option>
+                              <option value="user">👨‍🍳 Chuyển thành: Người Dùng</option>
+                            </select>
+                          </div>
+                        </td>
+
+                        {/* 6. Status and Actions */}
+                        <td className="py-4 px-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onToggleUserStatus) onToggleUserStatus(acc.id);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                                acc.status === 'active'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                  : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                              }`}
+                            >
+                              {acc.status === 'active' ? 'Hoạt Động' : 'Tạm Khóa'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleReward(acc.name, 100)}
+                              title="Tặng 100 XP"
+                              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-bold"
+                            >
+                              +100 XP
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Warning if non-super-admin tries to access RBAC */}
+      {activeAdminTab === 'rbac' && !isSuperAdmin && (
+        <div className="p-8 bg-rose-50 dark:bg-rose-950/50 rounded-3xl border border-rose-300 dark:border-rose-900 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-rose-600 text-white flex items-center justify-center mx-auto shadow-md">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-rose-950 dark:text-rose-100">
+              Khu Vực Phân Quyền Hạn Chế
+            </h3>
+            <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 max-w-md mx-auto">
+              Chỉ Quản Trị Viên Tối Cao (Super Admin) mới có quyền xem và phân quyền các tài khoản người dùng trong hệ thống. Tài khoản Admin Nhỏ của bạn không có thẩm quyền này.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveAdminTab('verifications')}
+            className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold"
+          >
+            Quay Về Trang Kiểm Duyệt Món
+          </button>
         </div>
       )}
 

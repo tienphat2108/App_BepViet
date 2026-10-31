@@ -15,6 +15,7 @@ interface CreateRecipeModalProps {
   user: User;
   onClose: () => void;
   onSaveRecipe: (recipe: Recipe) => void;
+  isAdmin?: boolean;
   language: Language;
 }
 
@@ -22,9 +23,11 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   user,
   onClose,
   onSaveRecipe,
+  isAdmin = false,
   language,
 }) => {
   const isEn = language === 'en';
+  const isAdministrator = isAdmin || user.role === 'admin';
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -77,42 +80,72 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     setSteps(next);
   };
 
+  const [honeypot, setHoneypot] = useState('');
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Item 13: Chặn bot bằng honeypot
+    if (honeypot) return;
+
     if (!title.trim()) return;
 
+    const finalIsPrivate = isAdministrator ? false : isPrivate;
+
+    // Item 7 & 15: Kiểm tra input, sanitize và cắt giảm độ dài tối đa chống payload bất thường
+    const cleanTitle = title.trim().slice(0, 120);
+    const cleanDesc = description.trim().slice(0, 800) || 'Món ngon tự làm thơm ngon bổ dưỡng.';
+
+    const safeIngredients = ingredients
+      .map((i) => ({
+        name: i.name.trim().slice(0, 80),
+        amount: i.amount.trim().slice(0, 30),
+        unit: i.unit.trim().slice(0, 30),
+        aisle: i.aisle,
+      }))
+      .filter((i) => i.name.length > 0);
+
+    const safeSteps = steps
+      .map((s, idx) => ({
+        stepNumber: idx + 1,
+        instruction: s.instruction.trim().slice(0, 600),
+        instructionEn: s.instructionEn ? s.instructionEn.trim().slice(0, 600) : '',
+        timerSeconds: Math.min(Math.max(Number(s.timerSeconds) || 300, 30), 7200),
+      }))
+      .filter((s) => s.instruction.length > 0);
+
+    // Item 9: Chặn sửa Field (Protected Fields: ID độc nhất, Author thông tin cố định từ session, likesCount an toàn)
     const newRecipe: Recipe = {
-      id: `custom-recipe-${Date.now()}`,
-      title: title.trim(),
-      titleEn: title.trim(),
-      description: description.trim() || 'Món ngon tự làm thơm ngon bổ dưỡng.',
-      descriptionEn: description.trim() || 'Delicious homemade recipe.',
+      id: `custom-recipe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: cleanTitle,
+      titleEn: cleanTitle,
+      description: cleanDesc,
+      descriptionEn: cleanDesc,
       category,
       mealTime: 'trua',
-      prepTimeMinutes: Number(prepTime),
-      cookTimeMinutes: Number(cookTime),
-      servings: Number(servings),
-      calories: Number(calories),
+      prepTimeMinutes: Math.min(Math.max(Number(prepTime) || 15, 1), 300),
+      cookTimeMinutes: Math.min(Math.max(Number(cookTime) || 20, 1), 480),
+      servings: Math.min(Math.max(Number(servings) || 4, 1), 50),
+      calories: Math.min(Math.max(Number(calories) || 300, 10), 3000),
       protein: 20,
       carbs: 15,
       fat: 10,
       difficulty,
       region,
       image,
-      ingredients: ingredients.filter((i) => i.name.trim()),
-      steps: steps.filter((s) => s.instruction.trim()),
+      ingredients: safeIngredients,
+      steps: safeSteps,
       author: {
-        name: user.name,
+        name: isAdministrator ? 'Ban Quản Trị Bếp Việt' : user.name,
         avatar: user.avatar,
         isVerified: true,
-        badgeTitle: 'Đầu Bếp Thành Viên',
+        badgeTitle: isAdministrator ? 'Quản Trị Viên Hệ Thống' : 'Đầu Bếp Thành Viên',
       },
-      likesCount: 1,
-      isPrivate,
-      isCommunityShared: !isPrivate,
+      likesCount: isAdministrator ? 25 : 1,
+      isPrivate: finalIsPrivate,
+      isCommunityShared: !finalIsPrivate,
       comments: [],
       isCustom: true,
-      tags: isPrivate ? ['tự nấu', category, 'riêng tư'] : ['tự nấu', category, 'cộng đồng'],
+      tags: finalIsPrivate ? ['tự nấu', category, 'riêng tư'] : ['tự nấu', category, 'cộng đồng', 'công khai'],
     };
 
     onSaveRecipe(newRecipe);
@@ -146,127 +179,109 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 sm:p-8 flex-1 overflow-y-auto space-y-6">
-          {/* Privacy Visibility Switcher */}
-          <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 space-y-2">
-            <label className="block text-xs font-bold text-stone-700 dark:text-stone-300">
-              Quyền Riêng Tư Công Thức
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setIsPrivate(false)}
-                className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 ${
-                  !isPrivate
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-1 ring-amber-500'
-                    : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700'
-                }`}
-              >
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                  !isPrivate ? 'bg-amber-500 text-white' : 'bg-stone-100 dark:bg-stone-700 text-stone-500'
-                }`}>
-                  <Globe className="w-4 h-4" />
+          {/* Honeypot field for bot prevention */}
+          <input
+            type="text"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="hidden"
+          />
+          {/* Privacy & Visibility Settings */}
+          {isAdministrator ? (
+            /* Admin Mode: Always Public Status Banner - No Private Option Needed */
+            <div className="p-4 bg-emerald-50/90 dark:bg-emerald-950/40 rounded-2xl border border-emerald-300 dark:border-emerald-800/80 flex items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <Globe className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block">
-                    Công Khai (Cộng Đồng)
-                  </span>
-                  <span className="text-[11px] text-stone-500 block leading-tight mt-0.5">
-                    Mọi người có thể xem và nấu thử công thức của bạn.
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsPrivate(true)}
-                className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 ${
-                  isPrivate
-                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 ring-1 ring-rose-500'
-                    : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700'
-                }`}
-              >
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                  isPrivate ? 'bg-rose-600 text-white' : 'bg-stone-100 dark:bg-stone-700 text-stone-500'
-                }`}>
-                  <Lock className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block">
-                    Riêng Tư (Chỉ Mình Tôi)
-                  </span>
-                  <span className="text-[11px] text-stone-500 block leading-tight mt-0.5">
-                    Chỉ lưu cho bản thân trong sổ tay bếp, ẩn khỏi cộng đồng.
-                  </span>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* Privacy & Visibility Settings (Công khai / Riêng tư) */}
-          <div className="bg-stone-50 dark:bg-stone-800/80 p-4 rounded-2xl border border-stone-200 dark:border-stone-700">
-            <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-2 uppercase tracking-wider">
-              {isEn ? 'Visibility & Privacy Setting' : 'Chế Độ Hiển Thị & Quyền Riêng Tư'}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Option Private */}
-              <div
-                onClick={() => setIsPrivate(true)}
-                className={`cursor-pointer p-3.5 rounded-xl border-2 transition-all flex items-start gap-3 ${
-                  isPrivate
-                    ? 'bg-amber-500/10 border-amber-600 dark:border-amber-500 shadow-xs'
-                    : 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                }`}
-              >
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                  isPrivate ? 'bg-amber-600 text-white' : 'bg-stone-100 dark:bg-stone-700 text-stone-500'
-                }`}>
-                  <Lock className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-stone-900 dark:text-stone-100">
-                      {isEn ? 'Private (Only Me)' : 'Riêng Tư (Chỉ mình tôi)'}
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs sm:text-sm font-extrabold text-emerald-950 dark:text-emerald-100">
+                      {isEn ? 'Status: Public (Community & Entire Platform)' : 'Trạng Thái: Công Khai (Toàn Hệ Thống Bếp Việt)'}
                     </span>
-                    {isPrivate && <Check className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">
+                      {isEn ? 'Admin Always Public' : 'Luôn Công Khai'}
+                    </span>
                   </div>
-                  <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-1 leading-snug">
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5 leading-snug">
                     {isEn
-                      ? 'Saved only in your personal recipe vault. Hidden from public search & feeds.'
-                      : 'Lưu độc quyền trong Sổ Tay Cá Nhân của bạn. Người khác không thể thấy món này.'}
+                      ? 'Recipes created in Admin are permanently public and accessible to all users.'
+                      : 'Công thức tạo từ Admin luôn hiển thị trạng thái công khai cho toàn bộ người dùng, không cần để riêng tư.'}
                   </p>
                 </div>
               </div>
 
-              {/* Option Public */}
-              <div
-                onClick={() => setIsPrivate(false)}
-                className={`cursor-pointer p-3.5 rounded-xl border-2 transition-all flex items-start gap-3 ${
-                  !isPrivate
-                    ? 'bg-emerald-500/10 border-emerald-600 dark:border-emerald-500 shadow-xs'
-                    : 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-700 hover:border-stone-300 dark:hover:border-stone-600'
-                }`}
-              >
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                  !isPrivate ? 'bg-emerald-600 text-white' : 'bg-stone-100 dark:bg-stone-700 text-stone-500'
-                }`}>
-                  <Globe className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-stone-900 dark:text-stone-100">
-                      {isEn ? 'Public (Community)' : 'Công Khai (Cộng đồng)'}
-                    </span>
-                    {!isPrivate && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
-                  </div>
-                  <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-1 leading-snug">
-                    {isEn
-                      ? 'Share with the community. Everyone can discover, cook and learn.'
-                      : 'Chia sẻ công thức lên Bếp Việt để mọi người cùng học hỏi và nấu thử.'}
-                  </p>
-                </div>
+              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 shadow-xs">
+                <Check className="w-4 h-4" />
+                <span>{isEn ? 'Public' : 'Công Khai'}</span>
               </div>
             </div>
-          </div>
+          ) : (
+            /* Regular User Mode: Single Clean Privacy Selector for Personal Vault */
+            <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 space-y-2">
+              <label className="block text-xs font-bold text-stone-700 dark:text-stone-300">
+                {isEn ? 'Recipe Visibility' : 'Quyền Riêng Tư Công Thức'}
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPrivate(false)}
+                  className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 ${
+                    !isPrivate
+                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-1 ring-amber-500 shadow-xs'
+                      : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 hover:border-stone-300'
+                  }`}
+                >
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    !isPrivate ? 'bg-amber-500 text-white' : 'bg-stone-100 dark:bg-stone-700 text-stone-500'
+                  }`}>
+                    <Globe className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block">
+                        {isEn ? 'Public (Community)' : 'Công Khai (Cộng Đồng)'}
+                      </span>
+                      {!isPrivate && <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
+                    </div>
+                    <span className="text-[11px] text-stone-500 block leading-tight mt-0.5">
+                      {isEn ? 'Everyone can discover and cook your recipe.' : 'Mọi người có thể xem và nấu thử công thức của bạn.'}
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPrivate(true)}
+                  className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 ${
+                    isPrivate
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 ring-1 ring-rose-500 shadow-xs'
+                      : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 hover:border-stone-300'
+                  }`}
+                >
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    isPrivate ? 'bg-rose-600 text-white' : 'bg-stone-100 dark:bg-stone-700 text-stone-500'
+                  }`}>
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block">
+                        {isEn ? 'Private (Only Me)' : 'Riêng Tư (Chỉ Mình Tôi)'}
+                      </span>
+                      {isPrivate && <Check className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />}
+                    </div>
+                    <span className="text-[11px] text-stone-500 block leading-tight mt-0.5">
+                      {isEn ? 'Only saved in your personal notebook, hidden from others.' : 'Chỉ lưu cho bản thân trong sổ tay bếp, ẩn khỏi cộng đồng.'}
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Title & Category */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

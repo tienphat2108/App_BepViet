@@ -7,6 +7,8 @@ import {
   Language,
   ThemeMode,
   DishVerificationSubmission,
+  SystemUserAccount,
+  UserRole,
 } from '../types';
 import { INITIAL_RECIPES } from '../data/recipes';
 import { DEFAULT_HEALTH_PROFILE } from '../utils/nutrition';
@@ -14,6 +16,7 @@ import { generateDailyMealPlan } from '../utils/mealRandomizer';
 
 const STORAGE_KEYS = {
   USER: 'bepviet_user_v1',
+  SYSTEM_USERS: 'bepviet_system_users_v1',
   CUSTOM_RECIPES: 'bepviet_custom_recipes_v1',
   SHOPPING_LIST: 'bepviet_shopping_list_v1',
   MEAL_PLAN: 'bepviet_meal_plan_v1',
@@ -38,6 +41,7 @@ export const INITIAL_USER: User = {
   unlockedBadgeIds: ['badge-novice', 'badge-braise-master', 'badge-streak-7'],
   healthProfile: DEFAULT_HEALTH_PROFILE,
   lastActiveDate: new Date().toISOString().split('T')[0],
+  role: 'super_admin',
 };
 
 export const DEFAULT_REMINDERS: ReminderSettings = {
@@ -435,3 +439,123 @@ export function restoreSyncDataBundle(bundleJson: string): SyncDataBundle | null
   }
   return null;
 }
+
+// ============================================================
+// SYSTEM USERS & ROLE-BASED ACCESS CONTROL (RBAC) STORAGE
+// ============================================================
+
+export const INITIAL_SYSTEM_USERS: SystemUserAccount[] = [
+  {
+    id: 'user-superadmin',
+    name: 'Quản Trị Viên Tối Cao (Super Admin)',
+    email: 'admin@bepviet.vn',
+    role: 'super_admin', // Quyền tối cao: Có toàn quyền + xem và quản lý tab Phân Quyền
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+    joinedDate: '01/01/2026',
+    status: 'active',
+    dishesCooked: 52,
+    xpPoints: 4850,
+    phone: '0901 888 999',
+    assignedBy: 'System Root',
+  },
+  {
+    id: 'user-mod',
+    name: 'Bếp Trưởng Kiểm Duyệt (Admin Nhỏ)',
+    email: 'mod@bepviet.vn',
+    role: 'admin', // Admin nhỏ: Chỉ được quản lý công thức & duyệt ảnh, KHÔNG thấy tab Phân quyền
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
+    joinedDate: '15/01/2026',
+    status: 'active',
+    dishesCooked: 38,
+    xpPoints: 3120,
+    phone: '0903 555 777',
+    assignedBy: 'admin@bepviet.vn',
+  },
+  {
+    id: 'user_default',
+    name: 'Đầu Bếp Gia Đình',
+    email: 'roghe2021@gmail.com',
+    role: 'super_admin', // Default active user set to super_admin so user can test all features right away
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+    joinedDate: '10/02/2026',
+    status: 'active',
+    dishesCooked: 22,
+    xpPoints: 1820,
+    phone: '0912 345 678',
+    assignedBy: 'admin@bepviet.vn',
+  },
+  {
+    id: 'user-chef',
+    name: 'Bếp Trưởng Gia Đình',
+    email: 'chef@bepviet.vn',
+    role: 'user', // Người dùng tiêu chuẩn
+    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
+    joinedDate: '18/02/2026',
+    status: 'active',
+    dishesCooked: 14,
+    xpPoints: 950,
+    phone: '0988 123 456',
+    assignedBy: 'admin@bepviet.vn',
+  },
+  {
+    id: 'user-mai',
+    name: 'Cô Mai Hà Nội',
+    email: 'mai.cuisine@gmail.com',
+    role: 'user',
+    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
+    joinedDate: '25/02/2026',
+    status: 'active',
+    dishesCooked: 29,
+    xpPoints: 2450,
+    phone: '0934 666 888',
+    assignedBy: 'admin@bepviet.vn',
+  },
+  {
+    id: 'user-hoanganh',
+    name: 'Bếp Nhà Hoàng Anh',
+    email: 'hoanganh@bepviet.vn',
+    role: 'admin', // Admin nhỏ thứ 2
+    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
+    joinedDate: '01/03/2026',
+    status: 'active',
+    dishesCooked: 31,
+    xpPoints: 2680,
+    phone: '0977 444 222',
+    assignedBy: 'admin@bepviet.vn',
+  },
+  {
+    id: 'user-minhkwan',
+    name: 'Minh Kwan Masterchef',
+    email: 'minhkwan@bepviet.vn',
+    role: 'user',
+    avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80',
+    joinedDate: '15/03/2026',
+    status: 'active',
+    dishesCooked: 19,
+    xpPoints: 1530,
+    phone: '0918 999 111',
+    assignedBy: 'admin@bepviet.vn',
+  },
+];
+
+export function loadSystemUsers(): SystemUserAccount[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) {
+    console.warn('Failed reading system users from storage', e);
+  }
+  return INITIAL_SYSTEM_USERS;
+}
+
+export function saveSystemUsers(users: SystemUserAccount[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(users));
+  } catch (e) {
+    console.warn('Failed saving system users', e);
+  }
+}
+
