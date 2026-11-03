@@ -47,6 +47,7 @@ interface AdminDashboardProps {
   systemUsers: SystemUserAccount[];
   onUpdateUserRole: (userId: string, newRole: UserRole) => void;
   onToggleUserStatus?: (userId: string) => void;
+  onDeleteUserAccount?: (userId: string) => void;
   allRecipes: Recipe[];
   submissions: DishVerificationSubmission[];
   leaderboard: LeaderboardUser[];
@@ -65,6 +66,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   systemUsers,
   onUpdateUserRole,
   onToggleUserStatus,
+  onDeleteUserAccount,
   allRecipes,
   submissions,
   leaderboard,
@@ -87,6 +89,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [rbacSearch, setRbacSearch] = useState('');
   const [rbacRoleFilter, setRbacRoleFilter] = useState<'all' | 'super_admin' | 'admin' | 'user'>('all');
   const [roleChangeSuccessMessage, setRoleChangeSuccessMessage] = useState<string>('');
+  const [accountToDelete, setAccountToDelete] = useState<SystemUserAccount | null>(null);
   
   // Verification moderation state
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
@@ -986,14 +989,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="py-3 px-4 font-bold">Hoạt Động</th>
                     <th className="py-3 px-4 font-bold">Vai Trò Hiện Tại</th>
                     <th className="py-3 px-4 font-bold text-center">Phân Quyền Hệ Thống</th>
-                    <th className="py-3 px-4 font-bold text-right">Trạng Thái</th>
+                    <th className="py-3 px-4 font-bold text-right">Trạng Thái & Thao Tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                   {filteredSystemUsers.map((acc) => {
                     const isAccSuperAdmin = acc.role === 'super_admin';
                     const isAccAdminSmall = acc.role === 'admin';
-                    const isCurrentActiveUser = acc.email === user.email;
+                    const isCurrentActiveUser = acc.email.toLowerCase() === user.email.toLowerCase() || acc.id === user.id;
 
                     return (
                       <tr 
@@ -1104,9 +1107,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </div>
                         </td>
 
-                        {/* 6. Status and Actions */}
+                        {/* 6. Status and Actions (Including Super Admin Delete) */}
                         <td className="py-4 px-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => {
@@ -1117,6 +1120,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                                   : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
                               }`}
+                              title={acc.status === 'active' ? 'Nhấn để tạm khóa' : 'Nhấn để kích hoạt'}
                             >
                               {acc.status === 'active' ? 'Hoạt Động' : 'Tạm Khóa'}
                             </button>
@@ -1129,6 +1133,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             >
                               +100 XP
                             </button>
+
+                            {/* Super Admin Delete Action: Can delete User and Admin Nhỏ */}
+                            {isSuperAdmin && (
+                              isCurrentActiveUser ? (
+                                <span 
+                                  className="p-1.5 text-stone-300 dark:text-stone-600 cursor-not-allowed inline-block" 
+                                  title="Không thể tự xóa chính tài khoản đang đăng nhập"
+                                >
+                                  <Trash2 className="w-4 h-4 opacity-30" />
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setAccountToDelete(acc)}
+                                  className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
+                                  title={
+                                    acc.role === 'admin'
+                                      ? `Xóa quyền & tài khoản Admin Nhỏ: ${acc.name}`
+                                      : `Xóa tài khoản người dùng: ${acc.name}`
+                                  }
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1229,6 +1258,111 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <span>Phiên bản 2026.1</span>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Account Confirmation Modal (Super Admin Exclusive) */}
+      {accountToDelete && (
+        <div 
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccountToDelete(null);
+          }}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-stone-900 w-full max-w-md rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 space-y-5 animate-in zoom-in-95 duration-200"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
+                  {accountToDelete.role === 'admin' 
+                    ? 'Xác Nhận Xóa Admin Nhỏ'
+                    : 'Xác Nhận Xóa Người Dùng'}
+                </h3>
+                <span className="text-xs text-stone-500">
+                  Hành động quản trị cấp cao của Super Admin
+                </span>
+              </div>
+            </div>
+
+            {/* Target Account Preview */}
+            <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200 dark:border-stone-700/80 flex items-center gap-3.5">
+              <img
+                src={accountToDelete.avatar}
+                alt={accountToDelete.name}
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-2xl object-cover ring-2 ring-stone-200 dark:ring-stone-700 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-sm text-stone-900 dark:text-stone-100 truncate">
+                    {accountToDelete.name}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                    accountToDelete.role === 'admin'
+                      ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300'
+                      : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
+                  }`}>
+                    {accountToDelete.role === 'admin' ? 'Admin Nhỏ' : 'Người Dùng'}
+                  </span>
+                </div>
+                <span className="text-xs text-stone-500 block truncate font-mono mt-0.5">
+                  {accountToDelete.email}
+                </span>
+                {accountToDelete.phone && (
+                  <span className="text-[11px] text-stone-400 block mt-0.5">
+                    SĐT: {accountToDelete.phone}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Warning Message */}
+            <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-2xl border border-rose-200 dark:border-rose-900/50 text-xs text-rose-800 dark:text-rose-200 leading-relaxed space-y-1">
+              <p className="font-bold flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>Cảnh báo xóa vĩnh viễn</span>
+              </p>
+              <p>
+                Tài khoản <strong>{accountToDelete.name}</strong> sẽ bị xóa hoàn toàn khỏi hệ thống Bếp Việt. 
+                {accountToDelete.role === 'admin' 
+                  ? ' Quyền kiểm duyệt món ăn và truy cập trang Admin sẽ bị hủy bỏ ngay lập tức.' 
+                  : ' Lịch sử và thông tin tài khoản sẽ không thể phục hồi.'}
+              </p>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAccountToDelete(null)}
+                className="px-4 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Hủy Bỏ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteUserAccount && accountToDelete) {
+                    const name = accountToDelete.name;
+                    const roleTitle = accountToDelete.role === 'admin' ? 'Admin Nhỏ' : 'Người Dùng';
+                    onDeleteUserAccount(accountToDelete.id);
+                    setAccountToDelete(null);
+                    setRoleChangeSuccessMessage(`Đã xóa vĩnh viễn tài khoản "${name}" (${roleTitle}) khỏi hệ thống!`);
+                    setTimeout(() => setRoleChangeSuccessMessage(''), 4000);
+                  }
+                }}
+                className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Xác Nhận Xóa</span>
+              </button>
             </div>
           </div>
         </div>

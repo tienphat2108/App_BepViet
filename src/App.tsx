@@ -234,6 +234,22 @@ export default function App() {
     );
   };
 
+  const handleDeleteUserAccount = (userId: string) => {
+    if (user.role !== 'super_admin') {
+      return;
+    }
+
+    const target = systemUsers.find((u) => u.id === userId);
+    if (!target) return;
+
+    // Safety: Cannot delete current logged-in user
+    if (target.email.toLowerCase() === user.email.toLowerCase() || target.id === user.id) {
+      return;
+    }
+
+    setSystemUsers((prev) => prev.filter((u) => u.id !== userId));
+  };
+
   // Safe hash navigation for #admin
   useEffect(() => {
     const handleHash = () => {
@@ -773,6 +789,7 @@ export default function App() {
                 systemUsers={systemUsers}
                 onUpdateUserRole={handleUpdateUserRole}
                 onToggleUserStatus={handleToggleUserStatus}
+                onDeleteUserAccount={handleDeleteUserAccount}
                 allRecipes={allRecipes}
                 submissions={submissions}
                 leaderboard={leaderboard}
