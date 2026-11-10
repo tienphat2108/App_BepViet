@@ -19,6 +19,10 @@ import {
 } from 'lucide-react';
 import { Recipe, Language, ShoppingItem, RecipeComment } from '../types';
 import { getTranslation } from '../utils/i18n';
+import { localImageSrcSet } from '../assets/images';
+import { scaleAmount, scaleFactor } from '../utils/servings';
+
+import { useModalA11y } from '../hooks/useModalA11y';
 
 interface RecipeDetailModalProps {
   recipe: Recipe;
@@ -33,6 +37,7 @@ interface RecipeDetailModalProps {
   onAddAllIngredientsToShopping: (items: ShoppingItem[]) => void;
   onAddComment: (recipeId: string, comment: RecipeComment) => void;
   language: Language;
+  defaultServings?: number;
 }
 
 export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
@@ -48,7 +53,10 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onAddAllIngredientsToShopping,
   onAddComment,
   language,
+  defaultServings,
 }) => {
+  useModalA11y(true, onClose);
+
   const t = getTranslation(language);
   const isEn = language === 'en';
 
@@ -58,6 +66,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [commentText, setCommentText] = useState('');
   const [commentRating, setCommentRating] = useState(5);
   const [addedAllSuccess, setAddedAllSuccess] = useState(false);
+  const [servings, setServings] = useState(() => Math.min(12, Math.max(1, defaultServings ?? recipe.servings)));
+  const factor = scaleFactor(servings, recipe.servings);
+  const scaled = (amount: string) => scaleAmount(amount, factor);
 
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
   const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
@@ -88,7 +99,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       id: `shop-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       name: ing.name,
       nameEn: ing.nameEn,
-      quantity: `${ing.amount} ${ing.unit}`,
+      quantity: `${scaled(ing.amount)} ${ing.unit}`,
       aisle: ing.aisle,
       checked: false,
       recipeOrigin: recipe.title,
@@ -115,8 +126,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white dark:bg-stone-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
+      <div role="dialog" aria-modal="true" aria-label="Chi tiết công thức" className="bg-white dark:bg-stone-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Top Bar */}
         <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-stone-900 overflow-hidden shrink-0">
           {recipe.videoPreviewUrl && isPlayingVideo ? (
@@ -128,8 +139,10 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               className="w-full h-full object-cover"
             />
           ) : (
-            <img
+            <img loading="eager" decoding="async"
               src={recipe.image}
+              srcSet={localImageSrcSet(recipe.image)}
+              sizes="(min-width: 896px) 896px, 100vw"
               alt={title}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover opacity-90"
@@ -237,12 +250,21 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
         )}
 
         {/* Modal Scrollable Body */}
-        <div className="p-6 sm:p-8 flex-1 overflow-y-auto space-y-8">
+        <div className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-8">
           {/* Description & Macro Strip */}
           <div>
             <p className="text-stone-700 dark:text-stone-300 text-sm sm:text-base leading-relaxed">
               {description}
             </p>
+
+            {recipe.source?.catalog === 'shared' && (
+              <div className="mt-3 space-y-1 text-xs text-stone-600 dark:text-stone-300 break-words">
+                <a href={recipe.source.url} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-10 items-center underline underline-offset-2">
+                  {isEn ? 'Recipe source: TheMealDB' : 'Nguồn công thức: TheMealDB'}
+                </a>
+                <p>{isEn ? 'Nutrition per serving, entered during review: ' : 'Dinh dưỡng mỗi khẩu phần, nhập khi duyệt: '}{recipe.source.nutritionReference}</p>
+              </div>
+            )}
 
             {/* Nutrition Macro Strip */}
             <div className="mt-4 grid grid-cols-4 gap-2.5 p-3.5 bg-stone-50 dark:bg-stone-800/80 rounded-2xl text-center">
@@ -279,19 +301,46 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
                 <span>{t.ingredientsHeader}</span>
-                <span className="text-xs font-normal text-stone-500">
-                  ({recipe.servings} khẩu phần)
-                </span>
               </h3>
 
-              <button
-                onClick={handleAddAllIngredients}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors flex items-center gap-1.5"
-              >
-                {addedAllSuccess ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-                <span>{addedAllSuccess ? 'Đã thêm vào đi chợ!' : 'Thêm tất cả vào đi chợ'}</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 px-1.5 py-1 rounded-xl bg-stone-100 dark:bg-stone-800" role="group" aria-label={isEn ? 'Servings' : 'Số người ăn'}>
+                  <button
+                    type="button"
+                    onClick={() => setServings((prev) => Math.max(1, prev - 1))}
+                    aria-label={isEn ? 'Fewer servings' : 'Giảm số người ăn'}
+                    className="w-8 h-8 rounded-lg bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-100 font-black shadow-xs"
+                  >
+                    −
+                  </button>
+                  <span className="min-w-14 text-center text-xs font-black tabular-nums text-stone-800 dark:text-stone-100">
+                    {servings} {isEn ? 'servings' : 'người'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setServings((prev) => Math.min(12, prev + 1))}
+                    aria-label={isEn ? 'More servings' : 'Tăng số người ăn'}
+                    className="w-8 h-8 rounded-lg bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-100 font-black shadow-xs"
+                  >
+                    +
+                  </button>
+                </div>
+                <button
+                  onClick={handleAddAllIngredients}
+                  className="px-3.5 min-h-10 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors flex items-center gap-1.5"
+                >
+                  {addedAllSuccess ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
+                  <span>{addedAllSuccess ? (isEn ? 'Added to grocery!' : 'Đã thêm vào đi chợ!') : isEn ? 'Add all to grocery' : 'Thêm tất cả vào đi chợ'}</span>
+                </button>
+              </div>
             </div>
+            {factor !== 1 && (
+              <p className="mb-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                {isEn
+                  ? `Scaled from the base recipe for ${recipe.servings} servings (×${factor.toFixed(2)}).`
+                  : `Đã nhân từ công thức gốc ${recipe.servings} người (×${factor.toFixed(2)}).`}
+              </p>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {recipe.ingredients.map((ing, idx) => (
@@ -304,14 +353,14 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-amber-600 dark:text-amber-400">
-                      {ing.amount} {ing.unit}
+                      {scaled(ing.amount)} {ing.unit}
                     </span>
                     <button
                       onClick={() =>
                         onAddShoppingItem({
                           id: `shop-${recipe.id}-${ing.name}-${Date.now()}`,
                           name: ing.name,
-                          quantity: `${ing.amount} ${ing.unit}`,
+                          quantity: `${scaled(ing.amount)} ${ing.unit}`,
                           aisle: ing.aisle,
                           checked: false,
                           recipeOrigin: recipe.title,
@@ -416,7 +465,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     key={c.id}
                     className="p-3.5 bg-stone-50 dark:bg-stone-800/50 rounded-xl border border-stone-100 dark:border-stone-800 flex items-start gap-3"
                   >
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={c.userAvatar}
                       alt={c.userName}
                       referrerPolicy="no-referrer"

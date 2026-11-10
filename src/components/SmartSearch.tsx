@@ -3,13 +3,7 @@ import {
   Search, 
   SlidersHorizontal, 
   X, 
-  RotateCcw, 
-  Sparkles, 
-  Check, 
-  Plus,
-  Globe,
-  Download,
-  WifiOff,
+  Check,
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
@@ -249,9 +243,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
       {/* Geographical Region (Cuisine Zone) Filter Bar */}
       <div className="mt-3.5 pt-3 border-t border-stone-100 dark:border-stone-800/80">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider flex items-center gap-1.5">
-            <Globe className="w-3.5 h-3.5 text-rose-500" />
+        <div className="flex items-center justify-between mb-2">            <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider flex items-center gap-1.5">
             <span>{isEn ? 'Geographical Region:' : 'Khu Vực Địa Lý & Châu Lục:'}</span>
           </span>
 
@@ -265,7 +257,6 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             }`}
             title="Chỉ hiển thị các món ăn đã tải về xem ngoại tuyến"
           >
-            <Download className="w-3.5 h-3.5" />
             <span>{isEn ? 'Offline Saved' : 'Đã Tải Ngoại Tuyến'}</span>
             {showOnlyOffline && <Check className="w-3 h-3" />}
           </button>
@@ -376,7 +367,6 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-stone-800 dark:text-stone-200 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 {t.smartIngredientTitle}
               </span>
               {selectedIngredients.length > 0 && (
@@ -426,7 +416,6 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                 type="submit"
                 className="px-3 py-1.5 text-xs bg-stone-200 dark:bg-stone-700 text-stone-800 dark:text-stone-200 font-medium rounded-lg hover:bg-stone-300 dark:hover:bg-stone-600 transition-colors flex items-center gap-1"
               >
-                <Plus className="w-3 h-3" />
                 <span>Thêm</span>
               </button>
             </form>
@@ -549,7 +538,6 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               onClick={resetAllFilters}
               className="text-xs text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 flex items-center gap-1 transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
               <span>{t.clearFilter}</span>
             </button>
           </div>

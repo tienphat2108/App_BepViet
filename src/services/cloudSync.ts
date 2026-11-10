@@ -1,0 +1,723 @@
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import type { User, UserRole } from '../types';
+import { loadUser } from './storage';
+import { PRIVACY_VERSION, readConsent, saveConsent } from '../data/privacy';
+
+const env = import.meta.env;
+const SUPABASE_URL = ((env.VITE_SUPABASE_URL as string | undefined) ?? '').trim();
+const SUPABASE_ANON_KEY = ((env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '').trim();
+
+export const isCloudConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+export const SYNC_KEYS = {
+  profile: 'bepviet_user_v1',
+  customRecipes: 'bepviet_custom_recipes_v1',
+  downloadedRecipes: 'bepviet_downloaded_recipes',
+  mealPlan: 'bepviet_meal_plan_v1',
+  shoppingList: 'bepviet_shopping_list_v1',
+  reminders: 'bepviet_reminders_v1',
+  foodLog: 'bepviet_food_log_v1',
+} as const;
+
+export type SyncKey = (typeof SYNC_KEYS)[keyof typeof SYNC_KEYS];
+const SYNC_KEY_LIST = Object.values(SYNC_KEYS) as SyncKey[];
+const PROFILE_KEY = SYNC_KEYS.profile;
+
+const META_KEY = 'bepviet_cloud_meta_v1';
+
+interface CloudMeta {
+  ownerId: string | null;
+  serverAt: Record<string, string>;
+  dirtyAt: Record<string, number>;
+  lastSyncAt: string | null;
+}
+
+export type CloudErrorCode =
+  | 'invalid-credentials'
+  | 'email-not-confirmed'
+  | 'already-registered'
+  | 'weak-password'
+  | 'rate-limited'
+  | 'consent-required'
+  | 'not-configured'
+  | 'unauthenticated'
+  | 'network'
+  | 'sync-failed'
+  | 'server';
+
+export class CloudError extends Error {
+  code: CloudErrorCode;
+  constructor(code: CloudErrorCode, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'CloudError';
+  }
+}
+
+const ERROR_TEXT: Record<CloudErrorCode, { vi: string; en: string }> = {
+  'invalid-credentials': { vi: 'Email hoặc mật khẩu không đúng.', en: 'Incorrect email or password.' },
+  'email-not-confirmed': { vi: 'Email chưa được xác nhận. Kiểm tra hộp thư của bạn.', en: 'Email not confirmed. Check your inbox.' },
+  'already-registered': { vi: 'Email này đã có tài khoản.', en: 'This email already has an account.' },
+  'weak-password': { vi: 'Mật khẩu quá yếu (tối thiểu 6 ký tự).', en: 'Password is too weak (minimum 6 characters).' },
+  'rate-limited': { vi: 'Bạn thao tác quá nhanh. Thử lại sau ít phút.', en: 'Too many attempts. Try again in a few minutes.' },
+  'consent-required': {
+    vi: 'Máy chủ yêu cầu bằng chứng đồng ý. Hãy đăng ký lại kèm ô đồng ý.',
+    en: 'The server requires consent evidence. Sign up again with the consent box ticked.',
+  },
+  'not-configured': { vi: 'Máy chủ đồng bộ chưa được cấu hình.', en: 'Sync server is not configured.' },
+  unauthenticated: { vi: 'Bạn chưa đăng nhập.', en: 'You are not signed in.' },
+  network: { vi: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', en: 'Cannot reach the server. Check your connection.' },
+  'sync-failed': {
+    vi: 'Đồng bộ chưa hoàn tất. Dữ liệu vẫn an toàn trên thiết bị.',
+    en: 'Sync did not finish. Your data is safe on this device.',
+  },
+  server: { vi: 'Máy chủ trả về lỗi. Thử lại sau.', en: 'The server returned an error. Try again later.' },
+};
+
+export function cloudErrorMessage(code: CloudErrorCode, language: 'vi' | 'en'): string {
+  return ERROR_TEXT[code][language === 'en' ? 'en' : 'vi'];
+}
+
+export interface CloudStatus {
+  configured: boolean;
+  signedIn: boolean;
+  email: string | null;
+  role: UserRole;
+  syncing: boolean;
+  lastSyncAt: string | null;
+  error: CloudErrorCode | null;
+}
+
+export interface SyncResult {
+  applied: SyncKey[];
+  pushed: number;
+}
+
+function emptyMeta(): CloudMeta {
+  return { ownerId: null, serverAt: {}, dirtyAt: {}, lastSyncAt: null };
+}
+
+function readMeta(): CloudMeta {
+  try {
+    const raw = localStorage.getItem(META_KEY);
+    if (!raw) return emptyMeta();
+    const parsed = JSON.parse(raw) as Partial<CloudMeta>;
+    return {
+      ownerId: typeof parsed.ownerId === 'string' ? parsed.ownerId : null,
+      serverAt: parsed.serverAt && typeof parsed.serverAt === 'object' ? parsed.serverAt : {},
+      dirtyAt: parsed.dirtyAt && typeof parsed.dirtyAt === 'object' ? parsed.dirtyAt : {},
+      lastSyncAt: typeof parsed.lastSyncAt === 'string' ? parsed.lastSyncAt : null,
+    };
+  } catch {
+    return emptyMeta();
+  }
+}
+
+function writeMeta(meta: CloudMeta): void {
+  try {
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+  } catch {
+    // Hết hạn mức bộ nhớ: đồng bộ vẫn chạy trong phiên hiện tại.
+  }
+}
+
+const initialMeta = readMeta();
+let status: CloudStatus = {
+  configured: isCloudConfigured,
+  signedIn: false,
+  email: null,
+  role: 'user',
+  syncing: false,
+  lastSyncAt: initialMeta.lastSyncAt,
+  error: null,
+};
+
+const subscribers = new Set<(next: CloudStatus) => void>();
+
+export function getCloudStatus(): CloudStatus {
+  return { ...status };
+}
+
+export function subscribeCloudStatus(listener: (next: CloudStatus) => void): () => void {
+  subscribers.add(listener);
+  listener(getCloudStatus());
+  return () => subscribers.delete(listener);
+}
+
+function emit(): void {
+  const snapshot = getCloudStatus();
+  subscribers.forEach((listener) => listener(snapshot));
+}
+
+function dispatch(name: string, detail?: unknown): void {
+  try {
+    window.dispatchEvent(new CustomEvent(name, { detail }));
+  } catch {
+    // Môi trường không hỗ trợ CustomEvent (test cũ) — bỏ qua.
+  }
+}
+
+let client: SupabaseClient | null = null;
+let clientPromise: Promise<SupabaseClient> | null = null;
+
+export async function getCloudClient(): Promise<SupabaseClient> {
+  if (!isCloudConfigured) {
+    throw new CloudError('not-configured', 'Máy chủ đồng bộ chưa được cấu hình.');
+  }
+  if (!clientPromise) {
+    clientPromise = import('@supabase/supabase-js').then(({ createClient }) => {
+      client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+        },
+      });
+      return client;
+    });
+  }
+  return clientPromise;
+}
+
+function normalizeRole(value: unknown): UserRole {
+  return value === 'super_admin' || value === 'admin' || value === 'user' ? value : 'user';
+}
+
+function isSyncKey(key: string): key is SyncKey {
+  return (SYNC_KEY_LIST as string[]).includes(key);
+}
+
+function mapErrorCode(message: string | undefined): CloudErrorCode {
+  const text = (message ?? '').toLowerCase();
+  if (text.includes('invalid login credentials')) return 'invalid-credentials';
+  if (text.includes('email not confirmed')) return 'email-not-confirmed';
+  if (text.includes('already registered') || text.includes('already exists')) return 'already-registered';
+  if (text.includes('password should be at least') || text.includes('weak password')) return 'weak-password';
+  if (text.includes('rate limit') || text.includes('only request this after') || text.includes('too many')) return 'rate-limited';
+  if (text.includes('failed to fetch') || text.includes('network') || text.includes('fetch failed')) return 'network';
+  if (text.includes('consent_required')) return 'consent-required';
+  return 'server';
+}
+
+function toCloudError(message: string | undefined): CloudError {
+  const code = mapErrorCode(message);
+  return new CloudError(code, message ?? code);
+}
+
+// ------------------------------------------------------------
+// Theo dõi thay đổi localStorage để đẩy lên mây (debounce).
+// Chỉ bắt các khóa thuộc bốn nhóm đã chốt; sổ vai trò/mật khẩu demo
+// (bepviet_system_users_v1) cố ý nằm ngoài danh sách này.
+// ------------------------------------------------------------
+
+const lastKnown: Record<string, string> = {};
+let initialized = false;
+let applyingRemote = false;
+let hookInstalled = false;
+let originalSetItem: Storage['setItem'] | null = null;
+let originalRemoveItem: Storage['removeItem'] | null = null;
+const pushTimers = new Map<SyncKey, number>();
+let authFlowActive = false;
+
+function captureBaselines(): void {
+  for (const key of SYNC_KEY_LIST) {
+    lastKnown[key] = localStorage.getItem(key) ?? '';
+  }
+}
+
+function onLocalMutation(key: string, value: string): void {
+  if (!initialized || applyingRemote || !isSyncKey(key)) return;
+  if (lastKnown[key] === value) return;
+  lastKnown[key] = value;
+  const meta = readMeta();
+  if (!meta.ownerId) return;
+  // Vẫn ghi nhận khi đã đăng xuất để lần đăng nhập sau không mất sửa đổi cục bộ.
+  meta.dirtyAt[key] = Date.now();
+  writeMeta(meta);
+  if (status.signedIn) schedulePush(key);
+}
+
+function installStorageHook(): void {
+  if (hookInstalled) return;
+  hookInstalled = true;
+  const proto = Storage.prototype;
+  originalSetItem = proto.setItem;
+  originalRemoveItem = proto.removeItem;
+  proto.setItem = function patchedSetItem(key: string, value: string) {
+    originalSetItem!.call(this, key, value);
+    if (this === window.localStorage) onLocalMutation(key, value);
+  };
+  proto.removeItem = function patchedRemoveItem(key: string) {
+    originalRemoveItem!.call(this, key);
+    if (this === window.localStorage) onLocalMutation(key, '');
+  };
+}
+
+function schedulePush(key: SyncKey): void {
+  const pending = pushTimers.get(key);
+  if (pending) window.clearTimeout(pending);
+  pushTimers.set(
+    key,
+    window.setTimeout(() => {
+      pushTimers.delete(key);
+      void pushKey(key);
+    }, 1800),
+  );
+}
+
+function writeLocal(key: SyncKey, value: string): void {
+  applyingRemote = true;
+  try {
+    if (value) {
+      originalSetItem!.call(window.localStorage, key, value);
+    } else {
+      originalRemoveItem!.call(window.localStorage, key);
+    }
+    lastKnown[key] = value;
+  } finally {
+    applyingRemote = false;
+  }
+}
+
+/** Vai trò do máy chủ ký; không bao giờ đẩy trường này lên dữ liệu đồng bộ. */
+function serializeForCloud(key: SyncKey, raw: string): string {
+  if (key !== PROFILE_KEY || !raw) return raw;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    delete parsed.role;
+    delete parsed.status;
+    delete parsed.joinedDate;
+    return JSON.stringify(parsed);
+  } catch {
+    return raw;
+  }
+}
+
+function applyRemote(key: SyncKey, value: string): void {
+  if (key === PROFILE_KEY && value) {
+    try {
+      const incoming = JSON.parse(value) as User;
+      const local = loadUser();
+      incoming.role = local.role;
+      incoming.status = local.status;
+      incoming.joinedDate = local.joinedDate;
+      writeLocal(key, JSON.stringify(incoming));
+      return;
+    } catch {
+      return;
+    }
+  }
+  writeLocal(key, value);
+}
+
+async function pushKey(key: SyncKey): Promise<boolean> {
+  const meta = readMeta();
+  const uid = meta.ownerId;
+  if (!uid || !initialized) return false;
+  const value = lastKnown[key] ?? '';
+  const sentDirtyAt = meta.dirtyAt[key] ?? 0;
+  try {
+    const supabase = await getCloudClient();
+    const { data, error } = await supabase
+      .from('user_sync')
+      .upsert(
+        { user_id: uid, data_key: key, value: serializeForCloud(key, value) },
+        { onConflict: 'user_id,data_key' },
+      )
+      .select('updated_at')
+      .single();
+    if (error) throw error;
+    const stamped = (data as { updated_at?: string } | null)?.updated_at ?? new Date().toISOString();
+    const fresh = readMeta();
+    fresh.serverAt[key] = stamped;
+    if ((fresh.dirtyAt[key] ?? 0) <= sentDirtyAt) delete fresh.dirtyAt[key];
+    fresh.lastSyncAt = stamped;
+    writeMeta(fresh);
+    status.error = null;
+    status.lastSyncAt = stamped;
+    emit();
+    return true;
+  } catch {
+    status.error = 'sync-failed';
+    emit();
+    return false;
+  }
+}
+
+async function flushDirty(): Promise<number> {
+  const meta = readMeta();
+  const keys = Object.keys(meta.dirtyAt).filter(isSyncKey);
+  let pushed = 0;
+  for (const key of keys) {
+    if (await pushKey(key)) pushed += 1;
+  }
+  return pushed;
+}
+
+async function pullAndApply(): Promise<{ applied: SyncKey[]; serverKeys: Set<string> }> {
+  const supabase = await getCloudClient();
+  const { data, error } = await supabase.from('user_sync').select('data_key,value,updated_at');
+  if (error) throw toCloudError(error.message);
+  const serverKeys = new Set<string>();
+  const applied: SyncKey[] = [];
+  const meta = readMeta();
+  for (const row of (data ?? []) as { data_key: string; value: string; updated_at: string }[]) {
+    if (!isSyncKey(row.data_key)) continue;
+    serverKeys.add(row.data_key);
+    const dirtyAt = meta.dirtyAt[row.data_key] ?? 0;
+    const serverAt = Date.parse(meta.serverAt[row.data_key] ?? '') || 0;
+    const remoteAt = Date.parse(row.updated_at) || 0;
+    // Có sửa đổi cục bộ chưa đẩy lên thì cục bộ thắng.
+    if (dirtyAt > serverAt) continue;
+    if (remoteAt <= serverAt && row.value === (lastKnown[row.data_key] ?? '')) continue;
+    if (remoteAt < serverAt) continue;
+    applyRemote(row.data_key, row.value);
+    meta.serverAt[row.data_key] = row.updated_at;
+    applied.push(row.data_key);
+  }
+  writeMeta(meta);
+  return { applied, serverKeys };
+}
+
+async function seedMissing(serverKeys: Set<string>): Promise<number> {
+  let pushed = 0;
+  for (const key of SYNC_KEY_LIST) {
+    if (serverKeys.has(key)) continue;
+    if (!(lastKnown[key] ?? '')) continue;
+    if (await pushKey(key)) pushed += 1;
+  }
+  return pushed;
+}
+
+function clearLocalSyncKeys(): void {
+  applyingRemote = true;
+  try {
+    for (const key of SYNC_KEY_LIST) {
+      originalRemoveItem!.call(window.localStorage, key);
+      lastKnown[key] = '';
+    }
+  } finally {
+    applyingRemote = false;
+  }
+}
+
+function buildUserFromSession(session: Session): User {
+  const local = loadUser();
+  const email = (session.user.email ?? local.email).toLowerCase();
+  const metadata = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+  const displayName =
+    (typeof metadata.display_name === 'string' && metadata.display_name.trim()) ||
+    (typeof metadata.full_name === 'string' && metadata.full_name.trim()) ||
+    email.split('@')[0];
+  const avatar =
+    typeof metadata.avatar_url === 'string' && metadata.avatar_url
+      ? metadata.avatar_url
+      : local.avatar;
+  const samePerson = local.email.toLowerCase() === email;
+  if (!samePerson) {
+    return {
+      ...local,
+      id: session.user.id,
+      email,
+      name: displayName,
+      avatar,
+      role: normalizeRole(session.user.app_metadata?.role),
+      provider: 'email',
+      streakDays: 0,
+      xpPoints: 0,
+      level: 1,
+      dishesCookedCount: 0,
+      favoriteRecipeIds: [],
+      createdRecipeIds: [],
+      unlockedBadgeIds: [],
+    };
+  }
+  return {
+    ...local,
+    id: session.user.id,
+    email,
+    name: displayName,
+    avatar,
+    role: normalizeRole(session.user.app_metadata?.role),
+    provider: 'email',
+  };
+}
+
+async function adoptSession(session: Session): Promise<User> {
+  let meta = readMeta();
+  const uid = session.user.id;
+  if (meta.ownerId && meta.ownerId !== uid) {
+    // Thiết bị đang giữ dữ liệu của tài khoản khác: xóa trước khi nhận tài khoản mới.
+    clearLocalSyncKeys();
+    pushTimers.forEach((timer) => window.clearTimeout(timer));
+    pushTimers.clear();
+    meta = { ...emptyMeta(), lastSyncAt: meta.lastSyncAt };
+    writeMeta(meta);
+  }
+  const next = buildUserFromSession(session);
+  writeLocal(PROFILE_KEY, JSON.stringify(next));
+  const fresh = readMeta();
+  fresh.ownerId = uid;
+  delete fresh.dirtyAt[PROFILE_KEY];
+  writeMeta(fresh);
+  status.signedIn = true;
+  status.email = next.email;
+  status.role = next.role ?? 'user';
+  emit();
+  return next;
+}
+
+async function recordConsentOnServer(supabase: SupabaseClient, session: Session): Promise<void> {
+  const current = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+  if (current.consent_version === PRIVACY_VERSION) return;
+  const record = readConsent() ?? saveConsent();
+  try {
+    await supabase.auth.updateUser({
+      data: { consent_version: record.version, consent_at: record.at },
+    });
+  } catch {
+    // Không chặn đăng nhập nếu bước ghi bằng chứng đồng ý lỗi mạng.
+  }
+}
+
+async function finishSession(supabase: SupabaseClient, session: Session): Promise<SyncResult> {
+  await adoptSession(session);
+  await recordConsentOnServer(supabase, session);
+  const pushedBefore = await flushDirty();
+  const { applied, serverKeys } = await pullAndApply();
+  const pushed = pushedBefore + (await seedMissing(serverKeys));
+  const meta = readMeta();
+  meta.lastSyncAt = new Date().toISOString();
+  writeMeta(meta);
+  status.lastSyncAt = meta.lastSyncAt;
+  emit();
+  return { applied, pushed };
+}
+
+/** Kết nối nền sau lần vẽ đầu; không tải SDK nếu chưa cấu hình máy chủ. */
+export function initCloudSync(): Promise<void> {
+  if (!isCloudConfigured) return Promise.resolve();
+  bootstrapPromise ??= bootstrap();
+  return bootstrapPromise;
+}
+
+let bootstrapPromise: Promise<void> | null = null;
+
+async function bootstrap(): Promise<void> {
+  let supabase: SupabaseClient;
+  try {
+    supabase = await getCloudClient();
+  } catch (error) {
+    status.error = error instanceof CloudError ? error.code : 'network';
+    emit();
+    return;
+  }
+
+  captureBaselines();
+  installStorageHook();
+  initialized = true;
+
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      if (session) {
+        void adoptSession(session).then(() => emit());
+      }
+      dispatch('bepviet:cloud-recovery');
+      return;
+    }
+    if (event === 'SIGNED_OUT') {
+      status.signedIn = false;
+      status.email = null;
+      status.role = 'user';
+      emit();
+      return;
+    }
+    if (authFlowActive) return;
+    if (event === 'SIGNED_IN' && session && !status.signedIn) {
+      void (async () => {
+        try {
+          const result = await finishSession(supabase, session);
+          if (result.applied.some((key) => key !== PROFILE_KEY)) {
+            dispatch('bepviet:cloud-applied', { keys: result.applied, initial: true });
+          }
+        } catch {
+          status.error = 'sync-failed';
+          emit();
+        }
+      })();
+    }
+  });
+
+  window.addEventListener('online', () => {
+    if (status.signedIn) void flushDirty();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && status.signedIn) void flushDirty();
+  });
+
+  // Lấy phiên đầu tiên có thể thất bại (ngoại tuyến); đồng bộ vẫn bật để
+  // lần đăng nhập hoặc lần online sau hoạt động bình thường.
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      const result = await finishSession(supabase, data.session);
+      if (result.applied.some((key) => key !== PROFILE_KEY)) {
+        dispatch('bepviet:cloud-applied', { keys: result.applied, initial: true });
+      }
+    }
+  } catch (error) {
+    status.error = error instanceof CloudError ? error.code : 'network';
+  }
+  emit();
+}
+
+// ------------------------------------------------------------
+// API xác thực cho AuthModal
+// ------------------------------------------------------------
+
+export interface SignInResult {
+  user: User;
+  applied: SyncKey[];
+}
+
+export async function cloudSignIn(email: string, password: string): Promise<SignInResult> {
+  const supabase = await getCloudClient();
+  authFlowActive = true;
+  status.syncing = true;
+  status.error = null;
+  emit();
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error || !data.session) throw toCloudError(error?.message);
+    const result = await finishSession(supabase, data.session);
+    return { user: loadUser(), applied: result.applied };
+  } catch (error) {
+    if (error instanceof CloudError) throw error;
+    throw new CloudError('network', 'Không kết nối được máy chủ.');
+  } finally {
+    authFlowActive = false;
+    status.syncing = false;
+    emit();
+  }
+}
+
+export interface SignUpResult {
+  needsConfirm: boolean;
+  user: User | null;
+  applied: SyncKey[];
+}
+
+export async function cloudSignUp(name: string, email: string, password: string): Promise<SignUpResult> {
+  const supabase = await getCloudClient();
+  const consent = saveConsent();
+  authFlowActive = true;
+  status.syncing = true;
+  status.error = null;
+  emit();
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          display_name: name,
+          consent_version: consent.version,
+          consent_at: consent.at,
+        },
+        emailRedirectTo: window.location.origin,
+      },
+    });
+    if (error) throw toCloudError(error.message);
+    if (!data.session) {
+      return { needsConfirm: true, user: null, applied: [] };
+    }
+    const result = await finishSession(supabase, data.session);
+    return { needsConfirm: false, user: loadUser(), applied: result.applied };
+  } catch (error) {
+    if (error instanceof CloudError) throw error;
+    throw new CloudError('network', 'Không kết nối được máy chủ.');
+  } finally {
+    authFlowActive = false;
+    status.syncing = false;
+    emit();
+  }
+}
+
+export async function cloudSendPasswordReset(email: string): Promise<void> {
+  const supabase = await getCloudClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin,
+  });
+  if (error) throw toCloudError(error.message);
+}
+
+export async function cloudUpdatePassword(password: string): Promise<void> {
+  const supabase = await getCloudClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw toCloudError(error.message);
+}
+
+export async function cloudSignOut(): Promise<void> {
+  if (!isCloudConfigured) return;
+  const supabase = await getCloudClient();
+  if (status.signedIn) await flushDirty();
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // Vẫn đặt lại trạng thái cục bộ nếu mất mạng.
+  }
+  status.signedIn = false;
+  status.email = null;
+  status.role = 'user';
+  emit();
+}
+
+export async function cloudSyncNow(): Promise<SyncResult> {
+  const supabase = await getCloudClient();
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new CloudError('unauthenticated', 'Chưa đăng nhập.');
+  status.syncing = true;
+  status.error = null;
+  emit();
+  try {
+    const pushedBefore = await flushDirty();
+    const { applied, serverKeys } = await pullAndApply();
+    const pushed = pushedBefore + (await seedMissing(serverKeys));
+    const meta = readMeta();
+    meta.lastSyncAt = new Date().toISOString();
+    writeMeta(meta);
+    status.lastSyncAt = meta.lastSyncAt;
+    return { applied, pushed };
+  } catch (error) {
+    status.error = error instanceof CloudError ? error.code : 'sync-failed';
+    throw error instanceof CloudError ? error : new CloudError('sync-failed', 'Đồng bộ thất bại.');
+  } finally {
+    status.syncing = false;
+    emit();
+  }
+}
+
+/** Xóa tài khoản đăng nhập + toàn bộ dữ liệu đồng bộ trên mây (RLS không cho xóa hộ người khác). */
+export async function cloudDeleteAccount(): Promise<void> {
+  const supabase = await getCloudClient();
+  const { error } = await supabase.rpc('delete_own_account');
+  if (error) throw toCloudError(error.message);
+  clearLocalSyncKeys();
+  try {
+    localStorage.removeItem(META_KEY);
+    localStorage.removeItem('bepviet_consent_v1');
+  } catch {
+    // bỏ qua
+  }
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // bỏ qua
+  }
+  status.signedIn = false;
+  status.email = null;
+  status.role = 'user';
+  status.lastSyncAt = null;
+  status.error = null;
+  emit();
+}

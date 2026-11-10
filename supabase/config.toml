@@ -1,0 +1,2 @@
+[functions.daily-recipes]
+verify_jwt = false

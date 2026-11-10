@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { 
   Activity, 
   HeartPulse, 
@@ -19,23 +19,36 @@ import {
   ChefHat,
   Award,
   Zap,
-  Info
+  Info,
+  Target,
+  TrendingDown,
+  TrendingUp,
+  CalendarClock,
+  NotebookPen,
+  Beef,
+  Wheat,
+  Droplets,
+  Leaf
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { UserHealthProfile, Language, Recipe, WeightLossMealCombo, ShoppingItem } from '../types';
-import { calculateHealthMetrics, CURATED_WEIGHT_LOSS_COMBOS } from '../utils/nutrition';
+import { prefersReducedMotion } from '../services/preferences';
+import { UserHealthProfile, Language, Recipe, MealCombo, ShoppingItem, WeightChangePace, PortionPreset } from '../types';
+import { calculateHealthMetrics, comboTotalCalories, PACE_OPTIONS, GOAL_LABELS, getNutritionStrategy, GAIN_TRAINING_FOCUS, suggestBodyTypeMeals } from '../utils/nutrition';
 import { getTranslation } from '../utils/i18n';
+import { CalorieTracker } from './CalorieTracker';
 
 interface HealthCalculatorProps {
   healthProfile: UserHealthProfile;
   onUpdateProfile: (updated: UserHealthProfile) => void;
   recipes?: Recipe[];
-  onApplyMealCombo?: (combo: WeightLossMealCombo) => void;
+  onApplyMealCombo?: (combo: MealCombo) => void;
   onSelectRecipe?: (recipe: Recipe) => void;
   onStartCooking?: (recipe: Recipe) => void;
   onAddIngredientsToShopping?: (items: ShoppingItem[]) => void;
   onAddXP?: (xp: number, reason: string) => void;
   language: Language;
+  portionPreset?: PortionPreset;
+  calorieWarnPercent?: number;
 }
 
 export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
@@ -48,9 +61,12 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   onAddIngredientsToShopping,
   onAddXP,
   language,
+  portionPreset = 'auto',
+  calorieWarnPercent = 100,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
+  const locale = isEn ? 'en-US' : 'vi-VN';
 
   const [gender, setGender] = useState<'male' | 'female'>(healthProfile.gender);
   const [age, setAge] = useState<number>(healthProfile.age);
@@ -58,6 +74,8 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   const [height, setHeight] = useState<number>(healthProfile.height);
   const [activity, setActivity] = useState<UserHealthProfile['activityLevel']>(healthProfile.activityLevel);
   const [goal, setGoal] = useState<UserHealthProfile['goal']>(healthProfile.goal);
+  const [pace, setPace] = useState<WeightChangePace>(healthProfile.pace || 'steady');
+  const [targetWeight, setTargetWeight] = useState<number>(healthProfile.targetWeight ?? healthProfile.weight);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Weight Loss Interactive State
@@ -65,11 +83,51 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [loggedSteps, setLoggedSteps] = useState<number>(7500);
   const [completedDays, setCompletedDays] = useState<string[]>(['Thứ Hai']);
-  const [activeTab, setActiveTab] = useState<'menus' | 'exercise' | 'lifestyle'>('menus');
+  const [activeTab, setActiveTab] = useState<'log' | 'menus' | 'exercise' | 'lifestyle'>('log');
 
   // Computed metrics live
-  const calculated = calculateHealthMetrics(gender, age, weight, height, activity, goal);
+  const calculated = calculateHealthMetrics(gender, age, weight, height, activity, goal, { pace, targetWeight });
   const isOverweightOrObese = calculated.isOverweightOrObese || goal === 'lose';
+  const nutritionStrategy = getNutritionStrategy(calculated.bmi, goal);
+  const macroShare = {
+    protein: Math.round((calculated.macroCalories.protein / Math.max(1, calculated.targetDailyCalories)) * 100),
+    carbs: Math.round((calculated.macroCalories.carbs / Math.max(1, calculated.targetDailyCalories)) * 100),
+    fat: Math.round((calculated.macroCalories.fat / Math.max(1, calculated.targetDailyCalories)) * 100),
+  };
+  const strengthSessionCount = calculated.exerciseAdvice.weeklySchedule.filter((day) => day.type === 'strength').length;
+  const autoMealSuggestion = useMemo(
+    () =>
+      suggestBodyTypeMeals(
+        {
+          bmi: calculated.bmi,
+          targetDailyCalories: calculated.targetDailyCalories,
+          calorieDelta: calculated.calorieDelta,
+        },
+        goal,
+        recipes,
+      ),
+    [calculated.bmi, calculated.targetDailyCalories, calculated.calorieDelta, goal, recipes],
+  );
+  const strategyToneClass: Record<string, string> = {
+    emerald: 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900',
+    amber: 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900',
+    rose: 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900',
+    sky: 'bg-sky-50/80 dark:bg-sky-950/30 border-sky-200 dark:border-sky-900',
+  };
+  const strategyDotClass: Record<string, string> = {
+    emerald: 'text-emerald-600 dark:text-emerald-400',
+    amber: 'text-amber-600 dark:text-amber-400',
+    rose: 'text-rose-600 dark:text-rose-400',
+    sky: 'text-sky-600 dark:text-sky-400',
+  };
+
+  const goToHubTab = (tab: 'log' | 'menus' | 'exercise' | 'lifestyle') => {
+    setActiveTab(tab);
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.setTimeout(() => {
+      document.getElementById('weight-loss-hub')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    }, 60);
+  };
 
   const handleSave = () => {
     const updated: UserHealthProfile = {
@@ -79,10 +137,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
       height,
       activityLevel: activity,
       goal,
+      pace,
+      targetWeight,
       bmi: calculated.bmi,
       bmr: calculated.bmr,
       tdee: calculated.tdee,
       targetDailyCalories: calculated.targetDailyCalories,
+      macroTargets: calculated.macroTargets,
     };
     onUpdateProfile(updated);
     setSavedSuccess(true);
@@ -96,21 +157,145 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   const dinnerKcal = Math.round(targetKcal * 0.30);
   const snackKcal = Math.round(targetKcal * 0.05);
 
-  const selectedCombo =
-    CURATED_WEIGHT_LOSS_COMBOS.find((c) => c.id === selectedComboId) ||
-    CURATED_WEIGHT_LOSS_COMBOS[0];
+  const goalCombos = useMemo(
+    () => calculated.mealCombos.map((combo) => ({ ...combo, totalCalories: comboTotalCalories(combo, recipes) })),
+    [calculated.mealCombos, recipes],
+  );
+
+  const selectedCombo = goalCombos.find((c) => c.id === selectedComboId) || goalCombos[0];
+
+  const comboKcalRange = goalCombos.length
+    ? `${Math.min(...goalCombos.map((c) => c.totalCalories)).toLocaleString(locale)} - ${Math.max(...goalCombos.map((c) => c.totalCalories)).toLocaleString(locale)}`
+    : '0';
+
+  const comboHeading =
+    goal === 'gain'
+      ? isEn ? `Weight & Muscle Gain Meal Sets (${comboKcalRange} kcal)` : `Bộ Thực Đơn Tăng Cân & Tăng Cơ (${comboKcalRange} kcal)`
+      : goal === 'maintain'
+        ? isEn ? `Vietnamese Maintenance Meal Sets (${comboKcalRange} kcal)` : `Bộ Thực Đơn Giữ Cân Chuẩn Vị Việt (${comboKcalRange} kcal)`
+        : isEn ? `Vietnamese Fat Loss Meal Sets (${comboKcalRange} kcal)` : `Bộ Thực Đơn Giảm Mỡ Chuẩn Vị Việt (${comboKcalRange} kcal)`;
+
+  const comboBlurb =
+    goal === 'gain'
+      ? isEn
+        ? 'Generous mains, dense animal protein and full carbs to create the surplus that builds muscle. Calories are summed from the dishes below.'
+        : 'Món mặn cỡ lớn, đạm động vật dày và tinh bột đầy đủ để tạo phần thặng dư giúp tăng cơ. Calo cộng từ chính các món bên dưới.'
+      : goal === 'maintain'
+        ? isEn
+          ? 'Three familiar home meals with lean protein and plenty of vegetable soup, eating around expenditure without strict dieting.'
+          : 'Ba bữa cơm nhà quen thuộc, đạm nạc và nhiều canh rau để ăn quanh mức tiêu hao mà không phải kiêng khổ.'
+        : isEn
+          ? 'Familiar dishes with little added fat, cooling vegetable soups and lean protein so you stay full while holding a calorie deficit.'
+          : 'Các món ăn quen thuộc, ít dầu mỡ, nhiều canh rau giải nhiệt và đạm nạc giúp bạn no lâu mà vẫn thâm hụt calo hiệu quả.';
+
+  const comboGap = (kcal: number) => {
+    const gap = kcal - targetKcal;
+    if (Math.abs(gap) <= 100) return { label: isEn ? 'On target' : 'Sát mục tiêu', cls: 'text-emerald-600 dark:text-emerald-400' };
+    if (goal === 'lose' && gap < 0) return { label: isEn ? `${-gap} kcal under` : `Thấp hơn ${-gap} kcal`, cls: 'text-emerald-600 dark:text-emerald-400' };
+    return gap < 0
+      ? { label: isEn ? `${-gap} kcal short` : `Còn thiếu ${-gap} kcal`, cls: 'text-amber-600 dark:text-amber-400' }
+      : { label: isEn ? `${gap} kcal over` : `Dư ${gap} kcal`, cls: 'text-rose-600 dark:text-rose-400' };
+  };
+
+  const selectedGap = selectedCombo.totalCalories - targetKcal;
+
+  const goalWord = goal === 'gain'
+    ? isEn ? 'Weight Gain' : 'Tăng Cân'
+    : goal === 'maintain'
+      ? isEn ? 'Maintenance' : 'Giữ Cân'
+      : isEn ? 'Weight Loss' : 'Giảm Cân';
+  const scheduleBlurb = calculated.exerciseAdvice.isLowImpact
+    ? isEn
+      ? 'Joint-friendly week: flat walking, cycling and swimming alternate with two light strength sessions and two recovery days.'
+      : 'Tuần ít lực khớp: đi bộ mặt phẳng, đạp xe và bơi xen kẽ 2 buổi thể lực nhẹ cùng 2 ngày phục hồi.'
+    : goal === 'gain'
+      ? isEn
+        ? 'Four strength sessions with rising volume, one light cardio session and two recovery days so muscle grows inside the surplus.'
+        : 'Bốn buổi thể lực tăng dần khối lượng, một buổi cardio nhẹ và hai ngày phục hồi để cơ phát triển trong phần thặng dư calo.'
+      : goal === 'maintain'
+        ? isEn
+          ? 'Strength to hold muscle, cardio for endurance and recovery days alternate to keep weight steady around expenditure.'
+          : 'Xen kẽ thể lực giữ khối cơ, cardio giữ sức bền và ngày phục hồi để cân nặng ổn định quanh mức tiêu hao.'
+        : isEn
+          ? 'Fat-burning cardio, muscle-sparing strength and joint-protecting recovery days alternate for a sustainable deficit.'
+          : 'Xen kẽ cardio đốt mỡ, thể lực giữ cơ và ngày phục hồi bảo vệ khớp để thâm hụt calo bền vững.';
+  const scheduleTitle = calculated.exerciseAdvice.isLowImpact
+    ? isEn ? '7-Day Joint-Friendly Workout Plan' : 'Lịch Tập Ít Lực Khớp 7 Ngày'
+    : isEn ? `7-Day ${goalWord} Workout Schedule` : `Lịch Tập Luyện ${goalWord} 7 Ngày Trong Tuần`;
+  const cardioLabel = goal === 'gain'
+    ? isEn ? 'Light Cardio' : 'Cardio Nhẹ'
+    : goal === 'maintain'
+      ? isEn ? 'Endurance Cardio' : 'Cardio Sức Bền'
+      : isEn ? 'Fat-Burn Cardio' : 'Cardio Đốt Mỡ';
+  const strengthLabel = isEn ? 'Muscle Strength' : 'Thể Lực Tăng Cơ';
+  const recoveryLabel = isEn ? 'Recovery' : 'Phục Hồi';
 
   const getDish = (dishId: string): Recipe | undefined => {
     return recipes.find((r) => r.id === dishId);
   };
 
+  const autoMealCombo: MealCombo | null = autoMealSuggestion
+    ? {
+        id: 'auto-body-type',
+        titleVi: autoMealSuggestion.strategyLabelVi,
+        titleEn: autoMealSuggestion.strategyLabelEn,
+        descriptionVi: 'Thực đơn tự động tính theo BMI và mục tiêu calo của bạn.',
+        descriptionEn: 'A daily menu calculated from your BMI and calorie target.',
+        totalCalories: autoMealSuggestion.totalCalories,
+        breakfastDishId: autoMealSuggestion.breakfast.dishId,
+        lunchManDishId: autoMealSuggestion.lunch.main.dishId,
+        lunchCanhDishId: autoMealSuggestion.lunch.soup.dishId,
+        lunchXaoDishId: autoMealSuggestion.lunch.veg.dishId,
+        dinnerManDishId: autoMealSuggestion.dinner.main.dishId,
+        dinnerCanhDishId: autoMealSuggestion.dinner.soup.dishId,
+        dinnerXaoDishId: autoMealSuggestion.dinner.veg.dishId,
+        highlightVi: `${autoMealSuggestion.totalCalories} kcal · ${autoMealSuggestion.riceBowls} chén cơm cả ngày`,
+        highlightEn: `${autoMealSuggestion.totalCalories} kcal · ${autoMealSuggestion.riceBowls} rice bowls for the day`,
+      }
+    : null;
+
+  const autoRiceLabel = (bowls: number) =>
+    bowls === 0
+      ? isEn ? 'No rice' : 'Không cơm'
+      : `${bowls.toString().replace('.', isEn ? '.' : ',')} ${isEn ? (bowls === 1 ? 'rice bowl' : 'rice bowls') : 'chén cơm'}`;
+
+  const renderAutoDish = (slot: { dishId: string; calories: number }, role: string) => {
+    const dish = getDish(slot.dishId);
+    if (!dish) return null;
+    return (
+      <div key={`${role}-${dish.id}`} className="flex items-center justify-between gap-2 text-xs">
+        <div className="min-w-0">
+          <span className="text-[10px] font-bold uppercase tracking-wide text-stone-400 block">{role}</span>
+          <span className="font-semibold text-stone-800 dark:text-stone-200 line-clamp-1">
+            {isEn ? dish.titleEn : dish.title}
+          </span>
+        </div>
+        <span className="text-stone-500 tabular-nums shrink-0">{slot.calories} kcal</span>
+      </div>
+    );
+  };
+
+  const autoProteinPercent = autoMealSuggestion
+    ? Math.round((autoMealSuggestion.proteinGrams * 4 * 100) / Math.max(1, autoMealSuggestion.totalCalories))
+    : 0;
+  const autoCarbPercent = autoMealSuggestion
+    ? Math.round((autoMealSuggestion.carbGrams * 4 * 100) / Math.max(1, autoMealSuggestion.totalCalories))
+    : 0;
+  const autoFatPercent = autoMealSuggestion
+    ? Math.round((autoMealSuggestion.fatGrams * 9 * 100) / Math.max(1, autoMealSuggestion.totalCalories))
+    : 0;
+
   // Apply combo directly to daily meal planner
-  const handleApplyCombo = (combo: WeightLossMealCombo) => {
+  const handleApplyCombo = (combo: MealCombo) => {
     if (onApplyMealCombo) {
       onApplyMealCombo(combo);
-      setActionNotice(`Đã áp dụng "${combo.titleVi}" vào Thực Đơn Hôm Nay! Bạn có thể chuyển sang tab "Thực Đơn Hôm Nay" để xem.`);
+      setActionNotice(
+        isEn
+          ? `Applied "${combo.titleEn}" to today's menu. Open the Daily Menu tab to see it.`
+          : `Đã áp dụng "${combo.titleVi}" vào Thực Đơn Hôm Nay! Bạn có thể chuyển sang tab "Thực Đơn Hôm Nay" để xem.`,
+      );
       try {
-        confetti({ particleCount: 40, spread: 60, origin: { y: 0.7 } });
+        if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 40, spread: 60, origin: { y: 0.7 } });
       } catch {
         // ignore
       }
@@ -119,7 +304,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   };
 
   // Add all ingredients of this combo to shopping list
-  const handleAddComboToShopping = (combo: WeightLossMealCombo) => {
+  const handleAddComboToShopping = (combo: MealCombo) => {
     const dishIds = [
       combo.breakfastDishId,
       combo.lunchManDishId,
@@ -141,7 +326,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
           quantity: `${ing.amount} ${ing.unit}`,
           aisle: ing.aisle,
           checked: false,
-          recipeOrigin: `${dish.title} (${combo.titleVi.split(':')[0]})`,
+          recipeOrigin: `${isEn ? dish.titleEn : dish.title} (${(isEn ? combo.titleEn : combo.titleVi).split(':')[0]})`,
           estimatedPriceVnd: 15000,
         });
       });
@@ -149,9 +334,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
     if (onAddIngredientsToShopping) {
       onAddIngredientsToShopping(newItems);
-      setActionNotice(`Đã thêm ${newItems.length} nguyên liệu của thực đơn giảm cân vào Danh Sách Đi Chợ!`);
+      setActionNotice(
+        isEn
+          ? `Added ${newItems.length} ingredients from the ${goalWord.toLowerCase()} menu to your Grocery List.`
+          : `Đã thêm ${newItems.length} nguyên liệu của thực đơn ${goalWord.toLowerCase()} vào Danh Sách Đi Chợ!`,
+      );
       try {
-        confetti({ particleCount: 35, spread: 50, origin: { y: 0.8 } });
+        if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 35, spread: 50, origin: { y: 0.8 } });
       } catch {
         // ignore
       }
@@ -166,14 +355,18 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
     } else {
       setCompletedDays([...completedDays, dayName]);
       if (onAddXP) {
-        onAddXP(30, `Hoàn thành buổi tập ${dayName}`);
+        onAddXP(30, isEn ? `Completed ${dayName} workout` : `Hoàn thành buổi tập ${dayName}`);
       }
       try {
-        confetti({ particleCount: 50, spread: 70, origin: { y: 0.6 } });
+        if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 50, spread: 70, origin: { y: 0.6 } });
       } catch {
         // ignore
       }
-      setActionNotice(`Tuyệt vời! Bạn đã hoàn thành buổi tập ${dayName} (+30 XP thưởng)!`);
+      setActionNotice(
+        isEn
+          ? `Nice work. ${dayName} workout completed (+30 XP).`
+          : `Tuyệt vời! Bạn đã hoàn thành buổi tập ${dayName} (+30 XP thưởng)!`,
+      );
       setTimeout(() => setActionNotice(null), 4000);
     }
   };
@@ -206,7 +399,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                 : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
             }`}>
-              BMI: {calculated.bmi} • {calculated.bmiClassification.statusVi}
+              BMI: {calculated.bmi} • {isEn ? calculated.bmiClassification.statusEn : calculated.bmiClassification.statusVi}
             </span>
           </div>
         </div>
@@ -223,7 +416,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             onClick={() => setActionNotice(null)}
             className="text-white/80 hover:text-white text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/10"
           >
-            Đóng
+            {isEn ? 'Close' : 'Đóng'}
           </button>
         </div>
       )}
@@ -251,19 +444,23 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                       ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
                       : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                   }`}>
-                    Chỉ Định Y Khoa & Dinh Dưỡng
+                    {isEn ? 'Medical & Nutrition Guidance' : 'Chỉ Định Y Khoa & Dinh Dưỡng'}
                   </span>
                   <span className="text-xs text-stone-500 dark:text-stone-400">
-                    Chuẩn WHO Châu Á - Thái Bình Dương
+                    {isEn ? 'WHO Asia-Pacific standard' : 'Chuẩn WHO Châu Á - Thái Bình Dương'}
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-extrabold text-stone-900 dark:text-stone-100 mt-1">
-                  {calculated.bmi >= 25 
-                    ? `Thể trạng BÉO PHÌ (BMI: ${calculated.bmi}) - Cần kiểm soát calo & tập luyện điều độ` 
-                    : `Thể trạng THỪA CÂN (BMI: ${calculated.bmi}) - Bật chế độ giảm mỡ thâm hụt lành mạnh`}
+                  {calculated.bmi >= 25
+                    ? isEn
+                      ? `Obese range (BMI: ${calculated.bmi}) — control calories and train steadily`
+                      : `Thể trạng BÉO PHÌ (BMI: ${calculated.bmi}) - Cần kiểm soát calo & tập luyện điều độ`
+                    : isEn
+                      ? `Overweight range (BMI: ${calculated.bmi}) — a healthy fat-loss deficit is enabled`
+                      : `Thể trạng THỪA CÂN (BMI: ${calculated.bmi}) - Bật chế độ giảm mỡ thâm hụt lành mạnh`}
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 mt-1.5 leading-relaxed max-w-3xl">
-                  {calculated.bmiClassification.adviceVi}
+                  {isEn ? calculated.bmiClassification.adviceEn : calculated.bmiClassification.adviceVi}
                 </p>
               </div>
             </div>
@@ -272,19 +469,27 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto pt-2 md:pt-0">
               <button
                 type="button"
-                onClick={() => setActiveTab('menus')}
-                className="flex-1 md:flex-initial px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold text-center transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+                onClick={() => goToHubTab('log')}
+                className="flex-1 md:flex-initial px-4 min-h-11 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold text-center transition-colors flex items-center justify-center gap-1.5 shadow-xs"
               >
-                <Apple className="w-4 h-4" />
-                <span>Xem Thực Đơn</span>
+                <NotebookPen className="w-4 h-4" />
+                <span>{isEn ? 'Log Calories' : 'Ghi Nhật Ký Calo'}</span>
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('exercise')}
-                className="flex-1 md:flex-initial px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold text-center transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+                onClick={() => goToHubTab('menus')}
+                className="flex-1 md:flex-initial px-4 min-h-11 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold text-center transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+              >
+                <Apple className="w-4 h-4" />
+                <span>{isEn ? 'Meal Plans' : 'Xem Thực Đơn'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => goToHubTab('exercise')}
+                className="flex-1 md:flex-initial px-4 min-h-11 bg-white/70 hover:bg-white dark:bg-stone-900/60 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 rounded-xl text-xs font-bold text-center transition-colors flex items-center justify-center gap-1.5"
               >
                 <Dumbbell className="w-4 h-4" />
-                <span>Lịch Tập Thể Dục</span>
+                <span>{isEn ? 'Workouts' : 'Lịch Tập Thể Dục'}</span>
               </button>
             </div>
           </div>
@@ -296,7 +501,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
         <div className="lg:col-span-5 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs space-y-5">
           <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 uppercase tracking-wider flex items-center gap-2">
             <Scale className="w-4 h-4 text-amber-500" />
-            <span>Thông Số Thể Trạng Cá Nhân</span>
+            <span>{isEn ? 'Personal Body Metrics' : 'Thông Số Thể Trạng Cá Nhân'}</span>
           </h3>
 
           {/* Gender Select */}
@@ -363,7 +568,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
           {/* Age */}
           <div>
             <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
-              {t.age} (năm)
+              {t.age} {isEn ? '(years)' : '(năm)'}
             </label>
             <input
               type="number"
@@ -409,6 +614,78 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             </select>
           </div>
 
+          {/* Pace: kg/tuần -> kcal/ngày */}
+          {goal !== 'maintain' && (
+            <div>
+              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1.5">
+                {isEn ? 'Pace of change' : 'Nhịp độ thay đổi'}
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(Object.keys(PACE_OPTIONS) as WeightChangePace[]).map((key) => {
+                  const option = PACE_OPTIONS[key];
+                  const kcal = Math.round((option.kgPerWeek * 7700) / 7);
+                  const isActive = pace === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setPace(key)}
+                      aria-pressed={isActive}
+                      className={`min-h-[68px] px-2 py-2 rounded-xl border text-left transition-all ${
+                        isActive
+                          ? 'bg-rose-600 border-rose-600 text-white shadow-md'
+                          : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-rose-300'
+                      }`}
+                    >
+                      <span className="block text-[11px] font-black leading-tight">{isEn ? option.labelEn : option.labelVi}</span>
+                      <span className={`block text-[10px] mt-0.5 tabular-nums ${isActive ? 'text-rose-100' : 'text-stone-400'}`}>
+                        {option.kgPerWeek.toLocaleString(isEn ? 'en-US' : 'vi-VN')} kg/{isEn ? 'week' : 'tuần'}
+                      </span>
+                      <span className={`block text-[10px] font-bold tabular-nums ${isActive ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`}>
+                        {goal === 'lose' ? '−' : '+'}{kcal} kcal
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[10px] text-stone-400 leading-relaxed">
+                {isEn ? PACE_OPTIONS[pace].descEn : PACE_OPTIONS[pace].descVi}
+              </p>
+            </div>
+          )}
+
+          {/* Target weight */}
+          <div>
+            <label htmlFor="target-weight" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
+              {isEn ? 'Target weight (kg)' : 'Cân nặng mục tiêu (kg)'}
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="target-weight"
+                type="number"
+                inputMode="decimal"
+                min={25}
+                max={300}
+                step={0.5}
+                value={Number.isFinite(targetWeight) ? targetWeight : ''}
+                onChange={(e) => setTargetWeight(Number.parseFloat(e.target.value))}
+                className="flex-1 min-w-0 px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none focus:border-rose-500 tabular-nums font-bold"
+              />
+              <button
+                type="button"
+                onClick={() => setTargetWeight(goal === 'gain' ? calculated.healthyWeightRange.min : calculated.healthyWeightRange.max)}
+                className="shrink-0 px-3 min-h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition-colors"
+              >
+                {isEn ? 'Healthy mark' : 'Mốc khỏe mạnh'}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[10px] text-stone-400">
+              {isEn
+                ? `Healthy range for ${height} cm: ${calculated.healthyWeightRange.min}–${calculated.healthyWeightRange.max} kg (Asian BMI).`
+                : `Khoảng khỏe mạnh cho chiều cao ${height} cm: ${calculated.healthyWeightRange.min}–${calculated.healthyWeightRange.max} kg (BMI Châu Á).`}
+            </p>
+          </div>
+
           <button
             onClick={handleSave}
             className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2"
@@ -416,7 +693,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             {savedSuccess ? (
               <>
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Đã lưu thành công!</span>
+                <span>{isEn ? 'Saved successfully!' : 'Đã lưu thành công!'}</span>
               </>
             ) : (
               <span>{t.recalculate}</span>
@@ -449,57 +726,213 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                   {isEn ? calculated.bmiClassification.statusEn : calculated.bmiClassification.statusVi}
                 </span>
               </div>
-              <span className="text-[11px] text-stone-400 block mt-1">Chuẩn WHO Châu Á (18.5 - 22.9)</span>
+              <span className="text-[11px] text-stone-400 block mt-1">{isEn ? 'WHO Asian standard (18.5 - 22.9)' : 'Chuẩn WHO Châu Á (18.5 - 22.9)'}</span>
             </div>
 
             {/* BMR Card */}
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs">
-              <span className="text-xs text-stone-500 block mb-1">Chỉ Số BMR</span>
+              <span className="text-xs text-stone-500 block mb-1">{isEn ? 'BMR' : 'Chỉ Số BMR'}</span>
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl sm:text-3xl font-black text-stone-900 dark:text-stone-100 tabular-nums">
                   {calculated.bmr}
                 </span>
                 <span className="text-xs text-stone-500 font-medium">kcal</span>
               </div>
-              <span className="text-[11px] text-stone-400 block mt-1">Năng lượng tĩnh duy trì sống</span>
+              <span className="text-[11px] text-stone-400 block mt-1">{isEn ? 'Resting energy to stay alive' : 'Năng lượng tĩnh duy trì sống'}</span>
             </div>
 
             {/* TDEE Card */}
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs">
-              <span className="text-xs text-stone-500 block mb-1">Chỉ Số TDEE</span>
+              <span className="text-xs text-stone-500 block mb-1">{isEn ? 'TDEE' : 'Chỉ Số TDEE'}</span>
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
                   {calculated.tdee}
                 </span>
                 <span className="text-xs text-stone-500 font-medium">kcal</span>
               </div>
-              <span className="text-[11px] text-stone-400 block mt-1">Tổng tiêu hao thực tế/ngày</span>
+              <span className="text-[11px] text-stone-400 block mt-1">{isEn ? 'Total daily energy expenditure' : 'Tổng tiêu hao thực tế/ngày'}</span>
             </div>
           </div>
 
-          {/* Calorie Goal Banner */}
-          <div className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-stone-900 dark:to-amber-950/30 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 p-5">
-            <div className="flex items-center justify-between">
-              <div>
+          {/* Calorie target computed from the user's own goal + pace */}
+          <div className="bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50 dark:from-stone-900 dark:via-stone-900 dark:to-amber-950/30 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
                 <span className="text-xs font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider block">
                   {t.targetCalorieTitle}
                 </span>
-                <div className="flex items-baseline gap-2 mt-1">
+                <div className="flex items-baseline gap-2 mt-1 flex-wrap">
                   <span className="text-3xl sm:text-4xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
                     {calculated.targetDailyCalories}
                   </span>
-                  <span className="text-sm font-semibold text-stone-600 dark:text-stone-300">kcal / ngày</span>
-                  {isOverweightOrObese && (
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full">
-                      Thâm hụt -450 kcal
-                    </span>
-                  )}
+                  <span className="text-sm font-semibold text-stone-600 dark:text-stone-300">kcal / {isEn ? 'day' : 'ngày'}</span>
                 </div>
+                <p className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                  TDEE {calculated.tdee}
+                  {calculated.calorieDelta !== 0 && (
+                    <>
+                      {' '}{calculated.calorieDelta < 0 ? '−' : '+'} {Math.abs(calculated.calorieDelta)} = {calculated.targetDailyCalories} kcal
+                    </>
+                  )}
+                </p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <Flame className="w-7 h-7" />
+              <div className="flex flex-col items-end gap-1.5">
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-white/70 dark:bg-stone-900/70 border border-amber-200 dark:border-amber-800 text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5 text-rose-500" />
+                  {isEn ? GOAL_LABELS[goal].en : GOAL_LABELS[goal].vi}
+                </span>
+                {calculated.calorieDelta !== 0 ? (
+                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 ${
+                    calculated.calorieDelta < 0
+                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300'
+                  }`}>
+                    {calculated.calorieDelta < 0 ? <TrendingDown className="w-3.5 h-3.5" /> : <TrendingUp className="w-3.5 h-3.5" />}
+                    <span className="tabular-nums">
+                      {calculated.calorieDelta < 0 ? '−' : '+'}{Math.abs(calculated.calorieDelta)} kcal ({calculated.deltaPercent}%)
+                    </span>
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
+                    {isEn ? 'Maintenance' : 'Giữ nguyên cân nặng'}
+                  </span>
+                )}
               </div>
             </div>
+
+            {/* Realistic rate + ETA */}
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-white/70 dark:bg-stone-900/60 border border-amber-200/60 dark:border-stone-800 px-3 py-2.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                  {isEn ? 'Expected rate' : 'Tốc độ dự kiến'}
+                </span>
+                <span className="text-sm font-black text-stone-800 dark:text-stone-100 tabular-nums">
+                  {calculated.expectedKgPerWeek === 0
+                    ? isEn ? '0 kg/week' : '0 kg/tuần'
+                    : `${calculated.expectedKgPerWeek > 0 ? '+' : '−'}${Math.abs(calculated.expectedKgPerWeek).toLocaleString(isEn ? 'en-US' : 'vi-VN')} kg/${isEn ? 'week' : 'tuần'}`}
+                </span>
+                <span className="block text-[10px] text-stone-400 mt-0.5">
+                  {isEn ? '1 kg of body fat ≈ 7700 kcal' : '1 kg mỡ cơ thể ≈ 7700 kcal'}
+                </span>
+              </div>
+              <div className="rounded-xl bg-white/70 dark:bg-stone-900/60 border border-amber-200/60 dark:border-stone-800 px-3 py-2.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block flex items-center gap-1">
+                  <CalendarClock className="w-3 h-3" />
+                  {isEn ? 'Time to target' : 'Thời gian về đích'}
+                </span>
+                {calculated.weeksToTarget ? (
+                  <>
+                    <span className="text-sm font-black text-stone-800 dark:text-stone-100 tabular-nums">
+                      ~{calculated.weeksToTarget.toLocaleString(isEn ? 'en-US' : 'vi-VN')} {isEn ? 'weeks' : 'tuần'}
+                    </span>
+                    <span className="block text-[10px] text-stone-400 mt-0.5">
+                      {isEn ? `${targetWeight} kg around ${calculated.targetDate}` : `${targetWeight} kg vào khoảng ${calculated.targetDate}`}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[11px] text-stone-400 block mt-1 leading-snug">
+                    {isEn ? 'Set a target weight matching this goal to see the ETA.' : 'Đặt cân nặng mục tiêu cùng hướng để xem lộ trình.'}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Macro grams */}
+            <div className="mt-4">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block mb-2">
+                {isEn ? 'Daily macro split' : 'Phân bổ dinh dưỡng mỗi ngày'}
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { label: isEn ? 'Protein' : 'Đạm', grams: calculated.macroTargets.protein, kcal: calculated.macroCalories.protein, icon: Beef, bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
+                  { label: isEn ? 'Carbs' : 'Tinh bột', grams: calculated.macroTargets.carbs, kcal: calculated.macroCalories.carbs, icon: Wheat, bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
+                  { label: isEn ? 'Fat' : 'Chất béo', grams: calculated.macroTargets.fat, kcal: calculated.macroCalories.fat, icon: Droplets, bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400' },
+                  { label: isEn ? 'Fiber' : 'Chất xơ', grams: calculated.macroTargets.fiber, kcal: 0, icon: Leaf, bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400' },
+                ].map((macro) => {
+                  const Icon = macro.icon;
+                  const share = calculated.targetDailyCalories > 0 ? Math.min(100, (macro.kcal / calculated.targetDailyCalories) * 100) : 0;
+                  return (
+                    <div key={macro.label} className="rounded-xl bg-white/70 dark:bg-stone-900/60 border border-stone-200/70 dark:border-stone-800 px-3 py-2.5">
+                      <span className={`flex items-center gap-1.5 text-[10px] font-bold ${macro.text}`}>
+                        <Icon className="w-3 h-3" />
+                        {macro.label}
+                      </span>
+                      <span className="block text-base font-black text-stone-800 dark:text-stone-100 tabular-nums mt-0.5">
+                        {macro.grams}<span className="text-[10px] font-semibold text-stone-400 ml-0.5">g</span>
+                      </span>
+                      {macro.kcal > 0 ? (
+                        <>
+                          <span className="block text-[10px] text-stone-400 tabular-nums">{macro.kcal} kcal · {Math.round(share)}%</span>
+                          <span className="mt-1.5 block h-1 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                            <span className={`block h-full ${macro.bar}`} style={{ width: `${share}%` }} />
+                          </span>
+                        </>
+                      ) : (
+                        <span className="block text-[10px] text-stone-400 mt-1">{isEn ? 'gut health' : 'no lâu, tốt tiêu hóa'}</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[10px] text-stone-400 tabular-nums">
+                {isEn
+                  ? `Water ${calculated.waterTargetMl} ml/day · safe floor ${calculated.safeFloor} kcal/day · protein ${goal === 'lose' ? '2.0' : goal === 'gain' ? '1.8' : '1.6'} g/kg`
+                  : `Nước ${calculated.waterTargetMl} ml/ngày · ngưỡng an toàn ${calculated.safeFloor} kcal/ngày · đạm ${goal === 'lose' ? '2,0' : goal === 'gain' ? '1,8' : '1,6'} g/kg`}
+              </p>
+            </div>
+
+            {/* Nutrition strategy by body type */}
+            <div className={`mt-4 rounded-2xl border p-4 ${strategyToneClass[nutritionStrategy.tone]}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h5 className="text-[11px] font-black uppercase tracking-wider text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Plan for your body type' : 'Phân bổ theo thể trạng'}</span>
+                </h5>
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/80 dark:bg-stone-900/70 text-stone-700 dark:text-stone-200 border border-white/60 dark:border-stone-700">
+                  {isEn ? nutritionStrategy.labelEn : nutritionStrategy.labelVi}
+                </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-bold tabular-nums">
+                <span className="text-rose-600 dark:text-rose-400">
+                  {isEn ? 'Protein' : 'Đạm'} {macroShare.protein}% · {calculated.macroTargets.protein} g
+                </span>
+                <span className="text-amber-600 dark:text-amber-400">
+                  {isEn ? 'Carbs' : 'Tinh bột'} {macroShare.carbs}% · {calculated.macroTargets.carbs} g
+                </span>
+                <span className="text-sky-600 dark:text-sky-400">
+                  {isEn ? 'Fat' : 'Chất béo'} {macroShare.fat}% · {calculated.macroTargets.fat} g
+                </span>
+              </div>
+              <ul className="mt-2.5 space-y-1.5">
+                {(isEn ? nutritionStrategy.rulesEn : nutritionStrategy.rulesVi).map((rule, index) => (
+                  <li key={index} className="flex items-start gap-2 text-[11px] leading-relaxed text-stone-700 dark:text-stone-300">
+                    <span className={`mt-1.5 h-1.5 w-1.5 rounded-full bg-current shrink-0 ${strategyDotClass[nutritionStrategy.tone]}`} />
+                    <span>{rule}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Safety notes from the engine */}
+            {calculated.safetyNotes.length > 0 && (
+              <ul className="mt-3 space-y-1.5">
+                {calculated.safetyNotes.map((note, index) => (
+                  <li
+                    key={index}
+                    className={`text-[11px] leading-relaxed rounded-xl px-3 py-2 border flex items-start gap-2 ${
+                      note.tone === 'danger'
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200'
+                        : note.tone === 'warning'
+                          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-200'
+                          : 'bg-white/70 dark:bg-stone-900/60 border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300'
+                    }`}
+                  >
+                    {note.tone === 'info' ? <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
+                    <span>{isEn ? note.en : note.vi}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {/* Nutritional Doctor Advice */}
             <div className="mt-4 pt-4 border-t border-amber-200/60 dark:border-amber-800/40 text-xs sm:text-sm text-stone-700 dark:text-stone-300 leading-relaxed flex items-start gap-2.5">
@@ -523,7 +956,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <span className="text-base font-bold text-stone-800 dark:text-stone-200 tabular-nums mt-0.5 block">
                   ~{breakfastKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-400 block mt-0.5">Phở nhỏ, cháo, đậu hũ</span>
+                <span className="text-[10px] text-stone-400 block mt-0.5">{isEn ? 'Small pho, porridge, tofu' : 'Phở nhỏ, cháo, đậu hũ'}</span>
               </div>
 
               <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200/50 dark:border-amber-900/50">
@@ -531,7 +964,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <span className="text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5 block">
                   ~{lunchKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-500 block mt-0.5">1 Mặn, 1 Canh, 1 Xào</span>
+                <span className="text-[10px] text-stone-500 block mt-0.5">{isEn ? '1 main, 1 soup, 1 stir-fry' : '1 Mặn, 1 Canh, 1 Xào'}</span>
               </div>
 
               <div className="p-3 bg-stone-50 dark:bg-stone-800 rounded-xl">
@@ -539,7 +972,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <span className="text-base font-bold text-stone-800 dark:text-stone-200 tabular-nums mt-0.5 block">
                   ~{dinnerKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-400 block mt-0.5">Cá hấp, canh chua, rau luộc</span>
+                <span className="text-[10px] text-stone-400 block mt-0.5">{isEn ? 'Steamed fish, sour soup, greens' : 'Cá hấp, canh chua, rau luộc'}</span>
               </div>
 
               <div className="p-3 bg-stone-50 dark:bg-stone-800 rounded-xl">
@@ -547,79 +980,270 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <span className="text-base font-bold text-stone-800 dark:text-stone-200 tabular-nums mt-0.5 block">
                   ~{snackKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-400 block mt-0.5">Bưởi, dưa hấu, ổi</span>
+                <span className="text-[10px] text-stone-400 block mt-0.5">{isEn ? 'Pomelo, watermelon, guava' : 'Bưởi, dưa hấu, ổi'}</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* DEDICATED WEIGHT LOSS MEAL PLANS & EXERCISE HUB FOR OVERWEIGHT/OBESE USERS */}
+      {/* NUTRITION HUB: FOOD LOG + MEAL PLANS + EXERCISE + LIFESTYLE */}
       <div id="weight-loss-hub" className="space-y-6 pt-4">
-        {/* Navigation tabs for Weight-Loss Hub */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 dark:border-stone-800 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-lg font-black text-stone-900 dark:text-stone-100 flex items-center gap-2">
-              <Zap className="w-5 h-5 text-amber-500" />
-              <span>Chương Trình Giảm Cân & Thon Gọn Bếp Việt</span>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-stone-200 dark:border-stone-800 pb-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-base sm:text-lg font-black text-stone-900 dark:text-stone-100 flex items-center gap-2">
+              <Zap className="w-5 h-5 text-amber-500 shrink-0" />
+              <span>
+                {goal === 'lose'
+                  ? isEn ? 'Bếp Việt Fat Loss Program' : 'Chương Trình Giảm Cân & Thon Gọn Bếp Việt'
+                  : goal === 'gain'
+                    ? isEn ? 'Bếp Việt Lean Gain Program' : 'Chương Trình Tăng Cân & Tăng Cơ Bếp Việt'
+                    : isEn ? 'Bếp Việt Nutrition & Calorie Log' : 'Dinh Dưỡng & Nhật Ký Calo Bếp Việt'}
+              </span>
             </span>
             {isOverweightOrObese && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
-                Ưu tiên cho BMI {calculated.bmi}
+                {isEn ? `Priority for BMI ${calculated.bmi}` : `Ưu tiên cho BMI ${calculated.bmi}`}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 bg-stone-100 dark:bg-stone-800 p-1 rounded-xl">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 bg-stone-100 dark:bg-stone-800 p-1 rounded-xl w-full lg:w-auto">
+            <button
+              onClick={() => setActiveTab('log')}
+              aria-pressed={activeTab === 'log'}
+              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                activeTab === 'log'
+                  ? 'bg-white dark:bg-stone-900 text-rose-600 shadow-xs'
+                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+              }`}
+            >
+              <NotebookPen className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Calorie Log' : 'Nhật Ký Calo'}</span>
+            </button>
             <button
               onClick={() => setActiveTab('menus')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              aria-pressed={activeTab === 'menus'}
+              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'menus'
                   ? 'bg-white dark:bg-stone-900 text-amber-600 shadow-xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
               <Apple className="w-3.5 h-3.5" />
-              <span>Thực Đơn Giảm Cân</span>
+              <span>{isEn ? 'Meal Plans' : 'Thực Đơn'}</span>
             </button>
             <button
               onClick={() => setActiveTab('exercise')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              aria-pressed={activeTab === 'exercise'}
+              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'exercise'
                   ? 'bg-white dark:bg-stone-900 text-rose-600 shadow-xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
               <Dumbbell className="w-3.5 h-3.5" />
-              <span>Lời Khuyên & Lịch Tập</span>
+              <span>{isEn ? 'Workouts' : 'Lịch Tập'}</span>
             </button>
             <button
               onClick={() => setActiveTab('lifestyle')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              aria-pressed={activeTab === 'lifestyle'}
+              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'lifestyle'
                   ? 'bg-white dark:bg-stone-900 text-emerald-600 shadow-xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Nguyên Tắc Vàng</span>
+              <span>{isEn ? 'Habits' : 'Thói Quen'}</span>
             </button>
           </div>
         </div>
 
+        {/* TAB 0: REAL FOOD LOG + API SEARCH */}
+        {activeTab === 'log' && (
+          <div id="calorie-log">
+            <CalorieTracker
+              language={language}
+              targetCalories={calculated.targetDailyCalories}
+              macroTargets={calculated.macroTargets}
+              waterTargetMl={calculated.waterTargetMl}
+              tdee={calculated.tdee}
+              goal={goal}
+              recipes={recipes}
+              onAddXP={onAddXP}
+              portionPreset={portionPreset}
+              calorieWarnPercent={calorieWarnPercent}
+            />
+          </div>
+        )}
+
         {/* TAB 1: CURATED WEIGHT LOSS MEAL PLANS */}
         {activeTab === 'menus' && (
           <div id="weight-loss-menus" className="space-y-6 animate-in fade-in duration-200">
+            {/* AUTO BODY-TYPE MEAL SUGGESTION */}
+            {autoMealSuggestion && autoMealCombo && (
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-xs overflow-hidden">
+                <div className={`p-4 sm:p-5 border-b ${strategyToneClass[autoMealSuggestion.tone]}`}>
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white/80 dark:bg-stone-900/70 flex items-center justify-center shrink-0 shadow-xs">
+                        <Sparkles className="w-5 h-5 text-amber-500" />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100">
+                            {isEn ? 'Auto Menu For Your Body Type' : 'Thực Đơn Tự Động Cho Thể Trạng'}
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-stone-900/70 text-[10px] font-black text-stone-700 dark:text-stone-200 border border-black/5">
+                            {isEn ? autoMealSuggestion.strategyLabelEn : autoMealSuggestion.strategyLabelVi}
+                          </span>
+                        </div>
+                        <p className="text-[11px] sm:text-xs text-stone-600 dark:text-stone-300 mt-0.5">
+                          {isEn
+                            ? `Calculated from BMI ${calculated.bmi} for a ${goal === 'lose' ? 'weight-loss' : goal === 'gain' ? 'weight-gain' : 'maintenance'} goal — dishes, rice bowls and snacks are split to fit your target.`
+                            : `Tính từ BMI ${calculated.bmi} và mục tiêu ${GOAL_LABELS[goal].vi.toLowerCase()} — món, số chén cơm và bữa phụ được chia để bám mục tiêu calo.`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => handleApplyCombo(autoMealCombo)}
+                        className="flex-1 sm:flex-initial px-4 min-h-10 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Apply This Plan' : 'Áp Dụng Gợi Ý Này'}</span>
+                      </button>
+                      <button
+                        onClick={() => handleAddComboToShopping(autoMealCombo)}
+                        className="flex-1 sm:flex-initial px-3.5 min-h-10 bg-white/80 hover:bg-white dark:bg-stone-900/70 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 border border-black/5"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-4 sm:p-5 space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-800 p-3">
+                      <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-400">{isEn ? 'Target' : 'Mục tiêu'}</span>
+                      <span className="text-sm font-black text-stone-800 dark:text-stone-100 tabular-nums">{autoMealSuggestion.targetCalories.toLocaleString(locale)} kcal</span>
+                    </div>
+                    <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3">
+                      <span className="block text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{isEn ? 'Suggested' : 'Gợi ý'}</span>
+                      <span className="text-sm font-black text-emerald-700 dark:text-emerald-300 tabular-nums">{autoMealSuggestion.totalCalories.toLocaleString(locale)} kcal</span>
+                      <span className={`block text-[10px] font-bold ${Math.abs(autoMealSuggestion.gapCalories) <= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                        {autoMealSuggestion.gapCalories === 0
+                          ? isEn ? 'On target' : 'Sát mục tiêu'
+                          : `${autoMealSuggestion.gapCalories > 0 ? '+' : '−'}${Math.abs(autoMealSuggestion.gapCalories)} kcal`}
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-800 p-3">
+                      <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-400">{isEn ? 'Protein' : 'Đạm'}</span>
+                      <span className="text-sm font-black text-stone-800 dark:text-stone-100 tabular-nums">{autoMealSuggestion.proteinGrams} g</span>
+                      <span className="block text-[10px] text-stone-400">{autoProteinPercent}% {isEn ? 'of calories' : 'calo'}</span>
+                    </div>
+                    <div className="rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-800 p-3">
+                      <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-400">{isEn ? 'Carbs / Fat' : 'Tinh bột / Béo'}</span>
+                      <span className="text-sm font-black text-stone-800 dark:text-stone-100 tabular-nums">{autoMealSuggestion.carbGrams} g / {autoMealSuggestion.fatGrams} g</span>
+                      <span className="block text-[10px] text-stone-400">{autoCarbPercent}% / {autoFatPercent}% {isEn ? 'of calories' : 'calo'}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-stone-200 dark:border-stone-800 p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wide text-stone-500">{isEn ? 'Breakfast' : 'Bữa Sáng'}</h4>
+                        <span className="text-[11px] font-bold text-stone-500 tabular-nums">{autoMealSuggestion.breakfast.calories} kcal</span>
+                      </div>
+                      {renderAutoDish(autoMealSuggestion.breakfast, isEn ? 'Breakfast dish' : 'Món điểm tâm')}
+                    </div>
+
+                    {([
+                      { key: 'lunch', label: isEn ? 'Lunch' : 'Bữa Trưa', meal: autoMealSuggestion.lunch },
+                      { key: 'dinner', label: isEn ? 'Dinner' : 'Bữa Tối', meal: autoMealSuggestion.dinner },
+                    ] as const).map(({ key, label, meal }) => (
+                      <div key={key} className="rounded-xl border border-stone-200 dark:border-stone-800 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wide text-stone-500">{label}</h4>
+                          <span className="text-[11px] font-bold text-stone-500 tabular-nums">{meal.calories} kcal</span>
+                        </div>
+                        <div className="space-y-2">
+                          {renderAutoDish(meal.main, isEn ? 'Main dish' : 'Món mặn')}
+                          {renderAutoDish(meal.soup, isEn ? 'Soup' : 'Món canh')}
+                          {renderAutoDish(meal.veg, isEn ? 'Vegetable' : 'Món xào')}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-100 dark:border-stone-800 text-xs">
+                          <span className="text-stone-500">{isEn ? 'White rice' : 'Cơm trắng'}</span>
+                          <span className="font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                            {autoRiceLabel(meal.riceBowls)} · {Math.round(meal.riceBowls * 200)} kcal
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+
+                    <div className="rounded-xl border border-stone-200 dark:border-stone-800 p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wide text-stone-500">{isEn ? 'Snacks' : 'Bữa Phụ'}</h4>
+                        <span className="text-[11px] font-bold text-stone-500 tabular-nums">
+                          {autoMealSuggestion.snacks.reduce((sum, item) => sum + item.calories, 0)} kcal
+                        </span>
+                      </div>
+                      {autoMealSuggestion.snacks.length ? (
+                        <div className="space-y-2">
+                          {autoMealSuggestion.snacks.map((snack, index) => (
+                            <div key={`snack-${index}`} className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-stone-800 dark:text-stone-200">{isEn ? snack.labelEn : snack.labelVi}</span>
+                              <span className="text-stone-500 tabular-nums shrink-0">{snack.calories} kcal</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-stone-500">
+                          {isEn ? 'Not needed — the main meals already fit your target.' : 'Không cần bữa phụ — ba bữa chính đã đủ mục tiêu.'}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-100 dark:border-stone-800 text-xs">
+                        <span className="text-stone-500">{isEn ? 'Rice for the whole day' : 'Cơm cả ngày'}</span>
+                        <span className="font-bold text-stone-700 dark:text-stone-200 tabular-nums">{autoRiceLabel(autoMealSuggestion.riceBowls)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-stone-50 dark:bg-stone-800/40 border border-stone-200 dark:border-stone-800 p-3.5">
+                    <h4 className="text-[11px] font-extrabold uppercase tracking-wide text-stone-500 mb-2">
+                      {isEn ? 'Why this fits your body type' : 'Vì sao hợp với thể trạng của bạn'}
+                    </h4>
+                    <ul className="space-y-1.5">
+                      {(isEn ? autoMealSuggestion.reasonsEn : autoMealSuggestion.reasonsVi).map((reason, index) => (
+                        <li key={index} className="flex items-start gap-2 text-xs text-stone-700 dark:text-stone-300">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                          <span>{reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-[10px] text-stone-400 mt-2">
+                      {isEn
+                        ? 'Reference plan only; adjust portions to hunger and do not replace medical advice.'
+                        : 'Thực đơn tham khảo, hãy chỉnh khẩu phần theo cảm giác đói và không thay thế tư vấn y khoa.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Header with combo pills */}
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div>
                   <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
                     <Apple className="w-5 h-5 text-emerald-500" />
-                    <span>Bộ Thực Đơn Giảm Mỡ Chuẩn Vị Việt (1,140 - 1,315 kcal)</span>
+                    <span>{comboHeading}</span>
                   </h3>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    Các món ăn quen thuộc, ít dầu mỡ, nhiều canh rau giải nhiệt và đạm nạc giúp bạn no lâu mà vẫn thâm hụt calo hiệu quả.
+                    {comboBlurb}
                   </p>
                 </div>
 
@@ -629,23 +1253,23 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                     className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Áp Dụng Vào Thực Đơn Hôm Nay</span>
+                    <span>{isEn ? 'Apply To Today\'s Menu' : 'Áp Dụng Vào Thực Đơn Hôm Nay'}</span>
                   </button>
                   <button
                     onClick={() => handleAddComboToShopping(selectedCombo)}
                     className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
                   >
                     <ShoppingCart className="w-3.5 h-3.5" />
-                    <span>Thêm Vào Đi Chợ</span>
+                    <span>{isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}</span>
                   </button>
                 </div>
               </div>
 
               {/* Combo Selection Badges */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-stone-100 dark:border-stone-800">
-                {CURATED_WEIGHT_LOSS_COMBOS.map((combo) => {
-                  const isSelected = combo.id === selectedComboId;
-                  const deficit = calculated.tdee - combo.totalCalories;
+                {goalCombos.map((combo) => {
+                  const isSelected = combo.id === selectedCombo.id;
+                  const gap = comboGap(combo.totalCalories);
                   return (
                     <button
                       key={combo.id}
@@ -660,15 +1284,15 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                         <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
                           {combo.totalCalories} kcal
                         </span>
-                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          Thâm hụt -{deficit} kcal
+                        <span className={`text-[10px] font-semibold ${gap.cls}`}>
+                          {gap.label}
                         </span>
                       </div>
                       <h4 className="font-bold text-xs text-stone-900 dark:text-stone-100 line-clamp-1">
-                        {combo.titleVi.split(':')[1] || combo.titleVi}
+                        {(isEn ? combo.titleEn : combo.titleVi).split(':')[1]?.trim() || (isEn ? combo.titleEn : combo.titleVi)}
                       </h4>
                       <p className="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1 mt-0.5">
-                        {combo.highlightVi}
+                        {isEn ? combo.highlightEn : combo.highlightVi}
                       </p>
                     </button>
                   );
@@ -681,34 +1305,46 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/20 dark:to-teal-950/20 p-4 rounded-xl border border-emerald-100 dark:border-emerald-900/40">
                 <div>
                   <span className="text-[11px] font-extrabold uppercase text-emerald-800 dark:text-emerald-300 tracking-wider">
-                    {selectedCombo.titleVi}
+                    {isEn ? selectedCombo.titleEn : selectedCombo.titleVi}
                   </span>
                   <p className="text-xs text-stone-600 dark:text-stone-300 mt-0.5">
-                    {selectedCombo.descriptionVi}
+                    {isEn ? selectedCombo.descriptionEn : selectedCombo.descriptionVi}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
                   <div className="text-right">
-                    <span className="text-xs text-stone-500 block">Năng lượng combo</span>
+                    <span className="text-xs text-stone-500 block">{isEn ? 'Combo energy' : 'Năng lượng combo'}</span>
                     <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                       {selectedCombo.totalCalories} kcal
                     </span>
                   </div>
                   <div className="text-right border-l pl-3 border-emerald-200 dark:border-emerald-800">
-                    <span className="text-xs text-stone-500 block">Thâm hụt an toàn</span>
-                    <span className="text-lg font-black text-rose-600 dark:text-rose-400 tabular-nums">
-                      -{calculated.tdee - selectedCombo.totalCalories} kcal
+                    <span className="text-xs text-stone-500 block">{isEn ? 'Vs target' : 'So với mục tiêu'} {targetKcal.toLocaleString(locale)}</span>
+                    <span className={`text-lg font-black tabular-nums ${comboGap(selectedCombo.totalCalories).cls}`}>
+                      {selectedGap === 0 ? (isEn ? 'Exact' : 'Khớp') : `${selectedGap > 0 ? '+' : '−'}${Math.abs(selectedGap)} kcal`}
                     </span>
                   </div>
                 </div>
               </div>
+
+              {Math.abs(selectedGap) > 100 && (
+                <p className="text-[11px] font-semibold text-stone-600 dark:text-stone-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl px-3.5 py-2.5">
+                  {selectedGap < 0
+                    ? isEn
+                      ? `This combo is ${-selectedGap} kcal short of your ${targetKcal.toLocaleString(locale)} kcal/day target. Increase the rice and protein portions, or add a snack (yogurt, banana, oats, nuts) to close the gap.`
+                      : `Combo này còn thiếu ${-selectedGap} kcal so với mục tiêu ${targetKcal.toLocaleString(locale)} kcal/ngày. Hãy tăng khẩu phần cơm và đạm, hoặc thêm bữa phụ (sữa chua, chuối, yến mạch, các loại hạt) để đạt đủ.`
+                    : isEn
+                      ? `This combo is ${selectedGap} kcal over your ${targetKcal.toLocaleString(locale)} kcal/day target. Trim the rice and main-dish portions, or pick a lower combo.`
+                      : `Combo này dư ${selectedGap} kcal so với mục tiêu ${targetKcal.toLocaleString(locale)} kcal/ngày. Hãy giảm bớt khẩu phần cơm và món mặn, hoặc chọn combo khác thấp hơn.`}
+                </p>
+              )}
 
               {/* Meal Breakdown for Selected Combo */}
               <div className="space-y-4">
                 {/* 1. Bữa Sáng */}
                 <div>
                   <h4 className="text-xs font-bold text-stone-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <span>Bữa Sáng Thanh Nhẹ (~200 - 250 kcal)</span>
+                    <span>{isEn ? 'Breakfast' : 'Bữa Sáng'} ({getDish(selectedCombo.breakfastDishId)?.calories ?? 0} kcal · {isEn ? 'suggested' : 'gợi ý'} {breakfastKcal} kcal)</span>
                   </h4>
                   {(() => {
                     const dish = getDish(selectedCombo.breakfastDishId);
@@ -716,15 +1352,15 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                     return (
                       <div className="flex items-center justify-between p-3.5 bg-stone-50 dark:bg-stone-800/60 rounded-xl border border-stone-200 dark:border-stone-700/60 hover:border-amber-400 transition-colors">
                         <div className="flex items-center gap-3">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={dish.image}
                             alt={dish.title}
                             className="w-14 h-14 rounded-lg object-cover"
                           />
                           <div>
-                            <span className="text-[10px] font-bold text-amber-600 uppercase">Món Điểm Tâm</span>
-                            <h5 className="font-bold text-sm text-stone-900 dark:text-stone-100">{dish.title}</h5>
-                            <span className="text-xs text-stone-500">{dish.calories} kcal • {dish.protein}g đạm • {dish.prepTimeMinutes + dish.cookTimeMinutes} phút</span>
+                            <span className="text-[10px] font-bold text-amber-600 uppercase">{isEn ? 'Breakfast Dish' : 'Món Điểm Tâm'}</span>
+                            <h5 className="font-bold text-sm text-stone-900 dark:text-stone-100">{isEn ? dish.titleEn : dish.title}</h5>
+                            <span className="text-xs text-stone-500">{dish.calories} kcal • {dish.protein}g {isEn ? 'protein' : 'đạm'} • {dish.prepTimeMinutes + dish.cookTimeMinutes} {isEn ? 'min' : 'phút'}</span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -732,7 +1368,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             <button
                               onClick={() => onSelectRecipe(dish)}
                               className="p-2 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100"
-                              title="Xem chi tiết"
+                              title={isEn ? 'View details' : 'Xem chi tiết'}
                             >
                               <Eye className="w-4 h-4" />
                             </button>
@@ -743,7 +1379,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                               className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1"
                             >
                               <ChefHat className="w-3.5 h-3.5" />
-                              <span>Nấu</span>
+                              <span>{isEn ? 'Cook' : 'Nấu'}</span>
                             </button>
                           )}
                         </div>
@@ -755,13 +1391,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 {/* 2. Bữa Trưa (Bộ 3: 1 Mặn, 1 Canh, 1 Xào) */}
                 <div>
                   <h4 className="text-xs font-bold text-stone-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <span>Bữa Trưa Chuẩn Việt (1 Mặn · 1 Canh · 1 Xào)</span>
+                    <span>{isEn ? 'Vietnamese Lunch (1 Main · 1 Soup · 1 Stir-fry)' : 'Bữa Trưa Chuẩn Việt (1 Mặn · 1 Canh · 1 Xào)'}</span>
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {[
-                      { role: 'Món Mặn (Đạm cao)', dishId: selectedCombo.lunchManDishId },
-                      { role: 'Món Canh (Thanh nhiệt)', dishId: selectedCombo.lunchCanhDishId },
-                      { role: 'Món Xào / Luộc (Nhiều xơ)', dishId: selectedCombo.lunchXaoDishId },
+                      { role: isEn ? 'Main (high protein)' : 'Món Mặn (Đạm cao)', dishId: selectedCombo.lunchManDishId },
+                      { role: isEn ? 'Soup (cooling)' : 'Món Canh (Thanh nhiệt)', dishId: selectedCombo.lunchCanhDishId },
+                      { role: isEn ? 'Stir-fry / Boiled (fiber)' : 'Món Xào / Luộc (Nhiều xơ)', dishId: selectedCombo.lunchXaoDishId },
                     ].map((item, idx) => {
                       const dish = getDish(item.dishId);
                       if (!dish) return null;
@@ -772,9 +1408,9 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                         >
                           <div>
                             <div className="relative mb-2">
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={dish.image}
-                                alt={dish.title}
+                                alt={isEn ? dish.titleEn : dish.title}
                                 className="w-full h-28 rounded-lg object-cover"
                               />
                               <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/60 text-white backdrop-blur-xs">
@@ -782,11 +1418,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                               </span>
                             </div>
                             <h5 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100 line-clamp-1">
-                              {dish.title}
+                              {isEn ? dish.titleEn : dish.title}
                             </h5>
                             <div className="flex items-center justify-between text-xs text-stone-500 mt-1">
                               <span className="font-semibold text-amber-600">{dish.calories} kcal</span>
-                              <span>{dish.protein}g đạm</span>
+                              <span>{dish.protein}g {isEn ? 'protein' : 'đạm'}</span>
                             </div>
                           </div>
 
@@ -794,17 +1430,17 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             {onSelectRecipe && (
                               <button
                                 onClick={() => onSelectRecipe(dish)}
-                                className="text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
+                                className="min-h-9 px-2 inline-flex items-center text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
                               >
-                                Chi tiết
+                                {isEn ? 'Details' : 'Chi tiết'}
                               </button>
                             )}
                             {onStartCooking && (
                               <button
                                 onClick={() => onStartCooking(dish)}
-                                className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
+                                className="min-h-9 px-2.5 inline-flex items-center bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
                               >
-                                Nấu món
+                                {isEn ? 'Cook dish' : 'Nấu món'}
                               </button>
                             )}
                           </div>
@@ -817,13 +1453,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 {/* 3. Bữa Tối (Bộ 3: 1 Mặn, 1 Canh, 1 Xào thanh đạm) */}
                 <div>
                   <h4 className="text-xs font-bold text-stone-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <span>Bữa Tối Dễ Tiêu Hóa (1 Mặn Hấp/Rim · 1 Canh Nhẹ · 1 Đĩa Xanh)</span>
+                    <span>{isEn ? 'Light Dinner (1 Steamed Main · 1 Light Soup · 1 Green Plate)' : 'Bữa Tối Dễ Tiêu Hóa (1 Mặn Hấp/Rim · 1 Canh Nhẹ · 1 Đĩa Xanh)'}</span>
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {[
-                      { role: 'Món Mặn (Cá / Gà ít mỡ)', dishId: selectedCombo.dinnerManDishId },
-                      { role: 'Món Canh (Thải độc)', dishId: selectedCombo.dinnerCanhDishId },
-                      { role: 'Món Xào / Salad (No lâu)', dishId: selectedCombo.dinnerXaoDishId },
+                      { role: isEn ? 'Main (lean fish / chicken)' : 'Món Mặn (Cá / Gà ít mỡ)', dishId: selectedCombo.dinnerManDishId },
+                      { role: isEn ? 'Soup (detox)' : 'Món Canh (Thải độc)', dishId: selectedCombo.dinnerCanhDishId },
+                      { role: isEn ? 'Stir-fry / Salad (filling)' : 'Món Xào / Salad (No lâu)', dishId: selectedCombo.dinnerXaoDishId },
                     ].map((item, idx) => {
                       const dish = getDish(item.dishId);
                       if (!dish) return null;
@@ -834,9 +1470,9 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                         >
                           <div>
                             <div className="relative mb-2">
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={dish.image}
-                                alt={dish.title}
+                                alt={isEn ? dish.titleEn : dish.title}
                                 className="w-full h-28 rounded-lg object-cover"
                               />
                               <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/60 text-white backdrop-blur-xs">
@@ -844,11 +1480,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                               </span>
                             </div>
                             <h5 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100 line-clamp-1">
-                              {dish.title}
+                              {isEn ? dish.titleEn : dish.title}
                             </h5>
                             <div className="flex items-center justify-between text-xs text-stone-500 mt-1">
                               <span className="font-semibold text-amber-600">{dish.calories} kcal</span>
-                              <span>{dish.protein}g đạm</span>
+                              <span>{dish.protein}g {isEn ? 'protein' : 'đạm'}</span>
                             </div>
                           </div>
 
@@ -856,17 +1492,17 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             {onSelectRecipe && (
                               <button
                                 onClick={() => onSelectRecipe(dish)}
-                                className="text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
+                                className="min-h-9 px-2 inline-flex items-center text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
                               >
-                                Chi tiết
+                                {isEn ? 'Details' : 'Chi tiết'}
                               </button>
                             )}
                             {onStartCooking && (
                               <button
                                 onClick={() => onStartCooking(dish)}
-                                className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
+                                className="min-h-9 px-2.5 inline-flex items-center bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
                               >
-                                Nấu món
+                                {isEn ? 'Cook dish' : 'Nấu món'}
                               </button>
                             )}
                           </div>
@@ -895,19 +1531,86 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 }`} />
                 <div>
                   <h4 className="font-bold text-sm sm:text-base text-stone-900 dark:text-stone-100">
-                    Lời Khuyên Tập Luyện Y Khoa Cho Chỉ Số BMI {calculated.bmi}
+                    {isEn ? `Medical Training Advice For BMI ${calculated.bmi}` : `Lời Khuyên Tập Luyện Y Khoa Cho Chỉ Số BMI ${calculated.bmi}`}
                   </h4>
                   <p className="text-xs sm:text-sm text-stone-700 dark:text-stone-300 mt-1 leading-relaxed">
-                    {calculated.exerciseAdvice.workoutSummaryVi}
+                    {isEn ? calculated.exerciseAdvice.workoutSummaryEn : calculated.exerciseAdvice.workoutSummaryVi}
                   </p>
                   {calculated.bmi >= 25 && (
                     <div className="mt-2.5 p-3 bg-white/80 dark:bg-stone-900/80 rounded-xl text-xs text-stone-700 dark:text-stone-300 border border-stone-200/60 dark:border-stone-800">
-                      <strong className="text-rose-600 dark:text-rose-400">Cảnh Báo Khớp Gối & Cột Sống:</strong> Khi thừa cân, mỗi bước chạy dồn lực gấp 3-4 lần trọng lượng cơ thể lên sụn gối. <em>Tuyệt đối không chạy bộ gắng sức hay nhảy dây cao</em>. Hãy bắt đầu bằng đi bộ nhanh đều chân (Brisk Walking), đạp xe tại chỗ và bơi lội nhẹ nhàng!
+                      {isEn ? (
+                        <>
+                          <strong className="text-rose-600 dark:text-rose-400">Knee &amp; Spine Warning:</strong> When overweight, each running stride loads the knee cartilage with 3-4 times body weight. <em>Avoid hard running and high jump rope</em>. Start with steady brisk walking, stationary cycling and easy swimming.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="text-rose-600 dark:text-rose-400">Cảnh Báo Khớp Gối &amp; Cột Sống:</strong> Khi thừa cân, mỗi bước chạy dồn lực gấp 3-4 lần trọng lượng cơ thể lên sụn gối. <em>Tuyệt đối không chạy bộ gắng sức hay nhảy dây cao</em>. Hãy bắt đầu bằng đi bộ nhanh đều chân (Brisk Walking), đạp xe tại chỗ và bơi lội nhẹ nhàng!
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
               </div>
             </div>
+
+            {/* Weekly training targets */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                  {isEn ? 'Active minutes / week' : 'Vận động mỗi tuần'}
+                </span>
+                <span className="text-lg font-black text-stone-900 dark:text-stone-100 tabular-nums">
+                  ≥ {calculated.exerciseAdvice.weeklyMinutesGoal} {isEn ? 'min' : 'phút'}
+                </span>
+                <span className="block text-[10px] text-stone-400 mt-0.5">
+                  {isEn ? 'Cardio plus strength, spread over 5-6 days' : 'Gồm cardio và thể lực, rải đều 5-6 ngày'}
+                </span>
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                  {isEn ? 'Strength sessions' : 'Buổi tập lực'}
+                </span>
+                <span className="text-lg font-black text-stone-900 dark:text-stone-100 tabular-nums">
+                  {strengthSessionCount} {isEn ? '/ week' : 'buổi/tuần'}
+                </span>
+                <span className="block text-[10px] text-stone-400 mt-0.5">
+                  {calculated.exerciseAdvice.isLowImpact
+                    ? isEn ? 'Chair, wall and band work — no jumping' : 'Ghế, tường và dây kháng lực — không nhảy'
+                    : isEn ? 'Compound lifts with progressive overload' : 'Bài đa khớp, tăng tải dần'}
+                </span>
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                  {isEn ? 'Daily step target' : 'Bước chân mỗi ngày'}
+                </span>
+                <span className="text-lg font-black text-stone-900 dark:text-stone-100 tabular-nums">
+                  {calculated.exerciseAdvice.dailyStepGoal.toLocaleString(locale)}
+                </span>
+                <span className="block text-[10px] text-stone-400 mt-0.5">
+                  {calculated.exerciseAdvice.isLowImpact
+                    ? isEn ? 'Flat ground, build up gradually' : 'Mặt phẳng, tăng dần đều'
+                    : isEn ? 'Walk after meals to add NEAT' : 'Đi bộ sau bữa để tăng vận động nền'}
+                </span>
+              </div>
+            </div>
+
+            {/* Gain training focus */}
+            {goal === 'gain' && (
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs">
+                <h3 className="font-extrabold text-base text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                  <Dumbbell className="w-5 h-5 text-indigo-500" />
+                  <span>{isEn ? GAIN_TRAINING_FOCUS.titleEn : GAIN_TRAINING_FOCUS.titleVi}</span>
+                </h3>
+                <ul className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {(isEn ? GAIN_TRAINING_FOCUS.itemsEn : GAIN_TRAINING_FOCUS.itemsVi).map((item, idx) => (
+                    <li key={idx} className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/70 dark:border-stone-700/60 text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                      <span className="font-black text-indigo-500 mr-1.5">{idx + 1}.</span>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Daily Step Target Counter */}
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs">
@@ -918,17 +1621,17 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                   </div>
                   <div>
                     <span className="text-xs text-stone-500 uppercase font-bold tracking-wider">
-                      Mục Tiêu Bước Chân Giảm Cân
+                      {isEn ? `${goalWord} Step Target` : `Mục Tiêu Bước Chân ${goalWord}`}
                     </span>
                     <div className="flex items-baseline gap-2">
                       <span className="text-2xl font-black text-stone-900 dark:text-stone-100 tabular-nums">
-                        {loggedSteps.toLocaleString()}
+                        {loggedSteps.toLocaleString(locale)}
                       </span>
                       <span className="text-xs text-stone-500">
-                        / {calculated.exerciseAdvice.dailyStepGoal.toLocaleString()} bước/ngày
+                        / {calculated.exerciseAdvice.dailyStepGoal.toLocaleString(locale)} {isEn ? 'steps/day' : 'bước/ngày'}
                       </span>
                       <span className="text-xs font-semibold text-emerald-600">
-                        (~{Math.round(loggedSteps * 0.04)} kcal tiêu hao)
+                        (~{Math.round(loggedSteps * 0.04)} kcal {isEn ? 'burned' : 'tiêu hao'})
                       </span>
                     </div>
                   </div>
@@ -939,13 +1642,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                     onClick={() => setLoggedSteps((prev) => prev + 1000)}
                     className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-lg text-xs font-bold"
                   >
-                    +1,000 bước
+                    {isEn ? '+1,000 steps' : '+1,000 bước'}
                   </button>
                   <button
                     onClick={() => setLoggedSteps((prev) => prev + 2500)}
                     className="px-3 py-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-xs font-bold"
                   >
-                    +2,500 bước
+                    {isEn ? '+2,500 steps' : '+2,500 bước'}
                   </button>
                 </div>
               </div>
@@ -967,14 +1670,14 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <div>
                   <h3 className="font-extrabold text-base text-stone-900 dark:text-stone-100 flex items-center gap-2">
                     <Calendar className="w-5 h-5 text-amber-500" />
-                    <span>Lịch Tập Luyện Giảm Cân 7 Ngày Trong Tuần</span>
+                    <span>{scheduleTitle}</span>
                   </h3>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    Được thiết kế khoa học: xen kẽ Cardio đốt mỡ, Thể lực tăng cơ và Ngày phục hồi bảo vệ khớp.
+                    {scheduleBlurb}
                   </p>
                 </div>
                 <span className="text-xs font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1 rounded-full">
-                  {completedDays.length}/7 buổi đã tập
+                  {completedDays.length}/7 {isEn ? 'sessions done' : 'buổi đã tập'}
                 </span>
               </div>
 
@@ -1000,12 +1703,12 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
                             : 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300'
                         }`}>
-                          {item.dayVi.replace('Thứ ', 'T')}
+                          {isEn ? item.dayEn.slice(0, 3) : item.dayShortVi}
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100">
-                              {item.dayVi}
+                              {isEn ? item.dayEn : item.dayVi}
                             </span>
                             <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
                               item.type === 'cardio'
@@ -1014,12 +1717,12 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                                 ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
                                 : 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
                             }`}>
-                              {item.type === 'cardio' ? 'Cardio Đốt Mỡ' : item.type === 'strength' ? 'Thể Lực Tăng Cơ' : 'Phục Hồi Khớp'}
+                              {item.type === 'cardio' ? cardioLabel : item.type === 'strength' ? strengthLabel : recoveryLabel}
                             </span>
-                            <span className="text-xs text-stone-400">· {item.duration}</span>
+                            <span className="text-xs text-stone-400">· {isEn ? item.durationEn : item.durationVi}</span>
                           </div>
                           <p className="text-xs text-stone-600 dark:text-stone-300 mt-0.5 leading-relaxed">
-                            {item.activityVi}
+                            {isEn ? item.activityEn : item.activityVi}
                           </p>
                         </div>
                       </div>
@@ -1033,7 +1736,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                         }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{isDone ? 'Đã Xong (+30 XP)' : 'Điểm Danh Tập'}</span>
+                        <span>{isDone ? (isEn ? 'Done (+30 XP)' : 'Đã Xong (+30 XP)') : (isEn ? 'Check In' : 'Điểm Danh Tập')}</span>
                       </button>
                     </div>
                   );
@@ -1046,7 +1749,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
         {/* TAB 3: GOLDEN LIFESTYLE RULES */}
         {activeTab === 'lifestyle' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-200">
-            {calculated.exerciseAdvice.lifestyleTipsVi.map((tip, idx) => (
+            {calculated.exerciseAdvice.lifestyleTips.map((tip, idx) => (
               <div
                 key={idx}
                 className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs flex items-start gap-3.5"
@@ -1056,13 +1759,10 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 </div>
                 <div>
                   <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100 mb-1">
-                    {idx === 0 && 'Uống Nước Đúng Thời Điểm'}
-                    {idx === 1 && 'Trình Tự Ăn Khoa Học'}
-                    {idx === 2 && 'Cắt Giảm Đồ Uống Ngọt'}
-                    {idx === 3 && 'Giấc Ngủ & Hormone Ghrelin'}
+                    {isEn ? tip.titleEn : tip.titleVi}
                   </h4>
                   <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
-                    {tip}
+                    {isEn ? tip.bodyEn : tip.bodyVi}
                   </p>
                 </div>
               </div>

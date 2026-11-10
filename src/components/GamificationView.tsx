@@ -14,6 +14,7 @@ import {
   Star
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { prefersReducedMotion } from '../services/preferences';
 import { User, Challenge, Badge, LeaderboardUser, DishVerificationSubmission, Language } from '../types';
 import { getTranslation } from '../utils/i18n';
 
@@ -40,11 +41,14 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
   const isEn = language === 'en';
 
   const handleClaim = (ch: Challenge) => {
-    confetti({
-      particleCount: 120,
-      spread: 80,
-      origin: { y: 0.5 },
-    });
+    if (!prefersReducedMotion()) {
+      confetti({
+        disableForReducedMotion: true,
+        particleCount: 120,
+        spread: 80,
+        origin: { y: 0.5 },
+      });
+    }
     onClaimChallenge(ch.id);
   };
 
@@ -54,7 +58,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
       <div className="bg-gradient-to-r from-amber-600 via-orange-500 to-amber-700 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div className="flex items-center gap-4">
-            <img
+            <img loading="lazy" decoding="async"
               src={user.avatar}
               alt={user.name}
               referrerPolicy="no-referrer"
@@ -269,7 +273,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
             >
               <div>
                 <div className="relative aspect-[4/3] bg-stone-900 overflow-hidden">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={sub.photoUrl}
                     alt={sub.recipeTitle}
                     className="w-full h-full object-cover"
@@ -291,7 +295,9 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                       {isEn && sub.recipeTitleEn ? sub.recipeTitleEn : sub.recipeTitle}
                     </h4>
                     <span className="text-[10px] text-stone-400 shrink-0">
-                      {sub.submittedAt}
+                      {Number.isFinite(new Date(sub.submittedAt).getTime())
+                        ? new Date(sub.submittedAt).toLocaleDateString(isEn ? 'en-GB' : 'vi-VN')
+                        : sub.submittedAt}
                     </span>
                   </div>
 
@@ -308,7 +314,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
               <div className="px-4 py-2.5 border-t border-stone-200/60 dark:border-stone-700/60 flex items-center justify-between text-xs text-stone-500">
                 <div className="flex items-center gap-2 min-w-0">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={sub.userAvatar}
                     alt={sub.userName}
                     className="w-5 h-5 rounded-full object-cover shrink-0"
@@ -369,7 +375,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                   {item.rank}
                 </span>
 
-                <img
+                <img loading="lazy" decoding="async"
                   src={item.avatar}
                   alt={item.name}
                   referrerPolicy="no-referrer"

@@ -14,8 +14,11 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { prefersReducedMotion } from '../services/preferences';
 import { Recipe, User, DishVerificationSubmission, Language } from '../types';
 import { getTranslation } from '../utils/i18n';
+
+import { useModalA11y } from '../hooks/useModalA11y';
 
 interface PhotoVerificationModalProps {
   recipe: Recipe;
@@ -32,6 +35,8 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
   onApproved,
   language,
 }) => {
+  useModalA11y(true, onClose);
+
   const isEn = language === 'en';
   const t = getTranslation(language);
 
@@ -186,7 +191,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
         recipeTitleEn: recipe.titleEn,
         photoUrl,
         note: note.trim() || 'Thành phẩm hoàn thành xuất sắc!',
-        submittedAt: 'Vừa xong',
+        submittedAt: new Date().toISOString(),
         status: 'approved',
         score,
         chefFeedback: feedback,
@@ -204,19 +209,22 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
       setVerifyingStatus('approved');
 
       // Celebration confetti
-      confetti({
-        particleCount: 120,
-        spread: 80,
-        origin: { y: 0.5 },
-      });
+      if (!prefersReducedMotion()) {
+        confetti({
+          disableForReducedMotion: true,
+          particleCount: 120,
+          spread: 80,
+          origin: { y: 0.5 },
+        });
+      }
 
       onApproved(submission);
     }, 3200);
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white dark:bg-stone-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col max-h-[94vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
+      <div role="dialog" aria-modal="true" aria-label="Xác nhận món ăn bằng ảnh" className="bg-white dark:bg-stone-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
         <div className="p-5 sm:p-6 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-4">
@@ -243,7 +251,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 sm:p-8 flex-1 overflow-y-auto space-y-6">
+        <div className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-6">
           
           {/* Rule Notice */}
           <div className="p-4 bg-amber-50/80 dark:bg-amber-950/40 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 flex items-start gap-3">
@@ -293,7 +301,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
               {/* Photo Preview & Chef Feedback */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-stone-900 shadow-sm border border-stone-200 dark:border-stone-800">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={photoUrl}
                     alt="Món ăn đã duyệt"
                     className="w-full h-full object-cover"
@@ -377,7 +385,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                 /* Photo preview when selected */
                 <div className="space-y-3">
                   <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-stone-900 border border-stone-200 dark:border-stone-800">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={photoUrl}
                       alt="Ảnh món ăn vừa chụp"
                       className="w-full h-full object-cover"

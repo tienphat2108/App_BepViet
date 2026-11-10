@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Chế độ tối điều khiển bằng class .dark trên <html> (đồng bộ với nút Sáng/Tối trong app) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================================
    DESIGN TOKENS: BẾP VIỆT CULINARY DESIGN SYSTEM
    Optimized for High-Legibility Kitchen Recipe Reading & Gastronomy UX
@@ -7,7 +10,7 @@
 @theme {
   /* Typography System */
   --font-heading: "Fraunces", Georgia, serif;
-  --font-body: "Nunito", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Nunito", system-ui, -apple-system, sans-serif;
   --font-display: "Fraunces", Georgia, serif;
 
   /* Line Heights for Kitchen Glancing */
@@ -28,21 +31,132 @@
   --color-ink-dark-primary: #FAF8F5;
   --color-ink-dark-secondary: #A8A29E;
 
-  /* Color Palette: Appetite & Action Accents (CTA) */
-  --color-cta-orange: #EA580C;
-  --color-cta-orange-hover: #C2410C;
-  --color-cta-orange-light: #FFEDD5;
-  --color-flame-red: #DC2626;
-  --color-flame-red-hover: #B91C1C;
-  --color-saffron-gold: #D97706;
-  --color-saffron-gold-light: #FEF3C7;
-  --color-fresh-herb: #16A34A;
-  --color-fresh-herb-light: #DCFCE7;
+  /* Color Palette: Appetite & Action Accents (CTA) — tông đất nung, dịu mắt */
+  --color-cta-orange: #A4633A;
+  --color-cta-orange-hover: #8A4F2F;
+  --color-cta-orange-light: #F5E4D5;
+  --color-flame-red: #96503F;
+  --color-flame-red-hover: #7C4134;
+  --color-saffron-gold: #AE7A3F;
+  --color-saffron-gold-light: #FBF3EC;
+  --color-fresh-herb: #587747;
+  --color-fresh-herb-light: #E9F1E3;
+
+  /* ============================================================
+     HARMONIZED PALETTE OVERRIDES
+     Thay các dải màu mặc định của Tailwind bằng tông trầm ấm:
+     amber  -> đất nung (terracotta)
+     rose   -> gạch nung (clay brick)
+     emerald-> lá thơm (sage)
+     indigo -> đá xanh trầm (slate teal)
+     orange -> đất nung ngả đỏ (đi kèm amber trong gradient)
+     stone  -> trung tính ấm, hợp nền kem
+     Mục tiêu: giảm độ bão hòa/chói, giữ tương phản chữ đạt AA.
+     ============================================================ */
+
+  /* amber → terracotta */
+  --color-amber-50: #FBF3EC;
+  --color-amber-100: #F5E4D5;
+  --color-amber-200: #EACAB2;
+  --color-amber-300: #D9A87F;
+  --color-amber-400: #C68B5C;
+  --color-amber-500: #A4633A;
+  --color-amber-600: #8A4F2F;
+  --color-amber-700: #74422A;
+  --color-amber-800: #5F3826;
+  --color-amber-900: #46291D;
+  --color-amber-950: #2C1912;
+
+  /* rose → clay brick */
+  --color-rose-50: #FBF1EE;
+  --color-rose-100: #F6DFD9;
+  --color-rose-200: #EBC4BB;
+  --color-rose-300: #D9A096;
+  --color-rose-400: #C57F73;
+  --color-rose-500: #AE6558;
+  --color-rose-600: #96503F;
+  --color-rose-700: #7C4134;
+  --color-rose-800: #64362C;
+  --color-rose-900: #4A2821;
+  --color-rose-950: #2E1813;
+
+  /* emerald → sage */
+  --color-emerald-50: #F3F7F0;
+  --color-emerald-100: #E4EDDD;
+  --color-emerald-200: #CBDCC0;
+  --color-emerald-300: #ABC49B;
+  --color-emerald-400: #8CAC7B;
+  --color-emerald-500: #6F925C;
+  --color-emerald-600: #587747;
+  --color-emerald-700: #48613B;
+  --color-emerald-800: #3A4E31;
+  --color-emerald-900: #2B3926;
+  --color-emerald-950: #172012;
+
+  /* indigo → slate teal */
+  --color-indigo-50: #F2F5F6;
+  --color-indigo-100: #E3E9EA;
+  --color-indigo-200: #C6D2D4;
+  --color-indigo-300: #A2B2B6;
+  --color-indigo-400: #7E9196;
+  --color-indigo-500: #64787D;
+  --color-indigo-600: #506267;
+  --color-indigo-700: #435054;
+  --color-indigo-800: #374145;
+  --color-indigo-900: #2A3235;
+  --color-indigo-950: #171C1E;
+
+  /* orange → terracotta ngả đỏ (dùng trong gradient cùng amber) */
+  --color-orange-50: #FCF3EE;
+  --color-orange-100: #F7E4D9;
+  --color-orange-200: #EFC9B4;
+  --color-orange-300: #E0A583;
+  --color-orange-400: #CF835F;
+  --color-orange-500: #BA6744;
+  --color-orange-600: #A05237;
+  --color-orange-700: #83422D;
+  --color-orange-800: #693628;
+  --color-orange-900: #4C261D;
+  --color-orange-950: #2F1712;
+
+  /* sky → xanh đá trầm (đồng bộ với indigo, bỏ cyan chói) */
+  --color-sky-50: #F2F6F7;
+  --color-sky-100: #E4ECEE;
+  --color-sky-200: #C7D6D9;
+  --color-sky-300: #A3B8BC;
+  --color-sky-400: #85A0A6;
+  --color-sky-500: #6B878D;
+  --color-sky-600: #577175;
+  --color-sky-700: #4A6064;
+  --color-sky-800: #3D4E51;
+  --color-sky-900: #2E3B3E;
+  --color-sky-950: #1A2224;
+
+  /* teal → xanh rêu trầm (bỏ teal bão hòa cao) */
+  --color-teal-50: #F2F6F3;
+  --color-teal-100: #E3EDE7;
+  --color-teal-200: #C6D9CF;
+  --color-teal-300: #A2BFAF;
+  --color-teal-400: #7FA490;
+  --color-teal-500: #658875;
+  --color-teal-600: #547262;
+  --color-teal-700: #455C50;
+  --color-teal-800: #384A41;
+  --color-teal-900: #2A3730;
+  --color-teal-950: #161F1B;
+
+  /* stone → trung tính ấm, đồng bộ nền kem */
+  --color-stone-50: #FAF7F2;
+  --color-stone-100: #F4F0EA;
+  --color-stone-200: #E8E1D8;
+  --color-stone-300: #D6CCC0;
 }
 
 /* Base Reading Setup */
 body {
   font-family: var(--font-body);
+  background-color: var(--color-canvas-cream);
+  color: var(--color-ink-primary);
 }
 
 h1, h2, h3, .font-heading {
@@ -70,11 +184,11 @@ h1, h2, h3, .font-heading {
 /* Universal Scrollbar Styles for Firefox & Modern Standard Browsers */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(217, 119, 6, 0.5) transparent;
+  scrollbar-color: rgba(164, 99, 58, 0.45) transparent;
 }
 
 .dark * {
-  scrollbar-color: rgba(245, 158, 11, 0.5) rgba(28, 25, 23, 0.4);
+  scrollbar-color: rgba(198, 139, 92, 0.45) rgba(28, 25, 23, 0.4);
 }
 
 /* Universal WebKit (Chrome, Edge, Safari, Opera) */
@@ -95,7 +209,7 @@ h1, h2, h3, .font-heading {
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #f59e0b;
+  background-color: rgba(164, 99, 58, 0.65);
 }
 
 /* Remove default OS arrows / buttons universally */
@@ -121,59 +235,82 @@ h1, h2, h3, .font-heading {
 }
 
 .dark *::-webkit-scrollbar-thumb:hover {
-  background-color: #f59e0b;
+  background-color: rgba(198, 139, 92, 0.65);
 }
 
-/* Dedicated Sleek Scrollbar for Horizontal Sliders & Country/Zone Bars */
+/* Dedicated Sleek Scrollbar for Horizontal Sliders & Country/Zone Bars
+   Giữ thanh cuộn mảnh, bán trong suốt để không tạo "vệt nâu" nặng mắt. */
 .custom-scrollbar {
   scrollbar-width: thin !important;
-  scrollbar-color: #d97706 transparent !important;
+  scrollbar-color: rgba(164, 99, 58, 0.35) transparent !important;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
 }
 
 .dark .custom-scrollbar {
-  scrollbar-color: #f59e0b transparent !important;
+  scrollbar-color: rgba(198, 139, 92, 0.35) transparent !important;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
-  height: 4px !important;
-  width: 4px !important;
+  height: 3px !important;
+  width: 3px !important;
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(231, 229, 228, 0.35) !important;
+  background: rgba(232, 225, 216, 0.5) !important;
   border-radius: 9999px !important;
   margin: 0 4px;
 }
 
 .dark .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(41, 37, 36, 0.65) !important;
+  background: rgba(41, 37, 36, 0.55) !important;
   border-radius: 9999px !important;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #d97706 !important;
+  background: rgba(164, 99, 58, 0.35) !important;
   border-radius: 9999px !important;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #b45309 !important;
+  background: rgba(164, 99, 58, 0.6) !important;
 }
 
 .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #f59e0b !important;
+  background: rgba(198, 139, 92, 0.35) !important;
   border-radius: 9999px !important;
 }
 
 .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #fbbf24 !important;
+  background: rgba(198, 139, 92, 0.6) !important;
 }
 
 .custom-scrollbar::-webkit-scrollbar-button {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
+}
+
+/* ============================================================
+   Dialog Panels: dvh follows the real visible viewport on mobile
+   browsers, so the last action row never hides under the URL bar.
+   ============================================================ */
+.modal-panel {
+  max-height: 92vh;
+}
+
+.modal-panel-compact {
+  max-height: 80vh;
+}
+
+@supports (height: 100dvh) {
+  .modal-panel {
+    max-height: 92dvh;
+  }
+
+  .modal-panel-compact {
+    max-height: 80dvh;
+  }
 }
 
 /* Utility to completely hide scrollbar when requested */
@@ -186,4 +323,227 @@ h1, h2, h3, .font-heading {
 .no-scrollbar {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
+}
+
+/* Keeps the mobile tab bar clear of the iOS notch / Android gesture strip */
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* viewport-fit=cover lets the page run under the status bar in standalone mode */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Bottom-sheet entrances. The `animate-in / slide-in-from-*` utilities used
+   elsewhere in this app have no backing CSS (tailwindcss-animate is not
+   configured), so the sheet gets real keyframes instead. */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.sheet-in {
+  animation: sheet-up 0.22s ease-out both;
+}
+
+.scrim-in {
+  animation: scrim-in 0.15s ease-out both;
+}
+
+/* ============================================================
+   ENTRANCE MOTION (vuốt lên / vuốt xuống)
+   Backing CSS cho các lớp `animate-in fade-in zoom-in-95
+   slide-in-from-*` đã dùng sẵn trong components. Thứ tự khai báo
+   quyết định lớp nào thắng khi ghép nhiều lớp trên cùng phần tử:
+   fade-in -> zoom-in-95 -> slide-*, nên `fade-in zoom-in-95`
+   chạy đúng keyframe zoom, `fade-in slide-in-from-top-2` chạy
+   đúng keyframe trượt.
+   ============================================================ */
+@keyframes enter-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes enter-zoom {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes enter-from-top {
+  from { opacity: 0; transform: translate3d(0, -0.5rem, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes enter-from-bottom {
+  from { opacity: 0; transform: translate3d(0, 0.75rem, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes enter-sheet-mobile {
+  from { opacity: 0; transform: translate3d(0, 2rem, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+.animate-in {
+  animation-duration: var(--tw-duration, 200ms);
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: both;
+}
+
+.fade-in {
+  animation-name: enter-fade;
+}
+
+.zoom-in-95 {
+  animation-name: enter-zoom;
+}
+
+.slide-in-from-top-2 {
+  animation-name: enter-from-top;
+}
+
+.slide-in-from-bottom-3 {
+  animation-name: enter-from-bottom;
+}
+
+/* Trên điện thoại, hộp thoại trượt lên như tấm sheet thay vì zoom. */
+@media (max-width: 639px) {
+  .zoom-in-95 {
+    animation-name: enter-sheet-mobile;
+  }
+}
+
+/* Hero: ảnh lắng xuống rất nhẹ khi trang mở, tạo chiều sâu mà
+   không gây nhảy bố cục vì khung đã cố định tỉ lệ. */
+@keyframes hero-settle {
+  from { transform: scale(1.05); }
+  to { transform: scale(1); }
+}
+
+.hero-settle {
+  animation: hero-settle 1.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ============================================================
+   SCROLL REVEAL hai chiều — chỉ trượt, không bao giờ ẩn nội dung
+   Khối [data-reveal] và các con của [data-reveal-group] nhích vào
+   khi chạm khung nhìn: cuộn xuống thì trượt lên, cuộn ngược lên
+   thì trượt xuống. Nội dung luôn giữ opacity 1 nên không thể xuất
+   hiện màn hình trống khi cuộn nhanh hoặc trình duyệt trì hoãn
+   IntersectionObserver.
+   ============================================================ */
+@keyframes glide-up {
+  from { transform: translate3d(0, 16px, 0); }
+  to { transform: none; }
+}
+
+@keyframes glide-down {
+  from { transform: translate3d(0, -16px, 0); }
+  to { transform: none; }
+}
+
+[data-reveal].reveal-pending {
+  transform: translate3d(0, 18px, 0);
+  transition: none;
+}
+
+html[data-scroll-dir="up"] [data-reveal].reveal-pending {
+  transform: translate3d(0, -18px, 0);
+}
+
+[data-reveal].reveal-in {
+  transform: none;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-reveal-group].reveal-pending > * {
+  transform: translate3d(0, 18px, 0);
+  transition: none !important;
+}
+
+[data-reveal-group].reveal-in > * {
+  animation: glide-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+html[data-scroll-dir="up"] [data-reveal-group].reveal-in > * {
+  animation-name: glide-down;
+}
+
+[data-reveal-group].reveal-in > *:nth-child(2) { animation-delay: 55ms; }
+[data-reveal-group].reveal-in > *:nth-child(3) { animation-delay: 110ms; }
+[data-reveal-group].reveal-in > *:nth-child(4) { animation-delay: 165ms; }
+[data-reveal-group].reveal-in > *:nth-child(5) { animation-delay: 220ms; }
+[data-reveal-group].reveal-in > *:nth-child(6) { animation-delay: 275ms; }
+[data-reveal-group].reveal-in > *:nth-child(7) { animation-delay: 330ms; }
+[data-reveal-group].reveal-in > *:nth-child(n + 8) { animation-delay: 385ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Không giữ nội dung lệch khỏi vị trí khi đã tắt chuyển động. */
+  [data-reveal].reveal-pending,
+  [data-reveal-group].reveal-pending > * {
+    transform: none;
+  }
+
+  [data-reveal-group].reveal-in > * {
+    animation: none !important;
+  }
+}
+
+/* Người dùng tự tắt chuyển động trong Cài đặt: cùng hiệu lực như prefers-reduced-motion. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion="reduced"] [data-reveal].reveal-pending,
+html[data-motion="reduced"] [data-reveal-group].reveal-pending > * {
+  transform: none;
+}
+
+html[data-motion="reduced"] [data-reveal-group].reveal-in > * {
+  animation: none !important;
+}
+
+/* ============================================================
+   Tương phản cao: đổi thẳng token màu để mọi chữ phụ, viền và
+   nút phụ đậm hơn mà không phải sửa từng component.
+   ============================================================ */
+html[data-contrast="high"] {
+  --color-stone-400: #57534E;
+  --color-stone-500: #44403C;
+  --color-stone-600: #292524;
+  --color-stone-200: #C9BEB1;
+  --color-stone-300: #A89C8D;
+}
+
+html[data-contrast="high"].dark {
+  --color-stone-300: #F0EDE9;
+  --color-stone-400: #E0DBD5;
+  --color-stone-500: #C4BDB5;
+  --color-stone-600: #A8A29E;
+  --color-stone-700: #57534E;
+  --color-stone-800: #6B6560;
+}
+
+html[data-contrast="high"] body {
+  -webkit-font-smoothing: auto;
 }

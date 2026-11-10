@@ -1,6 +1,7 @@
 import React from 'react';
-import { Clock, Flame, Heart, Play, ChefHat, Download, Check } from 'lucide-react';
+import { Heart, ChefHat, Download, Check } from 'lucide-react';
 import { Recipe, Language } from '../types';
+import { localImageSrcSet } from '../assets/images';
 
 interface RecipeCardProps {
   recipe: Recipe;
@@ -46,8 +47,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     <div className="group bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col">
       {/* Visual Image Slot */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 dark:bg-stone-800 cursor-pointer" onClick={() => onSelectRecipe(recipe)}>
-        <img
+        <img loading="lazy" decoding="async"
           src={recipe.image}
+          srcSet={localImageSrcSet(recipe.image)}
+          sizes="(min-width: 1280px) 290px, (min-width: 1024px) 400px, (min-width: 640px) 340px, 92vw"
           alt={title}
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -104,7 +107,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
         {/* Video guide badge if available */}
         {recipe.videoPreviewUrl && (
           <div className="absolute bottom-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/60 backdrop-blur-md text-white text-[11px] font-medium">
-            <Play className="w-3 h-3 fill-current text-amber-400" />
             <span>Video</span>
           </div>
         )}
@@ -129,15 +131,9 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
               {recipe.country || 'Việt Nam'}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'mins' : 'phút'}</span>
-            </span>
+            <span>{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'mins' : 'phút'}</span>
             <span aria-hidden="true">·</span>
-            <span className="flex items-center gap-1">
-              <Flame className="w-3.5 h-3.5 text-orange-500" />
-              <span className="tabular-nums">{recipe.calories} kcal</span>
-            </span>
+            <span className="tabular-nums">{recipe.calories} kcal</span>
             <span aria-hidden="true">·</span>
             <span>{difficultyLabels[recipe.difficulty]}</span>
           </div>
@@ -157,7 +153,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
         {/* Footer Actions */}
         <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <img
+            <img loading="lazy" decoding="async"
               src={recipe.author.avatar}
               alt={recipe.author.name}
               referrerPolicy="no-referrer"
@@ -172,7 +168,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
             onClick={() => onStartCooking(recipe)}
             className="shrink-0 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors flex items-center gap-1.5"
           >
-            <ChefHat className="w-3.5 h-3.5" />
             <span>{isEn ? 'Cook' : 'Nấu ngay'}</span>
           </button>
         </div>

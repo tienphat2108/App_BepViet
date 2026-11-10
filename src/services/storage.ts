@@ -11,7 +11,9 @@ import {
   UserRole,
 } from '../types';
 import { INITIAL_RECIPES } from '../data/recipes';
-import { DEFAULT_HEALTH_PROFILE } from '../utils/nutrition';
+import { DISH_IMAGES, resolveLocalImage } from '../assets/images';
+import { EMPTY_DISH_SYNC_STATE, DishSyncState } from './dishSync';
+import { DEFAULT_HEALTH_PROFILE, normalizeHealthProfile } from '../utils/nutrition';
 import { generateDailyMealPlan } from '../utils/mealRandomizer';
 
 const STORAGE_KEYS = {
@@ -24,6 +26,8 @@ const STORAGE_KEYS = {
   LANGUAGE: 'bepviet_lang_v1',
   THEME: 'bepviet_theme_v1',
   SUBMISSIONS: 'bepviet_submissions_v1',
+  WORLD_RECIPES: 'bepviet_world_recipes_v1',
+  DISH_SYNC: 'bepviet_dish_sync_v1',
 };
 
 export const INITIAL_USER: User = {
@@ -54,7 +58,10 @@ export const DEFAULT_REMINDERS: ReminderSettings = {
 export function loadUser(): User {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.USER);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw) as User;
+      return { ...parsed, healthProfile: normalizeHealthProfile(parsed.healthProfile) };
+    }
   } catch (e) {
     console.warn('Failed reading user from storage', e);
   }
@@ -206,7 +213,9 @@ export function loadCustomRecipes(): Recipe[] {
     const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_RECIPES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((r) => ({ ...r, image: resolveLocalImage(r.image) }));
+      }
     }
   } catch (e) {
     console.warn('Failed reading custom recipes', e);
@@ -333,9 +342,9 @@ export const INITIAL_SUBMISSIONS: DishVerificationSubmission[] = [
     recipeId: 'thit-kho-tau',
     recipeTitle: 'Thịt Kho Tàu Nước Dừa',
     recipeTitleEn: 'Caramelized Braised Pork with Eggs',
-    photoUrl: '/src/assets/images/recipe_thit_kho_tau_1791726009725.jpg',
+    photoUrl: DISH_IMAGES.thitKhoTau,
     note: 'Thịt ba chỉ kho màu cánh gián rất đẹp, nước dừa thơm lừng béo ngậy!',
-    submittedAt: 'Hôm nay, 12:30',
+    submittedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     status: 'approved',
     score: 9.6,
     chefFeedback: 'Thành phẩm xuất sắc! Thịt ba chỉ lên màu cánh gián tự nhiên, trứng thấm đều vị, nước sốt sánh bóng chuẩn phong cách Nam Bộ.',
@@ -349,9 +358,9 @@ export const INITIAL_SUBMISSIONS: DishVerificationSubmission[] = [
     recipeId: 'canh-chua-ca-loc',
     recipeTitle: 'Canh Chua Cá Lóc Nam Bộ',
     recipeTitleEn: 'Southern Sweet & Sour Fish Soup',
-    photoUrl: '/src/assets/images/recipe_canh_chua_ca_1791726026097.jpg',
+    photoUrl: DISH_IMAGES.canhChuaCa,
     note: 'Nước canh chua thanh của me, cá lóc ngọt thịt không bị nát!',
-    submittedAt: 'Hôm qua, 18:45',
+    submittedAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
     status: 'approved',
     score: 9.4,
     chefFeedback: 'Nước dùng trong vắt, cá giữ được độ dai ngọt tự nhiên, dọc mùng và đậu bắp giòn tươi. Rất đáng khen ngợi!',
@@ -365,9 +374,9 @@ export const INITIAL_SUBMISSIONS: DishVerificationSubmission[] = [
     recipeId: 'pho-bo-ha-noi',
     recipeTitle: 'Phở Bò Gia Truyền Hà Nội',
     recipeTitleEn: 'Hanoi Traditional Beef Pho',
-    photoUrl: '/src/assets/images/recipe_pho_bo_vietnam_1791726040192.jpg',
+    photoUrl: DISH_IMAGES.phoBo,
     note: 'Nước dùng ninh xương thơm phức mùi hoa hồi thảo quả, bánh phở mềm.',
-    submittedAt: '2 ngày trước',
+    submittedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
     status: 'approved',
     score: 9.8,
     chefFeedback: 'Đẳng cấp nước dùng chuẩn vị truyền thống! Hương hồi quế thanh nhẹ, thịt bò tái chín mềm tan. Đạt chuẩn điểm xếp hạng cao nhất!',
@@ -381,11 +390,59 @@ export const INITIAL_SUBMISSIONS: DishVerificationSubmission[] = [
 export function loadSubmissions(): DishVerificationSubmission[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SUBMISSIONS);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map((s) => ({ ...s, photoUrl: resolveLocalImage(s.photoUrl) }));
+      }
+    }
   } catch (e) {
     console.warn('Failed reading submissions from storage', e);
   }
   return INITIAL_SUBMISSIONS;
+}
+
+// ============================================================
+// WORLD DISHES AUTO-IMPORTED FROM THEMEALDB
+// ============================================================
+
+export function loadWorldRecipes(): Recipe[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.WORLD_RECIPES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {
+    console.warn('Failed reading world recipes', e);
+  }
+  return [];
+}
+
+export function saveWorldRecipes(recipes: Recipe[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.WORLD_RECIPES, JSON.stringify(recipes));
+  } catch (e) {
+    console.warn('Failed saving world recipes', e);
+  }
+}
+
+export function loadDishSyncState(): DishSyncState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DISH_SYNC);
+    if (raw) return { ...EMPTY_DISH_SYNC_STATE, ...JSON.parse(raw) };
+  } catch (e) {
+    console.warn('Failed reading dish sync state', e);
+  }
+  return EMPTY_DISH_SYNC_STATE;
+}
+
+export function saveDishSyncState(state: DishSyncState): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.DISH_SYNC, JSON.stringify(state));
+  } catch (e) {
+    console.warn('Failed saving dish sync state', e);
+  }
 }
 
 export function saveSubmissions(submissions: DishVerificationSubmission[]): void {
@@ -394,50 +451,6 @@ export function saveSubmissions(submissions: DishVerificationSubmission[]): void
   } catch (e) {
     console.warn('Failed saving submissions', e);
   }
-}
-
-// Multi-device sync bundle generator & parser
-export interface SyncDataBundle {
-  version: string;
-  timestamp: string;
-  user: User;
-  customRecipes: Recipe[];
-  shoppingList: ShoppingItem[];
-  reminders: ReminderSettings;
-  submissions?: DishVerificationSubmission[];
-}
-
-export function createSyncDataBundle(
-  user: User,
-  customRecipes: Recipe[],
-  shoppingList: ShoppingItem[],
-  reminders: ReminderSettings
-): string {
-  const bundle: SyncDataBundle = {
-    version: '1.0.0',
-    timestamp: new Date().toISOString(),
-    user,
-    customRecipes,
-    shoppingList,
-    reminders,
-  };
-  return JSON.stringify(bundle);
-}
-
-export function restoreSyncDataBundle(bundleJson: string): SyncDataBundle | null {
-  try {
-    const bundle: SyncDataBundle = JSON.parse(bundleJson);
-    if (bundle && bundle.user && bundle.version) {
-      saveUser(bundle.user);
-      saveCustomRecipes(bundle.customRecipes || []);
-      saveShoppingList(bundle.shoppingList || []);
-      if (bundle.reminders) saveReminders(bundle.reminders);
-      return bundle;
-    }
-  } catch (e) {
-    console.error('Invalid sync payload', e);
-  }
-  return null;
 }
 
 // ============================================================

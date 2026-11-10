@@ -1,22 +1,56 @@
-import React, { useState } from 'react';
-import { 
-  X, 
-  Bell, 
-  BellOff, 
-  Moon, 
-  Sun, 
-  Globe, 
-  RefreshCw, 
-  Copy, 
-  Check, 
-  Download, 
-  Upload, 
-  Smartphone,
-  Laptop
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  X,
+  Sun,
+  Moon,
+  Monitor,
+  Volume2,
+  VolumeX,
+  Type,
+  Contrast,
+  Wind,
+  Bell,
+  BellRing,
+  Droplets,
+  MoonStar,
+  UtensilsCrossed,
+  Users,
+  Flame,
+  Database,
+  Download,
+  Upload,
+  Trash2,
+  Undo2,
+  RefreshCw,
+  Check,
+  AlertTriangle,
+  Loader2,
+  HardDrive,
+  FileJson,
+  Send,
+  ShieldCheck,
 } from 'lucide-react';
-import { ReminderSettings, Language, ThemeMode, User, Recipe, ShoppingItem } from '../types';
+import type { AppPreferences, FontScale, Language, NotificationCategory, Recipe, ReminderSettings, ThemeMode } from '../types';
 import { getTranslation } from '../utils/i18n';
-import { createSyncDataBundle, restoreSyncDataBundle, SyncDataBundle } from '../services/storage';
+import { useModalA11y } from '../hooks/useModalA11y';
+import { DEFAULT_PREFERENCES, FONT_SCALE_PX } from '../services/preferences';
+import { playSound, setSoundEnabled } from '../services/sound';
+import { notify, notificationPermission, requestNotificationPermission } from '../services/notifications';
+import {
+  applyBackup,
+  downloadBackup,
+  formatBytes,
+  getStorageUsage,
+  prefetchRecipeImages,
+  readBackup,
+  resetScope,
+  restoreSnapshot,
+  RESET_SCOPES,
+  type PrefetchProgress,
+  type ResetScope,
+  type Snapshot,
+} from '../services/dataManager';
+import { CloudSyncCard } from './CloudSyncCard';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -26,10 +60,174 @@ interface SettingsModalProps {
   onUpdateLanguage: (lang: Language) => void;
   theme: ThemeMode;
   onUpdateTheme: (theme: ThemeMode) => void;
-  user: User;
-  customRecipes: Recipe[];
-  shoppingList: ShoppingItem[];
-  onApplySyncedData: (data: SyncDataBundle) => void;
+  prefs: AppPreferences;
+  onUpdatePrefs: React.Dispatch<React.SetStateAction<AppPreferences>>;
+  recipes: Recipe[];
+  downloadedCount: number;
+  onMarkDownloaded: (ids: string[]) => void;
+  onOpenAuth: () => void;
+  onOpenPrivacy: () => void;
+}
+
+type SectionId = 'display' | 'cooking' | 'notifications' | 'data';
+
+const SECTIONS: { id: SectionId; vi: string; en: string; icon: React.ElementType }[] = [
+  { id: 'display', vi: 'Hiển thị', en: 'Display', icon: Sun },
+  { id: 'cooking', vi: 'Nấu ăn & Dinh dưỡng', en: 'Cooking & Nutrition', icon: UtensilsCrossed },
+  { id: 'notifications', vi: 'Thông báo', en: 'Notifications', icon: Bell },
+  { id: 'data', vi: 'Dữ liệu & Đồng bộ', en: 'Data & Sync', icon: Database },
+];
+
+const FONT_OPTIONS: { id: FontScale; vi: string; en: string }[] = [
+  { id: 'sm', vi: 'Nhỏ', en: 'Small' },
+  { id: 'md', vi: 'Vừa', en: 'Medium' },
+  { id: 'lg', vi: 'Lớn', en: 'Large' },
+  { id: 'xl', vi: 'Rất lớn', en: 'X-Large' },
+];
+
+const CATEGORY_META: { id: NotificationCategory; vi: string; en: string; descVi: string; descEn: string; icon: React.ElementType; tint: string }[] = [
+  {
+    id: 'cooking',
+    vi: 'Nấu Ăn & Dinh Dưỡng',
+    en: 'Cooking & Nutrition',
+    descVi: 'Nhắc giờ nấu ba bữa và nhắc uống nước trong ngày.',
+    descEn: 'Meal-time reminders and daily water nudges.',
+    icon: UtensilsCrossed,
+    tint: 'bg-amber-500',
+  },
+  {
+    id: 'community',
+    vi: 'Tương Tác Cộng Đồng',
+    en: 'Community Activity',
+    descVi: 'Báo khi món bạn gửi được duyệt hoặc bị từ chối.',
+    descEn: 'Alerts when your submitted dish is approved or rejected.',
+    icon: Users,
+    tint: 'bg-emerald-500',
+  },
+  {
+    id: 'news',
+    vi: 'Tin tức & Cập nhật',
+    en: 'News & Updates',
+    descVi: 'Báo khi dữ liệu món ăn hoặc thực phẩm mới được đồng bộ.',
+    descEn: 'Alerts when recipe or food data finishes syncing.',
+    icon: BellRing,
+    tint: 'bg-sky-500',
+  },
+];
+
+const SAMPLE_NOTICES: Record<NotificationCategory, { titleVi: string; titleEn: string; bodyVi: string; bodyEn: string }> = {
+  cooking: {
+    titleVi: 'Đến giờ vào bếp rồi!',
+    titleEn: 'Time to cook!',
+    bodyVi: 'Đây là thông báo thử nhóm Nấu Ăn & Dinh Dưỡng.',
+    bodyEn: 'This is a test notice for Cooking & Nutrition.',
+  },
+  community: {
+    titleVi: 'Món của bạn đã được duyệt',
+    titleEn: 'Your dish was approved',
+    bodyVi: 'Đây là thông báo thử nhóm Tương Tác Cộng Đồng.',
+    bodyEn: 'This is a test notice for Community Activity.',
+  },
+  news: {
+    titleVi: 'Dữ liệu mới đã sẵn sàng',
+    titleEn: 'New data is ready',
+    bodyVi: 'Đây là thông báo thử nhóm Tin tức & Cập nhật.',
+    bodyEn: 'This is a test notice for News & Updates.',
+  },
+};
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative w-12 h-7 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+        checked ? 'bg-amber-500' : 'bg-stone-300 dark:bg-stone-600'
+      }`}
+    >
+      <span
+        className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+          checked ? 'translate-x-5' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
+function Row({
+  icon: Icon,
+  tint,
+  title,
+  desc,
+  checked,
+  onChange,
+  children,
+}: {
+  icon: React.ElementType;
+  tint: string;
+  title: string;
+  desc: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <span className={`w-9 h-9 rounded-xl ${tint} text-white flex items-center justify-center shrink-0`}>
+            <Icon className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{title}</p>
+            <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">{desc}</p>
+          </div>
+        </div>
+        <Switch checked={checked} onChange={onChange} label={title} />
+      </div>
+      {checked && children ? <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-700/70">{children}</div> : null}
+    </div>
+  );
+}
+
+function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: { id: T; label: React.ReactNode; title?: string }[];
+  onChange: (next: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="grid gap-1 p-1 bg-stone-100 dark:bg-stone-800 rounded-xl" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          title={option.title}
+          aria-pressed={value === option.id}
+          onClick={() => onChange(option.id)}
+          className={`min-h-10 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+            value === option.id
+              ? 'bg-white dark:bg-stone-600 text-stone-900 dark:text-white shadow-xs'
+              : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FieldLabel({ children }: { children: React.ReactNode }) {
+  return <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-1.5">{children}</p>;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -40,321 +238,755 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateLanguage,
   theme,
   onUpdateTheme,
-  user,
-  customRecipes,
-  shoppingList,
-  onApplySyncedData,
+  prefs,
+  onUpdatePrefs,
+  recipes,
+  downloadedCount,
+  onMarkDownloaded,
+  onOpenAuth,
+  onOpenPrivacy,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
+  const [section, setSection] = useState<SectionId>('display');
+  const [permission, setPermission] = useState(notificationPermission());
+  const [testResult, setTestResult] = useState<Record<string, boolean>>({});
+  const [usageTick, setUsageTick] = useState(0);
+  const [prefetch, setPrefetch] = useState<PrefetchProgress | null>(null);
+  const [prefetchDone, setPrefetchDone] = useState<{ ok: number; failed: number } | null>(null);
+  const [confirmReset, setConfirmReset] = useState<ResetScope | null>(null);
+  const [resetDone, setResetDone] = useState<{ scope: ResetScope; keys: number; snapshot: Snapshot } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ name: string; keys: number; bundle: Awaited<ReturnType<typeof readBackup>> } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importDone, setImportDone] = useState<number | null>(null);
+  const [exportInfo, setExportInfo] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [remindersEnabled, setRemindersEnabled] = useState(reminders.enabled);
-  const [bTime, setBTime] = useState(reminders.breakfastTime);
-  const [lTime, setLTime] = useState(reminders.lunchTime);
-  const [dTime, setDTime] = useState(reminders.dinnerTime);
-  const [testedNotification, setTestedNotification] = useState(false);
+  useModalA11y(true, onClose);
 
-  // Sync state
-  const [copiedSync, setCopiedSync] = useState(false);
-  const [importJsonText, setImportJsonText] = useState('');
-  const [importStatus, setImportStatus] = useState<string | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-  const handleSaveReminders = () => {
-    onUpdateReminders({
-      enabled: remindersEnabled,
-      breakfastTime: bTime,
-      lunchTime: lTime,
-      dinnerTime: dTime,
-    });
+  const usage = useMemo(() => getStorageUsage(), [usageTick]);
+  const maxGroup = Math.max(1, ...usage.groups.map((group) => group.bytes));
+
+  const patch = (partial: Partial<AppPreferences>) => onUpdatePrefs((prev) => ({ ...prev, ...partial }));
+
+  const setCategory = (category: NotificationCategory, value: boolean) => {
+    onUpdatePrefs((prev) => ({ ...prev, notifications: { ...prev.notifications, [category]: value } }));
+    if (category === 'cooking') onUpdateReminders({ ...reminders, enabled: value });
   };
 
-  const handleTestNotification = () => {
-    if ('Notification' in window) {
-      if (Notification.permission === 'granted') {
-        new Notification('Bếp Việt - Đến Giờ Nấu Cơm!', {
-          body: 'Đã đến giờ chuẩn bị bữa cơm ấm cúng cho cả gia đình rồi bạn ơi!',
-          icon: '/favicon.ico',
-        });
-      } else if (Notification.permission !== 'denied') {
-        Notification.requestPermission().then((perm) => {
-          if (perm === 'granted') {
-            new Notification('Bếp Việt - Đến Giờ Nấu Cơm!', {
-              body: 'Đã đến giờ chuẩn bị bữa cơm ấm cúng cho cả gia đình rồi bạn ơi!',
-            });
-          }
-        });
-      }
+  const sendTest = (category: NotificationCategory) => {
+    const delivered = notify(category, SAMPLE_NOTICES[category], true);
+    setTestResult((prev) => ({ ...prev, [category]: delivered }));
+    if (delivered) playSound('success');
+    window.setTimeout(() => setTestResult((prev) => ({ ...prev, [category]: false })), 2600);
+  };
+
+  const handleExport = () => {
+    const info = downloadBackup(language);
+    setExportInfo(
+      isEn
+        ? `Saved ${info.filename} · ${info.keys} items · ${formatBytes(info.bytes, language)}`
+        : `Đã lưu ${info.filename} · ${info.keys} mục · ${formatBytes(info.bytes, language)}`,
+    );
+    playSound('success');
+    setUsageTick((tick) => tick + 1);
+  };
+
+  const handlePickFile = () => {
+    setImportError(null);
+    fileRef.current?.click();
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    setImportError(null);
+    setImportDone(null);
+    try {
+      const bundle = await readBackup(file);
+      setPendingImport({ name: file.name, keys: Object.keys(bundle.data).length, bundle });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'invalid';
+      setImportError(
+        isEn
+          ? `Cannot read this file (${code}). Choose a JSON backup exported from Bếp Việt.`
+          : `Không đọc được tệp (${code}). Hãy chọn tệp JSON sao lưu từ Bếp Việt.`,
+      );
     }
-    setTestedNotification(true);
-    setTimeout(() => setTestedNotification(false), 3000);
   };
 
-  const handleCopySyncBundle = () => {
-    const json = createSyncDataBundle(user, customRecipes, shoppingList, {
-      enabled: remindersEnabled,
-      breakfastTime: bTime,
-      lunchTime: lTime,
-      dinnerTime: dTime,
-    });
-    navigator.clipboard.writeText(json);
-    setCopiedSync(true);
-    setTimeout(() => setCopiedSync(false), 2500);
-  };
-
-  const handleRestoreSyncBundle = () => {
-    if (!importJsonText.trim()) return;
-    const restored = restoreSyncDataBundle(importJsonText.trim());
-    if (restored) {
-      onApplySyncedData(restored);
-      setImportStatus('Đồng bộ thành công dữ liệu từ thiết bị khác!');
-      setTimeout(() => {
-        setImportStatus(null);
-        onClose();
-      }, 1500);
-    } else {
-      setImportStatus('Mã đồng bộ không hợp lệ. Vui lòng kiểm tra lại!');
+  const handleApplyImport = () => {
+    if (!pendingImport) return;
+    try {
+      const result = applyBackup(pendingImport.bundle);
+      setImportDone(result.keys);
+      setPendingImport(null);
+      playSound('complete');
+      setUsageTick((tick) => tick + 1);
+    } catch {
+      setImportError(isEn ? 'Storage is full. Free some space and try again.' : 'Bộ nhớ đầy. Hãy giải phóng dung lượng rồi thử lại.');
+      setPendingImport(null);
     }
   };
+
+  const handleReset = (scope: ResetScope) => {
+    const result = resetScope(scope);
+    setResetDone({ scope, keys: result.keys.length, snapshot: result.snapshot });
+    setConfirmReset(null);
+    playSound('warn');
+    setUsageTick((tick) => tick + 1);
+  };
+
+  const handleUndoReset = () => {
+    if (!resetDone) return;
+    restoreSnapshot(resetDone.snapshot);
+    setResetDone(null);
+    playSound('success');
+    window.location.reload();
+  };
+
+  const startPrefetch = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPrefetchDone(null);
+    setPrefetch({ done: 0, total: recipes.length, ok: 0, failed: 0 });
+    const result = await prefetchRecipeImages(recipes, setPrefetch, controller.signal);
+    setPrefetch(null);
+    if (!controller.signal.aborted) {
+      setPrefetchDone({ ok: result.ok, failed: result.failed });
+      onMarkDownloaded(result.ids);
+      playSound(result.failed ? 'warn' : 'complete');
+      notify('news', {
+        titleVi: 'Tải món ăn offline xong',
+        titleEn: 'Offline recipes ready',
+        bodyVi: `Đã tải ${result.ok} ảnh món ăn vào máy.${result.failed ? ` ${result.failed} ảnh lỗi sẽ thử lại lần sau.` : ''}`,
+        bodyEn: `${result.ok} recipe images cached on this device.${result.failed ? ` ${result.failed} failed and will retry later.` : ''}`,
+        tone: result.failed ? 'warning' : 'success',
+      });
+    }
+    setUsageTick((tick) => tick + 1);
+  };
+
+  const themeOptions = [
+    { id: 'light' as ThemeMode, label: (<><Sun className="w-3.5 h-3.5 text-amber-500" /><span>{t.themeLight}</span></>) },
+    { id: 'dark' as ThemeMode, label: (<><Moon className="w-3.5 h-3.5 text-indigo-400" /><span>{t.themeDark}</span></>) },
+    { id: 'system' as ThemeMode, label: (<><Monitor className="w-3.5 h-3.5 text-stone-500" /><span>{isEn ? 'System' : 'Hệ thống'}</span></>) },
+  ];
+
+  const resolvedDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white dark:bg-stone-900 w-full max-w-xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="p-5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
-          <h2 className="font-extrabold text-lg text-stone-900 dark:text-stone-100">
-            {t.settings}
-          </h2>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded-full"
-          >
-            <X className="w-5 h-5" />
-          </button>
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain animate-in fade-in duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.settings}
+        className="bg-white dark:bg-stone-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in zoom-in-95 duration-200"
+      >
+        <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-extrabold text-lg text-stone-900 dark:text-stone-100 truncate">{t.settings}</h2>
+            <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+              {isEn ? 'Changes apply instantly and stay on this device.' : 'Thay đổi áp dụng ngay và lưu trên thiết bị này.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !prefs.sound;
+                patch({ sound: next });
+                setSoundEnabled(next);
+                if (next) playSound('success');
+              }}
+              aria-pressed={prefs.sound}
+              title={isEn ? (prefs.sound ? 'Mute all sounds' : 'Unmute sounds') : prefs.sound ? 'Tắt toàn bộ âm thanh' : 'Bật âm thanh'}
+              className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${
+                prefs.sound
+                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-400'
+              }`}
+            >
+              {prefs.sound ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={onClose}
+              aria-label={isEn ? 'Close settings' : 'Đóng cài đặt'}
+              className="w-11 h-11 rounded-xl flex items-center justify-center text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-6">
-          {/* Theme & Language Setting */}
-          <div className="space-y-4">
-            <h3 className="text-xs font-bold text-stone-700 dark:text-stone-300 uppercase tracking-wider">
-              {t.themeLabel} & {t.languageLabel}
-            </h3>
-
-            <div className="grid grid-cols-2 gap-3">
-              {/* Theme Toggle */}
-              <div>
-                <label className="text-xs text-stone-500 block mb-1.5">{t.themeLabel}</label>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-stone-100 dark:bg-stone-800 rounded-xl">
-                  <button
-                    onClick={() => onUpdateTheme('light')}
-                    className={`py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                      theme === 'light'
-                        ? 'bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 shadow-xs'
-                        : 'text-stone-600 dark:text-stone-400'
-                    }`}
-                  >
-                    <Sun className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{t.themeLight}</span>
-                  </button>
-                  <button
-                    onClick={() => onUpdateTheme('dark')}
-                    className={`py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                      theme === 'dark'
-                        ? 'bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 shadow-xs'
-                        : 'text-stone-600 dark:text-stone-400'
-                    }`}
-                  >
-                    <Moon className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>{t.themeDark}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Language Switch */}
-              <div>
-                <label className="text-xs text-stone-500 block mb-1.5">{t.languageLabel}</label>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-stone-100 dark:bg-stone-800 rounded-xl">
-                  <button
-                    onClick={() => onUpdateLanguage('vi')}
-                    className={`py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors ${
-                      language === 'vi'
-                        ? 'bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 shadow-xs'
-                        : 'text-stone-600 dark:text-stone-400'
-                    }`}
-                  >
-                    <span>Tiếng Việt</span>
-                  </button>
-                  <button
-                    onClick={() => onUpdateLanguage('en')}
-                    className={`py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors ${
-                      language === 'en'
-                        ? 'bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 shadow-xs'
-                        : 'text-stone-600 dark:text-stone-400'
-                    }`}
-                  >
-                    <span>English</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Cooking Reminders */}
-          <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center">
-                  <Bell className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-sm text-stone-900 dark:text-stone-100">
-                    {t.remindersLabel}
-                  </h4>
-                  <p className="text-[11px] text-stone-500 leading-tight">
-                    {t.remindersDesc}
-                  </p>
-                </div>
-              </div>
-
-              {/* On/Off Switch */}
-              <button
-                onClick={() => {
-                  setRemindersEnabled(!remindersEnabled);
-                  onUpdateReminders({
-                    enabled: !remindersEnabled,
-                    breakfastTime: bTime,
-                    lunchTime: lTime,
-                    dinnerTime: dTime,
-                  });
-                }}
-                className={`w-12 h-6 rounded-full transition-colors relative focus:outline-none ${
-                  remindersEnabled ? 'bg-amber-500' : 'bg-stone-300 dark:bg-stone-700'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-transform ${
-                    remindersEnabled ? 'left-6.5' : 'left-0.5'
+        <div className="px-4 sm:px-5 pt-3 border-b border-stone-200 dark:border-stone-800">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-3" role="tablist" aria-label={isEn ? 'Settings sections' : 'Các nhóm cài đặt'}>
+            {SECTIONS.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSection(item.id)}
+                  className={`shrink-0 min-h-10 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                    active
+                      ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                      : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
                   }`}
-                />
-              </button>
-            </div>
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {isEn ? item.en : item.vi}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-            {remindersEnabled && (
-              <div className="pt-2 space-y-3">
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[11px] text-stone-500 block mb-1">
-                      {t.breakfastReminder}
-                    </label>
-                    <input
-                      type="time"
-                      value={bTime}
-                      onChange={(e) => {
-                        setBTime(e.target.value);
-                        onUpdateReminders({ enabled: true, breakfastTime: e.target.value, lunchTime: lTime, dinnerTime: dTime });
-                      }}
-                      className="w-full px-2 py-1.5 text-xs bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] text-stone-500 block mb-1">
-                      {t.lunchReminder}
-                    </label>
-                    <input
-                      type="time"
-                      value={lTime}
-                      onChange={(e) => {
-                        setLTime(e.target.value);
-                        onUpdateReminders({ enabled: true, breakfastTime: bTime, lunchTime: e.target.value, dinnerTime: dTime });
-                      }}
-                      className="w-full px-2 py-1.5 text-xs bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] text-stone-500 block mb-1">
-                      {t.dinnerReminder}
-                    </label>
-                    <input
-                      type="time"
-                      value={dTime}
-                      onChange={(e) => {
-                        setDTime(e.target.value);
-                        onUpdateReminders({ enabled: true, breakfastTime: bTime, lunchTime: lTime, dinnerTime: e.target.value });
-                      }}
-                      className="w-full px-2 py-1.5 text-xs bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    onClick={handleTestNotification}
-                    className="text-xs text-amber-600 dark:text-amber-400 hover:underline font-semibold flex items-center gap-1"
-                  >
-                    <Bell className="w-3.5 h-3.5" />
-                    <span>Thử nghiệm chuông nhắc ngay bây giờ</span>
-                  </button>
-
-                  {testedNotification && (
-                    <span className="text-xs text-emerald-600 font-bold animate-pulse">
-                      Đã phát tín hiệu nhắc nhở!
-                    </span>
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-4 custom-scrollbar">
+          {section === 'display' && (
+            <>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <FieldLabel>{isEn ? 'Display mode' : 'Chế độ hiển thị'}</FieldLabel>
+                  <Segmented value={theme} options={themeOptions} onChange={onUpdateTheme} label={isEn ? 'Display mode' : 'Chế độ hiển thị'} />
+                  {theme === 'system' && (
+                    <p className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn ? `Following the system: ${resolvedDark ? 'Dark' : 'Light'}` : `Đang theo hệ thống: ${resolvedDark ? 'Tối' : 'Sáng'}`}
+                    </p>
                   )}
                 </div>
+                <div>
+                  <FieldLabel>{t.languageLabel}</FieldLabel>
+                  <Segmented
+                    value={language}
+                    options={[
+                      { id: 'vi' as Language, label: <span>Tiếng Việt</span> },
+                      { id: 'en' as Language, label: <span>English</span> },
+                    ]}
+                    onChange={onUpdateLanguage}
+                    label={t.languageLabel}
+                  />
+                </div>
               </div>
-            )}
-          </div>
 
-          {/* Cross-Device Sync */}
-          <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 space-y-3">
-            <div className="flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-amber-500" />
-              <Laptop className="w-4 h-4 text-amber-500" />
-              <h4 className="font-bold text-sm text-stone-900 dark:text-stone-100">
-                {t.syncTitle}
-              </h4>
-            </div>
+              <div>
+                <FieldLabel>{isEn ? 'Text size' : 'Cỡ chữ'}</FieldLabel>
+                <Segmented
+                  value={prefs.fontScale}
+                  options={FONT_OPTIONS.map((option) => ({
+                    id: option.id,
+                    title: `${FONT_SCALE_PX[option.id]}px`,
+                    label: (
+                      <span className="flex flex-col items-center leading-none gap-0.5">
+                        <Type style={{ width: 10 + FONT_OPTIONS.indexOf(option) * 2, height: 10 + FONT_OPTIONS.indexOf(option) * 2 }} />
+                        <span>{isEn ? option.en : option.vi}</span>
+                      </span>
+                    ),
+                  }))}
+                  onChange={(fontScale) => patch({ fontScale })}
+                  label={isEn ? 'Text size' : 'Cỡ chữ'}
+                />
+                <p className="mt-2 px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-semibold">
+                  {isEn ? 'Preview: a warm family meal — 450 kcal per serving.' : 'Xem trước: mâm cơm nhà ấm bụng — 450 kcal mỗi phần.'}
+                </p>
+              </div>
 
-            <p className="text-xs text-stone-500 leading-relaxed">
-              {t.syncDesc}
-            </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleCopySyncBundle}
-                className="px-3.5 py-2 bg-stone-900 dark:bg-white text-white dark:text-stone-900 hover:opacity-90 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-opacity"
-              >
-                {copiedSync ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedSync ? 'Đã chép mã đồng bộ!' : t.copySyncCode}</span>
-              </button>
-            </div>
-
-            {/* Paste from other device */}
-            <div className="pt-2 space-y-2">
-              <textarea
-                rows={2}
-                value={importJsonText}
-                onChange={(e) => setImportJsonText(e.target.value)}
-                placeholder="Dán mã đồng bộ từ điện thoại hoặc máy khác vào đây..."
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 font-mono"
+              <Row
+                icon={Contrast}
+                tint="bg-stone-700 dark:bg-stone-500"
+                title={isEn ? 'High contrast' : 'Tương phản cao'}
+                desc={isEn ? 'Darken secondary text and borders for reading from across the kitchen.' : 'Chữ phụ và viền đậm hơn để nhìn rõ khi đứng xa bếp.'}
+                checked={prefs.contrast === 'high'}
+                onChange={(value) => patch({ contrast: value ? 'high' : 'normal' })}
               />
 
-              <button
-                onClick={handleRestoreSyncBundle}
-                disabled={!importJsonText.trim()}
-                className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>{t.applySync}</span>
-              </button>
+              <Row
+                icon={Wind}
+                tint="bg-teal-600"
+                title={isEn ? 'Reduce motion' : 'Giảm chuyển động'}
+                desc={isEn ? 'Turn off confetti and animations; scrolling jumps instantly.' : 'Tắt confetti và hiệu ứng chuyển động; cuộn nhảy tức thì.'}
+                checked={prefs.reduceMotion}
+                onChange={(reduceMotion) => patch({ reduceMotion })}
+              />
 
-              {importStatus && (
-                <p className="text-xs text-amber-600 dark:text-amber-400 font-semibold">
-                  {importStatus}
+              <Row
+                icon={prefs.sound ? Volume2 : VolumeX}
+                tint="bg-rose-500"
+                title={isEn ? 'Feedback sounds' : 'Âm phản hồi'}
+                desc={isEn ? 'A short chime when you log food, check in a workout, or a timer ends.' : ' Chuông ngắn khi ghi món ăn, điểm danh tập hoặc hết giờ nấu.'}
+                checked={prefs.sound}
+                onChange={(sound) => {
+                  patch({ sound });
+                  setSoundEnabled(sound);
+                  if (sound) playSound('success');
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => playSound('complete')}
+                  className="min-h-10 px-3 rounded-xl bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-xs font-bold text-stone-700 dark:text-stone-100 flex items-center gap-1.5 transition-colors"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  {isEn ? 'Play a sample chime' : 'Nghe thử chuông mẫu'}
+                </button>
+              </Row>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdatePrefs(DEFAULT_PREFERENCES);
+                  setSoundEnabled(DEFAULT_PREFERENCES.sound);
+                  playSound('tap');
+                }}
+                className="min-h-10 px-3 rounded-xl text-xs font-bold text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center gap-1.5 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                {isEn ? 'Reset all preferences to defaults' : 'Đưa mọi cài đặt về mặc định'}
+              </button>
+            </>
+          )}
+
+          {section === 'cooking' && (
+            <>
+              <div>
+                <FieldLabel>{isEn ? 'Default portion when logging calories' : 'Khẩu phần mặc định khi ghi calo'}</FieldLabel>
+                <Segmented
+                  value={prefs.portionPreset}
+                  options={[
+                    { id: 'auto' as const, label: <span>{isEn ? 'By dish' : 'Theo món'}</span> },
+                    { id: '100' as const, label: <span>100 g</span> },
+                    { id: '150' as const, label: <span>150 g</span> },
+                    { id: '200' as const, label: <span>200 g</span> },
+                  ]}
+                  onChange={(portionPreset) => patch({ portionPreset })}
+                  label={isEn ? 'Default portion' : 'Khẩu phần mặc định'}
+                />
+                <p className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400">
+                  {isEn
+                    ? 'Applies to gram-based foods in the Calorie Log; recipes still use servings.'
+                    : 'Áp dụng cho món tính theo gram trong Nhật Ký Calo; món trong app vẫn tính theo phần.'}
                 </p>
+              </div>
+
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0">
+                      <Flame className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Over-target warning' : 'Cảnh báo vượt mục tiêu calo'}</p>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                        {isEn ? 'Warn me once the day reaches this share of my target.' : 'Báo cho tôi khi ngày chạm mức này của mục tiêu.'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-sm font-black tabular-nums">
+                    {prefs.calorieWarnPercent}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={70}
+                  max={130}
+                  step={5}
+                  value={prefs.calorieWarnPercent}
+                  onChange={(event) => patch({ calorieWarnPercent: Number(event.target.value) })}
+                  aria-label={isEn ? 'Warning threshold percent' : 'Ngưỡng cảnh báo phần trăm'}
+                  className="mt-3 w-full accent-rose-500 h-6"
+                />
+                <div className="flex justify-between text-[10px] font-bold text-stone-400 tabular-nums">
+                  <span>70%</span>
+                  <span>100%</span>
+                  <span>130%</span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-indigo-500 text-white flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Default servings per recipe' : 'Số người ăn mặc định'}</p>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                        {isEn ? 'Recipe details and cooking mode open at this many servings.' : 'Chi tiết món và chế độ nấu mở sẵn ở mức khẩu phần này.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={isEn ? 'Fewer servings' : 'Giảm khẩu phần'}
+                      onClick={() => onUpdatePrefs((prev) => ({ ...prev, defaultServings: Math.max(1, prev.defaultServings - 1) }))}
+                      className="w-10 h-10 rounded-xl bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-stone-700 dark:text-stone-100 font-black transition-colors"
+                    >
+                      −
+                    </button>
+                    <span className="w-10 text-center text-lg font-black tabular-nums text-stone-900 dark:text-stone-100">{prefs.defaultServings}</span>
+                    <button
+                      type="button"
+                      aria-label={isEn ? 'More servings' : 'Tăng khẩu phần'}
+                      onClick={() => onUpdatePrefs((prev) => ({ ...prev, defaultServings: Math.min(8, prev.defaultServings + 1) }))}
+                      className="w-10 h-10 rounded-xl bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-stone-700 dark:text-stone-100 font-black transition-colors"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === 'notifications' && (
+            <>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700">
+                <p className="text-[11px] text-stone-600 dark:text-stone-300 flex items-center gap-1.5 min-w-0">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                  <span className="truncate">
+                    {permission === 'granted'
+                      ? isEn ? 'Browser notifications: allowed' : 'Thông báo trình duyệt: đã cho phép'
+                      : permission === 'denied'
+                        ? isEn ? 'Browser blocked — in-app notices still show' : 'Trình duyệt đã chặn — vẫn hiện thông báo trong app'
+                        : permission === 'unsupported'
+                          ? isEn ? 'This browser has no system notifications' : 'Trình duyệt không có thông báo hệ thống'
+                          : isEn ? 'Browser permission not granted yet' : 'Chưa cấp quyền thông báo trình duyệt'}
+                  </span>
+                </p>
+                {permission === 'default' && (
+                  <button
+                    type="button"
+                    onClick={async () => setPermission(await requestNotificationPermission())}
+                    className="shrink-0 min-h-9 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[11px] font-bold"
+                  >
+                    {isEn ? 'Allow' : 'Cho phép'}
+                  </button>
+                )}
+              </div>
+
+              {CATEGORY_META.map((meta) => {
+                const Icon = meta.icon;
+                const enabled = prefs.notifications[meta.id];
+                return (
+                  <Row
+                    key={meta.id}
+                    icon={Icon}
+                    tint={meta.tint}
+                    title={isEn ? meta.en : meta.vi}
+                    desc={isEn ? meta.descEn : meta.descVi}
+                    checked={enabled}
+                    onChange={(value) => setCategory(meta.id, value)}
+                  >
+                    <div className="space-y-3">
+                      {meta.id === 'cooking' && (
+                        <>
+                          <div className="grid grid-cols-3 gap-2">
+                            {([
+                              ['breakfastTime', t.breakfastReminder],
+                              ['lunchTime', t.lunchReminder],
+                              ['dinnerTime', t.dinnerReminder],
+                            ] as const).map(([key, label]) => (
+                              <div key={key}>
+                                <label className="text-[11px] text-stone-500 dark:text-stone-400 block mb-1">{label}</label>
+                                <input
+                                  type="time"
+                                  aria-label={label}
+                                  value={reminders[key]}
+                                  onChange={(event) => onUpdateReminders({ ...reminders, [key]: event.target.value })}
+                                  className="w-full min-h-10 px-2 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Droplets className="w-4 h-4 text-sky-500 shrink-0" />
+                              <p className="text-xs font-semibold text-stone-700 dark:text-stone-200 truncate">
+                                {isEn ? 'Water reminder every 2 hours' : 'Nhắc uống nước mỗi 2 giờ'}
+                              </p>
+                            </div>
+                            <Switch
+                              checked={prefs.notifications.water}
+                              onChange={(water) => patch({ notifications: { ...prefs.notifications, water } })}
+                              label={isEn ? 'Water reminder' : 'Nhắc uống nước'}
+                            />
+                          </div>
+                        </>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => sendTest(meta.id)}
+                          className="min-h-9 px-3 rounded-lg bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-[11px] font-bold text-stone-700 dark:text-stone-100 flex items-center gap-1.5 transition-colors"
+                        >
+                          <Send className="w-3 h-3" />
+                          {isEn ? 'Send a test' : 'Gửi thử'}
+                        </button>
+                        {testResult[meta.id] && (
+                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                            <Check className="w-3 h-3" />
+                            {isEn ? 'Sent — check the corner toast' : 'Đã gửi — xem góc màn hình'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </Row>
+                );
+              })}
+
+              <Row
+                icon={MoonStar}
+                tint="bg-indigo-600"
+                title={isEn ? 'Quiet hours' : 'Khung giờ yên lặng'}
+                desc={isEn ? 'No reminders inside this window; it may cross midnight.' : 'Không nhắc trong khoảng này; có thể vắt qua nửa đêm.'}
+                checked={prefs.quietHours.enabled}
+                onChange={(enabled) => patch({ quietHours: { ...prefs.quietHours, enabled } })}
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    ['from', isEn ? 'From' : 'Từ'],
+                    ['to', isEn ? 'To' : 'Đến'],
+                  ] as const).map(([key, label]) => (
+                    <div key={key}>
+                      <label className="text-[11px] text-stone-500 dark:text-stone-400 block mb-1">{label}</label>
+                      <input
+                        type="time"
+                        aria-label={label}
+                        value={prefs.quietHours[key]}
+                        onChange={(event) => patch({ quietHours: { ...prefs.quietHours, [key]: event.target.value } })}
+                        className="w-full min-h-10 px-2 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </Row>
+            </>
+          )}
+
+          {section === 'data' && (
+            <>
+              <CloudSyncCard language={language} onOpenAuth={onOpenAuth} onOpenPrivacy={onOpenPrivacy} />
+
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-xl bg-stone-700 dark:bg-stone-500 text-white flex items-center justify-center">
+                      <HardDrive className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Storage used' : 'Dung lượng lưu trữ'}</p>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                        {isEn ? `${usage.keyCount} items measured on this device` : `Đo thật ${usage.keyCount} mục trên thiết bị này`}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-lg font-black tabular-nums text-stone-900 dark:text-stone-100">{formatBytes(usage.totalBytes, language)}</span>
+                </div>
+                <div className="mt-3 h-2.5 rounded-full overflow-hidden flex bg-stone-100 dark:bg-stone-700">
+                  {usage.groups.filter((group) => group.bytes > 0).map((group) => (
+                    <span
+                      key={group.id}
+                      className={`${group.bar} h-full`}
+                      style={{ width: `${(group.bytes / Math.max(1, usage.totalBytes)) * 100}%` }}
+                      title={`${isEn ? group.en : group.vi}: ${formatBytes(group.bytes, language)}`}
+                    />
+                  ))}
+                </div>
+                <ul className="mt-3 grid sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                  {usage.groups.map((group) => (
+                    <li key={group.id} className="flex items-center gap-2 text-[11px]">
+                      <span className={`w-2.5 h-2.5 rounded-sm shrink-0 ${group.bar}`} />
+                      <span className="text-stone-600 dark:text-stone-300 truncate flex-1">{isEn ? group.en : group.vi}</span>
+                      <span className="font-bold tabular-nums text-stone-800 dark:text-stone-100">{formatBytes(group.bytes, language)}</span>
+                      <span className="w-10 h-1 rounded-full bg-stone-100 dark:bg-stone-700 overflow-hidden shrink-0">
+                        <span className={`${group.bar} block h-full`} style={{ width: `${(group.bytes / maxGroup) * 100}%` }} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Offline recipe images' : 'Ảnh món ăn ngoại tuyến'}</p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn
+                        ? `${downloadedCount}/${recipes.length} recipes marked offline. Download caches every image.`
+                        : `${downloadedCount}/${recipes.length} món đã đánh dấu offline. Tải sẽ lưu mọi ảnh vào máy.`}
+                    </p>
+                  </div>
+                  {prefetch ? (
+                    <button
+                      type="button"
+                      onClick={() => abortRef.current?.abort()}
+                      className="shrink-0 min-h-10 px-3 rounded-xl bg-stone-100 dark:bg-stone-700 text-xs font-bold text-stone-700 dark:text-stone-100"
+                    >
+                      {isEn ? 'Cancel' : 'Hủy'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={startPrefetch}
+                      className="shrink-0 min-h-10 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {isEn ? 'Download all' : 'Tải tất cả'}
+                    </button>
+                  )}
+                </div>
+                {prefetch && (
+                  <div>
+                    <div className="h-2 rounded-full bg-stone-100 dark:bg-stone-700 overflow-hidden">
+                      <span className="block h-full bg-amber-500 transition-all" style={{ width: `${(prefetch.done / Math.max(1, prefetch.total)) * 100}%` }} />
+                    </div>
+                    <p className="mt-1.5 text-[11px] font-bold tabular-nums text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      {prefetch.done}/{prefetch.total} · {isEn ? 'ok' : 'được'} {prefetch.ok} · {isEn ? 'failed' : 'lỗi'} {prefetch.failed}
+                    </p>
+                  </div>
+                )}
+                {prefetchDone && (
+                  <p className={`text-[11px] font-bold flex items-center gap-1.5 ${prefetchDone.failed ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                    <Check className="w-3.5 h-3.5" />
+                    {isEn
+                      ? `Cached ${prefetchDone.ok} images${prefetchDone.failed ? `, ${prefetchDone.failed} failed` : ''}.`
+                      : `Đã lưu ${prefetchDone.ok} ảnh${prefetchDone.failed ? `, ${prefetchDone.failed} ảnh lỗi` : ''}.`}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  className="min-h-12 px-4 rounded-2xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <FileJson className="w-4 h-4" />
+                  {isEn ? 'Download all data (JSON)' : 'Tải xuống toàn bộ dữ liệu (JSON)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePickFile}
+                  className="min-h-12 px-4 rounded-2xl border border-stone-300 dark:border-stone-600 hover:border-amber-500 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Upload className="w-4 h-4" />
+                  {isEn ? 'Restore from a JSON file' : 'Khôi phục từ tệp JSON'}
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(event) => {
+                    void handleFile(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </div>
+              {exportInfo && <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><Check className="w-3.5 h-3.5" />{exportInfo}</p>}
+              {importError && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />{importError}</p>}
+
+              {pendingImport && (
+                <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4">
+                  <p className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                    {isEn ? `Restore "${pendingImport.name}"?` : `Khôi phục "${pendingImport.name}"?`}
+                  </p>
+                  <p className="mt-1 text-[11px] text-stone-600 dark:text-stone-300">
+                    {isEn
+                      ? `${pendingImport.keys} items will overwrite current data on this device.`
+                      : `${pendingImport.keys} mục sẽ ghi đè dữ liệu hiện tại trên thiết bị này.`}
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button type="button" onClick={handleApplyImport} className="min-h-10 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">
+                      {isEn ? 'Restore now' : 'Khôi phục ngay'}
+                    </button>
+                    <button type="button" onClick={() => setPendingImport(null)} className="min-h-10 px-3.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200">
+                      {isEn ? 'Cancel' : 'Hủy'}
+                    </button>
+                  </div>
+                </div>
               )}
-            </div>
-          </div>
+
+              {importDone !== null && (
+                <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-4 flex items-center justify-between gap-3">
+                  <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    {isEn ? `Restored ${importDone} items. Reload to apply everywhere.` : `Đã khôi phục ${importDone} mục. Tải lại để áp dụng toàn app.`}
+                  </p>
+                  <button type="button" onClick={() => window.location.reload()} className="shrink-0 min-h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                    {isEn ? 'Reload app' : 'Tải lại ứng dụng'}
+                  </button>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-rose-50/50 dark:bg-rose-950/20 p-4">
+                <p className="text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                  <Trash2 className="w-4 h-4 text-rose-600" />
+                  {isEn ? 'Delete data by group' : 'Xóa dữ liệu theo nhóm'}
+                </p>
+                <p className="mt-1 text-[11px] text-stone-600 dark:text-stone-300">
+                  {isEn ? 'Every delete asks first and can be undone right after.' : 'Luôn hỏi trước khi xóa và có thể Hoàn tác ngay sau đó.'}
+                </p>
+                <div className="mt-3 grid sm:grid-cols-2 gap-2">
+                  {RESET_SCOPES.map((scope) => (
+                    <button
+                      key={scope.id}
+                      type="button"
+                      onClick={() => setConfirmReset(scope.id)}
+                      className={`min-h-11 px-3 rounded-xl text-xs font-bold text-left transition-colors ${
+                        scope.id === 'all'
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                          : 'bg-white dark:bg-stone-800 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 hover:border-rose-400'
+                      }`}
+                    >
+                      {isEn ? scope.en : scope.vi}
+                    </button>
+                  ))}
+                </div>
+
+                {confirmReset && (
+                  <div className="mt-3 rounded-xl bg-white dark:bg-stone-900 border border-rose-300 dark:border-rose-800 p-3.5">
+                    <p className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                      {isEn
+                        ? `Delete "${RESET_SCOPES.find((s) => s.id === confirmReset)!.en}" on this device?`
+                        : `Xóa "${RESET_SCOPES.find((s) => s.id === confirmReset)!.vi}" trên thiết bị này?`}
+                    </p>
+                    <div className="mt-2.5 flex gap-2">
+                      <button type="button" onClick={() => handleReset(confirmReset)} className="min-h-10 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+                        {isEn ? 'Delete' : 'Xóa'}
+                      </button>
+                      <button type="button" onClick={() => setConfirmReset(null)} className="min-h-10 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-200">
+                        {isEn ? 'Keep it' : 'Giữ lại'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {resetDone && (
+                  <div className="mt-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-stone-800 dark:text-stone-100">
+                      {isEn ? `Deleted ${resetDone.keys} items.` : `Đã xóa ${resetDone.keys} mục.`}
+                    </p>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={handleUndoReset} className="min-h-10 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-bold flex items-center gap-1.5">
+                        <Undo2 className="w-3.5 h-3.5" />
+                        {isEn ? 'Undo' : 'Hoàn tác'}
+                      </button>
+                      <button type="button" onClick={() => window.location.reload()} className="min-h-10 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-200">
+                        {isEn ? 'Reload app' : 'Tải lại ứng dụng'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

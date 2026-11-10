@@ -207,7 +207,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
             className="flex items-center gap-3 cursor-pointer group"
             onClick={() => onSelectRecipe(dish)}
           >
-            <img
+            <img loading="lazy" decoding="async"
               src={dish.image}
               alt={title}
               referrerPolicy="no-referrer"

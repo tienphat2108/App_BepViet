@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { Recipe, RecipeCategory, Difficulty, Region, Language, User } from '../types';
 
+import { useModalA11y } from '../hooks/useModalA11y';
+
 interface CreateRecipeModalProps {
   user: User;
   onClose: () => void;
@@ -26,6 +28,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   isAdmin = false,
   language,
 }) => {
+  useModalA11y(true, onClose);
+
   const isEn = language === 'en';
   const isAdministrator = isAdmin || user.role === 'admin';
 
@@ -153,8 +157,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
+      <div role="dialog" aria-modal="true" aria-label="Thêm công thức mới" className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="p-4 sm:p-6 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center">
@@ -178,7 +182,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 sm:p-8 flex-1 overflow-y-auto space-y-6">
+        <form onSubmit={handleSubmit} className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-6">
           {/* Honeypot field for bot prevention */}
           <input
             type="text"
@@ -197,24 +201,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
                   <Globe className="w-5 h-5" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs sm:text-sm font-extrabold text-emerald-950 dark:text-emerald-100">
-                      {isEn ? 'Status: Public (Community & Entire Platform)' : 'Trạng Thái: Công Khai (Toàn Hệ Thống Bếp Việt)'}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">
-                      {isEn ? 'Admin Always Public' : 'Luôn Công Khai'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5 leading-snug">
-                    {isEn
-                      ? 'Recipes created in Admin are permanently public and accessible to all users.'
-                      : 'Công thức tạo từ Admin luôn hiển thị trạng thái công khai cho toàn bộ người dùng, không cần để riêng tư.'}
-                  </p>
-                </div>
+                <span className="text-xs sm:text-sm font-extrabold text-emerald-950 dark:text-emerald-100 min-w-0">
+                  {isEn ? 'Status:' : 'Trạng Thái:'}
+                </span>
               </div>
 
-              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 shadow-xs">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 shadow-xs">
                 <Check className="w-4 h-4" />
                 <span>{isEn ? 'Public' : 'Công Khai'}</span>
               </div>

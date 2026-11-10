@@ -1,4 +1,5 @@
 import { Recipe } from '../types';
+import { DISH_IMAGES } from '../assets/images';
 import { INTERNATIONAL_RECIPES } from './internationalRecipes';
 
 const VIETNAMESE_RECIPES: Recipe[] = [
@@ -19,7 +20,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 38,
     difficulty: 'medium',
     region: 'nam',
-    image: '/src/assets/images/recipe_thit_kho_tau_1791726009725.jpg',
+    image: DISH_IMAGES.thitKhoTau,
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-person-cooking-food-in-a-pan-43405-large.mp4',
     tags: ['món mặn', 'thịt heo', 'truyền thống', 'cơm nhà'],
     author: {
@@ -97,7 +98,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 4,
     difficulty: 'easy',
     region: 'nam',
-    image: '/src/assets/images/recipe_canh_chua_ca_1791726026097.jpg',
+    image: DISH_IMAGES.canhChuaCa,
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['món canh', 'cá lóc', 'giải nhiệt', 'chua ngọt'],
     author: {
@@ -228,7 +229,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 9,
     difficulty: 'hard',
     region: 'bac',
-    image: '/src/assets/images/recipe_pho_bo_vietnam_1791726040192.jpg',
+    image: DISH_IMAGES.phoBo,
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-bowl-of-soup-43394-large.mp4',
     tags: ['ăn sáng', 'phở bò', 'đặc sản Hà Nội', 'bổ dưỡng'],
     author: {

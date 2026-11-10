@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   ShieldCheck, 
   CheckCircle2, 
@@ -40,7 +41,18 @@ import {
   UserRole
 } from '../types';
 import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
+import { WorldDishQueue } from './WorldDishQueue';
 import confetti from 'canvas-confetti';
+import { prefersReducedMotion } from '../services/preferences';
+import { useModalA11y } from '../hooks/useModalA11y';
+
+function formatSubmissionTime(value: string, language: Language, compact = false): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value || (language === 'en' ? 'Not recorded' : 'Chưa ghi nhận');
+  return date.toLocaleString(language === 'en' ? 'en-GB' : 'vi-VN', compact
+    ? { day: '2-digit', month: '2-digit', year: 'numeric' }
+    : { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
 
 interface AdminDashboardProps {
   user: User;
@@ -59,6 +71,7 @@ interface AdminDashboardProps {
   onRewardUserXP: (userName: string, xpAmount: number) => void;
   onExitAdmin: () => void;
   language: Language;
+  onPublishedWorldDishes: () => Promise<void>;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -78,12 +91,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRewardUserXP,
   onExitAdmin,
   language,
+  onPublishedWorldDishes,
 }) => {
   const isEn = language === 'en';
   const isSuperAdmin = user.role === 'super_admin';
   const isAdminSmall = user.role === 'admin';
 
-  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'recipes' | 'rbac' | 'analytics'>('verifications');
+  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'recipes' | 'world' | 'rbac' | 'analytics'>('verifications');
 
   // RBAC user management filter states
   const [rbacSearch, setRbacSearch] = useState('');
@@ -98,6 +112,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [reviewXP, setReviewXP] = useState<number>(200);
   const [reviewFeedback, setReviewFeedback] = useState<string>('Món ăn trình bày rất bắt mắt, chuẩn định lượng và màu sắc hấp dẫn. Chúc mừng bạn đã hoàn thành xuất sắc!');
   const [rejectReason, setRejectReason] = useState<string>('Ảnh thành phẩm không rõ nét hoặc chưa khớp với công thức nấu. Bạn vui lòng chụp lại nhé.');
+
+  useModalA11y(!!reviewingSubmission, () => setReviewingSubmission(null));
+  useModalA11y(!!accountToDelete, () => setAccountToDelete(null));
 
   // Recipe management state
   const [recipeSearch, setRecipeSearch] = useState('');
@@ -174,7 +191,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       reviewXP,
       reviewFeedback.trim() || 'Thành phẩm nấu ăn xuất sắc, đạt chuẩn món ngon gia đình.'
     );
-    confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+    if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 70, spread: 60, origin: { y: 0.6 } });
     setReviewingSubmission(null);
   };
 
@@ -191,7 +208,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Handle quick reward XP
   const handleReward = (userName: string, amount: number) => {
     onRewardUserXP(userName, amount);
-    confetti({ particleCount: 50, spread: 50, origin: { y: 0.6 } });
+    if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 50, spread: 50, origin: { y: 0.6 } });
   };
 
   return (
@@ -200,23 +217,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="bg-gradient-to-r from-stone-900 via-rose-950 to-stone-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-rose-900/40 relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start gap-4">
-            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-inner ${
-              isSuperAdmin 
-                ? 'bg-rose-600/30 border border-rose-500/50 text-rose-400'
-                : 'bg-indigo-600/30 border border-indigo-500/50 text-indigo-400'
-            }`}>
-              {isSuperAdmin ? <Crown className="w-8 h-8" /> : <ShieldCheck className="w-8 h-8" />}
-            </div>
             <div>
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   {isSuperAdmin ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                      <Crown className="w-3 h-3" />
                       <span>{isEn ? 'Super Admin Portal (Highest Authority)' : 'Quản Trị Viên Tối Cao (Super Admin)'}</span>
                     </span>
                   ) : (
                     <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                      <ShieldCheck className="w-3 h-3" />
                       <span>{isEn ? 'Moderator / Small Admin' : 'Admin Nhỏ (Kiểm Duyệt Viên)'}</span>
                     </span>
                   )}
@@ -241,14 +249,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={onOpenCreateRecipe}
                 className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
               >
-                <Plus className="w-4 h-4" />
                 <span>{isEn ? 'Add Global Recipe' : 'Thêm Món Mới'}</span>
               </button>
               <button
                 onClick={onExitAdmin}
                 className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white rounded-xl text-xs sm:text-sm font-semibold transition-all border border-white/15 flex items-center gap-2"
               >
-                <LogOut className="w-4 h-4" />
                 <span>{isEn ? 'Back to User View' : 'Quay Lại Giao Diện Người Dùng'}</span>
               </button>
             </div>
@@ -304,7 +310,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
             }`}
           >
-            <CheckSquare className="w-4 h-4" />
             <span>{isEn ? 'Cooking Verifications' : 'Duyệt Ảnh Nấu Ăn'}</span>
             {pendingCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
@@ -321,9 +326,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
             <span>{isEn ? 'Global Recipe Catalog' : 'Quản Lý Công Thức Quốc Tế'}</span>
             <span className="text-xs text-stone-400">({allRecipes.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveAdminTab('world')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeAdminTab === 'world'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <span>{isEn ? 'Daily World Dishes' : 'Món Thế Giới Hằng Ngày'}</span>
           </button>
 
           {/* TAB: Phân Quyền & Quản Lý Người Dùng - CHỈ HIỂN THỊ KHI LÀ SUPER ADMIN (Quyền cao nhất) */}
@@ -336,7 +351,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border border-rose-300/80 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40'
               }`}
             >
-              <Crown className="w-4 h-4 text-amber-300" />
               <span>{isEn ? 'RBAC & User Permissions' : 'Phân Quyền & Quản Lý Người Dùng'}</span>
               <span className="px-2 py-0.5 rounded-full bg-black/20 text-amber-200 text-[10px] font-black">
                 {systemUsers.length}
@@ -352,7 +366,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
             }`}
           >
-            <TrendingUp className="w-4 h-4" />
             <span>{isEn ? 'System Analytics' : 'Báo Cáo & Thống Kê'}</span>
           </button>
         </div>
@@ -441,7 +454,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div>
                       {/* Photo Header */}
                       <div className="relative aspect-[4/3] bg-stone-100 dark:bg-stone-800 overflow-hidden">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={sub.photoUrl}
                           alt={sub.recipeTitle}
                           className="w-full h-full object-cover"
@@ -464,7 +477,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </span>
                         </div>
                         <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-semibold backdrop-blur-sm">
-                          {new Date(sub.submittedAt).toLocaleDateString('vi-VN')}
+                          {formatSubmissionTime(sub.submittedAt, language, true)}
                         </div>
                       </div>
 
@@ -472,7 +485,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="p-5 space-y-3">
                         {/* User author info */}
                         <div className="flex items-center gap-3">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={sub.userAvatar}
                             alt={sub.userName}
                             className="w-9 h-9 rounded-full object-cover ring-2 ring-stone-200 dark:ring-stone-700"
@@ -568,150 +581,72 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
-          {/* Review & Approval Modal Dialog */}
-          {reviewingSubmission && (
-            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="bg-white dark:bg-stone-900 w-full max-w-lg rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                <div className="p-6 bg-gradient-to-r from-stone-900 to-rose-950 text-white flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-rose-400 block">
-                      Thẩm Định Thành Phẩm
-                    </span>
-                    <h3 className="text-lg font-black">
-                      {reviewingSubmission.recipeTitle}
-                    </h3>
+          {reviewingSubmission && createPortal(
+            <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overscroll-contain">
+              <div role="dialog" aria-modal="true" aria-labelledby="submission-review-title" className="bg-white dark:bg-stone-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                <div className="shrink-0 px-4 py-4 sm:px-6 bg-gradient-to-r from-stone-900 to-rose-950 text-white flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-rose-300 block">Thẩm Định Thành Phẩm</span>
+                    <h3 id="submission-review-title" className="text-base sm:text-lg font-black break-words">{reviewingSubmission.recipeTitle}</h3>
                   </div>
-                  <button
-                    onClick={() => setReviewingSubmission(null)}
-                    className="p-2 text-stone-400 hover:text-white rounded-full transition-colors"
-                  >
+                  <button type="button" onClick={() => setReviewingSubmission(null)} aria-label="Đóng hộp duyệt ảnh" className="h-11 w-11 shrink-0 flex items-center justify-center text-stone-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors">
                     <XCircle className="w-5 h-5" />
                   </button>
                 </div>
 
-                <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <div data-review-scroll tabIndex={0} aria-label="Nội dung duyệt ảnh, cuộn để xem thêm" className="min-h-0 flex-1 p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-600">
                   <div className="relative aspect-video rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">
-                    <img
-                      src={reviewingSubmission.photoUrl}
-                      alt={reviewingSubmission.recipeTitle}
-                      className="w-full h-full object-cover"
-                    />
+                    <img decoding="async" src={reviewingSubmission.photoUrl} alt={reviewingSubmission.recipeTitle} className="w-full h-full object-contain" />
                   </div>
 
                   <div className="flex items-center gap-3 p-3 bg-stone-50 dark:bg-stone-800/60 rounded-xl">
-                    <img
-                      src={reviewingSubmission.userAvatar}
-                      alt={reviewingSubmission.userName}
-                      className="w-10 h-10 rounded-full object-cover"
-                    />
-                    <div>
-                      <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block">
-                        Đầu bếp gửi ảnh: {reviewingSubmission.userName}
-                      </span>
-                      <span className="text-[11px] text-stone-500">
-                        Thời gian gửi: {new Date(reviewingSubmission.submittedAt).toLocaleString('vi-VN')}
-                      </span>
+                    <img decoding="async" src={reviewingSubmission.userAvatar} alt={reviewingSubmission.userName} className="w-10 h-10 shrink-0 rounded-full object-cover" />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block break-words">Đầu bếp gửi ảnh: {reviewingSubmission.userName}</span>
+                      <span className="text-[11px] text-stone-500 dark:text-stone-400">Thời gian gửi: {formatSubmissionTime(reviewingSubmission.submittedAt, language)}</span>
                     </div>
                   </div>
 
-                  {/* Review Score */}
+                  {reviewingSubmission.note && <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs leading-relaxed dark:border-amber-900 dark:bg-amber-950/30">
+                    <span className="font-bold text-amber-800 dark:text-amber-300">Ghi chú từ người nấu</span>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-stone-700 dark:text-stone-300">{reviewingSubmission.note}</p>
+                  </div>}
+
                   <div>
-                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
+                    <label htmlFor="submission-score" className="flex items-center justify-between gap-3 text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
                       <span>Điểm đánh giá món ăn (Thang 10):</span>
-                      <span className="text-rose-600 dark:text-rose-400 text-sm font-black tabular-nums">
-                        {reviewScore} / 10
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min="5"
-                      max="10"
-                      step="0.5"
-                      value={reviewScore}
-                      onChange={(e) => setReviewScore(Number(e.target.value))}
-                      className="w-full accent-rose-600"
-                    />
+                      <span className="text-rose-600 dark:text-rose-400 text-sm font-black tabular-nums">{reviewScore} / 10</span>
+                    </label>
+                    <input id="submission-score" type="range" min="5" max="10" step="0.5" value={reviewScore} onChange={(e) => setReviewScore(Number(e.target.value))} className="w-full min-h-11 accent-rose-600" />
                   </div>
 
-                  {/* Award XP */}
                   <div>
-                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
+                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300 mb-2">
                       <span>Điểm kinh nghiệm trao thưởng (XP):</span>
-                      <span className="text-amber-500 text-sm font-black tabular-nums">
-                        +{reviewXP} XP
-                      </span>
+                      <span className="text-amber-700 dark:text-amber-400 text-sm font-black tabular-nums">+{reviewXP} XP</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {[100, 150, 200, 250, 300].map((xp) => (
-                        <button
-                          key={xp}
-                          type="button"
-                          onClick={() => setReviewXP(xp)}
-                          className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                            reviewXP === xp
-                              ? 'bg-amber-500 text-stone-950 font-black'
-                              : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
-                          }`}
-                        >
-                          +{xp}
-                        </button>
-                      ))}
+                    <div role="group" aria-label="Điểm kinh nghiệm trao thưởng" className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                      {[100, 150, 200, 250, 300].map((xp) => <button key={xp} type="button" aria-pressed={reviewXP === xp} onClick={() => setReviewXP(xp)} className={`min-h-11 rounded-lg text-xs font-bold transition-colors ${reviewXP === xp ? 'bg-amber-500 text-stone-950 font-black' : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'}`}>+{xp}</button>)}
                     </div>
                   </div>
 
-                  {/* Feedback Message */}
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
-                      Lời nhận xét & động viên của Bếp Trưởng:
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={reviewFeedback}
-                      onChange={(e) => setReviewFeedback(e.target.value)}
-                      className="w-full p-3 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                    />
+                    <label htmlFor="submission-feedback" className="block text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">Lời nhận xét & động viên của Bếp Trưởng:</label>
+                    <textarea id="submission-feedback" rows={3} value={reviewFeedback} onChange={(e) => setReviewFeedback(e.target.value)} className="w-full p-3 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500" />
                   </div>
 
-                  {/* Rejection Note if user rejects */}
-                  <div className="pt-2 border-t border-stone-200 dark:border-stone-800">
-                    <label className="block text-[11px] font-bold text-stone-500 mb-1">
-                      Nếu từ chối, lý do gửi cho người dùng:
-                    </label>
-                    <input
-                      type="text"
-                      value={rejectReason}
-                      onChange={(e) => setRejectReason(e.target.value)}
-                      className="w-full px-3 py-2 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-none"
-                    />
+                  <div className="pt-3 border-t border-stone-200 dark:border-stone-800">
+                    <label htmlFor="submission-rejection" className="block text-xs font-bold text-stone-600 dark:text-stone-300 mb-1">Nếu từ chối, lý do gửi cho người dùng:</label>
+                    <input id="submission-rejection" type="text" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} className="w-full min-h-11 px-3 py-2 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500" />
                   </div>
                 </div>
 
-                <div className="p-6 bg-stone-50 dark:bg-stone-800/80 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
-                  <button
-                    onClick={handleConfirmRejection}
-                    className="px-4 py-2.5 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-bold transition-colors"
-                  >
-                    Xác Nhận Từ Chối
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setReviewingSubmission(null)}
-                      className="px-4 py-2.5 text-stone-600 dark:text-stone-400 hover:text-stone-900 text-xs font-semibold"
-                    >
-                      Hủy Bỏ
-                    </button>
-                    <button
-                      onClick={handleConfirmApproval}
-                      className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Phê Duyệt & Trao Điểm</span>
-                    </button>
-                  </div>
+                <div className="shrink-0 p-3 sm:px-6 sm:py-4 bg-stone-50 dark:bg-stone-800/80 border-t border-stone-200 dark:border-stone-800 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={handleConfirmRejection} className="min-h-11 px-3 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-bold transition-colors">Xác Nhận Từ Chối</button>
+                  <button type="button" onClick={handleConfirmApproval} className="min-h-11 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors flex items-center justify-center gap-1.5"><CheckCircle2 className="w-4 h-4 shrink-0" /><span>Phê Duyệt & Trao Điểm</span></button>
                 </div>
               </div>
-            </div>
+            </div>, document.body
           )}
         </div>
       )}
@@ -738,7 +673,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={onOpenCreateRecipe}
                   className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5"
                 >
-                  <Plus className="w-4 h-4" />
                   <span>Thêm Công Thức Mới</span>
                 </button>
               </div>
@@ -747,7 +681,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Country and Zone Selectors */}
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
               <span className="text-[11px] font-bold text-stone-400 flex items-center gap-1 mr-1">
-                <Globe className="w-3.5 h-3.5 text-rose-500" />
                 <span>Phân Vùng Quốc Gia:</span>
               </span>
 
@@ -781,7 +714,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors"
                 >
                   <div className="flex items-center gap-4 min-w-0">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={r.image}
                       alt={r.title}
                       className="w-16 h-16 rounded-2xl object-cover shrink-0 ring-1 ring-stone-200 dark:ring-stone-700"
@@ -792,7 +725,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {r.country || 'Việt Nam'}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                          <Globe className="w-3 h-3 text-emerald-500" />
                           <span>{isEn ? 'Public' : 'Công Khai'}</span>
                         </span>
                         <span className="text-xs text-stone-400">
@@ -813,17 +745,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => onSelectRecipeForDetail(r)}
                       className="px-3 py-1.5 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1"
                     >
-                      <Eye className="w-3.5 h-3.5" />
                       <span>Xem</span>
                     </button>
                     <button
+                      disabled={r.source?.catalog === 'shared'}
                       onClick={() => {
                         if (confirm(`Bạn có chắc chắn muốn xóa công thức "${r.title}" khỏi hệ thống?`)) {
                           onDeleteRecipe(r.id);
                         }
                       }}
                       className="p-2 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                      title="Xóa công thức"
+                      title={r.source?.catalog === 'shared' ? (isEn ? 'Server recipe: cannot delete locally' : 'Món trên máy chủ: không xóa cục bộ') : 'Xóa công thức'}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -835,6 +767,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      {activeAdminTab === 'world' && (
+        <WorldDishQueue language={language} onPublished={onPublishedWorldDishes} />
+      )}
+
       {/* TAB CONTENT 3: RBAC & USER ROLE MANAGEMENT (SUPER ADMIN ONLY) */}
       {activeAdminTab === 'rbac' && isSuperAdmin && (
         <div className="space-y-6 animate-in fade-in">
@@ -842,9 +778,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="p-6 bg-gradient-to-r from-stone-900 via-rose-950 to-stone-900 rounded-3xl border border-rose-800/50 text-white shadow-lg space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
-                  <Crown className="w-6 h-6" />
-                </div>
                 <div>
                   <h3 className="text-lg font-black tracking-tight text-white flex items-center gap-2">
                     <span>Phân Quyền & Quản Lý Toàn Bộ Tài Khoản</span>
@@ -861,7 +794,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="flex items-center gap-2 shrink-0">
                 <span className="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold text-amber-300 border border-white/10 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" />
                   <span>Quyền Hạn Cao Nhất</span>
                 </span>
               </div>
@@ -870,7 +802,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Role Change Success Notification */}
             {roleChangeSuccessMessage && (
               <div className="p-3 bg-emerald-500/20 border border-emerald-500/50 rounded-xl text-xs font-bold text-emerald-200 flex items-center gap-2 animate-in fade-in">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>{roleChangeSuccessMessage}</span>
               </div>
             )}
@@ -882,15 +813,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span className="text-xl font-black text-white mt-0.5 block tabular-nums">{systemUsers.length}</span>
               </div>
               <div className="p-3 bg-rose-500/10 rounded-xl border border-rose-500/30">
-                <span className="text-[11px] font-semibold text-rose-300 block flex items-center gap-1">
-                  <Crown className="w-3 h-3" />
+                <span className="text-[11px] font-semibold text-rose-300 block">
                   <span>Super Admin</span>
                 </span>
                 <span className="text-xl font-black text-rose-300 mt-0.5 block tabular-nums">{superAdminCount}</span>
               </div>
               <div className="p-3 bg-indigo-500/10 rounded-xl border border-indigo-500/30">
-                <span className="text-[11px] font-semibold text-indigo-300 block flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3" />
+                <span className="text-[11px] font-semibold text-indigo-300 block">
                   <span>Admin Nhỏ</span>
                 </span>
                 <span className="text-xl font-black text-indigo-300 mt-0.5 block tabular-nums">{adminSmallCount}</span>
@@ -917,7 +846,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
               <span className="text-[11px] font-bold text-stone-400 mr-1 flex items-center gap-1">
-                <Filter className="w-3 h-3" />
                 <span>Lọc vai trò:</span>
               </span>
 
@@ -942,7 +870,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
                 }`}
               >
-                <Crown className="w-3 h-3 text-amber-400" />
                 <span>Super Admin ({superAdminCount})</span>
               </button>
 
@@ -955,7 +882,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
                 }`}
               >
-                <ShieldCheck className="w-3 h-3" />
                 <span>Admin Nhỏ ({adminSmallCount})</span>
               </button>
 
@@ -981,7 +907,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs lg:text-sm">
                 <thead className="bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300 border-b border-stone-200 dark:border-stone-800 uppercase tracking-wider text-[11px]">
                   <tr>
                     <th className="py-3 px-4 font-bold">Thành Viên</th>
@@ -1008,7 +934,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {/* 1. Member info */}
                         <td className="py-4 px-4">
                           <div className="flex items-center gap-3">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={acc.avatar}
                               alt={acc.name}
                               referrerPolicy="no-referrer"
@@ -1057,12 +983,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <td className="py-4 px-4">
                           {isAccSuperAdmin ? (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-[11px] shadow-xs">
-                              <Crown className="w-3.5 h-3.5" />
                               <span>Super Admin</span>
                             </span>
                           ) : isAccAdminSmall ? (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-600 text-white font-bold text-[11px] shadow-xs">
-                              <ShieldCheck className="w-3.5 h-3.5" />
                               <span>Admin Nhỏ</span>
                             </span>
                           ) : (
@@ -1076,11 +1000,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <td className="py-4 px-4 text-center">
                           <div className="inline-flex items-center">
                             <select
+                              aria-label="Cấp quyền tài khoản"
                               value={acc.role}
                               onChange={(e) => {
                                 const newRole = e.target.value as UserRole;
                                 onUpdateUserRole(acc.id, newRole);
-                                confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 } });
+                                if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 40, spread: 50, origin: { y: 0.6 } });
                                 setRoleChangeSuccessMessage(
                                   `Đã cập nhật vai trò của "${acc.name}" thành: ${
                                     newRole === 'super_admin'
@@ -1100,9 +1025,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   : 'bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700'
                               }`}
                             >
-                              <option value="super_admin">👑 Cấp quyền: Super Admin</option>
-                              <option value="admin">🛡️ Cấp quyền: Admin Nhỏ (Kiểm duyệt)</option>
-                              <option value="user">👨‍🍳 Chuyển thành: Người Dùng</option>
+                              <option value="super_admin">Super Admin</option>
+                              <option value="admin">Admin Nhỏ (Kiểm duyệt)</option>
+                              <option value="user">Người Dùng</option>
                             </select>
                           </div>
                         </td>
@@ -1269,10 +1194,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) setAccountToDelete(null);
           }}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain animate-in fade-in duration-200"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
+            role="dialog" aria-modal="true" aria-label="Xóa tài khoản hệ thống"
             className="bg-white dark:bg-stone-900 w-full max-w-md rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 space-y-5 animate-in zoom-in-95 duration-200"
           >
             <div className="flex items-center gap-3">
@@ -1293,7 +1219,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Target Account Preview */}
             <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200 dark:border-stone-700/80 flex items-center gap-3.5">
-              <img
+              <img loading="lazy" decoding="async"
                 src={accountToDelete.avatar}
                 alt={accountToDelete.name}
                 referrerPolicy="no-referrer"

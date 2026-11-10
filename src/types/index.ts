@@ -1,6 +1,44 @@
 export type Language = 'vi' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
+export type ContrastMode = 'normal' | 'high';
+export type PortionPreset = 'auto' | '100' | '150' | '200';
+export type NotificationCategory = 'cooking' | 'community' | 'news';
+
+export interface NotificationPreferences {
+  cooking: boolean;
+  community: boolean;
+  news: boolean;
+  water: boolean;
+}
+
+export interface QuietHours {
+  enabled: boolean;
+  from: string;
+  to: string;
+}
+
+export interface AppPreferences {
+  fontScale: FontScale;
+  contrast: ContrastMode;
+  reduceMotion: boolean;
+  sound: boolean;
+  portionPreset: PortionPreset;
+  calorieWarnPercent: number;
+  defaultServings: number;
+  notifications: NotificationPreferences;
+  quietHours: QuietHours;
+}
+
+export interface InAppNotice {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  tone: 'info' | 'success' | 'warning';
+}
+
 export type RecipeCategory = 'man' | 'canh' | 'xao' | 'chay' | 'sang' | 'trang_mieng';
 export type MealTime = 'sang' | 'trua' | 'toi' | 'all';
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -74,6 +112,25 @@ export interface Recipe {
   isCustom?: boolean;
   isApproved?: boolean;
   tags: string[];
+  /** Set on dishes imported automatically by the daily world-dish sync. */
+  source?: {
+    provider: 'themealdb';
+    id: string;
+    url: string;
+    addedAt: string;
+    catalog?: 'shared';
+    nutritionReference?: string;
+  };
+}
+
+/** Nhịp độ thay đổi cân nặng: 0.25 / 0.5 / 0.75 kg mỗi tuần. */
+export type WeightChangePace = 'slow' | 'steady' | 'fast';
+
+export interface MacroTargets {
+  protein: number; // gram/ngày
+  carbs: number;
+  fat: number;
+  fiber: number;
 }
 
 export interface UserHealthProfile {
@@ -87,26 +144,94 @@ export interface UserHealthProfile {
   bmi: number;
   bmr: number;
   tdee: number;
+  pace?: WeightChangePace;
+  targetWeight?: number; // kg
+  macroTargets?: MacroTargets;
 }
 
-export interface WeightLossExerciseAdvice {
+export type FoodCategory =
+  | 'tinh-bot'
+  | 'dam'
+  | 'rau-cu'
+  | 'trai-cay'
+  | 'sua-trung'
+  | 'do-uong'
+  | 'an-vat'
+  | 'gia-vi';
+
+export type FoodSource = 'local' | 'openfoodfacts' | 'recipe';
+
+export type MealSlot = 'sang' | 'trua' | 'toi' | 'phu';
+
+/**
+ * Món ăn thực tế. `basis = '100g'` nghĩa là dinh dưỡng tính trên 100 g/ml;
+ * `basis = 'serving'` dùng cho món nấu trong app, dinh dưỡng tính trên 1 phần ăn.
+ */
+export interface FoodItem {
+  id: string;
+  name: string;
+  nameEn?: string;
+  brand?: string;
+  category: FoodCategory;
+  basis: '100g' | 'serving';
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  servingGrams: number;
+  servingLabelVi: string;
+  servingLabelEn?: string;
+  image?: string;
+  source: FoodSource;
+  barcode?: string;
+}
+
+export interface FoodLogEntry {
+  id: string;
+  foodId: string;
+  name: string;
+  nameEn?: string;
+  meal: MealSlot;
+  amount: number;
+  unit: 'g' | 'serving';
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  loggedAt: string;
+  source: FoodSource;
+}
+
+export type FoodLogByDate = Record<string, FoodLogEntry[]>;
+
+export interface ExerciseAdvice {
   dailyStepGoal: number;
   calorieBurnGoal: number;
+  weeklyMinutesGoal: number;
+  isLowImpact: boolean;
   workoutSummaryVi: string;
   workoutSummaryEn: string;
   weeklySchedule: {
     dayVi: string;
+    dayShortVi: string;
     dayEn: string;
     activityVi: string;
     activityEn: string;
-    duration: string;
+    durationVi: string;
+    durationEn: string;
     type: 'cardio' | 'strength' | 'recovery';
   }[];
-  lifestyleTipsVi: string[];
-  lifestyleTipsEn: string[];
+  lifestyleTips: {
+    titleVi: string;
+    titleEn: string;
+    bodyVi: string;
+    bodyEn: string;
+  }[];
 }
 
-export interface WeightLossMealCombo {
+export interface MealCombo {
   id: string;
   titleVi: string;
   titleEn: string;
@@ -121,6 +246,7 @@ export interface WeightLossMealCombo {
   dinnerCanhDishId: string;
   dinnerXaoDishId: string;
   highlightVi: string;
+  highlightEn: string;
 }
 
 export interface Badge {
@@ -168,7 +294,7 @@ export interface User {
   name: string;
   email: string;
   avatar: string;
-  provider: 'google' | 'facebook' | 'zalo' | 'apple' | 'guest';
+  provider: 'google' | 'facebook' | 'zalo' | 'apple' | 'guest' | 'email';
   streakDays: number;
   xpPoints: number;
   level: number;

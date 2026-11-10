@@ -15,15 +15,18 @@ import {
   Camera,
   Sparkles
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { Recipe, Language } from '../types';
 import { getTranslation } from '../utils/i18n';
+import { playSound } from '../services/sound';
+
+import { useModalA11y } from '../hooks/useModalA11y';
 
 interface CookingModeModalProps {
   recipe: Recipe;
   onClose: () => void;
   onRequestPhotoVerification: (recipe: Recipe) => void;
   language: Language;
+  defaultServings?: number;
 }
 
 export const CookingModeModal: React.FC<CookingModeModalProps> = ({
@@ -31,7 +34,10 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   onClose,
   onRequestPhotoVerification,
   language,
+  defaultServings,
 }) => {
+  useModalA11y(true, onClose);
+
   const t = getTranslation(language);
   const isEn = language === 'en';
 
@@ -68,21 +74,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
           if (prev <= 1) {
             clearInterval(timerRef.current);
             setIsTimerRunning(false);
-            // Play gentle audio chime via Web Audio API
-            try {
-              const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-              const osc = audioCtx.createOscillator();
-              const gain = audioCtx.createGain();
-              osc.connect(gain);
-              gain.connect(audioCtx.destination);
-              osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
-              gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-              gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.2);
-              osc.start();
-              osc.stop(audioCtx.currentTime + 1.2);
-            } catch (e) {
-              console.warn('Audio tone error', e);
-            }
+            playSound('complete');
             return 0;
           }
           return prev - 1;
@@ -125,8 +117,8 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
+      <div role="dialog" aria-modal="true" aria-label="Chế độ nấu ăn" className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Top Header Bar */}
         <div className="p-4 sm:p-6 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -140,6 +132,11 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               <h2 className="text-base sm:text-lg font-black text-stone-900 dark:text-stone-100 truncate">
                 {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
               </h2>
+              <p className="text-[11px] font-bold text-stone-500 dark:text-stone-400 tabular-nums">
+                {isEn
+                  ? `Cooking for ${defaultServings ?? recipe.servings} · recipe base ${recipe.servings}`
+                  : `Nấu cho ${defaultServings ?? recipe.servings} người · công thức gốc ${recipe.servings} người`}
+              </p>
             </div>
           </div>
 
@@ -173,7 +170,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         </div>
 
         {/* Main Step Body */}
-        <div className="p-6 sm:p-8 flex-1 overflow-y-auto space-y-6">
+        <div className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-6">
           <div className="space-y-3">
             <span className="inline-block px-3 py-1 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold text-xs">
               Bước {currentStep.stepNumber}

@@ -329,7 +329,7 @@ export const MyCookbookView: React.FC<MyCookbookViewProps> = ({
                 <div>
                   {/* Recipe Image & Floating Badges */}
                   <div className="relative aspect-[16/10] bg-stone-100 dark:bg-stone-800 overflow-hidden cursor-pointer" onClick={() => onSelectRecipe(recipe)}>
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={recipe.image}
                       alt={recipe.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

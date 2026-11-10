@@ -20,6 +20,7 @@ import {
   WifiOff
 } from 'lucide-react';
 import { Recipe, RecipeCategory, Language, User } from '../types';
+import { useModalA11y } from '../hooks/useModalA11y';
 
 interface MyRecipeVaultProps {
   user: User;
@@ -61,6 +62,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
   const [privacyToast, setPrivacyToast] = useState<string | null>(null);
+
+  useModalA11y(!!recipeToDelete, () => setRecipeToDelete(null));
 
   // Trigger feedback toast
   const notifyPrivacyChange = (title: string, willBePrivate: boolean) => {
@@ -122,7 +125,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
     <div className="space-y-6">
       {/* Toast Notification */}
       {privacyToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 px-4 py-3 rounded-2xl shadow-xl border border-stone-700 dark:border-stone-200 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="fixed bottom-24 right-4 left-4 sm:left-auto sm:right-6 lg:bottom-6 z-50 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 px-4 py-3 rounded-2xl shadow-xl border border-stone-700 dark:border-stone-200 flex items-center gap-3">
           <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
           <span className="text-xs font-semibold">{privacyToast}</span>
         </div>
@@ -342,7 +345,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               >
                 {/* Image and Top Badges */}
                 <div className="relative aspect-[4/3] overflow-hidden bg-stone-100 dark:bg-stone-800">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={recipe.image}
                     alt={recipe.title}
                     referrerPolicy="no-referrer"
@@ -551,8 +554,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
 
       {/* Delete Confirmation Modal */}
       {recipeToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-stone-900 rounded-3xl p-6 max-w-sm w-full border border-stone-200 dark:border-stone-800 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
+          <div role="dialog" aria-modal="true" aria-label="Xóa công thức" className="bg-white dark:bg-stone-900 rounded-3xl p-6 max-w-sm w-full border border-stone-200 dark:border-stone-800 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center mb-4">
               <Trash2 className="w-6 h-6" />
             </div>

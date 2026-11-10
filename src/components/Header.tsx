@@ -1,17 +1,24 @@
-import React from 'react';
-import { 
-  UtensilsCrossed, 
-  Moon, 
-  Sun, 
-  Globe, 
-  Settings as SettingsIcon, 
-  WifiOff, 
+import React, { useState } from 'react';
+import {
+  UtensilsCrossed,
+  Moon,
+  Sun,
+  Settings as SettingsIcon,
+  WifiOff,
   User as UserIcon,
-  Plus,
-  ShieldCheck,
   BookOpen,
-  Crown
+  Compass,
+  CalendarDays,
+  Heart,
+  ShoppingCart,
+  Users,
+  Trophy,
+  ShieldCheck,
+  Plus,
+  MoreHorizontal,
+  X
 } from 'lucide-react';
+import { useModalA11y } from '../hooks/useModalA11y';
 import { User, Language, ThemeMode } from '../types';
 import { getTranslation } from '../utils/i18n';
 
@@ -46,6 +53,9 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+
+  useModalA11y(isMoreOpen, () => setIsMoreOpen(false));
 
   const isSuperAdmin = user.role === 'super_admin';
   const isAdminSmall = user.role === 'admin';
@@ -67,24 +77,38 @@ export const Header: React.FC<HeaderProps> = ({
     }] : []),
   ];
 
+  // Four destinations live in the bottom bar; the rest collapse into the
+  // "More" sheet so every tab stays reachable without a scrolling chip row.
+  // Labels are shortened because each column is only ~1/5 of a phone screen.
+  const tabBarItems = [
+    { id: 'discover', label: isEn ? 'Explore' : 'Khám Phá', icon: Compass },
+    { id: 'my-recipes', label: isEn ? 'Vault' : 'Sổ Tay', icon: BookOpen },
+    { id: 'daily-menu', label: isEn ? 'Menus' : 'Thực Đơn', icon: CalendarDays },
+    { id: 'nutrition', label: isEn ? 'Health' : 'Dinh Dưỡng', icon: Heart },
+  ];
+
+  const moreItems = navItems.filter((item) => !tabBarItems.some((tab) => tab.id === item.id));
+  const isMoreActive = moreItems.some((item) => item.id === currentTab);
+
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border-b border-stone-200 dark:border-stone-800 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-6 h-16">
+    <>
+    <header className="safe-top sticky top-0 z-40 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border-b border-stone-200 dark:border-stone-800 transition-colors animate-in slide-in-from-top-2 duration-300">
+      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-3 sm:gap-4 h-16 min-w-0">
           {/* Zone 1: Brand Wordmark */}
-          <div className="flex items-center gap-3 shrink-0">
-            <button 
-              onClick={() => onSelectTab('discover')} 
-              className="flex items-center gap-2.5 text-left group focus:outline-none"
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <button
+              onClick={() => onSelectTab('discover')}
+              className="flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none min-w-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-orange-500 flex items-center justify-center text-white shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-gradient-to-tr from-amber-600 to-orange-500 flex items-center justify-center text-white shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
                 <UtensilsCrossed className="w-5 h-5" />
               </div>
-              <div>
-                <span className="text-xl font-bold tracking-tight text-stone-900 dark:text-stone-50 block leading-tight font-sans">
+              <div className="min-w-0">
+                <span className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 dark:text-stone-50 block leading-tight font-sans truncate">
                   {t.appName}
                 </span>
-                <span className="text-[11px] text-stone-500 dark:text-stone-400 block -mt-0.5 font-medium">
+                <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:block -mt-0.5 font-medium truncate">
                   {language === 'vi' ? 'Bếp ấm cơm ngon' : 'Smart Culinary Hub'}
                 </span>
               </div>
@@ -98,38 +122,14 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Zone 2: Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-7">
-            {navItems.map((item) => {
-              const isActive = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => onSelectTab(item.id)}
-                  className={`relative text-sm font-medium transition-colors whitespace-nowrap py-1 ${
-                    isActive
-                      ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-                  }`}
-                >
-                  {item.label}
-                  {isActive && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-600 dark:bg-amber-400 rounded-full" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Zone 3: Controls & Primary Actions */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Zone 2: Controls & Primary Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Language Switch */}
             <button
               onClick={onToggleLanguage}
               title={language === 'vi' ? 'Chuyển sang tiếng Anh' : 'Switch to Vietnamese'}
               className="p-2 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
             >
-              <Globe className="w-4 h-4" />
               <span>{language.toUpperCase()}</span>
             </button>
 
@@ -147,7 +147,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={() => onSelectTab('admin')}
                 title={isEn ? 'Admin Console' : (isSuperAdmin ? 'Trang Super Admin' : 'Trang Admin Nhỏ')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all ${
+                className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all ${
                   currentTab === 'admin'
                     ? 'ring-2 ring-rose-400 text-white'
                     : ''
@@ -157,8 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
                     : 'bg-indigo-600 hover:bg-indigo-700 text-white'
                 }`}
               >
-                {isSuperAdmin ? <Crown className="w-3.5 h-3.5 text-amber-200" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">
+                <span>
                   {isSuperAdmin ? 'Super Admin' : (isEn ? 'Admin' : 'Admin Nhỏ')}
                 </span>
               </button>
@@ -168,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={() => onSelectTab('my-recipes')}
               title={isEn ? 'My Recipe Vault' : 'Sổ Tay Công Thức Của Tôi'}
-              className={`p-2 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold ${
+              className={`hidden sm:flex p-2 rounded-lg transition-colors items-center gap-1.5 text-xs font-semibold ${
                 currentTab === 'my-recipes'
                   ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
                   : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -190,18 +189,17 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Create Recipe Action */}
             <button
               onClick={onOpenCreateRecipe}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg border border-amber-200/80 dark:border-amber-800/80 transition-colors"
+              className="hidden sm:inline-flex h-11 items-center justify-center gap-1.5 px-3 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg border border-amber-200/80 dark:border-amber-800/80 transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" />
               <span>{language === 'vi' ? 'Thêm Món' : 'Post Dish'}</span>
             </button>
 
             {/* User Profile / Auth Button */}
             <button
               onClick={onOpenAuth}
-              className="flex items-center gap-2 p-1 pl-2 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700/80 rounded-lg transition-colors"
+              className="flex h-11 items-center gap-2 p-1 pl-2 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700/80 rounded-lg transition-colors"
             >
-              <div className="text-right hidden md:block">
+              <div className="text-right hidden md:block min-w-0">
                 <span className="text-xs font-semibold text-stone-800 dark:text-stone-200 block truncate max-w-[120px] leading-tight">
                   {user.name}
                 </span>
@@ -209,7 +207,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {user.streakDays} {t.days} · Lvl {user.level}
                 </span>
               </div>
-              <img
+              <img loading="lazy" decoding="async"
                 src={user.avatar}
                 alt={user.name}
                 referrerPolicy="no-referrer"
@@ -219,26 +217,141 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Mobile Sub-Navigation Bar */}
-        <div className="lg:hidden flex items-center gap-2 overflow-x-auto py-2.5 border-t border-stone-200 dark:border-stone-800 custom-scrollbar text-xs">
+        {/* Desktop Navigation Row (own row so every item fits inside one frame) */}
+        <nav className="hidden lg:flex items-center gap-4 xl:gap-6 py-2.5 border-t border-stone-200 dark:border-stone-800 overflow-x-auto no-scrollbar">
           {navItems.map((item) => {
             const isActive = currentTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => onSelectTab(item.id)}
-                className={`px-3 py-1.5 rounded-lg whitespace-nowrap font-medium transition-colors ${
+                className={`relative text-sm font-medium transition-colors whitespace-nowrap py-1 ${
                   isActive
-                    ? 'bg-amber-600 text-white shadow-sm'
-                    : 'text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800'
+                    ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                 }`}
               >
                 {item.label}
+                {isActive && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-600 dark:bg-amber-400 rounded-full" />
+                )}
               </button>
             );
           })}
-        </div>
+        </nav>
+
+        {/* Mobile nav now lives in the fixed bottom tab bar rendered below */}
       </div>
     </header>
+
+    {/* Mobile Bottom Tab Bar */}
+    <nav
+      aria-label={isEn ? 'Primary sections' : 'Điều hướng chính'}
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-stone-200 dark:border-stone-800 bg-white/98 dark:bg-stone-900/98 backdrop-blur-md safe-bottom animate-in slide-in-from-bottom-3 duration-300"
+    >
+      <div className="grid grid-cols-5">
+        {tabBarItems.map((item) => {
+          const isActive = currentTab === item.id;
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onSelectTab(item.id)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-1 py-2 min-h-14 text-[11px] font-medium transition-colors ${
+                isActive
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+              }`}
+            >
+              <Icon className={`w-5 h-5 ${isActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+              <span className="leading-tight text-center line-clamp-2 px-1">{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          onClick={() => setIsMoreOpen(true)}
+          aria-expanded={isMoreOpen}
+          aria-haspopup="dialog"
+          className={`flex flex-col items-center justify-center gap-1 py-2 min-h-14 text-[11px] font-medium transition-colors ${
+            isMoreActive
+              ? 'text-amber-700 dark:text-amber-400'
+              : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+          }`}
+        >
+          <MoreHorizontal className="w-5 h-5" />
+          <span className="leading-none">{isEn ? 'More' : 'Thêm'}</span>
+        </button>
+      </div>
+    </nav>
+
+    {/* Mobile "More" Sheet */}
+    {isMoreOpen && (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEn ? 'More sections' : 'Thêm mục khác'}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setIsMoreOpen(false);
+        }}
+        className="lg:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end scrim-in"
+      >
+        <div className="w-full bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 rounded-t-3xl shadow-2xl p-3 safe-bottom sheet-in">
+          <div className="flex items-center justify-between px-2 pb-2">
+            <span className="text-sm font-bold text-stone-900 dark:text-stone-50">
+              {isEn ? 'More' : 'Thêm mục khác'}
+            </span>
+            <button
+              onClick={() => setIsMoreOpen(false)}
+              aria-label={isEn ? 'Close' : 'Đóng'}
+              className="p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {moreItems.map((item) => {
+              const isActive = currentTab === item.id;
+              const Icon = item.id === 'shopping'
+                ? ShoppingCart
+                : item.id === 'community'
+                  ? Users
+                  : item.id === 'challenges'
+                    ? Trophy
+                    : ShieldCheck;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    onSelectTab(item.id);
+                    setIsMoreOpen(false);
+                  }}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex flex-col items-center justify-center gap-1.5 p-3 min-h-[72px] rounded-2xl border text-xs font-medium transition-colors ${
+                    isActive
+                      ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300'
+                      : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="text-center leading-tight line-clamp-2">{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              onClick={() => {
+                onOpenCreateRecipe();
+                setIsMoreOpen(false);
+              }}
+              className="flex flex-col items-center justify-center gap-1.5 p-3 min-h-[72px] rounded-2xl border border-dashed border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 text-xs font-semibold text-amber-700 dark:text-amber-300 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/40"
+            >
+              <Plus className="w-5 h-5" />
+              <span className="text-center leading-tight">{isEn ? 'Post Dish' : 'Thêm Món'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };
