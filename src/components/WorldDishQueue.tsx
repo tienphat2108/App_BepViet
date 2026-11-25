@@ -338,9 +338,9 @@ export const WorldDishQueue: React.FC<WorldDishQueueProps> = ({ language, onPubl
             <li>{isEn ? 'Use a TheMealDB production API key and verify your rights to use the recipe text and images.' : 'Dùng khóa API TheMealDB cho môi trường production và xác minh quyền sử dụng nội dung công thức, hình ảnh.'}</li>
             <li>{isEn ? 'Configure the website with ' : 'Cấu hình website với '}<code>VITE_SUPABASE_URL</code> {isEn ? 'and' : 'và'} <code>VITE_SUPABASE_ANON_KEY</code>{isEn ? ', then build and deploy once. New dishes will not require another build.' : ', rồi build và triển khai một lần. Món mới sau đó không cần build lại.'}</li>
             <li>{isEn ? 'After applying ' : 'Sau khi chạy '}<code className="break-all">supabase/schema.sql</code>{isEn ? ' for accounts, apply ' : ' cho tài khoản, chạy '}<code className="break-all">supabase/daily_recipes.sql</code>.</li>
-            <li>{isEn ? 'Set server-only secrets ' : 'Đặt các secret chỉ trên máy chủ '}<code>THEMEALDB_API_KEY</code> {isEn ? 'and' : 'và'} <code>DAILY_RECIPES_SECRET</code>{isEn ? ' (at least 32 random characters). Never place them in browser code or VITE_* variables.' : ' (ít nhất 32 ký tự ngẫu nhiên). Không đưa vào mã trình duyệt hay biến VITE_*.'}</li>
+            <li>{isEn ? 'Set the TheMealDB key and the daily-recipes secret as server-only secrets (at least 32 random characters). Never place them in browser code or VITE_* variables.' : 'Đặt khóa TheMealDB và secret lịch món hằng ngày thành secret chỉ trên máy chủ (ít nhất 32 ký tự ngẫu nhiên). Không đưa vào mã trình duyệt hay biến VITE_*.'}</li>
             <li>{isEn ? 'Deploy the function: ' : 'Triển khai hàm: '}<code className="break-all">supabase functions deploy daily-recipes</code>.</li>
-            <li>{isEn ? 'Create Vault entries ' : 'Tạo các mục Vault '}<code>bepviet_project_url</code> {isEn ? '(the Supabase project URL) and' : '(URL dự án Supabase) và'} <code>bepviet_daily_recipes_secret</code> {isEn ? '(the same secret as DAILY_RECIPES_SECRET).' : '(cùng giá trị secret với DAILY_RECIPES_SECRET).'}</li>
+            <li>{isEn ? 'Create Vault entries ' : 'Tạo các mục Vault '}<code>bepviet_project_url</code> {isEn ? '(the Supabase project URL) and' : '(URL dự án Supabase) và'} <code>bepviet_daily_recipes_secret</code> {isEn ? '(the same value as the daily-recipes secret above).' : '(cùng giá trị với secret lịch món ở trên).'}</li>
             <li>{isEn ? 'Apply ' : 'Chạy '}<code className="break-all">supabase/schedule_daily_recipes.sql</code>{isEn ? ' to enable the Supabase schedule, then check Cron and actual run records. No secrets need to be entered on this screen.' : ' để bật lịch Supabase, sau đó kiểm tra Cron và bản ghi chạy thực tế. Không nhập secret vào màn hình này.'}</li>
           </ol>
         </details>
@@ -444,7 +444,7 @@ export const WorldDishQueue: React.FC<WorldDishQueueProps> = ({ language, onPubl
                             {NUMBER_FIELDS.map((field) => <label key={field.key} className="block text-xs font-semibold">
                               {isEn ? field.en : field.vi}
                               <input type="number" required min={field.min} max={field.max} step={field.integer ? 1 : 'any'} value={draft[field.key]} onChange={(event) => setDraft((previous) => ({ ...previous, [field.key]: event.target.value }))} className={inputClass} />
-                              <span className="mt-1 block font-normal text-stone-500 dark:text-stone-400">{field.key === 'calories' ? '> 0 – 5000' : `${field.min} – ${field.max}`}{field.integer ? (isEn ? ' · whole number' : ' · số nguyên') : ''}</span>
+                              <span className="mt-1 block font-normal text-stone-500 dark:text-stone-400">{field.key === 'calories' ? '> 0 - 5000' : `${field.min} - ${field.max}`}{field.integer ? (isEn ? ' · whole number' : ' · số nguyên') : ''}</span>
                             </label>)}
                           </div>
                           <label className="block text-xs font-semibold">

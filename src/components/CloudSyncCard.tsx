@@ -190,6 +190,22 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
         </button>
       )}
 
+      {status.error === 'consent-required' && (
+        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 flex flex-wrap items-center gap-2">
+          <p className="flex-1 min-w-[12rem] text-[11px] font-bold text-amber-800 dark:text-amber-200 flex items-start gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>{cloudErrorMessage('consent-required', language)}</span>
+          </p>
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="shrink-0 min-h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+          >
+            {isEn ? 'Sign in again' : 'Đăng nhập lại'}
+          </button>
+        </div>
+      )}
+
       {result && (
         <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
           <Check className="w-3.5 h-3.5 shrink-0" />
@@ -206,7 +222,7 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
         </p>
       )}
 
-      {error && (
+      {error && error !== 'consent-required' && (
         <p role="alert" className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           {cloudErrorMessage(error, language)}
@@ -268,8 +284,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
           )}
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
             {isEn
-              ? 'Signing out stops syncing but keeps cloud data. Deleting removes it immediately.'
-              : 'Đăng xuất chỉ ngừng đồng bộ, dữ liệu trên mây vẫn còn. Xóa tài khoản sẽ xóa ngay lập tức.'}
+              ? 'Signing out stops syncing, clears the consent record on this device and keeps cloud data; you will be asked to consent again next time. Deleting erases cloud data immediately.'
+              : 'Đăng xuất ngừng đồng bộ, xóa bản ghi đồng ý trên thiết bị và giữ dữ liệu trên mây; lần sau đăng nhập bạn sẽ được hỏi đồng ý lại. Xóa tài khoản sẽ xóa dữ liệu trên mây ngay lập tức.'}
           </p>
         </div>
       )}

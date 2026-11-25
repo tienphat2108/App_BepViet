@@ -2,6 +2,7 @@ import React from 'react';
 import { Heart, ChefHat, Download, Check } from 'lucide-react';
 import { Recipe, Language } from '../types';
 import { localImageSrcSet } from '../assets/images';
+import { defaultAvatarDataUrl } from '../utils/avatar';
 
 interface RecipeCardProps {
   recipe: Recipe;
@@ -154,7 +155,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
         <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <img loading="lazy" decoding="async"
-              src={recipe.author.avatar}
+              src={recipe.author.avatar || defaultAvatarDataUrl(recipe.author.name)}
               alt={recipe.author.name}
               referrerPolicy="no-referrer"
               className="w-6 h-6 rounded-full object-cover shrink-0"

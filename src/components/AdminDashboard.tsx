@@ -45,6 +45,7 @@ import { WorldDishQueue } from './WorldDishQueue';
 import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { UserAvatar } from './UserAvatar';
 
 function formatSubmissionTime(value: string, language: Language, compact = false): string {
   const date = new Date(value);
@@ -612,39 +613,65 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <p className="mt-1 whitespace-pre-wrap break-words text-stone-700 dark:text-stone-300">{reviewingSubmission.note}</p>
                   </div>}
 
-                  <div>
-                    <label htmlFor="submission-score" className="flex items-center justify-between gap-3 text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
-                      <span>Điểm đánh giá món ăn (Thang 10):</span>
-                      <span className="text-rose-600 dark:text-rose-400 text-sm font-black tabular-nums">{reviewScore} / 10</span>
-                    </label>
-                    <input id="submission-score" type="range" min="5" max="10" step="0.5" value={reviewScore} onChange={(e) => setReviewScore(Number(e.target.value))} className="w-full min-h-11 accent-rose-600" />
-                  </div>
+                  {reviewingSubmission.status === 'pending' ? (
+                    <>
+                      <div>
+                        <label htmlFor="submission-score" className="flex items-center justify-between gap-3 text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
+                          <span>Điểm đánh giá món ăn (Thang 10):</span>
+                          <span className="text-rose-600 dark:text-rose-400 text-sm font-black tabular-nums">{reviewScore} / 10</span>
+                        </label>
+                        <input id="submission-score" type="range" min="5" max="10" step="0.5" value={reviewScore} onChange={(e) => setReviewScore(Number(e.target.value))} className="w-full min-h-11 accent-rose-600" />
+                      </div>
 
-                  <div>
-                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300 mb-2">
-                      <span>Điểm kinh nghiệm trao thưởng (XP):</span>
-                      <span className="text-amber-700 dark:text-amber-400 text-sm font-black tabular-nums">+{reviewXP} XP</span>
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300 mb-2">
+                          <span>Điểm kinh nghiệm trao thưởng (XP):</span>
+                          <span className="text-amber-700 dark:text-amber-400 text-sm font-black tabular-nums">+{reviewXP} XP</span>
+                        </div>
+                        <div role="group" aria-label="Điểm kinh nghiệm trao thưởng" className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                          {[100, 150, 200, 250, 300].map((xp) => <button key={xp} type="button" aria-pressed={reviewXP === xp} onClick={() => setReviewXP(xp)} className={`min-h-11 rounded-lg text-xs font-bold transition-colors ${reviewXP === xp ? 'bg-amber-500 text-stone-950 font-black' : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'}`}>+{xp}</button>)}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label htmlFor="submission-feedback" className="block text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">Lời nhận xét & động viên của Bếp Trưởng:</label>
+                        <textarea id="submission-feedback" rows={3} value={reviewFeedback} onChange={(e) => setReviewFeedback(e.target.value)} className="w-full p-3 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500" />
+                      </div>
+
+                      <div className="pt-3 border-t border-stone-200 dark:border-stone-800">
+                        <label htmlFor="submission-rejection" className="block text-xs font-bold text-stone-600 dark:text-stone-300 mb-1">Nếu từ chối, lý do gửi cho người dùng:</label>
+                        <input id="submission-rejection" type="text" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} className="w-full min-h-11 px-3 py-2 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500" />
+                      </div>
+                    </>
+                  ) : (
+                    <div className="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-4 text-xs space-y-2">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase ${reviewingSubmission.status === 'approved' ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200' : 'bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200'}`}>
+                        {reviewingSubmission.status === 'approved' ? 'Đã duyệt' : 'Đã từ chối'}
+                      </span>
+                      {reviewingSubmission.status === 'approved' && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-stone-500">Điểm và XP đã chốt:</span>
+                          <strong className="text-stone-800 dark:text-stone-200 tabular-nums">{reviewingSubmission.score}/10 · +{reviewingSubmission.xpAwarded} XP</strong>
+                        </div>
+                      )}
+                      {reviewingSubmission.chefFeedback && (
+                        <p className="text-stone-700 dark:text-stone-300 leading-relaxed">"{reviewingSubmission.chefFeedback}"</p>
+                      )}
+                      <p className="text-stone-500">Ảnh đã xử lý xong nên không thể duyệt lại hay cộng XP thêm.</p>
                     </div>
-                    <div role="group" aria-label="Điểm kinh nghiệm trao thưởng" className="grid grid-cols-5 gap-1.5 sm:gap-2">
-                      {[100, 150, 200, 250, 300].map((xp) => <button key={xp} type="button" aria-pressed={reviewXP === xp} onClick={() => setReviewXP(xp)} className={`min-h-11 rounded-lg text-xs font-bold transition-colors ${reviewXP === xp ? 'bg-amber-500 text-stone-950 font-black' : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'}`}>+{xp}</button>)}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="submission-feedback" className="block text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">Lời nhận xét & động viên của Bếp Trưởng:</label>
-                    <textarea id="submission-feedback" rows={3} value={reviewFeedback} onChange={(e) => setReviewFeedback(e.target.value)} className="w-full p-3 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500" />
-                  </div>
-
-                  <div className="pt-3 border-t border-stone-200 dark:border-stone-800">
-                    <label htmlFor="submission-rejection" className="block text-xs font-bold text-stone-600 dark:text-stone-300 mb-1">Nếu từ chối, lý do gửi cho người dùng:</label>
-                    <input id="submission-rejection" type="text" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} className="w-full min-h-11 px-3 py-2 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500" />
-                  </div>
+                  )}
                 </div>
 
-                <div className="shrink-0 p-3 sm:px-6 sm:py-4 bg-stone-50 dark:bg-stone-800/80 border-t border-stone-200 dark:border-stone-800 grid grid-cols-2 gap-2">
-                  <button type="button" onClick={handleConfirmRejection} className="min-h-11 px-3 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-bold transition-colors">Xác Nhận Từ Chối</button>
-                  <button type="button" onClick={handleConfirmApproval} className="min-h-11 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors flex items-center justify-center gap-1.5"><CheckCircle2 className="w-4 h-4 shrink-0" /><span>Phê Duyệt & Trao Điểm</span></button>
-                </div>
+                {reviewingSubmission.status === 'pending' ? (
+                  <div className="shrink-0 p-3 sm:px-6 sm:py-4 bg-stone-50 dark:bg-stone-800/80 border-t border-stone-200 dark:border-stone-800 grid grid-cols-2 gap-2">
+                    <button type="button" onClick={handleConfirmRejection} className="min-h-11 px-3 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-bold transition-colors">Xác Nhận Từ Chối</button>
+                    <button type="button" onClick={handleConfirmApproval} className="min-h-11 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors flex items-center justify-center gap-1.5"><CheckCircle2 className="w-4 h-4 shrink-0" /><span>Phê Duyệt & Trao Điểm</span></button>
+                  </div>
+                ) : (
+                  <div className="shrink-0 p-3 sm:px-6 sm:py-4 bg-stone-50 dark:bg-stone-800/80 border-t border-stone-200 dark:border-stone-800">
+                    <button type="button" onClick={() => setReviewingSubmission(null)} className="w-full min-h-11 px-3 bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600 text-stone-800 dark:text-stone-100 rounded-xl text-xs font-bold transition-colors">Đóng</button>
+                  </div>
+                )}
               </div>
             </div>, document.body
           )}
@@ -906,6 +933,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span>Cấp quyền theo thời gian thực (Real-time RBAC)</span>
             </div>
 
+            {import.meta.env.DEV && (
+              <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
+                Cảnh báo môi trường phát triển: quyền quản trị đang đọc từ dữ liệu trên máy (localStorage).
+                Thao tác xoá tài khoản chỉ chạy ở chế độ này; bản phát hành sẽ yêu cầu xác thực Supabase.
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs lg:text-sm">
                 <thead className="bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300 border-b border-stone-200 dark:border-stone-800 uppercase tracking-wider text-[11px]">
@@ -934,11 +968,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {/* 1. Member info */}
                         <td className="py-4 px-4">
                           <div className="flex items-center gap-3">
-                            <img loading="lazy" decoding="async"
-                              src={acc.avatar}
-                              alt={acc.name}
-                              referrerPolicy="no-referrer"
-                              className="w-10 h-10 rounded-full object-cover ring-2 ring-stone-200 dark:ring-stone-700 shrink-0"
+                            <UserAvatar
+                              name={acc.name}
+                              avatar={acc.avatar}
+                              seed={acc.id}
+                              className="w-10 h-10 rounded-full ring-2 ring-stone-200 dark:ring-stone-700"
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1219,11 +1253,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Target Account Preview */}
             <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200 dark:border-stone-700/80 flex items-center gap-3.5">
-              <img loading="lazy" decoding="async"
-                src={accountToDelete.avatar}
-                alt={accountToDelete.name}
-                referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-2xl object-cover ring-2 ring-stone-200 dark:ring-stone-700 shrink-0"
+              <UserAvatar
+                name={accountToDelete.name}
+                avatar={accountToDelete.avatar}
+                seed={accountToDelete.id}
+                className="w-12 h-12 rounded-2xl ring-2 ring-stone-200 dark:ring-stone-700"
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">

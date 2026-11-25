@@ -357,7 +357,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 2,
     difficulty: 'easy',
     region: 'bac',
-    image: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Clam_soup.JPG/960px-Clam_soup.JPG',
     tags: ['món canh', 'ngao', 'thanh nhiệt', 'dễ nấu'],
     author: {
       name: 'Bếp Nhà Trang',
@@ -417,7 +417,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 5,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=800&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/79/Stir_Fried_Squid_%28Taiwan%29.jpg/960px-Stir_Fried_Squid_%28Taiwan%29.jpg',
     tags: ['món xào', 'hải sản', 'mực tươi', 'giàu đạm'],
     author: {
       name: 'Bếp Trưởng Lâm',
@@ -478,7 +478,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 22,
     difficulty: 'medium',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/Bo_Luc_Lac-_the_shaking_beef.jpg/960px-Bo_Luc_Lac-_the_shaking_beef.jpg',
     tags: ['món mặn', 'thịt bò', 'cao cấp', 'giàu protein'],
     author: {
       name: 'MasterChef Việt',
@@ -532,7 +532,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'medium',
     region: 'nam',
-    image: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Soup_made_from_stuffed_bitter_melon%2C_Canh_Kho_Qua.jpg',
     tags: ['món canh', 'khổ qua', 'thanh nhiệt', 'ít béo'],
     author: {
       name: 'Cô Ba Sài Gòn',
@@ -640,7 +640,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'medium',
     region: 'nam',
-    image: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=800&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Banana%2C_tapioca%2C_coconut_creme_Vietnamese_pudding_%28che_chuoi%29.jpg/960px-Banana%2C_tapioca%2C_coconut_creme_Vietnamese_pudding_%28che_chuoi%29.jpg',
     tags: ['tráng miệng', 'chè bưởi', 'ngọt mát', 'đặc sản'],
     author: {
       name: 'Cô Ba Sài Gòn',
@@ -749,7 +749,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 3,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=800&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/Thai_steamed_fish_with_lime_juice-2.jpg/960px-Thai_steamed_fish_with_lime_juice-2.jpg',
     tags: ['giảm cân', 'món hấp', 'cá tươi', 'ít dầu mỡ', 'món mặn'],
     author: {
       name: 'HLV Dinh Dưỡng An',
@@ -802,7 +802,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 2,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/7/7f/Winter_melon_soup.jpg',
     tags: ['giảm cân', 'canh bí đao', 'thanh nhiệt', 'đốt mỡ', 'món canh'],
     author: {
       name: 'Bếp Mẹ Bông',

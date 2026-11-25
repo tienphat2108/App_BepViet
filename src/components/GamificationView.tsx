@@ -11,12 +11,14 @@ import {
   ChevronRight,
   Camera,
   ShieldCheck,
-  Star
+  Star,
+  XCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
 import { User, Challenge, Badge, LeaderboardUser, DishVerificationSubmission, Language } from '../types';
 import { getTranslation } from '../utils/i18n';
+import { UserAvatar } from './UserAvatar';
 
 interface GamificationViewProps {
   user: User;
@@ -25,6 +27,7 @@ interface GamificationViewProps {
   leaderboard: LeaderboardUser[];
   submissions: DishVerificationSubmission[];
   onClaimChallenge: (challengeId: string) => void;
+  onOpenPerson?: (entry: LeaderboardUser) => void;
   language: Language;
 }
 
@@ -35,6 +38,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
   leaderboard,
   submissions,
   onClaimChallenge,
+  onOpenPerson,
   language,
 }) => {
   const t = getTranslation(language);
@@ -58,11 +62,11 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
       <div className="bg-gradient-to-r from-amber-600 via-orange-500 to-amber-700 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div className="flex items-center gap-4">
-            <img loading="lazy" decoding="async"
-              src={user.avatar}
-              alt={user.name}
-              referrerPolicy="no-referrer"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-4 ring-white/30 shadow-md"
+            <UserAvatar
+              name={user.name}
+              avatar={user.avatar}
+              seed={user.avatarSeed || user.id}
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl ring-4 ring-white/30 shadow-md"
             />
             <div>
               <div className="flex items-center gap-2">
@@ -260,7 +264,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold self-start sm:self-auto">
             <ShieldCheck className="w-4 h-4" />
-            <span>{submissions.length} món đã duyệt thành công</span>
+            <span>{submissions.filter((sub) => sub.status === 'approved').length} món đã duyệt thành công</span>
           </div>
         </div>
 
@@ -278,15 +282,29 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                     alt={sub.recipeTitle}
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-emerald-600/95 backdrop-blur-sm text-white text-[10px] font-black uppercase flex items-center gap-1 shadow-xs">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>Đã Duyệt (+{sub.xpAwarded} XP)</span>
+                  <div className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md backdrop-blur-sm text-[10px] font-black uppercase flex items-center gap-1 shadow-xs ${
+                    sub.status === 'approved'
+                      ? 'bg-emerald-600/95 text-white'
+                      : sub.status === 'pending'
+                      ? 'bg-amber-500/95 text-stone-950'
+                      : 'bg-rose-600/95 text-white'
+                  }`}>
+                    {sub.status === 'approved' ? <CheckCircle2 className="w-3 h-3" /> : sub.status === 'pending' ? <Clock className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                    <span>
+                      {sub.status === 'approved'
+                        ? `Đã duyệt (+${sub.xpAwarded} XP)`
+                        : sub.status === 'pending'
+                        ? 'Đang chờ duyệt'
+                        : 'Bị từ chối'}
+                    </span>
                   </div>
 
-                  <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-amber-300 text-[11px] font-bold flex items-center gap-1">
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                    <span>{sub.score}/10</span>
-                  </div>
+                  {sub.status === 'approved' && (
+                    <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-amber-300 text-[11px] font-bold flex items-center gap-1">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      <span>{sub.score}/10</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-4 space-y-2">
@@ -305,10 +323,22 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                     "{sub.note}"
                   </p>
 
-                  <div className="p-2.5 bg-amber-50/70 dark:bg-amber-950/30 rounded-xl border border-amber-200/60 dark:border-amber-800/40 text-[11px] text-stone-700 dark:text-stone-300 leading-relaxed">
-                    <strong className="text-amber-800 dark:text-amber-300 block mb-0.5">Nhận xét Bếp Trưởng:</strong>
-                    <span className="line-clamp-2">{sub.chefFeedback}</span>
-                  </div>
+                  {sub.status === 'pending' ? (
+                    <div className="p-2.5 bg-stone-100 dark:bg-stone-800 rounded-xl border border-stone-200/70 dark:border-stone-700/70 text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed">
+                      Ảnh đã gửi, đang chờ quản trị viên duyệt. XP chỉ được cộng sau khi ảnh được duyệt.
+                    </div>
+                  ) : (
+                    <div className={`p-2.5 rounded-xl border text-[11px] leading-relaxed ${
+                      sub.status === 'approved'
+                        ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/60 dark:border-amber-800/40 text-stone-700 dark:text-stone-300'
+                        : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/60 dark:border-rose-900/50 text-stone-700 dark:text-stone-300'
+                    }`}>
+                      <strong className={`block mb-0.5 ${sub.status === 'approved' ? 'text-amber-800 dark:text-amber-300' : 'text-rose-800 dark:text-rose-300'}`}>
+                        {sub.status === 'approved' ? 'Nhận xét Bếp Trưởng:' : 'Lý do từ chối:'}
+                      </strong>
+                      <span className="line-clamp-2">{sub.chefFeedback}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -323,8 +353,14 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                     {sub.userName}
                   </span>
                 </div>
-                <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                  +{sub.xpAwarded} XP
+                <span className={`text-[11px] font-bold ${
+                  sub.status === 'approved'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : sub.status === 'pending'
+                    ? 'text-stone-500 dark:text-stone-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}>
+                  {sub.status === 'approved' ? `+${sub.xpAwarded} XP` : sub.status === 'pending' ? 'Chờ duyệt' : 'Không cộng XP'}
                 </span>
               </div>
             </div>
@@ -360,7 +396,21 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                   : 'hover:bg-stone-50 dark:hover:bg-stone-800/40'
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                disabled={!onOpenPerson || Boolean(item.isCurrentUser)}
+                onClick={() => onOpenPerson?.(item)}
+                title={
+                  onOpenPerson && !item.isCurrentUser
+                    ? isEn
+                      ? `View profile of ${item.name}`
+                      : `Xem trang cá nhân của ${item.name}`
+                    : undefined
+                }
+                className={`flex items-center gap-3 min-w-0 text-left group/rank rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 ${
+                  onOpenPerson && !item.isCurrentUser ? 'cursor-pointer' : 'cursor-default'
+                }`}
+              >
                 <span
                   className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
                     item.rank === 1
@@ -382,9 +432,9 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                   className="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-stone-200 dark:ring-stone-700"
                 />
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-stone-900 dark:text-stone-100 truncate">
+                <span className="min-w-0 block">
+                  <span className="flex items-center gap-2">
+                    <span className="font-bold text-sm text-stone-900 dark:text-stone-100 truncate group-hover/rank:text-amber-700 dark:group-hover/rank:text-amber-400 transition-colors">
                       {item.name}
                     </span>
                     {item.isCurrentUser && (
@@ -392,12 +442,12 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                         Bạn
                       </span>
                     )}
-                  </div>
+                  </span>
                   <span className="text-xs text-stone-500 block truncate">
                     {item.badgeTitle} · {item.dishesCooked} món đã nấu
                   </span>
-                </div>
-              </div>
+                </span>
+              </button>
 
               <div className="flex items-center gap-6 shrink-0">
                 <div className="text-right">

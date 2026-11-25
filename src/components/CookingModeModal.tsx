@@ -274,7 +274,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               className="px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2 shadow-md transition-all hover:scale-105 active:scale-95"
             >
               <Camera className="w-4 h-4" />
-              <span>{isEn ? 'Take Photo & Verify (+75 XP)' : 'Chụp Ảnh Thành Phẩm & Duyệt Điểm (+75 XP)'}</span>
+              <span>{isEn ? 'Take Photo for Review' : 'Chụp Ảnh Thành Phẩm Gửi Duyệt'}</span>
               <Sparkles className="w-3.5 h-3.5 text-amber-200" />
             </button>
           )}

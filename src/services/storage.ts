@@ -1,14 +1,12 @@
 import {
   User,
   Recipe,
-  ShoppingItem,
   DailyMealPlan,
   ReminderSettings,
   Language,
   ThemeMode,
   DishVerificationSubmission,
   SystemUserAccount,
-  UserRole,
 } from '../types';
 import { INITIAL_RECIPES } from '../data/recipes';
 import { DISH_IMAGES, resolveLocalImage } from '../assets/images';
@@ -19,8 +17,8 @@ import { generateDailyMealPlan } from '../utils/mealRandomizer';
 const STORAGE_KEYS = {
   USER: 'bepviet_user_v1',
   SYSTEM_USERS: 'bepviet_system_users_v1',
+  SYSTEM_USERS_VERSION: 'bepviet_system_users_version_v1',
   CUSTOM_RECIPES: 'bepviet_custom_recipes_v1',
-  SHOPPING_LIST: 'bepviet_shopping_list_v1',
   MEAL_PLAN: 'bepviet_meal_plan_v1',
   REMINDERS: 'bepviet_reminders_v1',
   LANGUAGE: 'bepviet_lang_v1',
@@ -28,24 +26,30 @@ const STORAGE_KEYS = {
   SUBMISSIONS: 'bepviet_submissions_v1',
   WORLD_RECIPES: 'bepviet_world_recipes_v1',
   DISH_SYNC: 'bepviet_dish_sync_v1',
+  POST_COMMENTS: 'bepviet_post_comments_v1',
+  POST_REPORTS: 'bepviet_post_reports_v1',
+  AUTH_SESSION: 'bepviet_auth_session_v1',
 };
 
 export const INITIAL_USER: User = {
   id: 'user_default',
-  name: 'Đầu Bếp Gia Đình',
-  email: 'roghe2021@gmail.com',
-  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-  provider: 'google',
-  streakDays: 7,
-  xpPoints: 1820,
-  level: 4,
-  dishesCookedCount: 22,
-  favoriteRecipeIds: ['thit-kho-tau', 'canh-chua-ca-loc', 'pho-bo-ha-noi'],
+  name: 'Người Dùng',
+  email: '',
+  avatar: '',
+  provider: 'email',
+  streakDays: 0,
+  xpPoints: 0,
+  level: 1,
+  dishesCookedCount: 0,
+  favoriteRecipeIds: [],
+  likedRecipeIds: [],
+  sharedPosts: [],
+  hiddenPostIds: [],
   createdRecipeIds: [],
-  unlockedBadgeIds: ['badge-novice', 'badge-braise-master', 'badge-streak-7'],
+  unlockedBadgeIds: [],
   healthProfile: DEFAULT_HEALTH_PROFILE,
   lastActiveDate: new Date().toISOString().split('T')[0],
-  role: 'super_admin',
+  role: 'user',
 };
 
 export const DEFAULT_REMINDERS: ReminderSettings = {
@@ -55,12 +59,39 @@ export const DEFAULT_REMINDERS: ReminderSettings = {
   dinnerTime: '18:00',
 };
 
+/** Khách chưa đăng nhập: xem được danh sách nhưng mọi hành động cần tài khoản đều bị chặn. */
+export const GUEST_USER: User = {
+  ...INITIAL_USER,
+  id: 'guest',
+  name: 'Khách Ghé Thăm',
+  email: 'guest@bepviet.vn',
+  avatar: '',
+  provider: 'guest',
+  streakDays: 0,
+  xpPoints: 0,
+  level: 1,
+  dishesCookedCount: 0,
+  favoriteRecipeIds: [],
+  likedRecipeIds: [],
+  sharedPosts: [],
+  hiddenPostIds: [],
+  createdRecipeIds: [],
+  unlockedBadgeIds: [],
+  role: 'user',
+};
+
 export function loadUser(): User {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.USER);
     if (raw) {
       const parsed = JSON.parse(raw) as User;
-      return { ...parsed, healthProfile: normalizeHealthProfile(parsed.healthProfile) };
+      return {
+        ...parsed,
+        likedRecipeIds: parsed.likedRecipeIds ?? [],
+        sharedPosts: parsed.sharedPosts ?? [],
+        hiddenPostIds: parsed.hiddenPostIds ?? [],
+        healthProfile: normalizeHealthProfile(parsed.healthProfile),
+      };
     }
   } catch (e) {
     console.warn('Failed reading user from storage', e);
@@ -73,6 +104,24 @@ export function saveUser(user: User): void {
     localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
   } catch (e) {
     console.warn('Failed saving user', e);
+  }
+}
+
+/** Phiên đăng nhập: chưa có = mở trang đăng nhập trước khi vào hệ thống. */
+export function loadAuthSession(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.AUTH_SESSION) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveAuthSession(active: boolean): void {
+  try {
+    if (active) localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, '1');
+    else localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+  } catch (e) {
+    console.warn('Failed saving auth session', e);
   }
 }
 
@@ -126,7 +175,9 @@ export const INITIAL_CUSTOM_RECIPES: Recipe[] = [
       },
     ],
     author: {
-      name: 'Đầu Bếp Gia Đình',
+      id: 'user-member',
+      email: 'user@bepviet.vn',
+      name: 'Người Dùng',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
       isVerified: true,
       badgeTitle: 'Bếp Trưởng Gia Đình',
@@ -194,7 +245,9 @@ export const INITIAL_CUSTOM_RECIPES: Recipe[] = [
       },
     ],
     author: {
-      name: 'Đầu Bếp Gia Đình',
+      id: 'user-member',
+      email: 'user@bepviet.vn',
+      name: 'Người Dùng',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
       isVerified: true,
       badgeTitle: 'Đầu Bếp Sáng Tạo',
@@ -214,7 +267,16 @@ export function loadCustomRecipes(): Recipe[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((r) => ({ ...r, image: resolveLocalImage(r.image) }));
+        return parsed.map((r) => ({
+          ...r,
+          image: resolveLocalImage(r.image),
+          // Món mẫu đời cũ ghi tên tác giả giả lập: gán về tài khoản thành viên
+          // để sổ tay và trang cá nhân cùng nhận đúng một danh sách món.
+          author:
+            r.author?.name === 'Đầu Bếp Gia Đình'
+              ? { ...r.author, id: 'user-member', email: 'user@bepviet.vn', name: 'Người Dùng' }
+              : r.author,
+        }));
       }
     }
   } catch (e) {
@@ -228,32 +290,6 @@ export function saveCustomRecipes(recipes: Recipe[]): void {
     localStorage.setItem(STORAGE_KEYS.CUSTOM_RECIPES, JSON.stringify(recipes));
   } catch (e) {
     console.warn('Failed saving custom recipes', e);
-  }
-}
-
-export function loadShoppingList(): ShoppingItem[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.SHOPPING_LIST);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {
-    console.warn('Failed reading shopping list', e);
-  }
-  // Default sample shopping list based on favorite meals
-  return [
-    { id: 'shop-1', name: 'Thịt ba chỉ rút sườn', quantity: '500g', aisle: 'meat', checked: false, recipeOrigin: 'Thịt Kho Tàu Nước Dừa', estimatedPriceVnd: 75000 },
-    { id: 'shop-2', name: 'Nước dừa xiêm', quantity: '1 trái', aisle: 'pantry', checked: false, recipeOrigin: 'Thịt Kho Tàu Nước Dừa', estimatedPriceVnd: 15000 },
-    { id: 'shop-3', name: 'Cá lóc đồng', quantity: '1 con 500g', aisle: 'seafood', checked: true, recipeOrigin: 'Canh Chua Cá Lóc', estimatedPriceVnd: 60000 },
-    { id: 'shop-4', name: 'Dọc mùng (bạc hà)', quantity: '1 bó', aisle: 'vegetable', checked: false, recipeOrigin: 'Canh Chua Cá Lóc', estimatedPriceVnd: 10000 },
-    { id: 'shop-5', name: 'Rau muống non', quantity: '1 bó', aisle: 'vegetable', checked: false, recipeOrigin: 'Rau Muống Xào Tỏi', estimatedPriceVnd: 12000 },
-    { id: 'shop-6', name: 'Tỏi cô đơn & ớt hiểm', quantity: '1 phần', aisle: 'spice', checked: true, recipeOrigin: 'Gia vị cơ bản', estimatedPriceVnd: 10000 },
-  ];
-}
-
-export function saveShoppingList(items: ShoppingItem[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.SHOPPING_LIST, JSON.stringify(items));
-  } catch (e) {
-    console.warn('Failed saving shopping list', e);
   }
 }
 
@@ -459,100 +495,43 @@ export function saveSubmissions(submissions: DishVerificationSubmission[]): void
 
 export const INITIAL_SYSTEM_USERS: SystemUserAccount[] = [
   {
-    id: 'user-superadmin',
-    name: 'Quản Trị Viên Tối Cao (Super Admin)',
+    id: 'user-admin',
+    name: 'Quản Trị Viên',
     email: 'admin@bepviet.vn',
-    role: 'super_admin', // Quyền tối cao: Có toàn quyền + xem và quản lý tab Phân Quyền
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+    role: 'super_admin',
+    avatar: '',
     joinedDate: '01/01/2026',
     status: 'active',
-    dishesCooked: 52,
-    xpPoints: 4850,
-    phone: '0901 888 999',
+    dishesCooked: 0,
+    xpPoints: 0,
+    phone: '',
     assignedBy: 'System Root',
   },
   {
-    id: 'user-mod',
-    name: 'Bếp Trưởng Kiểm Duyệt (Admin Nhỏ)',
-    email: 'mod@bepviet.vn',
-    role: 'admin', // Admin nhỏ: Chỉ được quản lý công thức & duyệt ảnh, KHÔNG thấy tab Phân quyền
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
-    joinedDate: '15/01/2026',
-    status: 'active',
-    dishesCooked: 38,
-    xpPoints: 3120,
-    phone: '0903 555 777',
-    assignedBy: 'admin@bepviet.vn',
-  },
-  {
-    id: 'user_default',
-    name: 'Đầu Bếp Gia Đình',
-    email: 'roghe2021@gmail.com',
-    role: 'super_admin', // Default active user set to super_admin so user can test all features right away
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-    joinedDate: '10/02/2026',
-    status: 'active',
-    dishesCooked: 22,
-    xpPoints: 1820,
-    phone: '0912 345 678',
-    assignedBy: 'admin@bepviet.vn',
-  },
-  {
-    id: 'user-chef',
-    name: 'Bếp Trưởng Gia Đình',
-    email: 'chef@bepviet.vn',
-    role: 'user', // Người dùng tiêu chuẩn
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
-    joinedDate: '18/02/2026',
-    status: 'active',
-    dishesCooked: 14,
-    xpPoints: 950,
-    phone: '0988 123 456',
-    assignedBy: 'admin@bepviet.vn',
-  },
-  {
-    id: 'user-mai',
-    name: 'Cô Mai Hà Nội',
-    email: 'mai.cuisine@gmail.com',
+    id: 'user-member',
+    name: 'Người Dùng',
+    email: 'user@bepviet.vn',
     role: 'user',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
-    joinedDate: '25/02/2026',
+    avatar: '',
+    joinedDate: '01/01/2026',
     status: 'active',
-    dishesCooked: 29,
-    xpPoints: 2450,
-    phone: '0934 666 888',
-    assignedBy: 'admin@bepviet.vn',
-  },
-  {
-    id: 'user-hoanganh',
-    name: 'Bếp Nhà Hoàng Anh',
-    email: 'hoanganh@bepviet.vn',
-    role: 'admin', // Admin nhỏ thứ 2
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
-    joinedDate: '01/03/2026',
-    status: 'active',
-    dishesCooked: 31,
-    xpPoints: 2680,
-    phone: '0977 444 222',
-    assignedBy: 'admin@bepviet.vn',
-  },
-  {
-    id: 'user-minhkwan',
-    name: 'Minh Kwan Masterchef',
-    email: 'minhkwan@bepviet.vn',
-    role: 'user',
-    avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80',
-    joinedDate: '15/03/2026',
-    status: 'active',
-    dishesCooked: 19,
-    xpPoints: 1530,
-    phone: '0918 999 111',
+    dishesCooked: 0,
+    xpPoints: 0,
+    phone: '',
     assignedBy: 'admin@bepviet.vn',
   },
 ];
 
+const SYSTEM_USERS_SEED_VERSION = '2';
+
 export function loadSystemUsers(): SystemUserAccount[] {
   try {
+    // Bản seed mới thay toàn bộ danh sách tài khoản mẫu cũ trên máy đã dùng trước đó.
+    if (localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS_VERSION) !== SYSTEM_USERS_SEED_VERSION) {
+      localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(INITIAL_SYSTEM_USERS));
+      localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS_VERSION, SYSTEM_USERS_SEED_VERSION);
+      return INITIAL_SYSTEM_USERS;
+    }
     const raw = localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS);
     if (raw) {
       const parsed = JSON.parse(raw);
@@ -567,8 +546,98 @@ export function loadSystemUsers(): SystemUserAccount[] {
 export function saveSystemUsers(users: SystemUserAccount[]): void {
   try {
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(users));
+    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS_VERSION, SYSTEM_USERS_SEED_VERSION);
   } catch (e) {
     console.warn('Failed saving system users', e);
+  }
+}
+
+// ============================================================
+// BÌNH LUẬN CỘNG ĐỒNG (cho cả món dựng sẵn lẫn món tự tạo)
+// ============================================================
+
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+
+export const INITIAL_POST_COMMENTS: Record<string, import('../types').RecipeComment[]> = {
+  'thit-kho-tau': [
+    {
+      id: 'cmt-seed-1',
+      userName: 'Cô Mai Hà Nội',
+      userAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
+      content: 'Kho bằng nước dừa đúng chuẩn Nam Bộ, nhà mình tuần nào cũng nấu một nồi!',
+      createdAt: hoursAgo(5),
+      rating: 5,
+    },
+    {
+      id: 'cmt-seed-2',
+      userName: 'Bếp Nhà Hoàng Anh',
+      userAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
+      content: 'Bí quyết thắng nước hàng lửa nhỏ rất đáng học, màu cánh gián đẹp quá.',
+      createdAt: hoursAgo(2),
+      rating: 5,
+    },
+  ],
+  'pho-bo-ha-noi': [
+    {
+      id: 'cmt-seed-3',
+      userName: 'Minh Kwan Masterchef',
+      userAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80',
+      content: 'Ninh xương 6 tiếng với hồi quế nướng thơm đúng vị phố cổ Hà Nội.',
+      createdAt: hoursAgo(9),
+      rating: 5,
+    },
+  ],
+  'custom-public-che-khuc-bach': [
+    {
+      id: 'cmt-seed-4',
+      userName: 'Cô Mai Hà Nội',
+      userAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
+      content: 'Khúc bạch mềm tan, nước nhãn thanh mát, cả nhà mình ai cũng thích!',
+      createdAt: hoursAgo(20),
+      rating: 5,
+    },
+  ],
+};
+
+export function loadPostComments(): Record<string, import('../types').RecipeComment[]> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.POST_COMMENTS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (e) {
+    console.warn('Failed reading post comments', e);
+  }
+  return INITIAL_POST_COMMENTS;
+}
+
+export function savePostComments(comments: Record<string, import('../types').RecipeComment[]>): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.POST_COMMENTS, JSON.stringify(comments));
+  } catch (e) {
+    console.warn('Failed saving post comments', e);
+  }
+}
+
+export function loadPostReports(): import('../types').PostReport[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.POST_REPORTS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {
+    console.warn('Failed reading post reports', e);
+  }
+  return [];
+}
+
+export function savePostReports(reports: import('../types').PostReport[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.POST_REPORTS, JSON.stringify(reports));
+  } catch (e) {
+    console.warn('Failed saving post reports', e);
   }
 }
 

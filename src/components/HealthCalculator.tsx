@@ -49,6 +49,7 @@ interface HealthCalculatorProps {
   language: Language;
   portionPreset?: PortionPreset;
   calorieWarnPercent?: number;
+  onOpenPrivacy?: () => void;
 }
 
 export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
@@ -63,6 +64,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   language,
   portionPreset = 'auto',
   calorieWarnPercent = 100,
+  onOpenPrivacy,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
@@ -453,10 +455,10 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <h3 className="text-base sm:text-lg font-extrabold text-stone-900 dark:text-stone-100 mt-1">
                   {calculated.bmi >= 25
                     ? isEn
-                      ? `Obese range (BMI: ${calculated.bmi}) — control calories and train steadily`
+                      ? `Obese range (BMI: ${calculated.bmi}) - control calories and train steadily`
                       : `Thể trạng BÉO PHÌ (BMI: ${calculated.bmi}) - Cần kiểm soát calo & tập luyện điều độ`
                     : isEn
-                      ? `Overweight range (BMI: ${calculated.bmi}) — a healthy fat-loss deficit is enabled`
+                      ? `Overweight range (BMI: ${calculated.bmi}) - a healthy fat-loss deficit is enabled`
                       : `Thể trạng THỪA CÂN (BMI: ${calculated.bmi}) - Bật chế độ giảm mỡ thâm hụt lành mạnh`}
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 mt-1.5 leading-relaxed max-w-3xl">
@@ -681,8 +683,8 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             </div>
             <p className="mt-1.5 text-[10px] text-stone-400">
               {isEn
-                ? `Healthy range for ${height} cm: ${calculated.healthyWeightRange.min}–${calculated.healthyWeightRange.max} kg (Asian BMI).`
-                : `Khoảng khỏe mạnh cho chiều cao ${height} cm: ${calculated.healthyWeightRange.min}–${calculated.healthyWeightRange.max} kg (BMI Châu Á).`}
+                ? `Healthy range for ${height} cm: ${calculated.healthyWeightRange.min}-${calculated.healthyWeightRange.max} kg (Asian BMI).`
+                : `Khoảng khỏe mạnh cho chiều cao ${height} cm: ${calculated.healthyWeightRange.min}-${calculated.healthyWeightRange.max} kg (BMI Châu Á).`}
             </p>
           </div>
 
@@ -1074,6 +1076,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               onAddXP={onAddXP}
               portionPreset={portionPreset}
               calorieWarnPercent={calorieWarnPercent}
+              onOpenPrivacy={onOpenPrivacy}
             />
           </div>
         )}
@@ -1101,8 +1104,8 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                         </div>
                         <p className="text-[11px] sm:text-xs text-stone-600 dark:text-stone-300 mt-0.5">
                           {isEn
-                            ? `Calculated from BMI ${calculated.bmi} for a ${goal === 'lose' ? 'weight-loss' : goal === 'gain' ? 'weight-gain' : 'maintenance'} goal — dishes, rice bowls and snacks are split to fit your target.`
-                            : `Tính từ BMI ${calculated.bmi} và mục tiêu ${GOAL_LABELS[goal].vi.toLowerCase()} — món, số chén cơm và bữa phụ được chia để bám mục tiêu calo.`}
+                            ? `Calculated from BMI ${calculated.bmi} for a ${goal === 'lose' ? 'weight-loss' : goal === 'gain' ? 'weight-gain' : 'maintenance'} goal - dishes, rice bowls and snacks are split to fit your target.`
+                            : `Tính từ BMI ${calculated.bmi} và mục tiêu ${GOAL_LABELS[goal].vi.toLowerCase()} - món, số chén cơm và bữa phụ được chia để bám mục tiêu calo.`}
                         </p>
                       </div>
                     </div>
@@ -1202,7 +1205,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                         </div>
                       ) : (
                         <p className="text-xs text-stone-500">
-                          {isEn ? 'Not needed — the main meals already fit your target.' : 'Không cần bữa phụ — ba bữa chính đã đủ mục tiêu.'}
+                          {isEn ? 'Not needed - the main meals already fit your target.' : 'Không cần bữa phụ - ba bữa chính đã đủ mục tiêu.'}
                         </p>
                       )}
                       <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-100 dark:border-stone-800 text-xs">
@@ -1575,7 +1578,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 </span>
                 <span className="block text-[10px] text-stone-400 mt-0.5">
                   {calculated.exerciseAdvice.isLowImpact
-                    ? isEn ? 'Chair, wall and band work — no jumping' : 'Ghế, tường và dây kháng lực — không nhảy'
+                    ? isEn ? 'Chair, wall and band work - no jumping' : 'Ghế, tường và dây kháng lực - không nhảy'
                     : isEn ? 'Compound lifts with progressive overload' : 'Bài đa khớp, tăng tải dần'}
                 </span>
               </div>

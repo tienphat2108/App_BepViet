@@ -21,9 +21,11 @@ import {
 } from 'lucide-react';
 import { Recipe, RecipeCategory, Language, User } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { ADMIN_AUTHOR_NAME } from '../utils/recipeOwnership';
 
 interface MyRecipeVaultProps {
   user: User;
+  isAdmin?: boolean;
   customRecipes: Recipe[];
   allRecipes: Recipe[];
   downloadedRecipeIds: string[];
@@ -42,6 +44,7 @@ type VaultFilterTab = 'all' | 'private' | 'public' | 'favorites' | 'offline';
 
 export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   user,
+  isAdmin = false,
   customRecipes,
   allRecipes,
   downloadedRecipeIds,
@@ -58,6 +61,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const isEn = language === 'en';
 
   const [activeTab, setActiveTab] = useState<VaultFilterTab>('all');
+  // Quản trị viên không có món Riêng tư: bỏ ngăn này khỏi bộ lọc.
+  const effectiveTab: VaultFilterTab = isAdmin && activeTab === 'private' ? 'all' : activeTab;
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
@@ -84,7 +89,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
 
   // Determine current list to display based on active tab
   const baseList = useMemo(() => {
-    switch (activeTab) {
+    switch (effectiveTab) {
       case 'private':
         return customRecipes.filter((r) => r.isPrivate);
       case 'public':
@@ -97,7 +102,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
       default:
         return customRecipes;
     }
-  }, [activeTab, customRecipes, favoriteRecipes, offlineRecipes]);
+  }, [effectiveTab, customRecipes, favoriteRecipes, offlineRecipes]);
 
   // Apply search term and category filters
   const filteredList = useMemo(() => {
@@ -152,9 +157,13 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             </h1>
 
             <p className="mt-2 text-stone-300 text-xs sm:text-sm leading-relaxed max-w-xl">
-              {isEn
-                ? 'Keep your secret family dishes private, or publish delicious creations to the community. You have full control over privacy.'
-                : 'Lưu giữ những bí quyết nấu ăn gia truyền độc quyền, hoặc chia sẻ món ngon cùng cộng đồng. Dễ dàng đổi chế độ Riêng tư (Private) và Công khai (Public) bất cứ lúc nào.'}
+              {isAdmin
+                ? (isEn
+                  ? 'Every recipe published by an administrator is always Public so the whole community can cook it. Private mode is reserved for member accounts.'
+                  : 'Mọi công thức do Quản trị viên đăng luôn ở trạng thái Công khai để cả cộng đồng cùng nấu. Chế độ Riêng tư chỉ dành cho tài khoản thành viên.')
+                : (isEn
+                  ? 'Keep your secret family dishes private, or publish delicious creations to the community. You have full control over privacy.'
+                  : 'Lưu giữ những bí quyết nấu ăn gia truyền độc quyền, hoặc chia sẻ món ngon cùng cộng đồng. Dễ dàng đổi chế độ Riêng tư (Private) và Công khai (Public) bất cứ lúc nào.')}
             </p>
           </div>
 
@@ -230,7 +239,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             <button
               onClick={() => setActiveTab('all')}
               className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                activeTab === 'all'
+                effectiveTab === 'all'
                   ? 'bg-amber-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
@@ -239,22 +248,24 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               <span>{isEn ? 'All My Recipes' : 'Tất Cả Món Của Tôi'} ({customRecipes.length})</span>
             </button>
 
-            <button
-              onClick={() => setActiveTab('private')}
-              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                activeTab === 'private'
-                  ? 'bg-stone-800 text-white shadow-xs dark:bg-stone-700'
-                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
-              }`}
-            >
-              <Lock className="w-3.5 h-3.5 text-amber-500" />
-              <span>{isEn ? 'Private (Only Me)' : 'Riêng Tư (Chỉ mình tôi)'} ({privateCount})</span>
-            </button>
+            {!isAdmin && (
+              <button
+                onClick={() => setActiveTab('private')}
+                className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  effectiveTab === 'private'
+                    ? 'bg-stone-800 text-white shadow-xs dark:bg-stone-700'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5 text-amber-500" />
+                <span>{isEn ? 'Private (Only Me)' : 'Riêng Tư (Chỉ mình tôi)'} ({privateCount})</span>
+              </button>
+            )}
 
             <button
               onClick={() => setActiveTab('public')}
               className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                activeTab === 'public'
+                effectiveTab === 'public'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
@@ -266,7 +277,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             <button
               onClick={() => setActiveTab('favorites')}
               className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                activeTab === 'favorites'
+                effectiveTab === 'favorites'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
@@ -278,7 +289,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             <button
               onClick={() => setActiveTab('offline')}
               className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                activeTab === 'offline'
+                effectiveTab === 'offline'
                   ? 'bg-sky-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
@@ -336,7 +347,9 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             const isFav = favoriteRecipeIds.includes(recipe.id);
             const isDown = downloadedRecipeIds.includes(recipe.id);
             const isCreatedByUser = customRecipes.some((c) => c.id === recipe.id);
-            const isPriv = Boolean(recipe.isPrivate);
+            // Bài của Quản trị viên luôn Công khai, kể cả khi thành viên xem trên máy chung.
+            const lockedPublic = isAdmin || recipe.author?.name === ADMIN_AUTHOR_NAME;
+            const isPriv = Boolean(recipe.isPrivate) && !lockedPublic;
 
             return (
               <div
@@ -449,20 +462,30 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                         )}
                       </div>
 
-                      <button
-                        onClick={() => {
-                          onTogglePrivacy(recipe.id);
-                          notifyPrivacyChange(recipe.title, !isPriv);
-                        }}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
-                          isPriv
-                            ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
-                            : 'bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600 text-stone-800 dark:text-stone-200'
-                        }`}
-                        title={isPriv ? 'Mở quyền công khai cho cộng đồng xem' : 'Chuyển về chỉ mình tôi xem'}
-                      >
-                        {isPriv ? (isEn ? 'Make Public' : 'Đổi Công Khai') : (isEn ? 'Make Private' : 'Đổi Riêng Tư')}
-                      </button>
+                      {lockedPublic ? (
+                        <span
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1 shrink-0"
+                          title={isEn ? 'Administrator recipes are always Public' : 'Bài của Quản trị viên luôn Công khai, không thể chuyển Riêng tư'}
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>{isEn ? 'Always Public' : 'Luôn Công Khai'}</span>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            onTogglePrivacy(recipe.id);
+                            notifyPrivacyChange(recipe.title, !isPriv);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
+                            isPriv
+                              ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
+                              : 'bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600 text-stone-800 dark:text-stone-200'
+                          }`}
+                          title={isPriv ? 'Mở quyền công khai cho cộng đồng xem' : 'Chuyển về chỉ mình tôi xem'}
+                        >
+                          {isPriv ? (isEn ? 'Make Public' : 'Đổi Công Khai') : (isEn ? 'Make Private' : 'Đổi Riêng Tư')}
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -509,21 +532,21 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           </div>
 
           <h3 className="text-base font-bold text-stone-800 dark:text-stone-200">
-            {activeTab === 'private'
+            {effectiveTab === 'private'
               ? (isEn ? 'No private recipes found' : 'Chưa có món ăn Riêng tư nào')
-              : activeTab === 'public'
+              : effectiveTab === 'public'
               ? (isEn ? 'No public recipes found' : 'Chưa có món ăn Công khai nào')
-              : activeTab === 'favorites'
+              : effectiveTab === 'favorites'
               ? (isEn ? 'No favorite recipes bookmarked' : 'Bạn chưa lưu món ăn yêu thích nào')
-              : activeTab === 'offline'
+              : effectiveTab === 'offline'
               ? (isEn ? 'No offline recipes downloaded' : 'Chưa có món ăn nào được tải ngoại tuyến')
               : (isEn ? 'Your cookbook is empty' : 'Sổ tay công thức của bạn đang trống')}
           </h3>
 
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-2 leading-relaxed">
-            {activeTab === 'private'
+            {effectiveTab === 'private'
               ? 'Lưu lại những món gia truyền độc quyền của bạn để chỉ mình bạn xem và thực hành.'
-              : activeTab === 'public'
+              : effectiveTab === 'public'
               ? 'Chia sẻ công thức nấu nướng của bạn với cộng đồng Bếp Việt.'
               : 'Hãy lưu giữ món ăn tâm đắc của bản thân hoặc bấm yêu thích các món ngon trên ứng dụng.'}
           </p>
@@ -536,7 +559,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               <Plus className="w-4 h-4" />
               <span>{isEn ? 'Add Recipe Now' : 'Thêm Công Thức Ngay'}</span>
             </button>
-            {activeTab !== 'all' && (
+            {effectiveTab !== 'all' && (
               <button
                 onClick={() => {
                   setActiveTab('all');

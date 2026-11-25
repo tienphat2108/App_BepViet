@@ -37,6 +37,7 @@ export interface InAppNotice {
   title: string;
   body: string;
   tone: 'info' | 'success' | 'warning';
+  action?: { label: string; onClick: () => void };
 }
 
 export type RecipeCategory = 'man' | 'canh' | 'xao' | 'chay' | 'sang' | 'trang_mieng';
@@ -100,6 +101,8 @@ export interface Recipe {
   ingredients: Ingredient[];
   steps: CookingStep[];
   author: {
+    id?: string;
+    email?: string;
     name: string;
     avatar: string;
     isVerified?: boolean;
@@ -159,7 +162,7 @@ export type FoodCategory =
   | 'an-vat'
   | 'gia-vi';
 
-export type FoodSource = 'local' | 'openfoodfacts' | 'recipe';
+export type FoodSource = 'local' | 'openfoodfacts' | 'recipe' | 'ai';
 
 export type MealSlot = 'sang' | 'trua' | 'toi' | 'phu';
 
@@ -275,6 +278,25 @@ export interface Challenge {
 
 export type UserRole = 'super_admin' | 'admin' | 'user';
 
+/** Bài viết được chia sẻ lại về trang cá nhân (kiểu Facebook). */
+export interface SharedPost {
+  id: string;
+  recipeId: string;
+  sharedAt: string;
+  note?: string;
+}
+
+export interface PostReport {
+  id: string;
+  recipeId: string;
+  recipeTitle: string;
+  reason: string;
+  note?: string;
+  reporterName: string;
+  createdAt: string;
+  status: 'pending' | 'reviewed';
+}
+
 export interface SystemUserAccount {
   id: string;
   name: string;
@@ -300,14 +322,19 @@ export interface User {
   level: number;
   dishesCookedCount: number;
   favoriteRecipeIds: string[];
+  likedRecipeIds?: string[];
+  sharedPosts?: SharedPost[];
+  avatarSeed?: string;
   createdRecipeIds: string[];
   downloadedRecipeIds?: string[];
+  hiddenPostIds?: string[];
   unlockedBadgeIds: string[];
   healthProfile: UserHealthProfile;
   lastActiveDate: string;
   role?: UserRole;
   status?: 'active' | 'suspended';
   joinedDate?: string;
+  bio?: string;
 }
 
 export interface ShoppingItem {
@@ -360,6 +387,8 @@ export interface DishVerificationSubmission {
   chefFeedback: string;
   xpAwarded: number;
   userId: string;
+  /** Email chủ ảnh, có từ phiên bản duyệt chờ quản trị viên; ảnh cũ có thể không có. */
+  userEmail?: string;
   userName: string;
   userAvatar: string;
 }
@@ -369,4 +398,42 @@ export interface ReminderSettings {
   breakfastTime: string;
   lunchTime: string;
   dinnerTime: string;
+}
+
+/** Bạn bè lưu cục bộ theo từng tài khoản; key là email hoặc tên của người kia. */
+export interface FriendLink {
+  key: string;
+  name: string;
+  avatar: string;
+  since: string;
+}
+
+export interface FriendRequest {
+  id: string;
+  key: string;
+  name: string;
+  avatar: string;
+  sentAt: string;
+}
+
+export interface FriendState {
+  friends: FriendLink[];
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
+}
+
+export type FriendStatus = 'self' | 'friends' | 'outgoing' | 'incoming' | 'none';
+
+export interface PublicPerson {
+  key: string;
+  name: string;
+  avatar: string;
+  badgeTitle?: string;
+  isVerified?: boolean;
+  bio?: string;
+  joinedLabel?: string;
+  xp?: number;
+  streakDays?: number;
+  dishesCooked?: number;
+  role?: UserRole;
 }

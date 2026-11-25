@@ -4,7 +4,7 @@ import { COUNTRIES } from '../data/countries';
 /**
  * Daily world-dish sync.
  *
- * Source: TheMealDB (https://www.themealdb.com/api.php) — free public recipe API,
+ * Source: TheMealDB (https://www.themealdb.com/api.php) - free public recipe API,
  * no signup required for the test key "1". The API sends CORS headers, so the
  * browser can call it directly (this project has no backend).
  *

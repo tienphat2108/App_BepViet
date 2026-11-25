@@ -516,7 +516,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 border border-stone-200 dark:border-stone-700"
               >
                 <Camera className="w-4 h-4 text-amber-500" />
-                <span>{isEn ? 'Submit Photo (+75 XP)' : 'Gửi Ảnh Duyệt Điểm'}</span>
+                <span>{isEn ? 'Submit Photo for Review' : 'Gửi Ảnh Duyệt Điểm'}</span>
               </button>
             )}
 

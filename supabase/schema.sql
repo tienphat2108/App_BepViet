@@ -1,5 +1,5 @@
 -- ============================================================
--- Bếp Việt — máy chủ đồng bộ tài khoản (Supabase)
+-- Bếp Việt - máy chủ đồng bộ tài khoản (Supabase)
 -- Chạy toàn bộ tệp này trong SQL Editor của dự án Supabase.
 -- Ứng dụng kết nối bằng URL + anon key đặt ở biến môi trường khi build:
 --   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY

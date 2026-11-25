@@ -64,6 +64,7 @@ interface SettingsModalProps {
   onUpdatePrefs: React.Dispatch<React.SetStateAction<AppPreferences>>;
   recipes: Recipe[];
   downloadedCount: number;
+  canDownloadOffline: boolean;
   onMarkDownloaded: (ids: string[]) => void;
   onOpenAuth: () => void;
   onOpenPrivacy: () => void;
@@ -242,6 +243,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdatePrefs,
   recipes,
   downloadedCount,
+  canDownloadOffline,
   onMarkDownloaded,
   onOpenAuth,
   onOpenPrivacy,
@@ -492,7 +494,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   label={isEn ? 'Text size' : 'Cỡ chữ'}
                 />
                 <p className="mt-2 px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-semibold">
-                  {isEn ? 'Preview: a warm family meal — 450 kcal per serving.' : 'Xem trước: mâm cơm nhà ấm bụng — 450 kcal mỗi phần.'}
+                  {isEn ? 'Preview: a warm family meal - 450 kcal per serving.' : 'Xem trước: mâm cơm nhà ấm bụng - 450 kcal mỗi phần.'}
                 </p>
               </div>
 
@@ -653,7 +655,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {permission === 'granted'
                       ? isEn ? 'Browser notifications: allowed' : 'Thông báo trình duyệt: đã cho phép'
                       : permission === 'denied'
-                        ? isEn ? 'Browser blocked — in-app notices still show' : 'Trình duyệt đã chặn — vẫn hiện thông báo trong app'
+                        ? isEn ? 'Browser blocked - in-app notices still show' : 'Trình duyệt đã chặn - vẫn hiện thông báo trong app'
                         : permission === 'unsupported'
                           ? isEn ? 'This browser has no system notifications' : 'Trình duyệt không có thông báo hệ thống'
                           : isEn ? 'Browser permission not granted yet' : 'Chưa cấp quyền thông báo trình duyệt'}
@@ -731,7 +733,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         {testResult[meta.id] && (
                           <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                             <Check className="w-3 h-3" />
-                            {isEn ? 'Sent — check the corner toast' : 'Đã gửi — xem góc màn hình'}
+                            {isEn ? 'Sent - check the corner toast' : 'Đã gửi - xem góc màn hình'}
                           </span>
                         )}
                       </div>
@@ -812,6 +814,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </ul>
               </div>
 
+              {canDownloadOffline && (
               <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -861,6 +864,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </p>
                 )}
               </div>
+              )}
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <button

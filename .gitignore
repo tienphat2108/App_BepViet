@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+.secrets/
+*.local
+src/dev/*.local.*

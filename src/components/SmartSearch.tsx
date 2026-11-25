@@ -15,6 +15,7 @@ interface SmartSearchProps {
   recipes: Recipe[];
   onFilteredResults: (results: Recipe[]) => void;
   language: Language;
+  canDownloadOffline: boolean;
 }
 
 const COMMON_PANTRY_INGREDIENTS = [
@@ -28,6 +29,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   recipes,
   onFilteredResults,
   language,
+  canDownloadOffline,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
@@ -44,6 +46,11 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([]);
   const [customIngredientInput, setCustomIngredientInput] = useState('');
+
+  // Khách chưa đăng nhập không có mục tải ngoại tuyến; bỏ luôn bộ lọc đang bật.
+  useEffect(() => {
+    if (!canDownloadOffline && showOnlyOffline) setShowOnlyOffline(false);
+  }, [canDownloadOffline, showOnlyOffline]);
 
   // Scroll refs for smooth horizontal scrolling
   const zoneScrollRef = useRef<HTMLDivElement>(null);
@@ -247,19 +254,21 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             <span>{isEn ? 'Geographical Region:' : 'Khu Vực Địa Lý & Châu Lục:'}</span>
           </span>
 
-          {/* Quick Offline Download Filter Toggle */}
-          <button
-            onClick={() => setShowOnlyOffline(!showOnlyOffline)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-              showOnlyOffline
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
-            }`}
-            title="Chỉ hiển thị các món ăn đã tải về xem ngoại tuyến"
-          >
-            <span>{isEn ? 'Offline Saved' : 'Đã Tải Ngoại Tuyến'}</span>
-            {showOnlyOffline && <Check className="w-3 h-3" />}
-          </button>
+          {/* Quick Offline Download Filter Toggle - chỉ hiện khi đã đăng nhập */}
+          {canDownloadOffline && (
+            <button
+              onClick={() => setShowOnlyOffline(!showOnlyOffline)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                showOnlyOffline
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+              title="Chỉ hiển thị các món ăn đã tải về xem ngoại tuyến"
+            >
+              <span>{isEn ? 'Offline Saved' : 'Đã Tải Ngoại Tuyến'}</span>
+              {showOnlyOffline && <Check className="w-3 h-3" />}
+            </button>
+          )}
         </div>
 
         {/* Zone buttons with left/right scroll controls */}

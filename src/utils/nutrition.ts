@@ -298,7 +298,7 @@ const LOW_IMPACT_WEEK: Workout[] = [
   { activityVi: 'Đạp xe tại chỗ hoặc xe đạp ngoài trời, giữ nhịp tim ổn định, không gắng sức', activityEn: 'Stationary or outdoor cycling at a steady, comfortable pace', durationVi: '35-40 phút (~190 kcal)', durationEn: '35-40 min (~190 kcal)', type: 'cardio' },
   { activityVi: 'Nghỉ tích cực: tản bộ 15-20 phút, giãn cơ và thở sâu', activityEn: 'Active recovery: 15-20 min stroll, stretching and deep breathing', durationVi: '15-20 phút (~70 kcal)', durationEn: '15-20 min (~70 kcal)', type: 'recovery' },
   { activityVi: 'Bơi lội nhẹ hoặc bài tập dưới nước (nếu có hồ bơi) để giảm tải khớp gối và cột sống', activityEn: 'Easy swimming or water exercise (if available) to unload knees and spine', durationVi: '30-35 phút (~200 kcal)', durationEn: '30-35 min (~200 kcal)', type: 'cardio' },
-  { activityVi: 'Thể lực toàn thân nhẹ: dây kháng lực, máy tập ngồi, nâng hông — tăng sức mạnh mà không nhảy', activityEn: 'Full-body light strength: resistance bands, seated machines, hip thrusts — no jumping', durationVi: '25-30 phút (~140 kcal)', durationEn: '25-30 min (~140 kcal)', type: 'strength' },
+  { activityVi: 'Thể lực toàn thân nhẹ: dây kháng lực, máy tập ngồi, nâng hông - tăng sức mạnh mà không nhảy', activityEn: 'Full-body light strength: resistance bands, seated machines, hip thrusts - no jumping', durationVi: '25-30 phút (~140 kcal)', durationEn: '25-30 min (~140 kcal)', type: 'strength' },
   { activityVi: 'Nghỉ hoàn toàn, ngủ đủ 7-8 tiếng; đo lại cân và vòng bụng vào sáng mai', activityEn: 'Full rest and 7-8 hours of sleep; re-measure weight and waist tomorrow morning', durationVi: 'Nghỉ ngơi', durationEn: 'Rest', type: 'recovery' },
 ];
 
@@ -399,7 +399,7 @@ export function getExerciseAdvice(bmi: number, goal: UserHealthProfile['goal']):
   let summaryEn: string;
   if (lowImpact) {
     const jointVi = `BMI ${bmi.toFixed(1)} (≥ 28): ưu tiên bài ít áp lực lên khớp gối và cột sống như đi bộ mặt phẳng, đạp xe và bơi lội; tránh chạy bộ, nhảy dây và HIIT nhảy.`;
-    const jointEn = `BMI ${bmi.toFixed(1)} (≥28): favour joint-friendly work — flat walking, cycling and swimming; avoid running, jump rope and jumping HIIT.`;
+    const jointEn = `BMI ${bmi.toFixed(1)} (≥28): favour joint-friendly work - flat walking, cycling and swimming; avoid running, jump rope and jumping HIIT.`;
     if (goal === 'gain') {
       summaryVi = `${jointVi} Mục tiêu tăng cơ: 2 buổi thể lực nhẹ mỗi tuần, tăng tải rất chậm và giữ thặng dư nhỏ 5-10%.`;
       summaryEn = `${jointEn} For muscle gain: two light strength sessions weekly, very gradual loading and a small 5-10% surplus.`;
@@ -453,13 +453,13 @@ export const GAIN_TRAINING_FOCUS = {
   titleVi: 'Tăng Cân Nên Tập Gì Hợp Lý?',
   titleEn: 'What Training Is Right For Gaining Weight?',
   itemsVi: [
-    'Bài đa khớp trước: squat, deadlift nhẹ, chống đẩy, kéo xà/chèo tạ, đẩy vai — mỗi nhóm cơ 2-3 bài.',
+    'Bài đa khớp trước: squat, deadlift nhẹ, chống đẩy, kéo xà/chèo tạ, đẩy vai - mỗi nhóm cơ 2-3 bài.',
     'Tăng dần tải mỗi 1-2 tuần (thêm 1-2 lần lặp hoặc 2,5-5% tạ) để cơ có lý do phát triển.',
     'Tập lực 3-4 buổi/tuần, chia thân trên - thân dưới, mỗi buổi 45 phút; ngủ đủ 8 tiếng.',
     'Cardio chỉ 1-2 buổi nhẹ 20-25 phút để không đốt hết phần thặng dư calo.',
   ],
   itemsEn: [
-    'Start with compound lifts: squats, light deadlifts, push-ups, pull-ups/rows, overhead press — 2-3 moves per muscle group.',
+    'Start with compound lifts: squats, light deadlifts, push-ups, pull-ups/rows, overhead press - 2-3 moves per muscle group.',
     'Add load every 1-2 weeks (1-2 extra reps or 2.5-5% more weight) so muscle has a reason to grow.',
     'Lift 3-4 times a week with an upper/lower split, 45 minutes per session; sleep a full 8 hours.',
     'Keep cardio to 1-2 easy sessions of 20-25 minutes so it does not burn off the surplus.',
@@ -477,13 +477,13 @@ export interface NutritionStrategy {
 const OBESE_LOSS_RULES = {
   vi: [
     'Đạm nạc 2,0 g/kg cân nặng hiệu chỉnh (ức gà, cá hấp, trứng, đậu hũ), chia đều 3-4 bữa để giữ cơ khi thâm hụt.',
-    'Chất xơ 30-40 g/ngày: rau luộc, canh rau, gạo lứt, khoai lang thay cơm trắng — no lâu và giảm mỡ bụng.',
+    'Chất xơ 30-40 g/ngày: rau luộc, canh rau, gạo lứt, khoai lang thay cơm trắng - no lâu và giảm mỡ bụng.',
     'Cắt nước ngọt, trà sữa, bánh kẹo và món chiên; giữ thâm hụt 15-25% TDEE, không giảm quá 0,75 kg/tuần.',
     'Ăn canh rau và đạm trước, tinh bột sau cùng; uống 300 ml nước trước bữa 15-20 phút.',
   ],
   en: [
     'Lean protein at 2.0 g/kg of adjusted body weight (chicken breast, steamed fish, eggs, tofu), split across 3-4 meals to keep muscle in a deficit.',
-    'Fibre 30-40 g/day: boiled greens, vegetable soup, brown rice and sweet potato instead of white rice — fuller for longer, less belly fat.',
+    'Fibre 30-40 g/day: boiled greens, vegetable soup, brown rice and sweet potato instead of white rice - fuller for longer, less belly fat.',
     'Cut soda, milk tea, sweets and fried food; keep the deficit at 15-25% of TDEE and never lose more than 0.75 kg/week.',
     'Eat soup and protein first, carbs last; drink 300 ml of water 15-20 minutes before meals.',
   ],
@@ -930,7 +930,7 @@ export function suggestBodyTypeMeals(
   const fatGrams = Math.round(dishMacros.fat + snackMacros.fat + RICE_BOWL_MACROS.fat * riceBowls);
 
   const riceTextVi = (value: number) => `${value.toString().replace('.', ',')} chén`;
-  const riceRangeVi = `${Math.min(lunch.rice, dinner.rice).toString().replace('.', ',')}–${Math.max(lunch.rice, dinner.rice).toString().replace('.', ',')} chén`;
+  const riceRangeVi = `${Math.min(lunch.rice, dinner.rice).toString().replace('.', ',')}-${Math.max(lunch.rice, dinner.rice).toString().replace('.', ',')} chén`;
   const riceRangeEn = `${Math.min(lunch.rice, dinner.rice)}-${Math.max(lunch.rice, dinner.rice)} rice bowls`;
   const gapAbs = Math.abs(gapCalories);
   const gapPhraseVi =
@@ -1282,8 +1282,8 @@ export function calculateHealthMetrics(
     }
     if (targetWeight < healthyWeightRange.min || targetWeight > healthyWeightRange.max) {
       safetyNotes.push({
-        vi: `Với chiều cao ${height} cm, khoảng cân nặng khỏe mạnh theo chuẩn Châu Á là ${healthyWeightRange.min}–${healthyWeightRange.max} kg.`,
-        en: `At ${height} cm, the healthy Asian BMI range is ${healthyWeightRange.min}–${healthyWeightRange.max} kg.`,
+        vi: `Với chiều cao ${height} cm, khoảng cân nặng khỏe mạnh theo chuẩn Châu Á là ${healthyWeightRange.min}-${healthyWeightRange.max} kg.`,
+        en: `At ${height} cm, the healthy Asian BMI range is ${healthyWeightRange.min}-${healthyWeightRange.max} kg.`,
         tone: 'info',
       });
     }

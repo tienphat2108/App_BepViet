@@ -7,6 +7,7 @@ interface NoticeContent {
   bodyVi: string;
   bodyEn: string;
   tone?: InAppNotice['tone'];
+  action?: { labelVi: string; labelEn: string; onClick: () => void };
 }
 
 let categories: NotificationPreferences = { cooking: true, community: true, news: true, water: false };
@@ -64,6 +65,9 @@ export function notify(category: NotificationCategory, content: NoticeContent, f
     title,
     body,
     tone: content.tone ?? 'info',
+    action: content.action
+      ? { label: language === 'en' ? content.action.labelEn : content.action.labelVi, onClick: content.action.onClick }
+      : undefined,
   };
   listeners.forEach((listener) => listener(notice));
 

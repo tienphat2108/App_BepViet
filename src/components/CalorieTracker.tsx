@@ -41,6 +41,7 @@ import type {
 import { FOOD_CATEGORY_LABELS } from '../data/foods';
 import { portionGrams } from '../services/preferences';
 import { playSound } from '../services/sound';
+import { FoodPhotoScanner } from './FoodPhotoScanner';
 import {
   createLogEntry,
   dateKey,
@@ -69,6 +70,7 @@ interface CalorieTrackerProps {
   onAddXP?: (xp: number, reason: string) => void;
   portionPreset?: PortionPreset;
   calorieWarnPercent?: number;
+  onOpenPrivacy?: () => void;
 }
 
 const MEALS: { id: MealSlot; vi: string; en: string; shortVi: string; shortEn: string; icon: React.ElementType; bar: string; text: string }[] = [
@@ -159,6 +161,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   onAddXP,
   portionPreset = 'auto',
   calorieWarnPercent = 100,
+  onOpenPrivacy,
 }) => {
   const isEn = language === 'en';
   const today = dateKey();
@@ -477,6 +480,18 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
         {isEn ? `Water target: ${waterTargetMl} ml/day (35 ml per kg body weight).` : `Nước mỗi ngày: ${waterTargetMl} ml (35 ml/kg cân nặng).`}
       </p>
 
+      {!selected && (
+        <FoodPhotoScanner
+          language={language}
+          recipes={recipes}
+          onOpenPrivacy={onOpenPrivacy}
+          onPickFood={(food, grams) => {
+            openFood(food);
+            setAmount(grams);
+          }}
+        />
+      )}
+
       {/* Food search + portion editor */}
       <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
         {selected ? (
@@ -496,11 +511,13 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 <h4 className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100 leading-snug">{foodName(selected)}</h4>
                 <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                   {selected.brand ? `${selected.brand} · ` : ''}
-                  {selected.source === 'openfoodfacts'
-                    ? isEn ? 'Open Food Facts' : 'Open Food Facts'
-                    : selected.source === 'recipe'
-                      ? isEn ? 'Recipe in this app' : 'Món nấu trong app'
-                      : isEn ? 'Vietnamese food table' : 'Bảng thành phần món Việt'}
+                  {selected.source === 'ai'
+                    ? isEn ? 'AI estimate from your photo' : 'AI ước tính từ ảnh của bạn'
+                    : selected.source === 'openfoodfacts'
+                      ? isEn ? 'Open Food Facts' : 'Open Food Facts'
+                      : selected.source === 'recipe'
+                        ? isEn ? 'Recipe in this app' : 'Món nấu trong app'
+                        : isEn ? 'Vietnamese food table' : 'Bảng thành phần món Việt'}
                 </p>
                 <p className="text-[11px] text-stone-400 mt-1 tabular-nums">
                   {selected.basis === '100g'
@@ -750,7 +767,11 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                         </span>
                         <span className="block text-[10px] text-stone-400 mt-0.5 truncate">
                           {food.brand || (isEn ? FOOD_CATEGORY_LABELS[food.category].en : FOOD_CATEGORY_LABELS[food.category].vi)}
-                          {food.source === 'recipe' ? (isEn ? ' · app recipe' : ' · món trong app') : ''}
+                          {food.source === 'recipe'
+                            ? isEn ? ' · app recipe' : ' · món trong app'
+                            : food.source === 'ai'
+                              ? isEn ? ' · from a photo' : ' · từ ảnh'
+                              : ''}
                         </span>
                         <span className="mt-1 flex items-center gap-1.5 flex-wrap">
                           <span className="px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-black tabular-nums">

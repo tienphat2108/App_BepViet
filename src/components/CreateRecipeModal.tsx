@@ -12,6 +12,8 @@ import {
 import { Recipe, RecipeCategory, Difficulty, Region, Language, User } from '../types';
 
 import { useModalA11y } from '../hooks/useModalA11y';
+import { defaultAvatarDataUrl } from '../utils/avatar';
+import { ADMIN_AUTHOR_NAME } from '../utils/recipeOwnership';
 
 interface CreateRecipeModalProps {
   user: User;
@@ -139,8 +141,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       ingredients: safeIngredients,
       steps: safeSteps,
       author: {
-        name: isAdministrator ? 'Ban Quản Trị Bếp Việt' : user.name,
-        avatar: user.avatar,
+        id: user.id,
+        email: user.email,
+        name: isAdministrator ? ADMIN_AUTHOR_NAME : user.name,
+        avatar: user.avatar || defaultAvatarDataUrl(user.avatarSeed || user.id),
         isVerified: true,
         badgeTitle: isAdministrator ? 'Quản Trị Viên Hệ Thống' : 'Đầu Bếp Thành Viên',
       },

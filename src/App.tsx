@@ -17,7 +17,8 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  Info
+  Info,
+  Sparkles
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -37,10 +38,19 @@ import {
   SystemUserAccount,
   UserRole,
   AppPreferences,
-  InAppNotice
+  InAppNotice,
+  RecipeComment,
+  SharedPost,
+  PostReport,
+  FriendRequest,
+  FriendState,
+  PublicPerson
 } from './types';
 import { INITIAL_RECIPES } from './data/recipes';
+import { LEGAL_OWNER, PRIVACY_CONTACT } from './data/legal';
 import { INITIAL_BADGES, INITIAL_CHALLENGES, INITIAL_LEADERBOARD } from './data/gamification';
+import { reviewSubmission } from './utils/submissionReview';
+import { mergeShoppingItems } from './utils/shopping';
 import { 
   loadUser, 
   saveUser, 
@@ -48,8 +58,6 @@ import {
   saveSystemUsers,
   loadCustomRecipes, 
   saveCustomRecipes, 
-  loadShoppingList, 
-  saveShoppingList, 
   loadDailyMealPlan, 
   saveDailyMealPlan, 
   loadReminders, 
@@ -61,10 +69,30 @@ import {
   loadSubmissions,
   saveSubmissions,
   loadWorldRecipes,
-  saveWorldRecipes
+  saveWorldRecipes,
+  loadPostComments,
+  savePostComments,
+  loadPostReports,
+  savePostReports,
+  loadAuthSession,
+  saveAuthSession,
+  GUEST_USER
 } from './services/storage';
 import { isRecipeCatalogConfigured, fetchPublishedWorldRecipes, mergeWorldCatalog } from './services/worldCatalog';
 import { getTranslation } from './utils/i18n';
+import { ADMIN_AUTHOR_NAME, isRecipeOwnedBy } from './utils/recipeOwnership';
+import { authorKey, buildPeopleDirectory, nameKey, userKey } from './utils/people';
+import {
+  acceptFriendRequest,
+  cancelFriendRequest,
+  declineFriendRequest,
+  emptyFriendState,
+  friendStatusFor,
+  loadFriendState,
+  removeFriend,
+  saveFriendState,
+  sendFriendRequest,
+} from './services/friends';
 import { loadPreferences, savePreferences, applyPreferences, prefersReducedMotion } from './services/preferences';
 import { setSoundEnabled, playSound } from './services/sound';
 import { configureNotifications, subscribeNotices, notify } from './services/notifications';
@@ -73,8 +101,13 @@ import { useScrollReveal } from './hooks/useScrollReveal';
 // Components needed for the first paint stay static; everything behind a tab
 // or a modal is code-split so the entry chunk only carries the catalogue.
 import { Header } from './components/Header';
+import { GuestBanner } from './components/GuestBanner';
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
+import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { RecipeCard } from './components/RecipeCard';
 import { SmartSearch } from './components/SmartSearch';
+import { loadOfflineDownloads, saveOfflineDownloads } from './services/offlineDownloads';
+import { loadShoppingForUser, saveShoppingForUser } from './services/shoppingList';
 import { HERO_FEAST } from './assets/images';
 
 const DailyMenuPlanner = React.lazy(() =>
@@ -98,11 +131,29 @@ const GamificationView = React.lazy(() =>
 const CommunityFeed = React.lazy(() =>
   import('./components/CommunityFeed').then((m) => ({ default: m.CommunityFeed }))
 );
+const ProfileView = React.lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const PublicProfileModal = React.lazy(() =>
+  import('./components/PublicProfileModal').then((m) => ({ default: m.PublicProfileModal }))
+);
+const PostDetailModal = React.lazy(() =>
+  import('./components/CommunityPostModals').then((m) => ({ default: m.PostDetailModal }))
+);
+const PostPreviewModal = React.lazy(() =>
+  import('./components/CommunityPostModals').then((m) => ({ default: m.PostPreviewModal }))
+);
+const ReportPostModal = React.lazy(() =>
+  import('./components/CommunityPostModals').then((m) => ({ default: m.ReportPostModal }))
+);
 const CreateRecipeModal = React.lazy(() =>
   import('./components/CreateRecipeModal').then((m) => ({ default: m.CreateRecipeModal }))
 );
 const AuthModal = React.lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const LoginView = React.lazy(() =>
+  import('./components/LoginView').then((m) => ({ default: m.LoginView }))
 );
 const SettingsModal = React.lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
@@ -118,6 +169,9 @@ const MyRecipeVault = React.lazy(() =>
 );
 const PrivacyPolicyModal = React.lazy(() =>
   import('./components/PrivacyPolicyModal').then((m) => ({ default: m.PrivacyPolicyModal }))
+);
+const CaseOpeningModal = React.lazy(() =>
+  import('./components/CaseOpeningModal').then((m) => ({ default: m.CaseOpeningModal }))
 );
 
 const ViewFallback = () => (
@@ -140,49 +194,70 @@ const ModalFallback = () => (
   </div>
 );
 
+const ACTIVE_TAB_KEY = 'bepviet_active_tab_v1';
+const PERSISTED_TABS = ['discover', 'my-recipes', 'daily-menu', 'nutrition', 'shopping', 'community', 'profile', 'challenges', 'admin'];
+const GUEST_BLOCKED_TABS = ['profile', 'my-recipes', 'challenges'];
+
 export default function App() {
   // Persistence state
-  const [user, setUser] = useState<User>(() => loadUser());
+  const [user, setUser] = useState<User>(() => {
+    if (!loadAuthSession()) return GUEST_USER;
+    const saved = loadUser();
+    const isGuestSession = saved.id === 'guest' || saved.id.startsWith('guest-');
+    const stillExists = loadSystemUsers().some(
+      (account) => account.email.toLowerCase() === saved.email.toLowerCase()
+    );
+    // Phiên của tài khoản mẫu đã bị xóa không được giữ lại sau khi làm mới danh sách.
+    if (!stillExists && !isGuestSession) {
+      saveAuthSession(false);
+      return GUEST_USER;
+    }
+    return saved;
+  });
   const [systemUsers, setSystemUsers] = useState<SystemUserAccount[]>(() => loadSystemUsers());
   const [customRecipes, setCustomRecipes] = useState<Recipe[]>(() => loadCustomRecipes());
+  const [postComments, setPostComments] = useState<Record<string, RecipeComment[]>>(() => loadPostComments());
+  const [postReports, setPostReports] = useState<PostReport[]>(() => loadPostReports());
+  const [reportPost, setReportPost] = useState<Recipe | null>(null);
   const [worldRecipes, setWorldRecipes] = useState<Recipe[]>(() => loadWorldRecipes());
   const [publishedWorldRecipes, setPublishedWorldRecipes] = useState<Recipe[]>([]);
   const [catalogUnavailable, setCatalogUnavailable] = useState(false);
   const catalogRequestRef = useRef(0);
-  const [shoppingList, setShoppingList] = useState<ShoppingItem[]>(() => loadShoppingList());
+  const [shoppingList, setShoppingList] = useState<ShoppingItem[]>(() => loadShoppingForUser(user));
   const [reminders, setReminders] = useState<ReminderSettings>(() => loadReminders());
   const [language, setLanguage] = useState<Language>(() => loadLanguage());
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [prefs, setPrefs] = useState<AppPreferences>(() => loadPreferences());
   const [notices, setNotices] = useState<InAppNotice[]>([]);
 
-  // Offline downloaded recipe IDs
-  const [downloadedRecipeIds, setDownloadedRecipeIds] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('bepviet_downloaded_recipes');
-      return saved ? JSON.parse(saved) : ['thit-kho-tau', 'canh-chua-ca-loc', 'spaghetti-bolognese-italy'];
-    } catch {
-      return ['thit-kho-tau', 'canh-chua-ca-loc', 'spaghetti-bolognese-italy'];
-    }
-  });
+  // Món tải ngoại tuyến: lưu theo từng tài khoản, khách chưa đăng nhập thì danh sách trống.
+  const [downloadedRecipeIds, setDownloadedRecipeIds] = useState<string[]>(() => loadOfflineDownloads(user));
 
   // Role permissions
   const isSuperAdmin = user.role === 'super_admin';
   const isAdminSmall = user.role === 'admin';
   const hasAdminAccess = isSuperAdmin || isAdminSmall;
 
-  // Merge built-in and user-created recipes with offline status
+  // Merge built-in and user-created recipes with offline status and community comments
   const allRecipes = useMemo(() => {
     return mergeWorldCatalog(INITIAL_RECIPES, isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes, customRecipes).map((r) => ({
       ...r,
       isDownloadedOffline: downloadedRecipeIds.includes(r.id),
+      comments: [...(postComments[r.id] ?? []), ...(r.comments ?? [])],
     }));
-  }, [worldRecipes, publishedWorldRecipes, customRecipes, downloadedRecipeIds]);
+  }, [worldRecipes, publishedWorldRecipes, customRecipes, downloadedRecipeIds, postComments]);
 
   // Public catalog recipes (hiding recipes flagged as private)
   const publicRecipes = useMemo(() => {
     return allRecipes.filter((r) => !r.isPrivate);
   }, [allRecipes]);
+
+  // Sổ tay là dữ liệu cá nhân: chỉ món tự tạo của đúng tài khoản đang đăng nhập,
+  // để sổ tay và ngăn "Công thức của tôi" ở trang cá nhân luôn khớp nhau.
+  const ownedCustomRecipes = useMemo(
+    () => customRecipes.filter((r) => isRecipeOwnedBy(r, user)),
+    [customRecipes, user]
+  );
 
   const [mealPlan, setMealPlan] = useState<DailyMealPlan>(() => loadDailyMealPlan(INITIAL_RECIPES));
   const [filteredRecipes, setFilteredRecipes] = useState<Recipe[]>(publicRecipes);
@@ -194,7 +269,18 @@ export default function App() {
   const [submissions, setSubmissions] = useState<DishVerificationSubmission[]>(() => loadSubmissions());
 
   // Tab & Modal navigation
-  const [currentTab, setCurrentTab] = useState<string>('discover');
+  // Tab đang mở được ghi nhớ: F5 hoặc mở lại trang vẫn đứng đúng trang cũ.
+  const [currentTab, setCurrentTab] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_TAB_KEY);
+      if (!saved || !PERSISTED_TABS.includes(saved)) return 'discover';
+      if (user.provider === 'guest' && GUEST_BLOCKED_TABS.includes(saved)) return 'discover';
+      if (saved === 'admin' && user.role !== 'super_admin' && user.role !== 'admin') return 'discover';
+      return saved;
+    } catch {
+      return 'discover';
+    }
+  });
   const [selectedRecipeForDetail, setSelectedRecipeForDetail] = useState<Recipe | null>(null);
   const [selectedRecipeForCooking, setSelectedRecipeForCooking] = useState<Recipe | null>(null);
   const [recipeForVerification, setRecipeForVerification] = useState<Recipe | null>(null);
@@ -202,7 +288,17 @@ export default function App() {
   const [isOpenAuth, setIsOpenAuth] = useState(false);
   const [isOpenSettings, setIsOpenSettings] = useState(false);
   const [isOpenPolicy, setIsOpenPolicy] = useState(false);
+  const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
   const [authIntent, setAuthIntent] = useState<'default' | 'recovery'>('default');
+  const [authed, setAuthed] = useState<boolean>(() => loadAuthSession());
+  // Trang đăng nhập mở theo yêu cầu (null = đang xem app với tư cách khách hoặc thành viên)
+  const [authScreen, setAuthScreen] = useState<null | 'login' | 'register'>(null);
+  const [gatePrompt, setGatePrompt] = useState<{ vi: string; en: string } | null>(null);
+  const [communityPost, setCommunityPost] = useState<Recipe | null>(null);
+  const [previewPost, setPreviewPost] = useState<Recipe | null>(null);
+  const [postFocusComments, setPostFocusComments] = useState(false);
+  const [friendState, setFriendState] = useState<FriendState>(emptyFriendState);
+  const [publicPersonKey, setPublicPersonKey] = useState<string | null>(null);
 
   // Nội dung trượt lên khi cuộn xuống và trượt xuống khi cuộn ngược lên.
   useScrollReveal(currentTab);
@@ -236,7 +332,9 @@ export default function App() {
     };
     const handleRecovery = () => {
       setAuthIntent('recovery');
-      setIsOpenAuth(true);
+      setIsOpenAuth(false);
+      setAuthed(false);
+      setAuthScreen('login');
     };
     window.addEventListener('bepviet:cloud-applied', handleApplied);
     window.addEventListener('bepviet:cloud-recovery', handleRecovery);
@@ -279,10 +377,29 @@ export default function App() {
     return () => media.removeEventListener('change', applyTheme);
   }, [theme]);
 
-  // Save changes
+  // Save changes (chỉ lưu hồ sơ thành viên; khách không ghi đè dữ liệu đã lưu)
   useEffect(() => {
-    saveUser(user);
-  }, [user]);
+    if (authed) saveUser(user);
+  }, [user, authed]);
+
+  // Bài của Quản trị viên luôn Công khai: gỡ trạng thái Riêng tư còn sót lại
+  // từ trước khi áp dụng quy tắc (chỉ đụng bài do chính Ban Quản Trị đăng).
+  useEffect(() => {
+    if (!hasAdminAccess) return;
+    setCustomRecipes((prev) => {
+      if (!prev.some((r) => r.isPrivate && r.author?.name === ADMIN_AUTHOR_NAME)) return prev;
+      return prev.map((r) =>
+        r.isPrivate && r.author?.name === ADMIN_AUTHOR_NAME
+          ? {
+              ...r,
+              isPrivate: false,
+              isCommunityShared: true,
+              tags: (r.tags || []).filter((t) => t !== 'riêng tư' && t !== 'Riêng tư').concat('Công khai'),
+            }
+          : r
+      );
+    });
+  }, [hasAdminAccess]);
 
   useEffect(() => {
     saveCustomRecipes(customRecipes);
@@ -292,9 +409,20 @@ export default function App() {
     saveWorldRecipes(worldRecipes);
   }, [worldRecipes]);
 
+  // Danh sách đi chợ đi theo tài khoản; khách luôn bắt đầu trống và thao tác chỉ sống trong phiên.
+  const shoppingIdentity = `${authed ? 'auth' : 'guest'}|${user.email.toLowerCase()}|${user.provider}`;
+  const shoppingOwnerRef = useRef(shoppingIdentity);
+
   useEffect(() => {
-    saveShoppingList(shoppingList);
-  }, [shoppingList]);
+    // Bỏ qua lần render đổi tài khoản khi state còn chứa danh sách của tài khoản cũ.
+    if (shoppingOwnerRef.current !== shoppingIdentity) return;
+    saveShoppingForUser(user, shoppingList);
+  }, [shoppingList, shoppingIdentity]);
+
+  useEffect(() => {
+    shoppingOwnerRef.current = shoppingIdentity;
+    setShoppingList(loadShoppingForUser(user));
+  }, [shoppingIdentity]);
 
   useEffect(() => {
     saveDailyMealPlan(mealPlan);
@@ -321,9 +449,10 @@ export default function App() {
     const unsubscribe = subscribeNotices((notice) => {
       setNotices((prev) => [...prev.slice(-2), notice]);
       playSound(notice.tone === 'warning' ? 'warn' : 'success');
+      // Undo-bearing notices stay longer so a destructive action can be reversed.
       timers.push(window.setTimeout(() => {
         setNotices((prev) => prev.filter((item) => item.id !== notice.id));
-      }, 6500));
+      }, notice.action ? 10000 : 6500));
     });
     return () => {
       unsubscribe();
@@ -427,6 +556,14 @@ export default function App() {
     saveSystemUsers(systemUsers);
   }, [systemUsers]);
 
+  useEffect(() => {
+    savePostComments(postComments);
+  }, [postComments]);
+
+  useEffect(() => {
+    savePostReports(postReports);
+  }, [postReports]);
+
   // Progress of the signed-in profile lives on its system account record,
   // so logging back in restores the same numbers without any manual export.
   useEffect(() => {
@@ -436,7 +573,12 @@ export default function App() {
       );
       if (idx === -1) return prev;
       const account = prev[idx];
-      if (account.xpPoints === user.xpPoints && account.dishesCooked === user.dishesCookedCount) {
+      if (
+        account.xpPoints === user.xpPoints &&
+        account.dishesCooked === user.dishesCookedCount &&
+        account.avatar === user.avatar &&
+        account.name === user.name
+      ) {
         return prev;
       }
       const updated = [...prev];
@@ -444,10 +586,12 @@ export default function App() {
         ...account,
         xpPoints: user.xpPoints,
         dishesCooked: user.dishesCookedCount,
+        avatar: user.avatar,
+        name: user.name,
       };
       return updated;
     });
-  }, [user.id, user.email, user.xpPoints, user.dishesCookedCount]);
+  }, [user.id, user.email, user.xpPoints, user.dishesCookedCount, user.avatar, user.name]);
 
   // RBAC Role Assignment Handlers (Super Admin controls all accounts)
   const handleUpdateUserRole = (userId: string, newRole: UserRole) => {
@@ -474,6 +618,14 @@ export default function App() {
     if (user.role !== 'super_admin') {
       return;
     }
+    // Vai trò trong localStorage không đủ tin cậy để xoá dữ liệu trên bản phát hành;
+    // thao tác phá huỷ chỉ chạy ở môi trường phát triển cho tới khi có xác thực server.
+    if (!import.meta.env.DEV) {
+      window.alert(
+        'Thao tác xoá tài khoản tạm thời chỉ chạy ở môi trường phát triển. Bản phát hành sẽ chặn tới khi bật xác thực quản trị qua Supabase.'
+      );
+      return;
+    }
 
     const target = systemUsers.find((u) => u.id === userId);
     if (!target) return;
@@ -494,7 +646,7 @@ export default function App() {
         if (hasAdminAccess) {
           setCurrentTab('admin');
         } else {
-          setIsOpenAuth(true);
+          openAccount();
         }
       }
     };
@@ -516,61 +668,10 @@ export default function App() {
     });
   };
 
-  // When a dish photo is verified and approved by the evaluation engine
-  const handleApprovedVerification = (submission: DishVerificationSubmission) => {
+  // Ảnh gửi lên chỉ vào hàng chờ kiểm duyệt: chưa cộng XP, chưa ghi món đã nấu.
+  // Điểm chỉ được trao khi quản trị viên phê duyệt trong bảng quản trị.
+  const handleSubmitVerification = (submission: DishVerificationSubmission) => {
     setSubmissions((prev) => [submission, ...prev]);
-
-    const addedXP = submission.xpAwarded;
-    const newXP = user.xpPoints + addedXP;
-    const newDishesCount = user.dishesCookedCount + 1;
-    const newStreak = user.streakDays + 1;
-    const newLevel = Math.floor(newXP / 500) + 1;
-
-    // 1. Update user profile
-    setUser((prev) => ({
-      ...prev,
-      xpPoints: newXP,
-      dishesCookedCount: newDishesCount,
-      streakDays: newStreak,
-      level: newLevel,
-    }));
-
-    // 2. Update leaderboard with new XP and re-rank all competitors
-    setLeaderboard((prev) => {
-      const updated = prev.map((item) => {
-        if (item.isCurrentUser || item.name.includes('Bạn')) {
-          return {
-            ...item,
-            xp: newXP,
-            dishesCooked: newDishesCount,
-            streakDays: newStreak,
-          };
-        }
-        return item;
-      });
-      // Sort descending by XP
-      updated.sort((a, b) => b.xp - a.xp);
-      // Re-assign ranks 1..N
-      return updated.map((item, index) => ({
-        ...item,
-        rank: index + 1,
-      }));
-    });
-
-    // 3. Advance active cooking challenges
-    setChallenges((prev) =>
-      prev.map((ch) => {
-        if (!ch.isCompleted && ch.currentCount < ch.targetCount) {
-          const nextCount = ch.currentCount + 1;
-          return {
-            ...ch,
-            currentCount: nextCount,
-            isCompleted: nextCount >= ch.targetCount,
-          };
-        }
-        return ch;
-      })
-    );
   };
 
   const handleClaimChallenge = (challengeId: string) => {
@@ -616,7 +717,9 @@ export default function App() {
     setCustomRecipes((prev) =>
       prev.map((r) => {
         if (r.id === recipeId) {
-          const nextPrivate = !r.isPrivate;
+          // Quản trị viên đăng bài luôn Công khai: chỉ thành viên thường được đổi Riêng tư.
+          const adminOwned = r.author?.name === ADMIN_AUTHOR_NAME;
+          const nextPrivate = hasAdminAccess || adminOwned ? false : !r.isPrivate;
           return {
             ...r,
             isPrivate: nextPrivate,
@@ -684,11 +787,11 @@ export default function App() {
   };
 
   const handleAddShoppingItem = (item: ShoppingItem) => {
-    setShoppingList((prev) => [item, ...prev]);
+    setShoppingList((prev) => mergeShoppingItems(prev, [item]));
   };
 
   const handleAddAllIngredientsToShopping = (items: ShoppingItem[]) => {
-    setShoppingList((prev) => [...items, ...prev]);
+    setShoppingList((prev) => mergeShoppingItems(prev, items));
   };
 
   const handleToggleShoppingItem = (id: string) => {
@@ -710,11 +813,7 @@ export default function App() {
     setDownloadedRecipeIds((prev) => {
       const exists = prev.includes(targetId);
       const updated = exists ? prev.filter((id) => id !== targetId) : [...prev, targetId];
-      try {
-        localStorage.setItem('bepviet_downloaded_recipes', JSON.stringify(updated));
-      } catch (err) {
-        console.error('Failed to store downloaded recipes', err);
-      }
+      saveOfflineDownloads(user, updated);
       return updated;
     });
   };
@@ -726,16 +825,79 @@ export default function App() {
   };
 
   const handleApproveSubmission = (submissionId: string, score: number, xp: number, feedback: string) => {
+    if (user.role !== 'super_admin' && user.role !== 'admin') return;
+    const target = submissions.find((s) => s.id === submissionId);
+    if (!target) return;
+
+    const { nextSubmission, award } = reviewSubmission(target, { score, xp, feedback });
+    if (!award) return;
+
     setSubmissions((prev) =>
-      prev.map((sub) =>
-        sub.id === submissionId
-          ? { ...sub, status: 'approved', score, xpAwarded: xp, chefFeedback: feedback }
-          : sub
-      )
+      prev.map((sub) => (sub.id === submissionId ? nextSubmission : sub))
     );
-    const sub = submissions.find((s) => s.id === submissionId);
-    if (sub) {
-      handleAddXP(xp, 'Ảnh nấu ăn được Quản Trị Viên phê duyệt');
+
+    const normalizeEmail = (value?: string) => (value || '').trim().toLowerCase();
+    const ownerIsCurrentUser =
+      target.userId === user.id ||
+      (!!target.userEmail && normalizeEmail(target.userEmail) === normalizeEmail(user.email)) ||
+      target.userName === user.name;
+
+    if (ownerIsCurrentUser) {
+      setUser((prev) => {
+        const nextXP = prev.xpPoints + award.xp;
+        return {
+          ...prev,
+          xpPoints: nextXP,
+          dishesCookedCount: prev.dishesCookedCount + award.dishes,
+          level: Math.floor(nextXP / 500) + 1,
+        };
+      });
+
+      setLeaderboard((prev) => {
+        const updated = prev.map((item) => {
+          if (item.isCurrentUser || item.name.includes('Bạn')) {
+            return {
+              ...item,
+              xp: item.xp + award.xp,
+              dishesCooked: item.dishesCooked + award.dishes,
+            };
+          }
+          return item;
+        });
+        updated.sort((a, b) => b.xp - a.xp);
+        return updated.map((item, index) => ({ ...item, rank: index + 1 }));
+      });
+
+      setChallenges((prev) =>
+        prev.map((ch) => {
+          if (!ch.isCompleted && ch.currentCount < ch.targetCount) {
+            const nextCount = ch.currentCount + award.dishes;
+            return {
+              ...ch,
+              currentCount: nextCount,
+              isCompleted: nextCount >= ch.targetCount,
+            };
+          }
+          return ch;
+        })
+      );
+    } else {
+      // XP thuộc về chủ ảnh: ghi vào hồ sơ tài khoản để lần đăng nhập sau vẫn còn.
+      setSystemUsers((prev) =>
+        prev.map((account) => {
+          const matches =
+            account.id === award.userId ||
+            (!!award.userEmail && normalizeEmail(account.email) === normalizeEmail(award.userEmail)) ||
+            account.name === target.userName;
+          return matches
+            ? {
+                ...account,
+                xpPoints: account.xpPoints + award.xp,
+                dishesCooked: account.dishesCooked + award.dishes,
+              }
+            : account;
+        })
+      );
     }
   };
 
@@ -812,37 +974,415 @@ export default function App() {
     }
   };
 
-  const handleAddComment = (recipeId: string, comment: any) => {
-    // If it's a built-in or custom recipe, update comment list
-    setCustomRecipes((prev) =>
-      prev.map((r) =>
-        r.id === recipeId ? { ...r, comments: [comment, ...r.comments] } : r
-      )
-    );
+  const handleAddComment = (recipeId: string, comment: RecipeComment) => {
+    // Comments live in a dedicated map so both built-in and custom posts persist.
+    setPostComments((prev) => ({
+      ...prev,
+      [recipeId]: [comment, ...(prev[recipeId] ?? [])],
+    }));
     if (selectedRecipeForDetail?.id === recipeId) {
       setSelectedRecipeForDetail((prev) =>
         prev ? { ...prev, comments: [comment, ...prev.comments] } : null
       );
     }
+    if (communityPost?.id === recipeId) {
+      setCommunityPost((prev) => (prev ? { ...prev, comments: [comment, ...prev.comments] } : null));
+    }
   };
 
+  const handleToggleLike = (recipeId: string) => {
+    setUser((prev) => {
+      const liked = prev.likedRecipeIds ?? [];
+      const exists = liked.includes(recipeId);
+      const updated = exists ? liked.filter((id) => id !== recipeId) : [...liked, recipeId];
+      return { ...prev, likedRecipeIds: updated };
+    });
+  };
+
+  const handleSharePost = (recipe: Recipe) => {
+    const alreadyShared = (user.sharedPosts ?? []).some((p) => p.recipeId === recipe.id);
+    if (alreadyShared) {
+      notify('community', {
+        titleVi: 'Bài đã có trên trang cá nhân',
+        titleEn: 'Already on your page',
+        bodyVi: `"${recipe.title}" đã được chia sẻ trước đó. Mở Trang Cá Nhân để xem.`,
+        bodyEn: `"${recipe.titleEn || recipe.title}" was already shared. Open My Page to view it.`,
+        tone: 'info',
+      });
+      return;
+    }
+    const shared: SharedPost = {
+      id: `share-${Date.now()}`,
+      recipeId: recipe.id,
+      sharedAt: new Date().toISOString(),
+    };
+    setUser((prev) => ({ ...prev, sharedPosts: [shared, ...(prev.sharedPosts ?? [])] }));
+    notify('community', {
+      titleVi: 'Đã chia sẻ về trang cá nhân',
+      titleEn: 'Shared to your page',
+      bodyVi: `"${recipe.title}" đã xuất hiện trên Trang Cá Nhân của bạn.`,
+      bodyEn: `"${recipe.titleEn || recipe.title}" now appears on your page.`,
+      tone: 'success',
+    });
+  };
+
+  const handleUnshare = (sharedId: string) => {
+    setUser((prev) => ({
+      ...prev,
+      sharedPosts: (prev.sharedPosts ?? []).filter((p) => p.id !== sharedId),
+    }));
+  };
+
+  const handleUnhidePost = (recipeId: string) => {
+    setUser((prev) => ({
+      ...prev,
+      hiddenPostIds: (prev.hiddenPostIds ?? []).filter((id) => id !== recipeId),
+    }));
+  };
+
+  const handleHidePost = (recipeId: string) => {
+    const recipe = allRecipes.find((r) => r.id === recipeId);
+    const title = recipe?.title ?? '';
+    const titleEn = recipe?.titleEn || recipe?.title || '';
+    setUser((prev) => {
+      const hidden = prev.hiddenPostIds ?? [];
+      if (hidden.includes(recipeId)) return prev;
+      return { ...prev, hiddenPostIds: [...hidden, recipeId] };
+    });
+    notify(
+      'community',
+      {
+        titleVi: 'Đã ẩn bài viết',
+        titleEn: 'Post hidden',
+        bodyVi: title ? `"${title}" sẽ không hiện với bạn nữa.` : 'Bài viết sẽ không hiện với bạn nữa.',
+        bodyEn: titleEn ? `"${titleEn}" will no longer appear for you.` : 'This post will no longer appear for you.',
+        tone: 'info',
+        action: { labelVi: 'Hoàn tác', labelEn: 'Undo', onClick: () => handleUnhidePost(recipeId) },
+      },
+      true
+    );
+  };
+
+  const handleReportPost = (recipe: Recipe, reason: string, note: string) => {
+    const report: PostReport = {
+      id: `report-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      recipeId: recipe.id,
+      recipeTitle: recipe.title,
+      reason,
+      note: note || undefined,
+      reporterName: user.name,
+      createdAt: new Date().toISOString(),
+      status: 'pending',
+    };
+    setPostReports((prev) => [report, ...prev]);
+    setReportPost(null);
+    notify('community', {
+      titleVi: 'Đã gửi báo cáo',
+      titleEn: 'Report submitted',
+      bodyVi: `Cảm ơn bạn. Báo cáo về "${recipe.title}" đã được ghi nhận và sẽ được xem xét.`,
+      bodyEn: `Thank you. Your report about "${recipe.titleEn || recipe.title}" was recorded and will be reviewed.`,
+      tone: 'success',
+    });
+  };
+
+  // Cổng tài khoản: khách xem được danh sách nhưng hành động cần hồ sơ thì đòi đăng nhập.
+  const requireAuth = (vi: string, en: string): boolean => {
+    if (authed) return true;
+    setGatePrompt({ vi, en });
+    return false;
+  };
+  const openLogin = () => {
+    setGatePrompt(null);
+    setIsOpenAuth(false);
+    setAuthIntent('default');
+    setAuthScreen('login');
+  };
+  const openRegister = () => {
+    setGatePrompt(null);
+    setIsOpenAuth(false);
+    setAuthIntent('default');
+    setAuthScreen('register');
+  };
+  const openAccount = () => {
+    if (authed) setIsOpenAuth(true);
+    else openLogin();
+  };
+  const selectTab = (tab: string) => {
+    const guestGate: Record<string, [string, string]> = {
+      profile: [
+        'Trang cá nhân lưu món yêu thích, XP và hồ sơ sức khỏe của riêng bạn. Đăng nhập để mở trang này.',
+        'Your personal page holds your favorites, XP and health profile. Sign in to open it.',
+      ],
+      'my-recipes': [
+        'Sổ tay công thức là dữ liệu cá nhân. Đăng nhập để xem và quản lý món của bạn.',
+        'Your recipe vault is personal data. Sign in to view and manage your dishes.',
+      ],
+      challenges: [
+        'Thử thách và bảng xếp hạng gắn với XP của từng tài khoản. Đăng nhập để tham gia.',
+        'Challenges and the leaderboard are tied to each account’s XP. Sign in to join.',
+      ],
+    };
+    if (!authed && guestGate[tab]) {
+      const [vi, en] = guestGate[tab];
+      requireAuth(vi, en);
+      return;
+    }
+    setCurrentTab(tab);
+  };
+  const openRecipeDetail = (recipe: Recipe) => {
+    if (requireAuth(
+      'Đăng nhập để xem chi tiết công thức, nguyên liệu và các bước nấu.',
+      'Sign in to view the full recipe, ingredients and cooking steps.'
+    )) setSelectedRecipeForDetail(recipe);
+  };
+  const startCooking = (recipe: Recipe) => {
+    if (requireAuth(
+      'Đăng nhập để bật chế độ nấu từng bước và lưu tiến độ món ăn.',
+      'Sign in to start step-by-step cooking mode and save your progress.'
+    )) setSelectedRecipeForCooking(recipe);
+  };
+  const openPreviewPost = (recipe: Recipe) => {
+    if (requireAuth(
+      'Đăng nhập để xem toàn bộ bài viết và bình luận cộng đồng.',
+      'Sign in to view the full post and community comments.'
+    )) setPreviewPost(recipe);
+  };
+  const toggleFavorite = (recipeId: string) => {
+    if (requireAuth(
+      'Đăng nhập để lưu món yêu thích vào hồ sơ của bạn.',
+      'Sign in to save favorites to your profile.'
+    )) handleToggleFavorite(recipeId);
+  };
+  const toggleDownload = (recipeOrId: Recipe | string) => {
+    if (requireAuth(
+      'Đăng nhập để tải công thức xem ngoại tuyến.',
+      'Sign in to download recipes for offline viewing.'
+    )) handleToggleDownloadOffline(recipeOrId);
+  };
+  const openCreateRecipe = () => {
+    if (requireAuth(
+      'Đăng nhập để đăng món ngon của bạn lên cộng đồng.',
+      'Sign in to publish your dish to the community.'
+    )) setIsOpenCreateRecipe(true);
+  };
+  const openCase = () => {
+    if (requireAuth(
+      'Đăng nhập để mở rương món ngon và nhận thưởng XP.',
+      'Sign in to open the dish case and earn XP rewards.'
+    )) setIsOpenCaseOpening(true);
+  };
+
+  const handleAuthenticated = (newUser: User) => {
+    setUser(newUser);
+    saveAuthSession(true);
+    setAuthed(true);
+    setAuthIntent('default');
+    setAuthScreen(null);
+    setGatePrompt(null);
+    setIsOpenAuth(false);
+    const hasAdminPowers = newUser.role === 'super_admin' || newUser.role === 'admin';
+    setCurrentTab(hasAdminPowers ? 'admin' : 'discover');
+  };
+
+  const handleSwitchAccount = () => {
+    saveAuthSession(false);
+    setUser(GUEST_USER);
+    setIsOpenAuth(false);
+    setAuthIntent('default');
+    setAuthed(false);
+    setAuthScreen('login');
+  };
+
+  const handleSignOut = () => {
+    saveAuthSession(false);
+    setUser(GUEST_USER);
+    setIsOpenAuth(false);
+    setAuthIntent('default');
+    setAuthed(false);
+    setAuthScreen(null);
+    setCurrentTab('discover');
+  };
+
+  // Hồ sơ (tên, mô tả, ảnh) đổi ở đâu cũng đồng bộ tên vào danh bạ hệ thống,
+  // để trang Admin và các lần đăng nhập sau thấy đúng tên mới.
+  const handleUpdateUser = (next: User) => {
+    setUser(next);
+    setSystemUsers((prev) =>
+      prev.map((su) =>
+        su.email.toLowerCase() === next.email.toLowerCase() ? { ...su, name: next.name } : su
+      )
+    );
+  };
+
+  // Bạn bè và trang cá nhân công khai: lưu cục bộ theo từng tài khoản.
+  const people = useMemo(
+    () => buildPeopleDirectory(allRecipes, systemUsers, leaderboard, user),
+    [allRecipes, systemUsers, leaderboard, user]
+  );
+  const selfKey = userKey(user);
+
+  useEffect(() => {
+    if (!authed || user.provider === 'guest') {
+      setFriendState(emptyFriendState());
+      return;
+    }
+    setFriendState(loadFriendState(user.email, people));
+  }, [authed, user.email, user.provider, people]);
+
+  useEffect(() => {
+    if (authed && user.provider !== 'guest') saveFriendState(user.email, friendState);
+  }, [friendState, authed, user.email, user.provider]);
+
+  // Danh sách tải ngoại tuyến đổi theo tài khoản đang đăng nhập; khách thì danh sách trống.
+  useEffect(() => {
+    setDownloadedRecipeIds(loadOfflineDownloads(user));
+  }, [authed, user.email, user.provider]);
+
+  // Ghi nhớ tab đang mở cho lần tải lại trang.
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_TAB_KEY, currentTab);
+    } catch {
+      // Hết hạn mức bộ nhớ: lần sau mở lại từ Khám Phá.
+    }
+  }, [currentTab]);
+
+  const publicPerson = publicPersonKey ? (people.get(publicPersonKey) ?? null) : null;
+  const publicPersonRecipes = useMemo(
+    () =>
+      publicPersonKey
+        ? allRecipes.filter((r) => !r.isPrivate && authorKey(r.author) === publicPersonKey)
+        : [],
+    [allRecipes, publicPersonKey]
+  );
+
+  const openPublicProfile = (key: string) => {
+    if (key === selfKey) {
+      setCurrentTab('profile');
+      return;
+    }
+    setPublicPersonKey(key);
+  };
+  const handleOpenAuthor = (author: Recipe['author']) => openPublicProfile(authorKey(author));
+  const handleOpenLeaderboardPerson = (entry: LeaderboardUser) => openPublicProfile(nameKey(entry.name));
+
+  const handleSendFriendRequest = (person: PublicPerson) => {
+    if (!requireAuth('Đăng nhập để gửi lời mời kết bạn.', 'Sign in to send friend requests.')) return;
+    setFriendState((prev) => sendFriendRequest(prev, person));
+    notify(
+      'community',
+      {
+        titleVi: 'Đã gửi lời mời kết bạn',
+        titleEn: 'Friend request sent',
+        bodyVi: `Lời mời đã gửi tới ${person.name}.`,
+        bodyEn: `Your request to ${person.name} is on its way.`,
+        tone: 'success',
+      },
+      true
+    );
+  };
+  const handleAcceptFriend = (request: FriendRequest) => {
+    setFriendState((prev) => acceptFriendRequest(prev, request.id));
+    notify(
+      'community',
+      {
+        titleVi: 'Đã kết bạn',
+        titleEn: 'You are now friends',
+        bodyVi: `Bạn và ${request.name} đã thành bạn bè.`,
+        bodyEn: `You and ${request.name} are now friends.`,
+        tone: 'success',
+      },
+      true
+    );
+  };
+  const handleDeclineFriend = (request: FriendRequest) => {
+    setFriendState((prev) => declineFriendRequest(prev, request.id));
+  };
+  const handleCancelFriend = (request: FriendRequest) => {
+    setFriendState((prev) => cancelFriendRequest(prev, request.id));
+  };
+  const handleRemoveFriend = (key: string) => {
+    const name = friendState.friends.find((f) => f.key === key)?.name ?? '';
+    setFriendState((prev) => removeFriend(prev, key));
+    notify(
+      'community',
+      {
+        titleVi: 'Đã hủy kết bạn',
+        titleEn: 'Friend removed',
+        bodyVi: name ? `Bạn đã hủy kết bạn với ${name}.` : 'Đã hủy kết bạn.',
+        bodyEn: name ? `You unfriended ${name}.` : 'Friend removed.',
+        tone: 'warning',
+      },
+      true
+    );
+  };
+
+  const openCommunityPost = (recipe: Recipe, focusComments = false) => {
+    if (!requireAuth(
+      'Đăng nhập để xem toàn bộ bài viết, bình luận và tương tác cộng đồng.',
+      'Sign in to view the full post, comments and community interactions.'
+    )) return;
+    setPreviewPost(null);
+    setPostFocusComments(focusComments);
+    setCommunityPost(recipe);
+  };
+
+  // Trang đăng nhập / đăng ký riêng: chỉ mở khi người dùng bấm nút, không chặn lúc mới vào.
+  if (authScreen !== null) {
+    return (
+      <React.Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-stone-100 dark:bg-stone-950">
+            <UtensilsCrossed className="w-10 h-10 text-amber-600 animate-pulse" />
+          </div>
+        }
+      >
+        <LoginView
+          language={language}
+          onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
+          theme={theme}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onAuthenticated={handleAuthenticated}
+          onOpenPrivacy={() => setIsOpenPolicy(true)}
+          initialRecovery={authIntent === 'recovery'}
+          onRecoveryHandled={() => setAuthIntent('default')}
+          initialTab={authScreen}
+          onBack={() => { setAuthScreen(null); setAuthIntent('default'); }}
+        />
+        {isOpenPolicy && <PrivacyPolicyModal language={language} onClose={() => setIsOpenPolicy(false)} />}
+        <PwaUpdatePrompt language={language} />
+      </React.Suspense>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col font-sans transition-colors lg:pb-0 pb-20">
-      {/* Top Bar Header */}
-      <Header
-        currentTab={currentTab}
-        onSelectTab={setCurrentTab}
-        user={user}
-        onOpenAuth={() => setIsOpenAuth(true)}
-        onOpenSettings={() => setIsOpenSettings(true)}
-        onOpenCreateRecipe={() => setIsOpenCreateRecipe(true)}
-        isAdmin={hasAdminAccess}
-        isOffline={isOffline}
-        language={language}
-        onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
-        theme={theme}
-        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-      />
+    <div className="min-h-screen bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col font-sans transition-colors">
+      {/* Header + dải nhắc khách ghim chung một khối sticky: cuộn lên/xuống
+          đều luôn thấy lời nhắc đăng nhập ngay dưới thanh điều hướng. */}
+      <div className="sticky top-0 z-40">
+        <Header
+          currentTab={currentTab}
+          onSelectTab={selectTab}
+          user={user}
+          authed={authed}
+          onOpenAuth={openAccount}
+          onOpenLogin={openLogin}
+          onOpenRegister={openRegister}
+          onOpenSettings={() => setIsOpenSettings(true)}
+          onOpenCreateRecipe={openCreateRecipe}
+          isAdmin={hasAdminAccess}
+          isOffline={isOffline}
+          language={language}
+          onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
+          theme={theme}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        />
+
+        {/* Dải nhắc đăng nhập cho khách: ngay dưới header, kèm nút Đăng nhập / Đăng ký */}
+        {!authed && (
+          <GuestBanner language={language} onOpenLogin={openLogin} onOpenRegister={openRegister} />
+        )}
+      </div>
 
       {/* Main Container Content */}
       <main className="flex-1 max-w-7xl 2xl:max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -884,14 +1424,15 @@ export default function App() {
 
                   <div className="mt-5 flex flex-wrap items-center gap-3">
                     <button
-                      onClick={() => setCurrentTab('daily-menu')}
+                      onClick={openCase}
                       className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
                     >
+                      <Sparkles className="w-4 h-4" />
                       <span>{t.dailyMenuTitle}</span>
                     </button>
 
                     <button
-                      onClick={() => setCurrentTab('my-recipes')}
+                      onClick={() => selectTab('my-recipes')}
                       className="px-4 py-2.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs sm:text-sm font-semibold backdrop-blur-md transition-all border border-white/20 flex items-center gap-2"
                     >
                       <span>{language === 'vi' ? 'Sổ Tay Công Thức' : 'My Recipes'}</span>
@@ -925,6 +1466,7 @@ export default function App() {
                 recipes={publicRecipes}
                 onFilteredResults={setFilteredRecipes}
                 language={language}
+                canDownloadOffline={authed}
               />
             </div>
 
@@ -937,10 +1479,10 @@ export default function App() {
                     recipe={recipe}
                     isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
                     isDownloaded={downloadedRecipeIds.includes(recipe.id)}
-                    onToggleFavorite={handleToggleFavorite}
-                    onToggleDownload={handleToggleDownloadOffline}
-                    onSelectRecipe={setSelectedRecipeForDetail}
-                    onStartCooking={setSelectedRecipeForCooking}
+                    onToggleFavorite={toggleFavorite}
+                    onToggleDownload={toggleDownload}
+                    onSelectRecipe={openRecipeDetail}
+                    onStartCooking={startCooking}
                     language={language}
                   />
                 ))}
@@ -965,17 +1507,18 @@ export default function App() {
             <div className="animate-in fade-in slide-in-from-bottom-3 duration-300">
               <MyRecipeVault
                 user={user}
-                customRecipes={customRecipes}
+                isAdmin={hasAdminAccess}
+                customRecipes={ownedCustomRecipes}
                 allRecipes={allRecipes}
                 downloadedRecipeIds={downloadedRecipeIds}
                 favoriteRecipeIds={user.favoriteRecipeIds}
-                onOpenCreateRecipe={() => setIsOpenCreateRecipe(true)}
+                onOpenCreateRecipe={openCreateRecipe}
                 onTogglePrivacy={handleToggleRecipePrivacy}
                 onDeleteRecipe={handleDeleteCustomRecipe}
-                onToggleFavorite={handleToggleFavorite}
-                onToggleDownload={handleToggleDownloadOffline}
-                onSelectRecipe={setSelectedRecipeForDetail}
-                onStartCooking={setSelectedRecipeForCooking}
+                onToggleFavorite={toggleFavorite}
+                onToggleDownload={toggleDownload}
+                onSelectRecipe={openRecipeDetail}
+                onStartCooking={startCooking}
                 language={language}
               />
             </div>
@@ -988,8 +1531,8 @@ export default function App() {
                 plan={mealPlan}
                 recipes={allRecipes}
                 onUpdatePlan={setMealPlan}
-                onSelectRecipe={setSelectedRecipeForDetail}
-                onStartCooking={setSelectedRecipeForCooking}
+                onSelectRecipe={openRecipeDetail}
+                onStartCooking={startCooking}
                 onAddIngredientsToShopping={handleAddAllIngredientsToShopping}
                 targetDailyCalories={user.healthProfile.targetDailyCalories}
                 userBmi={user.healthProfile.bmi}
@@ -1009,13 +1552,14 @@ export default function App() {
                 }
                 recipes={allRecipes}
                 onApplyMealCombo={handleApplyWeightLossCombo}
-                onSelectRecipe={setSelectedRecipeForDetail}
-                onStartCooking={setSelectedRecipeForCooking}
+                onSelectRecipe={openRecipeDetail}
+                onStartCooking={startCooking}
                 onAddIngredientsToShopping={handleAddAllIngredientsToShopping}
                 onAddXP={handleAddXP}
                 language={language}
                 portionPreset={prefs.portionPreset}
                 calorieWarnPercent={prefs.calorieWarnPercent}
+                onOpenPrivacy={() => setIsOpenPolicy(true)}
               />
             </div>
           )}
@@ -1040,11 +1584,54 @@ export default function App() {
               <CommunityFeed
                 recipes={allRecipes}
                 user={user}
-                onOpenCreateRecipe={() => setIsOpenCreateRecipe(true)}
-                onSelectRecipe={setSelectedRecipeForDetail}
-                onStartCooking={setSelectedRecipeForCooking}
-                onToggleFavorite={handleToggleFavorite}
+                downloadedRecipeIds={downloadedRecipeIds}
+                onOpenCreateRecipe={openCreateRecipe}
+                onToggleFavorite={toggleFavorite}
+                onToggleLike={handleToggleLike}
+                onToggleDownload={toggleDownload}
+                onShare={handleSharePost}
+                onOpenPost={(r) => openCommunityPost(r, false)}
+                onOpenComments={(r) => openCommunityPost(r, true)}
+                onPreviewPost={openPreviewPost}
+                onHide={handleHidePost}
+                onUnhide={handleUnhidePost}
+                onReport={(r) => setReportPost(r)}
+                onOpenAuthor={handleOpenAuthor}
                 language={language}
+              />
+            </div>
+          )}
+
+          {/* TAB 5b: PERSONAL PAGE (shares, my recipes, favorites) */}
+          {currentTab === 'profile' && (
+            <div className="animate-in fade-in slide-in-from-bottom-3 duration-300">
+              <ProfileView
+                user={user}
+                recipes={allRecipes}
+                language={language}
+                downloadedRecipeIds={downloadedRecipeIds}
+                onUpdateUser={handleUpdateUser}
+                onToggleLike={handleToggleLike}
+                onToggleFavorite={toggleFavorite}
+                onToggleDownload={toggleDownload}
+                onShare={handleSharePost}
+                onOpenPost={(r) => openCommunityPost(r, false)}
+                onOpenComments={(r) => openCommunityPost(r, true)}
+                onPreviewPost={openPreviewPost}
+                onHide={handleHidePost}
+                onReport={(r) => setReportPost(r)}
+                onUnshare={handleUnshare}
+                onSelectRecipe={openRecipeDetail}
+                onStartCooking={startCooking}
+                onOpenCreateRecipe={openCreateRecipe}
+                onGoCommunity={() => setCurrentTab('community')}
+                friends={friendState}
+                onAcceptFriend={handleAcceptFriend}
+                onDeclineFriend={handleDeclineFriend}
+                onCancelFriend={handleCancelFriend}
+                onRemoveFriend={handleRemoveFriend}
+                onOpenPerson={openPublicProfile}
+                onOpenAuthor={handleOpenAuthor}
               />
             </div>
           )}
@@ -1059,6 +1646,7 @@ export default function App() {
                 leaderboard={leaderboard}
                 submissions={submissions}
                 onClaimChallenge={handleClaimChallenge}
+                onOpenPerson={handleOpenLeaderboardPerson}
                 language={language}
               />
             </div>
@@ -1080,8 +1668,8 @@ export default function App() {
                   onApproveSubmission={handleApproveSubmission}
                   onRejectSubmission={handleRejectSubmission}
                   onDeleteRecipe={handleDeleteRecipe}
-                  onOpenCreateRecipe={() => setIsOpenCreateRecipe(true)}
-                  onSelectRecipeForDetail={setSelectedRecipeForDetail}
+                  onOpenCreateRecipe={openCreateRecipe}
+                  onSelectRecipeForDetail={openRecipeDetail}
                   onRewardUserXP={handleRewardUserXP}
                   onExitAdmin={handleExitAdminView}
                   language={language}
@@ -1097,7 +1685,7 @@ export default function App() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setIsOpenAuth(true)}
+                    onClick={openLogin}
                     className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md transition-all"
                   >
                     Đăng Nhập Tài Khoản Quản Trị
@@ -1109,8 +1697,8 @@ export default function App() {
         </React.Suspense>
       </main>
 
-      {/* Footer */}
-      <footer className="mt-16 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 py-8 text-xs text-stone-500 dark:text-stone-400">
+      {/* Chừa chỗ cho thanh tab dưới bằng padding của chính footer để nền footer liền một mạch. */}
+      <footer className="mt-16 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 pt-8 pb-24 lg:pb-8 text-xs text-stone-500 dark:text-stone-400">
         <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold text-xs">
@@ -1143,26 +1731,58 @@ export default function App() {
             >
               {language === 'vi' ? 'Chính sách riêng tư' : 'Privacy policy'}
             </button>
-            <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>
-            <button
-              onClick={() => {
-                if (hasAdminAccess) {
-                  setCurrentTab('admin');
-                } else {
-                  setIsOpenAuth(true);
-                }
-              }}
-              className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors font-medium"
-              title="Bảng Quản Trị Hệ Thống"
-            >
-              {isSuperAdmin ? 'Super Admin' : isAdminSmall ? 'Admin Nhỏ' : (language === 'vi' ? 'Quản Trị' : 'Admin Portal')}
-            </button>
+            {hasAdminAccess && (
+              <>
+                <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>
+                <button
+                  onClick={() => setCurrentTab('admin')}
+                  className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors font-medium"
+                  title="Bảng Quản Trị Hệ Thống"
+                >
+                  {isSuperAdmin ? 'Super Admin' : 'Admin Nhỏ'}
+                </button>
+              </>
+            )}
           </div>
         </div>
+        <p className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 mt-4 text-[11px] text-stone-400 dark:text-stone-500">
+          {language === 'vi' ? 'Chủ quản: ' : 'Controller: '}
+          <span className="font-semibold text-stone-600 dark:text-stone-300">{LEGAL_OWNER}</span>
+          <span className="mx-1.5" aria-hidden="true">·</span>
+          {language === 'vi' ? 'Đầu mối dữ liệu: ' : 'Data contact: '}
+          <a href={`mailto:${PRIVACY_CONTACT}`} className="underline underline-offset-2 hover:text-emerald-700 dark:hover:text-emerald-400">
+            {PRIVACY_CONTACT}
+          </a>
+        </p>
       </footer>
 
       {/* MODALS */}
       <React.Suspense fallback={<ModalFallback />}>
+        {/* 0. Public profile of another cook */}
+        {publicPerson && (
+          <PublicProfileModal
+            person={publicPerson}
+            recipes={publicPersonRecipes}
+            language={language}
+            status={friendStatusFor(friendState, publicPerson.key, selfKey)}
+            onClose={() => setPublicPersonKey(null)}
+            onSendRequest={() => handleSendFriendRequest(publicPerson)}
+            onCancelRequest={() => {
+              const request = friendState.outgoing.find((r) => r.key === publicPerson.key);
+              if (request) handleCancelFriend(request);
+            }}
+            onAcceptRequest={() => {
+              const request = friendState.incoming.find((r) => r.key === publicPerson.key);
+              if (request) handleAcceptFriend(request);
+            }}
+            onDeclineRequest={() => {
+              const request = friendState.incoming.find((r) => r.key === publicPerson.key);
+              if (request) handleDeclineFriend(request);
+            }}
+            onRemoveFriend={() => handleRemoveFriend(publicPerson.key)}
+            onOpenRecipe={openRecipeDetail}
+          />
+        )}
         {/* 1. Recipe Detail & Video Modal */}
         {selectedRecipeForDetail && (
           <RecipeDetailModal
@@ -1170,8 +1790,8 @@ export default function App() {
             onClose={() => setSelectedRecipeForDetail(null)}
             isFavorite={user.favoriteRecipeIds.includes(selectedRecipeForDetail.id)}
             isDownloaded={downloadedRecipeIds.includes(selectedRecipeForDetail.id)}
-            onToggleFavorite={handleToggleFavorite}
-            onToggleDownload={handleToggleDownloadOffline}
+            onToggleFavorite={toggleFavorite}
+            onToggleDownload={toggleDownload}
             onStartCooking={(r) => {
               setSelectedRecipeForDetail(null);
               setSelectedRecipeForCooking(r);
@@ -1208,7 +1828,7 @@ export default function App() {
             recipe={recipeForVerification}
             user={user}
             onClose={() => setRecipeForVerification(null)}
-            onApproved={handleApprovedVerification}
+            onSubmitted={handleSubmitVerification}
             language={language}
           />
         )}
@@ -1224,20 +1844,35 @@ export default function App() {
           />
         )}
 
-        {/* 5. Auth & User Profile Modal */}
-        {isOpenAuth && (
+        {/* 4b. Cổng đòi đăng nhập khi khách bấm hành động cần tài khoản */}
+        {gatePrompt && !authed && (
+          <AuthRequiredModal
+            language={language}
+            messageVi={gatePrompt.vi}
+            messageEn={gatePrompt.en}
+            onClose={() => setGatePrompt(null)}
+            onOpenLogin={openLogin}
+            onOpenRegister={openRegister}
+          />
+        )}
+
+        {/* 5. Account / session manager (full login lives on the login page) */}
+        {authed && isOpenAuth && (
           <AuthModal
             user={user}
             onClose={() => {
               setIsOpenAuth(false);
               setAuthIntent('default');
             }}
-            onUpdateUser={setUser}
+            onUpdateUser={handleUpdateUser}
             onNavigateToAdmin={() => setCurrentTab('admin')}
+            onOpenProfile={() => {
+              setIsOpenAuth(false);
+              setCurrentTab('profile');
+            }}
+            onSwitchAccount={handleSwitchAccount}
+            onSignOut={handleSignOut}
             language={language}
-            onOpenPrivacy={() => setIsOpenPolicy(true)}
-            initialRecovery={authIntent === 'recovery'}
-            onRecoveryHandled={() => setAuthIntent('default')}
           />
         )}
 
@@ -1255,20 +1890,17 @@ export default function App() {
             onUpdatePrefs={setPrefs}
             recipes={allRecipes}
             downloadedCount={downloadedRecipeIds.length}
+            canDownloadOffline={authed}
             onMarkDownloaded={(ids) => {
               setDownloadedRecipeIds((prev) => {
                 const merged = Array.from(new Set([...prev, ...ids]));
-                try {
-                  localStorage.setItem('bepviet_downloaded_recipes', JSON.stringify(merged));
-                } catch (error) {
-                  console.error('Failed to store downloaded recipes', error);
-                }
+                saveOfflineDownloads(user, merged);
                 return merged;
               });
             }}
             onOpenAuth={() => {
               setIsOpenSettings(false);
-              setIsOpenAuth(true);
+              openAccount();
             }}
             onOpenPrivacy={() => setIsOpenPolicy(true)}
           />
@@ -1276,6 +1908,71 @@ export default function App() {
 
         {isOpenPolicy && (
           <PrivacyPolicyModal language={language} onClose={() => setIsOpenPolicy(false)} />
+        )}
+
+        {/* 7. Lucky dish case - quay rương chọn món kiểu CS:GO */}
+        {isOpenCaseOpening && (
+          <CaseOpeningModal
+            recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
+            language={language}
+            onClose={() => setIsOpenCaseOpening(false)}
+            onSelectRecipe={(recipe) => {
+              setIsOpenCaseOpening(false);
+              setSelectedRecipeForDetail(recipe);
+            }}
+            onStartCooking={(recipe) => {
+              setIsOpenCaseOpening(false);
+              setSelectedRecipeForCooking(recipe);
+            }}
+            onOpenDailyMenu={() => {
+              setIsOpenCaseOpening(false);
+              setCurrentTab('daily-menu');
+            }}
+          />
+        )}
+
+        {/* 8. Community post: quick preview (long-press) */}
+        {previewPost && (
+          <PostPreviewModal
+            recipe={previewPost}
+            language={language}
+            isLiked={(user.likedRecipeIds ?? []).includes(previewPost.id)}
+            onClose={() => setPreviewPost(null)}
+            onToggleLike={handleToggleLike}
+            onShare={handleSharePost}
+            onOpenFull={(r) => openCommunityPost(r, false)}
+          />
+        )}
+
+        {/* 9. Community post: full view with comments, like, share */}
+        {communityPost && (
+          <PostDetailModal
+            recipe={communityPost}
+            user={user}
+            language={language}
+            isLiked={(user.likedRecipeIds ?? []).includes(communityPost.id)}
+            isFavorite={user.favoriteRecipeIds.includes(communityPost.id)}
+            focusComments={postFocusComments}
+            onClose={() => setCommunityPost(null)}
+            onToggleLike={handleToggleLike}
+            onToggleFavorite={toggleFavorite}
+            onShare={handleSharePost}
+            onAddComment={handleAddComment}
+            onOpenRecipe={(r) => {
+              setCommunityPost(null);
+              setSelectedRecipeForDetail(r);
+            }}
+          />
+        )}
+
+        {/* 10. Community post: report to moderation queue */}
+        {reportPost && (
+          <ReportPostModal
+            recipe={reportPost}
+            language={language}
+            onClose={() => setReportPost(null)}
+            onSubmit={(reason, note) => handleReportPost(reportPost, reason, note)}
+          />
         )}
       </React.Suspense>
 
@@ -1301,6 +1998,18 @@ export default function App() {
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold leading-snug">{notice.title}</p>
                 <p className="mt-0.5 text-[11px] leading-snug text-stone-300 dark:text-stone-600">{notice.body}</p>
+                {notice.action && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      notice.action?.onClick();
+                      setNotices((prev) => prev.filter((item) => item.id !== notice.id));
+                    }}
+                    className="mt-2 px-3 py-1 rounded-lg bg-white/15 dark:bg-stone-900/15 hover:bg-white/25 dark:hover:bg-stone-900/25 text-[11px] font-extrabold uppercase tracking-wide transition-colors"
+                  >
+                    {notice.action.label}
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -1314,6 +2023,8 @@ export default function App() {
           );
         })}
       </div>
+
+      <PwaUpdatePrompt language={language} />
     </div>
   );
 }

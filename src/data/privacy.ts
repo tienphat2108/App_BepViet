@@ -1,14 +1,9 @@
-export const PRIVACY_VERSION = '2026-11-10';
-export const PRIVACY_UPDATED = '10/11/2026';
+import { HOSTING_REGION, LEGAL_OWNER, PRIVACY_CONTACT } from './legal';
 
-const env = import.meta.env;
+export { HOSTING_REGION, LEGAL_OWNER, PRIVACY_CONTACT };
 
-// Đổi tên chủ quản và hộp thư đầu mối bằng biến môi trường khi build,
-// hoặc sửa trực tiếp các giá trị dự phòng dưới đây trước khi công bố chính thức.
-export const LEGAL_OWNER = (env.VITE_LEGAL_OWNER as string | undefined)?.trim() || 'Bếp Việt';
-export const PRIVACY_CONTACT = (env.VITE_PRIVACY_CONTACT as string | undefined)?.trim() || 'hotro@bepviet.vn';
-export const HOSTING_REGION =
-  (env.VITE_SUPABASE_REGION as string | undefined)?.trim() || 'Singapore (ap-southeast-1)';
+export const PRIVACY_VERSION = '2026-11-16.2';
+export const PRIVACY_UPDATED = '16/11/2026';
 
 export const CONSENT_STORAGE_KEY = 'bepviet_consent_v1';
 
@@ -43,6 +38,14 @@ export function saveConsent(): ConsentRecord {
   return record;
 }
 
+export function clearConsent(): void {
+  try {
+    localStorage.removeItem(CONSENT_STORAGE_KEY);
+  } catch {
+    // Không chặn đăng xuất nếu trình duyệt khóa bộ nhớ.
+  }
+}
+
 export interface PolicySection {
   id: string;
   titleVi: string;
@@ -52,10 +55,11 @@ export interface PolicySection {
 }
 
 const LOCAL_KEYS =
-  'bepviet_user_v1, bepviet_system_users_v1 (chỉ bản demo cục bộ), bepviet_custom_recipes_v1, ' +
-  'bepviet_world_recipes_v1, bepviet_dish_sync_v1, bepviet_downloaded_recipes, bepviet_meal_plan_v1, ' +
-  'bepviet_shopping_list_v1, bepviet_reminders_v1, bepviet_food_log_v1, bepviet_food_catalog_v1, ' +
-  'bepviet_lang_v1, bepviet_theme_v1, bepviet_prefs_v1, bepviet_submissions_v1, bepviet_cloud_meta_v1, ' +
+  'bepviet_user_v1, bepviet_system_users_v1 (chỉ bản demo cục bộ), bepviet_system_users_version_v1 (chỉ bản demo cục bộ), ' +
+  'bepviet_auth_session_v1, bepviet_custom_recipes_v1, bepviet_world_recipes_v1, bepviet_dish_sync_v1, ' +
+  'bepviet_downloaded_recipes, bepviet_meal_plan_v1, bepviet_shopping_list_v1, bepviet_reminders_v1, ' +
+  'bepviet_food_log_v1, bepviet_food_catalog_v1, bepviet_lang_v1, bepviet_theme_v1, bepviet_prefs_v1, ' +
+  'bepviet_submissions_v1, bepviet_post_comments_v1, bepviet_post_reports_v1, bepviet_cloud_meta_v1, ' +
   'bepviet_consent_v1';
 
 export const PRIVACY_SECTIONS: PolicySection[] = [
@@ -81,16 +85,20 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     bodyVi: [
       'Tài khoản: địa chỉ email, tên hiển thị, ảnh đại diện (nếu bạn chọn), thời điểm và phiên bản nội dung đồng ý. Mật khẩu do Supabase Auth băm một chiều; ứng dụng không đọc được mật khẩu.',
       'Hồ sơ sức khỏe do bạn tự nhập: giới tính, tuổi, chiều cao, cân nặng, mức vận động, mục tiêu cân nặng và mục tiêu calo/macro. Đây là dữ liệu sức khỏe và chỉ được đồng bộ khi bạn tích ô đồng ý.',
+      'Phân loại dữ liệu: email, tên hiển thị, ảnh đại diện, nhật ký ăn uống và dữ liệu đồng bộ là dữ liệu cá nhân cơ bản; hồ sơ sức khỏe là dữ liệu cá nhân nhạy cảm. Ứng dụng không thu thập dữ liệu theo dõi hành vi trực tuyến.',
       'Dữ liệu sử dụng: nhật ký ăn uống và calo, thực đơn hằng ngày, danh sách đi chợ, giờ nhắc bữa ăn, công thức tự tạo, danh sách món tải ngoại tuyến, chuỗi ngày nấu và điểm XP.',
       `Bộ nhớ cục bộ trên thiết bị: các khóa ${LOCAL_KEYS}, cùng phiên đăng nhập do Supabase lưu dưới khóa sb-<mã dự án>-auth-token.`,
       'Không thu thập vị trí, danh bạ, dữ liệu sinh trắc học, lịch sử duyệt web hay số điện thoại. Ảnh món ăn bạn chọn để chấm điểm được xử lý ngay trên thiết bị, không gửi lên máy chủ đồng bộ.',
+      'Ảnh món ăn dùng cho tính năng ước tính calo bằng AI chỉ được gửi tới Google Gemini sau khi bạn tích ô đồng ý riêng. Trước khi gửi, ảnh được thu nhỏ và gỡ siêu dữ liệu (vị trí, thiết bị). Ảnh không được lưu trên máy chủ Bếp Việt, không ghi vào nhật ký hay dữ liệu đồng bộ; máy chủ chỉ chuyển tiếp ảnh và trả kết quả về trình duyệt. Chỉ gửi ảnh món ăn - không gửi ảnh có mặt người, giấy tờ hoặc thông tin nhạy cảm khác.',
     ],
     bodyEn: [
       'Account: email address, display name, avatar (if you choose one), consent timestamp and consent version. Passwords are one-way hashed by Supabase Auth; the app cannot read them.',
       'Health profile you enter: sex, age, height, weight, activity level, weight goal and calorie/macro targets. This is health data and is only synced when you tick the consent box.',
+      'Data classification: email, display name, avatar, food log and sync data are basic personal data; the health profile is sensitive personal data. The app collects no online behavioural tracking data.',
       'Usage data: food and calorie log, daily meal plan, shopping list, meal reminder times, custom recipes, offline recipe list, cooking streak and XP.',
       `Local storage on your device: keys ${LOCAL_KEYS}, plus the Supabase session stored under sb-<project-ref>-auth-token.`,
       'We do not collect location, contacts, biometrics, browsing history or phone numbers. Dish photos you pick for scoring are processed on-device and are not sent to the sync server.',
+      'Dish photos used for AI calorie estimates are sent to Google Gemini only after you tick a separate consent box. Before sending, the photo is downscaled and its metadata (location, device) is stripped. The photo is not stored on the Bếp Việt server, not written to the food log or synced data; the server only forwards it and returns the result to your browser. Send food photos only - not photos showing faces, identity documents or other sensitive information.',
     ],
   },
   {
@@ -100,13 +108,15 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     bodyVi: [
       'Xác thực email/mật khẩu và bảo vệ tài khoản của bạn.',
       'Đồng bộ bốn nhóm dữ liệu giữa các thiết bị khi bạn đăng nhập: hồ sơ, thực đơn & đi chợ, nhật ký calo & sức khỏe, công thức tự tạo.',
-      'Tính nhu cầu calo, macro và hiển thị nhật ký dinh dưỡng — các phép tính diễn ra trên thiết bị.',
+      'Tính nhu cầu calo, macro và hiển thị nhật ký dinh dưỡng - các phép tính diễn ra trên thiết bị.',
+      'Ước tính calo từ ảnh món ăn: khi bạn chủ động tích ô đồng ý và bấm phân tích, ảnh được gửi tới Google Gemini để nhận diện món và khẩu phần; kết quả chỉ là ước tính để bạn chỉnh trước khi ghi. Đồng ý chỉ áp dụng cho ảnh và lần phân tích hiện tại; bỏ ảnh hoặc đóng tab là dừng.',
       'Không bán, không cho thuê, không dùng email cho quảng cáo. Ứng dụng không chạy quảng cáo hay công cụ đo lường hành vi.',
     ],
     bodyEn: [
       'Email/password authentication and account protection.',
       'Syncing four data groups across devices after you sign in: profile, meal plan & shopping, calorie & health log, custom recipes.',
-      'Calculating calorie/macro needs and showing your nutrition log — calculations run on-device.',
+      'Calculating calorie/macro needs and showing your nutrition log - calculations run on-device.',
+      'Estimating calories from a dish photo: when you tick the consent box and press analyze, the photo is sent to Google Gemini to identify the dish and portion; the result is only an estimate for you to adjust before logging. Consent applies only to that photo and that analysis; removing the photo or closing the tab stops it.',
       'We do not sell, rent or use your email for advertising. The app runs no ads or behavioral analytics.',
     ],
   },
@@ -152,15 +162,21 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleEn: '6. Third parties and cross-border transfer',
     bodyVi: [
       `Supabase: lưu tài khoản và dữ liệu đồng bộ tại ${HOSTING_REGION}. Dữ liệu tài khoản được chuyển ra ngoài Việt Nam.`,
-      'Google Fonts: tải phông chữ; máy chủ Google nhận địa chỉ IP của trình duyệt. Unsplash: tải ảnh món ăn; máy chủ Unsplash nhận địa chỉ IP. TheMealDB: tải công thức thế giới và nhận địa chỉ IP.',
+      'Netlify: phát hành trang tĩnh và có thể ghi log truy cập (địa chỉ IP) theo vận hành máy chủ; Bếp Việt không dùng log này để theo dõi hành vi.',
+      'Unsplash: tải ảnh món ăn; máy chủ Unsplash nhận địa chỉ IP. TheMealDB: tải công thức thế giới và nhận địa chỉ IP. Phông chữ Fraunces được lưu trên chính trang nên không phát sinh yêu cầu tới máy chủ phông chữ bên ngoài.',
+      'Wikimedia Commons: tải ảnh món ăn và nhận địa chỉ IP; ảnh có thể thuộc giấy phép yêu cầu ghi công tác giả. Mixkit: tải video xem trước và nhận địa chỉ IP.',
       'Open Food Facts: nhận từ khóa tra cứu thực phẩm, không kèm email hay hồ sơ sức khỏe.',
+      'Google Gemini (generativelanguage.googleapis.com): chỉ nhận ảnh món ăn khi bạn tích ô đồng ý riêng cho tính năng ước tính calo; không kèm email, tên hay hồ sơ sức khỏe. Ảnh được xử lý trên hạ tầng Google ngoài Việt Nam theo điều khoản API của Google và không được lưu lại trên máy chủ Bếp Việt.',
       'Không có dịch vụ quảng cáo, không có công cụ phân tích hành vi.',
       'Việc chuyển dữ liệu ra ngoài lãnh thổ Việt Nam thuộc phạm vi Điều 20 Luật 91/2025/QH15; chủ quản chịu trách nhiệm lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới theo quy định trước khi vận hành chính thức.',
     ],
     bodyEn: [
       `Supabase stores account and sync data in ${HOSTING_REGION}. Account data is transferred outside Vietnam.`,
-      'Google Fonts serves fonts; Google receives the browser IP address. Unsplash serves dish images; Unsplash receives the IP address. TheMealDB serves world recipes and receives the IP address.',
+      'Netlify serves the static site and may keep access logs (IP address) as part of server operations; Bếp Việt does not use these logs to track behaviour.',
+      'Unsplash serves dish images; Unsplash receives the IP address. TheMealDB serves world recipes and receives the IP address. Fraunces fonts are bundled with the site, so no request goes to an external font server.',
+      'Wikimedia Commons serves some dish images and receives the IP address; those images may be licensed with an attribution requirement. Mixkit serves preview videos and receives the IP address.',
       'Open Food Facts receives food search keywords only, with no email or health profile attached.',
+      'Google Gemini (generativelanguage.googleapis.com) only receives a dish photo when you tick the dedicated consent box for calorie estimation; no email, name or health profile is attached. The photo is processed on Google infrastructure outside Vietnam under Google API terms and is not retained on the Bếp Việt server.',
       'No advertising services and no behavioral analytics are used.',
       'Transferring data outside Vietnam falls under Article 20 of Law 91/2025/QH15; the controller is responsible for preparing the cross-border transfer impact dossier as required before going live.',
     ],
@@ -172,13 +188,17 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     bodyVi: [
       'Không dùng cookie quảng cáo hay cookie phân tích.',
       'Phiên đăng nhập Supabase được lưu trong localStorage dưới khóa sb-<mã dự án>-auth-token để giữ bạn đăng nhập giữa các lần mở.',
+      'sessionStorage chỉ dùng khóa bepviet_cloud_reload_at để chống tải lại trang liên tục; khóa tự mất khi đóng tab.',
       `Các khóa dữ liệu ứng dụng: ${LOCAL_KEYS}.`,
+      'Ảnh chụp dùng cho phân tích calo chỉ nằm trong bộ nhớ tạm của tab đang mở, không ghi vào localStorage và mất khi đóng hoặc tải lại trang.',
       'Xóa dữ liệu cục bộ bằng Cài đặt → Dữ liệu & Đồng bộ → Xóa dữ liệu theo nhóm.',
     ],
     bodyEn: [
       'No advertising or analytics cookies are used.',
       'The Supabase session is stored in localStorage under sb-<project-ref>-auth-token so you stay signed in between visits.',
+      'sessionStorage only holds bepviet_cloud_reload_at to prevent repeated page reloads; it disappears when the tab closes.',
       `Application data keys: ${LOCAL_KEYS}.`,
+      'A photo used for calorie analysis stays only in the open tab’s temporary memory, is not written to localStorage, and disappears when the tab closes or reloads.',
       'Clear local data via Settings → Data & Sync → Delete data by group.',
     ],
   },
@@ -189,7 +209,7 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     bodyVi: [
       'Được biết, được truy cập và chỉnh sửa: xem hồ sơ trong ứng dụng, sửa trực tiếp hoặc liên hệ đầu mối.',
       'Được xóa: dùng nút xóa tài khoản trong ứng dụng hoặc gửi email.',
-      'Rút đồng ý: đăng xuất để ngừng đồng bộ hoặc xóa tài khoản; việc rút đồng ý không làm mất khả năng dùng các tính năng cục bộ.',
+      'Rút đồng ý: đăng xuất để ngừng đồng bộ và xóa bản ghi đồng ý trên thiết bị; lần đăng nhập sau bạn sẽ được hỏi đồng ý lại. Xóa tài khoản thì xóa luôn dữ liệu trên mây. Việc rút đồng ý không làm mất khả năng dùng các tính năng cục bộ.',
       'Hạn chế xử lý hoặc phản đối: gửi email tới đầu mối dữ liệu.',
       'Khiếu nại: gửi email tới đầu mối; bạn cũng có quyền khiếu nại tới cơ quan quản lý về dữ liệu cá nhân.',
       'Thời hạn phản hồi: xác nhận trong 2 ngày làm việc; cung cấp/xem/chỉnh sửa trong 10 ngày (15 ngày nếu phải qua bên xử lý); rút đồng ý/hạn chế/phản đối trong 15 ngày (20 ngày); xóa trong 20 ngày (30 ngày). Có thể gia hạn một lần theo luật và sẽ thông báo lý do.',
@@ -197,7 +217,7 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     bodyEn: [
       'To know, access and rectify: view your profile in the app, edit it directly or contact the data contact.',
       'To erasure: use the in-app account deletion button or email us.',
-      'To withdraw consent: sign out to stop syncing or delete the account; withdrawal does not remove access to local features.',
+      'To withdraw consent: sign out to stop syncing and clear the consent record on this device; you will be asked to consent again on the next sign-in. Deleting the account also erases cloud data. Withdrawal does not remove access to local features.',
       'To restrict or object: email the data contact.',
       'To complain: email the data contact; you may also complain to the competent personal-data authority.',
       'Response times: acknowledgement within 2 business days; access/rectification within 10 days (15 if through a processor); consent withdrawal/restriction/objection within 15 days (20); erasure within 20 days (30). One extension is allowed by law with a stated reason.',

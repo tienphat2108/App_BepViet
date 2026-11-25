@@ -7,7 +7,7 @@ function parseAmount(raw: string): number | null {
   if (mixed) return Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
   const fraction = text.match(/^(\d+)\/(\d+)$/);
   if (fraction) return Number(fraction[1]) / Number(fraction[2]);
-  const range = text.match(/^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/);
+  const range = text.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/);
   if (range) return (Number(range[1]) + Number(range[2])) / 2;
   const decimal = text.match(/^\d+(?:[.,]\d+)?$/);
   if (decimal) return Number(text.replace(',', '.'));

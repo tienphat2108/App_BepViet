@@ -1,7 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { User, UserRole } from '../types';
 import { loadUser } from './storage';
-import { PRIVACY_VERSION, readConsent, saveConsent } from '../data/privacy';
+import { PRIVACY_VERSION, clearConsent, readConsent, saveConsent } from '../data/privacy';
 
 const env = import.meta.env;
 const SUPABASE_URL = ((env.VITE_SUPABASE_URL as string | undefined) ?? '').trim();
@@ -61,8 +61,8 @@ const ERROR_TEXT: Record<CloudErrorCode, { vi: string; en: string }> = {
   'weak-password': { vi: 'Mật khẩu quá yếu (tối thiểu 6 ký tự).', en: 'Password is too weak (minimum 6 characters).' },
   'rate-limited': { vi: 'Bạn thao tác quá nhanh. Thử lại sau ít phút.', en: 'Too many attempts. Try again in a few minutes.' },
   'consent-required': {
-    vi: 'Máy chủ yêu cầu bằng chứng đồng ý. Hãy đăng ký lại kèm ô đồng ý.',
-    en: 'The server requires consent evidence. Sign up again with the consent box ticked.',
+    vi: 'Chính sách riêng tư đã cập nhật. Đăng nhập lại và tích ô đồng ý để tiếp tục đồng bộ.',
+    en: 'The privacy policy has changed. Sign in again and tick the consent box to resume syncing.',
   },
   'not-configured': { vi: 'Máy chủ đồng bộ chưa được cấu hình.', en: 'Sync server is not configured.' },
   unauthenticated: { vi: 'Bạn chưa đăng nhập.', en: 'You are not signed in.' },
@@ -153,7 +153,7 @@ function dispatch(name: string, detail?: unknown): void {
   try {
     window.dispatchEvent(new CustomEvent(name, { detail }));
   } catch {
-    // Môi trường không hỗ trợ CustomEvent (test cũ) — bỏ qua.
+    // Môi trường không hỗ trợ CustomEvent (test cũ) - bỏ qua.
   }
 }
 
@@ -467,22 +467,30 @@ async function adoptSession(session: Session): Promise<User> {
   return next;
 }
 
-async function recordConsentOnServer(supabase: SupabaseClient, session: Session): Promise<void> {
-  const current = (session.user.user_metadata ?? {}) as Record<string, unknown>;
-  if (current.consent_version === PRIVACY_VERSION) return;
-  const record = readConsent() ?? saveConsent();
-  try {
-    await supabase.auth.updateUser({
-      data: { consent_version: record.version, consent_at: record.at },
-    });
-  } catch {
-    // Không chặn đăng nhập nếu bước ghi bằng chứng đồng ý lỗi mạng.
+function requireCurrentConsent(): void {
+  if (readConsent()?.version !== PRIVACY_VERSION) {
+    throw new CloudError(
+      'consent-required',
+      'Chính sách riêng tư đã cập nhật, cần đồng ý lại trước khi đồng bộ.',
+    );
   }
 }
 
+async function recordConsentOnServer(supabase: SupabaseClient, session: Session): Promise<void> {
+  requireCurrentConsent();
+  const current = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+  if (current.consent_version === PRIVACY_VERSION) return;
+  const record = readConsent()!;
+  const { error } = await supabase.auth.updateUser({
+    data: { consent_version: record.version, consent_at: record.at },
+  });
+  if (error) throw toCloudError(error.message);
+}
+
 async function finishSession(supabase: SupabaseClient, session: Session): Promise<SyncResult> {
-  await adoptSession(session);
+  // Không đọc/ghi dữ liệu người dùng trước khi có bản ghi đồng ý đúng phiên bản.
   await recordConsentOnServer(supabase, session);
+  await adoptSession(session);
   const pushedBefore = await flushDirty();
   const { applied, serverKeys } = await pullAndApply();
   const pushed = pushedBefore + (await seedMissing(serverKeys));
@@ -540,8 +548,8 @@ async function bootstrap(): Promise<void> {
           if (result.applied.some((key) => key !== PROFILE_KEY)) {
             dispatch('bepviet:cloud-applied', { keys: result.applied, initial: true });
           }
-        } catch {
-          status.error = 'sync-failed';
+        } catch (error) {
+          status.error = error instanceof CloudError ? error.code : 'sync-failed';
           emit();
         }
       })();
@@ -657,6 +665,12 @@ export async function cloudUpdatePassword(password: string): Promise<void> {
   if (error) throw toCloudError(error.message);
 }
 
+export async function cloudUpdateDisplayName(name: string): Promise<void> {
+  const supabase = await getCloudClient();
+  const { error } = await supabase.auth.updateUser({ data: { display_name: name } });
+  if (error) throw toCloudError(error.message);
+}
+
 export async function cloudSignOut(): Promise<void> {
   if (!isCloudConfigured) return;
   const supabase = await getCloudClient();
@@ -666,6 +680,8 @@ export async function cloudSignOut(): Promise<void> {
   } catch {
     // Vẫn đặt lại trạng thái cục bộ nếu mất mạng.
   }
+  // Đăng xuất là rút đồng ý: lần đăng nhập sau phải tích lại.
+  clearConsent();
   status.signedIn = false;
   status.email = null;
   status.role = 'user';
@@ -680,6 +696,7 @@ export async function cloudSyncNow(): Promise<SyncResult> {
   status.error = null;
   emit();
   try {
+    requireCurrentConsent();
     const pushedBefore = await flushDirty();
     const { applied, serverKeys } = await pullAndApply();
     const pushed = pushedBefore + (await seedMissing(serverKeys));
@@ -705,10 +722,10 @@ export async function cloudDeleteAccount(): Promise<void> {
   clearLocalSyncKeys();
   try {
     localStorage.removeItem(META_KEY);
-    localStorage.removeItem('bepviet_consent_v1');
   } catch {
     // bỏ qua
   }
+  clearConsent();
   try {
     await supabase.auth.signOut();
   } catch {

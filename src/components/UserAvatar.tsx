@@ -1,0 +1,157 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Loader2, Palette, Trash2 } from 'lucide-react';
+import { Language, User } from '../types';
+import { defaultAvatarDataUrl, randomAvatarSeed, readAvatarFile, resolveAvatarSrc } from '../utils/avatar';
+
+interface UserAvatarProps {
+  name: string;
+  avatar?: string;
+  seed?: string;
+  className?: string;
+}
+
+export const UserAvatar: React.FC<UserAvatarProps> = ({ name, avatar, seed, className = 'w-8 h-8 rounded-full' }) => {
+  const fallback = defaultAvatarDataUrl(seed || name);
+  const [failed, setFailed] = useState(false);
+  const src = !failed && avatar && avatar.trim() ? avatar : fallback;
+
+  useEffect(() => {
+    setFailed(false);
+  }, [avatar]);
+
+  return (
+    <img
+      src={src}
+      alt={name}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={`${className} object-cover shrink-0 bg-stone-200 dark:bg-stone-700`}
+    />
+  );
+};
+
+interface EditableAvatarProps {
+  user: User;
+  onUpdateUser: (user: User) => void;
+  language: Language;
+  sizeClass?: string;
+  showActions?: boolean;
+}
+
+export const EditableAvatar: React.FC<EditableAvatarProps> = ({
+  user,
+  onUpdateUser,
+  language,
+  sizeClass = 'w-20 h-20 rounded-full',
+  showActions = true,
+}) => {
+  const isEn = language === 'en';
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+  }, []);
+
+  const flash = (message: string) => {
+    setNotice(message);
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 2600);
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const dataUrl = await readAvatarFile(file);
+      onUpdateUser({ ...user, avatar: dataUrl });
+      flash(isEn ? 'Profile photo updated.' : 'Đã cập nhật ảnh đại diện.');
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'decode-failed';
+      flash(
+        code === 'not-image'
+          ? isEn ? 'Please choose an image file (JPG, PNG, WebP).' : 'Vui lòng chọn tệp ảnh (JPG, PNG, WebP).'
+          : code === 'too-large'
+            ? isEn ? 'Image is larger than 8 MB. Pick a smaller one.' : 'Ảnh lớn hơn 8 MB, hãy chọn ảnh nhỏ hơn.'
+            : isEn ? 'Could not read this image. Try another file.' : 'Không đọc được ảnh này, hãy thử tệp khác.'
+      );
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  const hasPhoto = Boolean(user.avatar && user.avatar.trim());
+
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <div className="relative inline-block">
+        <UserAvatar name={user.name} avatar={user.avatar} seed={user.avatarSeed || user.id} className={sizeClass} />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+          title={isEn ? 'Change profile photo' : 'Đổi ảnh đại diện'}
+          aria-label={isEn ? 'Change profile photo' : 'Đổi ảnh đại diện'}
+          className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white border-2 border-white dark:border-stone-900 flex items-center justify-center shadow-md transition-colors disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+        </button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => void handleFile(e.target.files?.[0])}
+        />
+      </div>
+
+      {showActions && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors flex items-center gap-1"
+          >
+            <Camera className="w-3 h-3" />
+            <span>{isEn ? 'Upload photo' : 'Tải ảnh lên'}</span>
+          </button>
+          {!hasPhoto && (
+            <button
+              type="button"
+              onClick={() => onUpdateUser({ ...user, avatarSeed: randomAvatarSeed() })}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors flex items-center gap-1"
+            >
+              <Palette className="w-3 h-3" />
+              <span>{isEn ? 'Shuffle color' : 'Đổi màu ngẫu nhiên'}</span>
+            </button>
+          )}
+          {hasPhoto && (
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateUser({ ...user, avatar: '' });
+                flash(isEn ? 'Back to the default avatar.' : 'Đã về ảnh mặc định.');
+              }}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors flex items-center gap-1"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>{isEn ? 'Remove photo' : 'Xóa ảnh'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {notice && (
+        <span role="status" className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+          {notice}
+        </span>
+      )}
+    </div>
+  );
+};

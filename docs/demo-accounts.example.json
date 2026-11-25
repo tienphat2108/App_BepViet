@@ -1,0 +1,14 @@
+[
+  {
+    "email": "demo-admin@example.invalid",
+    "password": "CHANGE_ME_STRONG_PASSWORD",
+    "name": "Quản Trị Viên (mẫu)",
+    "role": "super_admin"
+  },
+  {
+    "email": "demo-member@example.invalid",
+    "password": "CHANGE_ME_STRONG_PASSWORD",
+    "name": "Người Dùng (mẫu)",
+    "role": "user"
+  }
+]

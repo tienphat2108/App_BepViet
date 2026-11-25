@@ -1,30 +1,27 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Camera, 
-  Upload, 
-  CheckCircle2, 
-  X, 
-  RotateCcw, 
-  Award, 
-  Sparkles, 
-  Flame, 
-  ShieldCheck, 
+import {
+  Camera,
+  Upload,
+  X,
+  RotateCcw,
+  Sparkles,
+  ShieldCheck,
   AlertCircle,
   FileText,
+  Clock,
   Image as ImageIcon
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
-import { prefersReducedMotion } from '../services/preferences';
 import { Recipe, User, DishVerificationSubmission, Language } from '../types';
 import { getTranslation } from '../utils/i18n';
 
 import { useModalA11y } from '../hooks/useModalA11y';
+import { defaultAvatarDataUrl } from '../utils/avatar';
 
 interface PhotoVerificationModalProps {
   recipe: Recipe;
   user: User;
   onClose: () => void;
-  onApproved: (submission: DishVerificationSubmission) => void;
+  onSubmitted: (submission: DishVerificationSubmission) => void;
   language: Language;
 }
 
@@ -32,7 +29,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
   recipe,
   user,
   onClose,
-  onApproved,
+  onSubmitted,
   language,
 }) => {
   useModalA11y(true, onClose);
@@ -46,14 +43,9 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
   const [isCapturingCamera, setIsCapturingCamera] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  // Verification state: 'idle' | 'analyzing' | 'approved' | 'rejected'
-  const [verifyingStatus, setVerifyingStatus] = useState<'idle' | 'analyzing' | 'approved'>('idle');
+  // Ảnh gửi lên chỉ nằm ở trạng thái chờ duyệt; XP do quản trị viên quyết định sau đó.
+  const [verifyingStatus, setVerifyingStatus] = useState<'idle' | 'analyzing' | 'pending'>('idle');
   const [analysisStep, setAnalysisStep] = useState<string>('');
-  const [approvalResult, setApprovalResult] = useState<{
-    score: number;
-    chefFeedback: string;
-    xpAwarded: number;
-  } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -158,32 +150,13 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
     if (!photoUrl) return;
 
     setVerifyingStatus('analyzing');
-    setAnalysisStep('Dang kiem tra tinh chan thuc cua anh chup thanh pham...');
+    setAnalysisStep('Đang kiểm tra chất lượng ảnh thành phẩm...');
 
     setTimeout(() => {
-      setAnalysisStep('Dang phan tich mau sac, bo cuc va do sanh cua mon an...');
+      setAnalysisStep('Đang gửi ảnh tới quản trị viên kiểm duyệt...');
     }, 1000);
 
     setTimeout(() => {
-      setAnalysisStep('Hoi dong Tham dinh va Chuyen gia Am thuc dang danh gia tieu chuan mon an...');
-    }, 2000);
-
-    setTimeout(() => {
-      // Dynamic chef feedback based on dish category
-      let feedback = 'Thành phẩm có màu sắc hài hòa, trình bày gọn gàng, đạt chuẩn hương vị truyền thống gia đình!';
-      if (recipe.category === 'man') {
-        feedback = 'Thành phẩm rất bắt mắt! Màu nước kho cánh gián bóng bẩy, miếng thịt/cá săn chắc ngấm vị, độ sánh quyện đạt chuẩn mâm cơm chuẩn Việt!';
-      } else if (recipe.category === 'canh') {
-        feedback = 'Nước canh trong veo ngọt vị thanh mát, rau củ giữ được độ tươi giòn tự nhiên, cân bằng dinh dưỡng tuyệt vời!';
-      } else if (recipe.category === 'xao') {
-        feedback = 'Rau xào xanh mướt giữ trọn độ giòn ngọt, dậy mùi tỏi phi vàng thơm, không bị ra nhiều nước!';
-      } else if (recipe.category === 'sang') {
-        feedback = 'Món điểm tâm thịnh soạn, nước dùng đậm đà thơm ngát thảo mộc, giàu năng lượng cho ngày mới!';
-      }
-
-      const score = Number((9.2 + Math.random() * 0.7).toFixed(1));
-      const xpEarned = 75;
-
       const submission: DishVerificationSubmission = {
         id: `sub-${Date.now()}`,
         recipeId: recipe.id,
@@ -192,34 +165,19 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
         photoUrl,
         note: note.trim() || 'Thành phẩm hoàn thành xuất sắc!',
         submittedAt: new Date().toISOString(),
-        status: 'approved',
-        score,
-        chefFeedback: feedback,
-        xpAwarded: xpEarned,
+        status: 'pending',
+        score: 0,
+        chefFeedback: '',
+        xpAwarded: 0,
         userId: user.id,
+        userEmail: user.email,
         userName: user.name,
-        userAvatar: user.avatar,
+        userAvatar: user.avatar || defaultAvatarDataUrl(user.avatarSeed || user.id),
       };
 
-      setApprovalResult({
-        score,
-        chefFeedback: feedback,
-        xpAwarded: xpEarned,
-      });
-      setVerifyingStatus('approved');
-
-      // Celebration confetti
-      if (!prefersReducedMotion()) {
-        confetti({
-          disableForReducedMotion: true,
-          particleCount: 120,
-          spread: 80,
-          origin: { y: 0.5 },
-        });
-      }
-
-      onApproved(submission);
-    }, 3200);
+      setVerifyingStatus('pending');
+      onSubmitted(submission);
+    }, 2000);
   };
 
   return (
@@ -260,7 +218,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
               <strong className="text-stone-900 dark:text-stone-100 block mb-0.5">
                 Quy định xét duyệt bảng xếp hạng:
               </strong>
-              Để đảm bảo sự công bằng và khuyến khích nấu cơm thật tại nhà, bạn cần chụp hoặc tải lên hình ảnh đĩa thức ăn vừa hoàn thành. Sau khi hệ thống kiểm duyệt và phê duyệt thành công, bạn sẽ được nhận ngay <strong>+75 XP</strong> và ghi nhận thành tích vào Bảng Xếp Hạng!
+              Để đảm bảo sự công bằng và khuyến khích nấu cơm thật tại nhà, bạn cần chụp hoặc tải lên hình ảnh đĩa thức ăn vừa hoàn thành. Ảnh sẽ được gửi tới quản trị viên kiểm duyệt; chỉ ảnh được duyệt mới được cộng XP và ghi nhận vào Bảng Xếp Hạng, mỗi ảnh cộng điểm một lần.
             </div>
           </div>
 
@@ -278,64 +236,46 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                 {analysisStep}
               </p>
             </div>
-          ) : verifyingStatus === 'approved' && approvalResult ? (
+          ) : verifyingStatus === 'pending' ? (
             <div className="py-6 space-y-6 animate-in fade-in">
-              {/* Approval Header Card */}
-              <div className="p-5 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-7 h-7" />
+              {/* Pending Header Card */}
+              <div className="p-5 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-800/60 flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                  <Clock className="w-7 h-7" />
                 </div>
                 <div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 text-[11px] font-black uppercase">
-                    ĐÃ PHÊ DUYỆT THÀNH CÔNG!
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200 text-[11px] font-black uppercase">
+                    Đã gửi ảnh - đang chờ duyệt
                   </span>
                   <h3 className="text-lg font-black text-stone-900 dark:text-stone-100 mt-1">
-                    Đạt Chuẩn Thành Phẩm Bếp Việt
+                    Ảnh Đã Vào Hàng Chờ Kiểm Duyệt
                   </h3>
                   <span className="text-xs text-stone-500">
-                    Điểm số đánh giá từ Hội đồng: <strong>{approvalResult.score} / 10</strong>
+                    Quản trị viên sẽ xem ảnh trước khi cộng điểm.
                   </span>
                 </div>
               </div>
 
-              {/* Photo Preview & Chef Feedback */}
+              {/* Photo Preview & Pending Status */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-stone-900 shadow-sm border border-stone-200 dark:border-stone-800">
                   <img loading="lazy" decoding="async"
                     src={photoUrl}
-                    alt="Món ăn đã duyệt"
+                    alt="Ảnh món ăn đang chờ duyệt"
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
-                    Đã Kiểm Duyệt
+                  <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-amber-500 text-stone-950 text-[10px] font-bold">
+                    Chờ Duyệt
                   </div>
                 </div>
 
                 <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 flex flex-col justify-between">
-                  <div>
-                    <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider block mb-1">
-                      Nhận Xét Từ Bếp Trưởng
-                    </span>
-                    <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed italic">
-                      "{approvalResult.chefFeedback}"
-                    </p>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-stone-200 dark:border-stone-700 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-stone-500">Kinh nghiệm nhận được:</span>
-                      <strong className="text-amber-600 dark:text-amber-400 font-black tabular-nums">
-                        +{approvalResult.xpAwarded} XP
-                      </strong>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-stone-500">Thành tích món nấu:</span>
-                      <strong className="text-emerald-600 font-bold">+1 Món đã nấu</strong>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-stone-500">Bảng xếp hạng:</span>
-                      <strong className="text-indigo-600 dark:text-indigo-400 font-bold">Đã thăng hạng thành công!</strong>
-                    </div>
+                  <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                    Mỗi ảnh chỉ được cộng XP một lần và chỉ sau khi quản trị viên phê duyệt. Bạn chưa nhận điểm nào ở bước này.
+                  </p>
+                  <div className="mt-4 pt-3 border-t border-stone-200 dark:border-stone-700 flex items-center justify-between text-xs">
+                    <span className="text-stone-500">Trạng thái ảnh:</span>
+                    <strong className="text-amber-600 dark:text-amber-400 font-black">Đang chờ duyệt</strong>
                   </div>
                 </div>
               </div>
@@ -345,7 +285,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                   onClick={onClose}
                   className="w-full sm:w-auto px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-colors"
                 >
-                  Xác Nhận & Về Bảng Xếp Hạng
+                  Đóng
                 </button>
               </div>
             </div>
