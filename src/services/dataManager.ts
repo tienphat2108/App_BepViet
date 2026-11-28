@@ -1,4 +1,5 @@
 import type { Language, Recipe } from '../types';
+import { cacheOfflineRecipeImage, hasOfflineRecipeImage } from './offlineDownloads';
 
 const PREFIX = 'bepviet_';
 export const BACKUP_VERSION = 1;
@@ -37,7 +38,14 @@ const GROUP_DEFS: Omit<StorageGroup, 'bytes'>[] = [
     id: 'profile',
     vi: 'Hồ sơ & cộng đồng',
     en: 'Profile & community',
-    keys: ['bepviet_user_v1', 'bepviet_system_users_v1', 'bepviet_submissions_v1'],
+    keys: [
+      'bepviet_user_v1',
+      'bepviet_system_users_v1',
+      'bepviet_local_credentials_v1',
+      'bepviet_verifications_v1',
+      'bepviet_friends_v1',
+      'bepviet_submissions_v1',
+    ],
     bar: 'bg-sky-500',
   },
   {
@@ -204,26 +212,6 @@ export interface PrefetchProgress {
   failed: number;
 }
 
-function loadImage(url: string, signal?: AbortSignal): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) return resolve(false);
-    const img = new Image();
-    const finish = (ok: boolean) => {
-      img.onload = null;
-      img.onerror = null;
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-      resolve(ok);
-    };
-    const onAbort = () => finish(false);
-    const timer = setTimeout(() => finish(false), 12000);
-    img.onload = () => finish(true);
-    img.onerror = () => finish(false);
-    signal?.addEventListener('abort', onAbort, { once: true });
-    img.src = url;
-  });
-}
-
 /** Tải ảnh món ăn vào cache trình duyệt để lần sau mở không cần mạng. */
 export async function prefetchRecipeImages(
   recipes: Recipe[],
@@ -240,7 +228,11 @@ export async function prefetchRecipeImages(
   const worker = async () => {
     while (queue.length && !signal?.aborted) {
       const recipe = queue.shift()!;
-      const success = await loadImage(recipe.image, signal);
+      let success = false;
+      if (!signal?.aborted) {
+        await cacheOfflineRecipeImage(recipe.image, signal);
+        success = !signal?.aborted && await hasOfflineRecipeImage(recipe.image);
+      }
       done += 1;
       if (success) {
         ok += 1;

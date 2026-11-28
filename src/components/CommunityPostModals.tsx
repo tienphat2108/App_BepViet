@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BadgeCheck,
   Beef,
   ChefHat,
   Droplets,
@@ -21,6 +20,7 @@ import { useModalA11y } from '../hooks/useModalA11y';
 import { defaultAvatarDataUrl } from '../utils/avatar';
 import { formatTimeAgo } from '../utils/time';
 import { UserAvatar } from './UserAvatar';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface PostPreviewModalProps {
   recipe: Recipe;
@@ -96,7 +96,7 @@ export const PostPreviewModal: React.FC<PostPreviewModalProps> = ({
             />
             <span className="text-xs font-bold text-stone-800 dark:text-stone-200 truncate flex items-center gap-1">
               {recipe.author.name}
-              {recipe.author.isVerified && <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />}
+              {recipe.author.isVerified && <VerifiedBadge kind={recipe.author.verification} language={language} />}
             </span>
           </div>
           <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 leading-snug line-clamp-2">{title}</h3>
@@ -241,10 +241,13 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
           <div className="min-w-0 flex-1">
             <span className="flex items-center gap-1 text-sm font-bold text-stone-900 dark:text-stone-100 truncate">
               {recipe.author.name}
-              {recipe.author.isVerified && <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />}
+              {recipe.author.isVerified && <VerifiedBadge kind={recipe.author.verification} language={language} />}
             </span>
             <span className="text-[11px] text-stone-500 dark:text-stone-400 block truncate">
-              {recipe.author.badgeTitle || (isEn ? 'Home chef' : 'Bếp gia đình')} · {recipe.country || 'Việt Nam'}
+              {recipe.author.verification === 'restaurant'
+                ? isEn ? 'Verified restaurant' : 'Nhà hàng đã xác minh'
+                : recipe.author.badgeTitle || (isEn ? 'Home chef' : 'Bếp gia đình')}{' '}
+              · {recipe.country || 'Việt Nam'}
             </span>
           </div>
           <button

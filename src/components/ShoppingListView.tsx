@@ -136,6 +136,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <input
             type="text"
+            aria-label={isEn ? 'Ingredient name' : 'Tên nguyên liệu'}
             value={inputName}
             onChange={(e) => setInputName(e.target.value)}
             placeholder={t.addItemPlaceholder}
@@ -144,6 +145,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
           <input
             type="text"
+            aria-label={isEn ? 'Quantity' : 'Số lượng'}
             value={inputQuantity}
             onChange={(e) => setInputQuantity(e.target.value)}
             placeholder="Số lượng (vd: 500g)"
@@ -151,6 +153,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           />
 
           <select
+            aria-label={isEn ? 'Grocery category' : 'Ngành hàng'}
             value={inputAisle}
             onChange={(e) => setInputAisle(e.target.value as AisleType)}
             className="w-full sm:w-44 px-3 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"

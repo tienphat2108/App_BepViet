@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { EyeOff, Hand, Plus, Users } from 'lucide-react';
+import { EyeOff, Plus, Users } from 'lucide-react';
 import { Recipe, Language, User } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { CommunityPostCard } from './CommunityPostCard';
@@ -84,17 +84,9 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
         </button>
       </div>
 
-      {/* Interaction hint + hidden-posts manager */}
-      <div className="flex items-center justify-between gap-3 px-1">
-        <p className="flex items-center gap-2 text-[11px] font-medium text-stone-500 dark:text-stone-400 min-w-0">
-          <Hand className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-          <span>
-            {isEn
-              ? 'Hold a post for a quick preview · tap to open the full post. Use ⋯ for favorites, offline and report; ✕ to hide.'
-              : 'Nhấn giữ để xem trước · bấm để mở toàn bài. Nút ⋯ gồm yêu thích, tải ngoại tuyến, báo cáo; nút ✕ để ẩn bài.'}
-          </span>
-        </p>
-        {hiddenIds.length > 0 && (
+      {/* Hidden-posts manager */}
+      {hiddenIds.length > 0 && (
+        <div className="flex items-center justify-end gap-3 px-1">
           <button
             onClick={() => setShowHidden(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[11px] font-bold text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors shrink-0"
@@ -102,8 +94,8 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
             <EyeOff className="w-3.5 h-3.5" />
             <span>{isEn ? `Hidden (${hiddenIds.length})` : `Đã ẩn (${hiddenIds.length})`}</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* FB-style post feed */}
       <div className="space-y-5">
@@ -114,7 +106,7 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
             language={language}
             isLiked={likedIds.includes(recipe.id)}
             isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
-            isDownloaded={downloadedRecipeIds.includes(recipe.id)}
+            isDownloaded={Boolean(recipe.isDownloadedOffline)}
             onToggleLike={onToggleLike}
             onToggleFavorite={onToggleFavorite}
             onToggleDownload={onToggleDownload}

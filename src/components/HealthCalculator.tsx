@@ -540,10 +540,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
           {/* Weight & Height */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
+              <label htmlFor="health-weight" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
                 {t.weight}
               </label>
               <input
+                id="health-weight"
                 type="number"
                 min="30"
                 max="180"
@@ -553,10 +554,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
+              <label htmlFor="health-height" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
                 {t.height}
               </label>
               <input
+                id="health-height"
                 type="number"
                 min="120"
                 max="220"
@@ -569,10 +571,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
           {/* Age */}
           <div>
-            <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
+            <label htmlFor="health-age" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
               {t.age} {isEn ? '(years)' : '(năm)'}
             </label>
             <input
+              id="health-age"
               type="number"
               min="12"
               max="100"
@@ -584,10 +587,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
           {/* Physical Activity */}
           <div>
-            <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
+            <label htmlFor="health-activity" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
               {t.activity}
             </label>
             <select
+              id="health-activity"
               value={activity}
               onChange={(e) => setActivity(e.target.value as any)}
               className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
@@ -602,10 +606,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
           {/* Weight Goal */}
           <div>
-            <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
+            <label htmlFor="health-goal" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
               {t.goal}
             </label>
             <select
+              id="health-goal"
               value={goal}
               onChange={(e) => setGoal(e.target.value as any)}
               className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none font-medium"

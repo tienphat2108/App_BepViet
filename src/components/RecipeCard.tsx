@@ -8,6 +8,7 @@ interface RecipeCardProps {
   recipe: Recipe;
   isFavorite: boolean;
   isDownloaded?: boolean;
+  isOfflineMarked?: boolean;
   onToggleFavorite: (recipeId: string) => void;
   onToggleDownload?: (recipe: Recipe) => void;
   onSelectRecipe: (recipe: Recipe) => void;
@@ -19,6 +20,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   recipe,
   isFavorite,
   isDownloaded,
+  isOfflineMarked,
   onToggleFavorite,
   onToggleDownload,
   onSelectRecipe,
@@ -77,8 +79,20 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
               e.stopPropagation();
               onToggleDownload(recipe);
             }}
-            aria-label={isDownloaded ? 'Đã lưu ngoại tuyến' : 'Tải xuống ngoại tuyến'}
-            title={isDownloaded ? 'Đã lưu xem ngoại tuyến (Không cần mạng)' : 'Tải xuống để xem khi không có internet'}
+            aria-label={
+              isOfflineMarked && !isDownloaded
+                ? isEn ? 'Photo not saved; retry offline download' : 'Chưa lưu ảnh; nhấn để tải lại'
+                : isDownloaded
+                  ? isEn ? 'Saved for offline use' : 'Đã lưu ngoại tuyến'
+                  : isEn ? 'Download for offline use' : 'Tải xuống ngoại tuyến'
+            }
+            title={
+              isOfflineMarked && !isDownloaded
+                ? isEn ? 'Photo not saved. Click to retry.' : 'Chưa lưu ảnh. Nhấn để thử lại.'
+                : isDownloaded
+                  ? isEn ? 'Saved for offline use' : 'Đã lưu xem ngoại tuyến (Không cần mạng)'
+                  : isEn ? 'Download to view offline' : 'Tải xuống để xem khi không có internet'
+            }
             className={`absolute top-3 right-12 p-2 rounded-full backdrop-blur-md transition-colors ${
               isDownloaded
                 ? 'bg-emerald-600 text-white shadow-sm'
@@ -87,6 +101,11 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           >
             {isDownloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
           </button>
+        )}
+        {isOfflineMarked && !isDownloaded && (
+          <span className="absolute bottom-3 right-3 rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm">
+            {isEn ? 'Photo not saved' : 'Chưa lưu ảnh'}
+          </span>
         )}
 
         {/* Favorite Heart Button */}

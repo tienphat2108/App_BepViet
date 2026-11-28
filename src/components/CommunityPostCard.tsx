@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BadgeCheck, CheckCircle2, Download, Flag, Heart, MessageCircle, MoreHorizontal, Share2, ThumbsUp, X } from 'lucide-react';
+import { CheckCircle2, Download, Flag, Heart, MessageCircle, MoreHorizontal, Share2, ThumbsUp, X } from 'lucide-react';
 import { Language, Recipe, SharedPost } from '../types';
 import { localImageSrcSet } from '../assets/images';
 import { defaultAvatarDataUrl } from '../utils/avatar';
 import { formatTimeAgo } from '../utils/time';
 import { useLongPress } from '../hooks/useLongPress';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface CommunityPostCardProps {
   recipe: Recipe;
@@ -100,10 +101,13 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
       <span className="min-w-0 flex-1 block">
         <span className="flex items-center gap-1 text-sm font-bold text-stone-900 dark:text-stone-100 truncate group-hover/author:text-amber-700 dark:group-hover/author:text-amber-400 transition-colors">
           {recipe.author.name}
-          {recipe.author.isVerified && <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />}
+          {recipe.author.isVerified && <VerifiedBadge kind={recipe.author.verification} language={language} />}
         </span>
         <span className="text-[11px] text-stone-500 dark:text-stone-400 block truncate">
-          {recipe.author.badgeTitle || (isEn ? 'Home chef' : 'Bếp gia đình')} · {recipe.country || 'Việt Nam'}
+          {recipe.author.verification === 'restaurant'
+            ? isEn ? 'Verified restaurant' : 'Nhà hàng đã xác minh'
+            : recipe.author.badgeTitle || (isEn ? 'Home chef' : 'Bếp gia đình')}{' '}
+          · {recipe.country || 'Việt Nam'}
         </span>
       </span>
     </>

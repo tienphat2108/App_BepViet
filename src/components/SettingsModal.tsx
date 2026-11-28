@@ -51,6 +51,7 @@ import {
   type Snapshot,
 } from '../services/dataManager';
 import { CloudSyncCard } from './CloudSyncCard';
+import { clearOfflineRecipeImages, measureOfflineRecipeImages, requestOfflineStoragePersistence } from '../services/offlineDownloads';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -64,8 +65,10 @@ interface SettingsModalProps {
   onUpdatePrefs: React.Dispatch<React.SetStateAction<AppPreferences>>;
   recipes: Recipe[];
   downloadedCount: number;
+  missingImageCount: number;
   canDownloadOffline: boolean;
   onMarkDownloaded: (ids: string[]) => void;
+  onOfflineImagesChanged: () => void;
   onOpenAuth: () => void;
   onOpenPrivacy: () => void;
 }
@@ -243,8 +246,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdatePrefs,
   recipes,
   downloadedCount,
+  missingImageCount,
   canDownloadOffline,
   onMarkDownloaded,
+  onOfflineImagesChanged,
   onOpenAuth,
   onOpenPrivacy,
 }) => {
@@ -254,6 +259,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [permission, setPermission] = useState(notificationPermission());
   const [testResult, setTestResult] = useState<Record<string, boolean>>({});
   const [usageTick, setUsageTick] = useState(0);
+  const [imageCacheTick, setImageCacheTick] = useState(0);
+  const [imageUsage, setImageUsage] = useState({ entries: 0, bytes: 0 });
   const [prefetch, setPrefetch] = useState<PrefetchProgress | null>(null);
   const [prefetchDone, setPrefetchDone] = useState<{ ok: number; failed: number } | null>(null);
   const [confirmReset, setConfirmReset] = useState<ResetScope | null>(null);
@@ -271,6 +278,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const usage = useMemo(() => getStorageUsage(), [usageTick]);
   const maxGroup = Math.max(1, ...usage.groups.map((group) => group.bytes));
+
+  useEffect(() => {
+    let active = true;
+    void measureOfflineRecipeImages().then((result) => {
+      if (active) setImageUsage(result);
+    });
+    return () => { active = false; };
+  }, [imageCacheTick]);
 
   const patch = (partial: Partial<AppPreferences>) => onUpdatePrefs((prev) => ({ ...prev, ...partial }));
 
@@ -350,6 +365,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const startPrefetch = async () => {
+    requestOfflineStoragePersistence();
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -370,6 +386,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       });
     }
     setUsageTick((tick) => tick + 1);
+    setImageCacheTick((tick) => tick + 1);
+    onOfflineImagesChanged();
+  };
+
+  const handleClearOfflineImages = async () => {
+    const confirmed = window.confirm(
+      isEn
+        ? 'Delete saved recipe images? Your offline recipe list will stay unchanged.'
+        : 'Xóa ảnh món ăn đã lưu? Danh sách món đã đánh dấu ngoại tuyến sẽ được giữ nguyên.'
+    );
+    if (!confirmed) return;
+    const deleted = await clearOfflineRecipeImages();
+    if (!deleted) {
+      window.alert(isEn ? 'Could not clear saved images.' : 'Không thể xóa ảnh đã lưu.');
+    }
+    setImageCacheTick((tick) => tick + 1);
+    setUsageTick((tick) => tick + 1);
+    onOfflineImagesChanged();
   };
 
   const themeOptions = [
@@ -821,8 +855,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Offline recipe images' : 'Ảnh món ăn ngoại tuyến'}</p>
                     <p className="text-[11px] text-stone-500 dark:text-stone-400">
                       {isEn
-                        ? `${downloadedCount}/${recipes.length} recipes marked offline. Download caches every image.`
-                        : `${downloadedCount}/${recipes.length} món đã đánh dấu offline. Tải sẽ lưu mọi ảnh vào máy.`}
+                        ? `${downloadedCount}/${recipes.length} recipes marked offline. ${missingImageCount} have no saved photo. Cache: ${imageUsage.entries} images, about ${formatBytes(imageUsage.bytes, language)}.`
+                        : `${downloadedCount}/${recipes.length} món đã đánh dấu offline. ${missingImageCount} món chưa lưu ảnh. Cache thực có ${imageUsage.entries} ảnh, khoảng ${formatBytes(imageUsage.bytes, language)}.`}
                     </p>
                   </div>
                   {prefetch ? (
@@ -863,6 +897,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : `Đã lưu ${prefetchDone.ok} ảnh${prefetchDone.failed ? `, ${prefetchDone.failed} ảnh lỗi` : ''}.`}
                   </p>
                 )}
+                <button
+                  type="button"
+                  onClick={handleClearOfflineImages}
+                  className="min-h-10 px-3 rounded-xl border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-700 dark:text-stone-200 hover:border-amber-500"
+                >
+                  <span className="inline-flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" />{isEn ? 'Delete saved images' : 'Xóa ảnh đã lưu'}</span>
+                </button>
               </div>
               )}
 

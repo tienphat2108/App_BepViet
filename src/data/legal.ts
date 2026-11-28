@@ -1,4 +1,4 @@
-const env = import.meta.env;
+const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
 // Đổi tên chủ quản và hộp thư đầu mối bằng biến môi trường khi build,
 // hoặc sửa trực tiếp các giá trị dự phòng dưới đây trước khi công bố chính thức.

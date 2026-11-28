@@ -163,6 +163,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Theme Switch */}
             <button
               onClick={onToggleTheme}
+              aria-label={isEn ? 'Switch light or dark theme' : 'Đổi giao diện Sáng hoặc Tối'}
               title="Đổi giao diện Sáng / Tối"
               className="p-2 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors"
             >
@@ -193,6 +194,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Settings */}
             <button
               onClick={onOpenSettings}
+              aria-label={t.settings}
               title={t.settings}
               className="p-2 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors"
             >

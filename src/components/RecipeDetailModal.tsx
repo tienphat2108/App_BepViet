@@ -15,7 +15,9 @@ import {
   Send,
   Video,
   Camera,
-  Download
+  Download,
+  Loader2,
+  AlertTriangle
 } from 'lucide-react';
 import { Recipe, Language, ShoppingItem, RecipeComment } from '../types';
 import { getTranslation } from '../utils/i18n';
@@ -29,8 +31,9 @@ interface RecipeDetailModalProps {
   onClose: () => void;
   isFavorite: boolean;
   isDownloaded?: boolean;
+  isImageCached?: boolean;
   onToggleFavorite: (id: string) => void;
-  onToggleDownload?: (recipe: Recipe) => void;
+  onToggleDownload?: (recipe: Recipe, action?: 'remove' | 'download') => void | Promise<boolean | undefined>;
   onStartCooking: (recipe: Recipe) => void;
   onOpenPhotoVerification?: (recipe: Recipe) => void;
   onAddShoppingItem: (item: ShoppingItem) => void;
@@ -45,6 +48,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onClose,
   isFavorite,
   isDownloaded,
+  isImageCached,
   onToggleFavorite,
   onToggleDownload,
   onStartCooking,
@@ -63,6 +67,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [downloadNoticeTone, setDownloadNoticeTone] = useState<'info' | 'success' | 'warning'>('info');
+  const [downloadBusy, setDownloadBusy] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [commentRating, setCommentRating] = useState(5);
   const [addedAllSuccess, setAddedAllSuccess] = useState(false);
@@ -73,16 +79,53 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
   const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
 
-  const handleDownload = () => {
-    if (onToggleDownload) {
-      onToggleDownload(recipe);
-      const isNowDownloaded = !isDownloaded;
+  const handleDownload = async (retryMissingPhoto = false) => {
+    if (!onToggleDownload || downloadBusy) return;
+    if (isDownloaded && !retryMissingPhoto) {
+      void onToggleDownload(recipe, 'remove');
+      setDownloadNoticeTone('success');
       setDownloadNotice(
-        isNowDownloaded
-          ? 'Đã tải thành công công thức vào bộ nhớ ngoại tuyến! Bạn có thể xem chi tiết nấu ăn khi không có internet.'
-          : 'Đã gỡ công thức khỏi danh sách lưu ngoại tuyến.'
+        isEn ? 'Removed this recipe from offline downloads.' : 'Đã gỡ công thức khỏi danh sách lưu ngoại tuyến.'
       );
       setTimeout(() => setDownloadNotice(null), 3000);
+      return;
+    }
+
+    setDownloadBusy(true);
+    setDownloadNoticeTone('info');
+    setDownloadNotice(isEn ? 'Saving recipe and dish photo…' : 'Đang lưu công thức và ảnh món…');
+    try {
+      const imageCached = await onToggleDownload(recipe, 'download');
+      if (imageCached === undefined) {
+        setDownloadNoticeTone('warning');
+        setDownloadNotice(
+          isEn
+            ? 'Could not save this recipe. Sign in again and retry.'
+            : 'Không lưu được công thức. Hãy đăng nhập lại và thử tiếp.'
+        );
+      } else if (imageCached === false) {
+        setDownloadNoticeTone('warning');
+        setDownloadNotice(
+          isEn
+            ? 'Recipe saved. The dish photo could not be cached yet; open it once with internet to finish.'
+            : 'Đã lưu công thức. Ảnh món chưa lưu được; hãy mở lại khi có mạng để hoàn tất.'
+        );
+      } else {
+        setDownloadNoticeTone('success');
+        setDownloadNotice(
+          isEn
+            ? 'Recipe and dish photo are saved for offline use.'
+            : 'Đã lưu công thức và ảnh món để xem ngoại tuyến.'
+        );
+      }
+    } catch {
+      setDownloadNoticeTone('warning');
+      setDownloadNotice(
+        isEn ? 'Could not save this recipe for offline use.' : 'Không lưu được công thức để xem ngoại tuyến.'
+      );
+    } finally {
+      setDownloadBusy(false);
+      setTimeout(() => setDownloadNotice(null), 5000);
     }
   };
 
@@ -157,20 +200,40 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             {/* Download Offline Button */}
             {onToggleDownload && (
               <button
-                onClick={handleDownload}
-                className={`p-2.5 rounded-full backdrop-blur-md transition-colors ${
+                onClick={() => void handleDownload()}
+                disabled={downloadBusy}
+                aria-busy={downloadBusy}
+                aria-label={
+                  isDownloaded
+                    ? isEn ? 'Remove offline download' : 'Gỡ công thức khỏi bộ nhớ ngoại tuyến'
+                    : isEn ? 'Download recipe photo for offline use' : 'Tải ảnh công thức để xem ngoại tuyến'
+                }
+                aria-pressed={Boolean(isDownloaded)}
+                className={`p-2.5 rounded-full backdrop-blur-md transition-colors disabled:cursor-wait ${
                   isDownloaded
                     ? 'bg-emerald-600 text-white'
                     : 'bg-black/40 hover:bg-black/60 text-white'
                 }`}
-                title={isDownloaded ? 'Đã lưu xem ngoại tuyến (Không cần mạng)' : 'Tải xuống để xem chi tiết khi không có internet'}
+                title={isDownloaded ? 'Gỡ đánh dấu ngoại tuyến' : 'Tải ảnh xuống để xem ngoại tuyến'}
               >
-                {isDownloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+                {downloadBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" />
+                ) : isDownloaded ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
               </button>
             )}
 
             <button
               onClick={() => onToggleFavorite(recipe.id)}
+              aria-label={
+                isFavorite
+                  ? isEn ? 'Remove from favorites' : 'Bỏ khỏi món yêu thích'
+                  : isEn ? 'Add to favorites' : 'Thêm vào món yêu thích'
+              }
+              aria-pressed={isFavorite}
               className={`p-2.5 rounded-full backdrop-blur-md transition-colors ${
                 isFavorite
                   ? 'bg-rose-500 text-white'
@@ -182,6 +245,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
             <button
               onClick={handleShare}
+              aria-label={t.shareRecipe}
               className="p-2.5 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-md transition-colors"
               title={t.shareRecipe}
             >
@@ -190,6 +254,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
             <button
               onClick={onClose}
+              aria-label={isEn ? 'Close recipe' : 'Đóng công thức'}
               className="p-2.5 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-md transition-colors"
             >
               <X className="w-4 h-4" />
@@ -216,11 +281,26 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               <span className="px-2.5 py-0.5 rounded-full bg-black/60 text-white/90 font-medium text-xs">
                 {recipe.category === 'man' ? 'Món Mặn' : recipe.category === 'canh' ? 'Món Canh' : recipe.category === 'xao' ? 'Món Xào' : 'Món Ăn'}
               </span>
-              {isDownloaded && (
+              {isDownloaded && isImageCached && (
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-600/90 text-white font-semibold text-[11px] flex items-center gap-1">
                   <Check className="w-3 h-3" />
                   <span>Đã lưu ngoại tuyến</span>
                 </span>
+              )}
+              {isDownloaded && !isImageCached && (
+                <div className="flex items-center gap-1.5">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-600/90 text-white font-semibold text-[11px]">
+                    {isEn ? 'Photo not saved' : 'Chưa lưu ảnh'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownload(true)}
+                    disabled={downloadBusy}
+                    className="px-2.5 py-1 rounded-full bg-white/95 text-stone-900 text-[11px] font-bold disabled:opacity-60"
+                  >
+                    {isEn ? 'Retry photo' : 'Tải lại ảnh'}
+                  </button>
+                </div>
               )}
             </div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight drop-shadow-sm line-clamp-1">
@@ -237,8 +317,24 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
         </div>
 
         {downloadNotice && (
-          <div className="p-3 bg-emerald-600 text-white text-xs font-semibold text-center animate-in fade-in flex items-center justify-center gap-2">
-            <Check className="w-4 h-4 shrink-0" />
+          <div
+            role="status"
+            aria-live="polite"
+            className={`p-3 text-white text-xs font-semibold text-center animate-in fade-in motion-reduce:animate-none flex items-center justify-center gap-2 ${
+              downloadNoticeTone === 'warning'
+                ? 'bg-amber-600'
+                : downloadNoticeTone === 'info'
+                  ? 'bg-stone-700'
+                  : 'bg-emerald-600'
+            }`}
+          >
+            {downloadBusy ? (
+              <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none" />
+            ) : downloadNoticeTone === 'warning' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            ) : (
+              <Check className="w-4 h-4 shrink-0" />
+            )}
             <span>{downloadNotice}</span>
           </div>
         )}

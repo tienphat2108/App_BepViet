@@ -181,16 +181,28 @@ export default defineConfig(({ mode }) => {
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
-              // Chỉ ảnh cùng origin, không đính Authorization; bỏ qua mọi request Supabase/Auth.
-              urlPattern: ({ request, url }) =>
-                request.method === 'GET' &&
-                request.destination === 'image' &&
-                !request.headers.has('authorization') &&
-                url.origin === self.location.origin,
+              // Ảnh món: cùng origin hoặc các host ảnh của danh mục công thức.
+              // Không đụng request có Authorization để tránh lưu dữ liệu phiên.
+              urlPattern: ({ request, url }) => {
+                if (
+                  request.method !== 'GET' ||
+                  request.destination !== 'image' ||
+                  request.headers.has('authorization')
+                ) {
+                  return false;
+                }
+                if (url.origin === self.location.origin) return true;
+                return [
+                  'images.openfoodfacts.org',
+                  'images.unsplash.com',
+                  'upload.wikimedia.org',
+                  'www.themealdb.com',
+                ].includes(url.hostname);
+              },
               handler: 'CacheFirst',
               options: {
                 cacheName: 'bepviet-recipe-images',
-                expiration: { maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                expiration: { maxEntries: 120, maxAgeSeconds: 30 * 24 * 60 * 60 },
                 cacheableResponse: { statuses: [0, 200] },
               },
             },

@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   ShieldCheck, 
+  BadgeCheck,
   CheckCircle2, 
   XCircle, 
   Clock, 
@@ -19,6 +20,7 @@ import {
   LogOut, 
   Eye, 
   Star, 
+  Store,
   Check, 
   ChevronRight,
   Filter,
@@ -42,8 +44,16 @@ import {
 } from '../types';
 import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
 import { WorldDishQueue } from './WorldDishQueue';
+import { VerifiedBadge } from './VerifiedBadge';
 import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
+import {
+  VERIFICATION_PLANS,
+  getPlanStatus,
+  listVerifications,
+  renewVerificationPlan,
+  reviewVerification,
+} from '../services/verification';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { UserAvatar } from './UserAvatar';
 
@@ -73,6 +83,8 @@ interface AdminDashboardProps {
   onExitAdmin: () => void;
   language: Language;
   onPublishedWorldDishes: () => Promise<void>;
+  verificationVersion: number;
+  onVerificationChange: () => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -93,12 +105,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin,
   language,
   onPublishedWorldDishes,
+  verificationVersion,
+  onVerificationChange,
 }) => {
   const isEn = language === 'en';
   const isSuperAdmin = user.role === 'super_admin';
   const isAdminSmall = user.role === 'admin';
 
-  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'recipes' | 'world' | 'rbac' | 'analytics'>('verifications');
+  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'memberships' | 'recipes' | 'world' | 'rbac' | 'analytics'>('verifications');
 
   // RBAC user management filter states
   const [rbacSearch, setRbacSearch] = useState('');
@@ -138,6 +152,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const pendingCount = submissions.filter((s) => s.status === 'pending').length;
   const approvedCount = submissions.filter((s) => s.status === 'approved').length;
   const rejectedCount = submissions.filter((s) => s.status === 'rejected').length;
+
+  // Membership moderation: chef/restaurant verification and simulated monthly plans
+  const [membershipRecords, setMembershipRecords] = useState(() => listVerifications());
+  const [membershipFilter, setMembershipFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
+  const [rejectingMembership, setRejectingMembership] = useState<string | null>(null);
+  const [membershipRejectNote, setMembershipRejectNote] = useState('');
+
+  useEffect(() => {
+    setMembershipRecords(listVerifications());
+  }, [verificationVersion]);
+
+  const membershipPendingCount = membershipRecords.filter((entry) => entry.record.status === 'pending').length;
+  const visibleMemberships = membershipRecords.filter((entry) =>
+    membershipFilter === 'all' ? true : entry.record.status === membershipFilter
+  );
+
+  const refreshMemberships = () => {
+    setMembershipRecords(listVerifications());
+    onVerificationChange();
+  };
+
+  const handleApproveMembership = (email: string) => {
+    reviewVerification(email, 'approved');
+    setRejectingMembership(null);
+    refreshMemberships();
+  };
+
+  const handleRejectMembership = (email: string) => {
+    reviewVerification(email, 'rejected', membershipRejectNote);
+    setRejectingMembership(null);
+    setMembershipRejectNote('');
+    refreshMemberships();
+  };
+
+  const handleRenewMembership = (email: string) => {
+    renewVerificationPlan(email);
+    refreshMemberships();
+  };
 
   // Filtered recipes
   const filteredRecipes = useMemo(() => {
@@ -315,6 +367,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {pendingCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
                 {pendingCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveAdminTab('memberships')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeAdminTab === 'memberships'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <span>{isEn ? 'Badges & Monthly Plans' : 'Xác Minh & Gói Tháng'}</span>
+            {membershipPendingCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
+                {membershipPendingCount}
               </span>
             )}
           </button>
@@ -674,6 +742,248 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
               </div>
             </div>, document.body
+          )}
+        </div>
+      )}
+
+      {/* TAB CONTENT 1b: CHEF / RESTAURANT MEMBERSHIPS */}
+      {activeAdminTab === 'memberships' && (
+        <div className="space-y-4">
+          <div className="p-4 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                {isEn ? 'Chef & restaurant verification' : 'Xác minh đầu bếp & nhà hàng'}
+              </h3>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                {isEn
+                  ? 'Approve to grant the badge and activate a simulated 30-day plan. No payment is processed in this version.'
+                  : 'Duyệt để cấp huy hiệu và kích hoạt gói 30 ngày mô phỏng. Bản này chưa xử lý thanh toán.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(['pending', 'approved', 'rejected', 'all'] as const).map((status) => (
+                <button
+                  key={status}
+                  onClick={() => setMembershipFilter(status)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    membershipFilter === status
+                      ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                      : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                  }`}
+                >
+                  {status === 'pending'
+                    ? `${isEn ? 'Pending' : 'Chờ duyệt'} (${membershipPendingCount})`
+                    : status === 'approved'
+                      ? isEn ? 'Approved' : 'Đã duyệt'
+                      : status === 'rejected'
+                        ? isEn ? 'Rejected' : 'Từ chối'
+                        : isEn ? 'All' : 'Tất cả'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {visibleMemberships.length === 0 ? (
+            <div className="p-10 bg-white dark:bg-stone-900 rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 text-center">
+              <BadgeCheck className="w-8 h-8 mx-auto text-stone-300 dark:text-stone-600" />
+              <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
+                {isEn ? 'No applications in this list.' : 'Không có hồ sơ nào trong danh sách này.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {visibleMemberships.map(({ email, record }) => {
+                const plan = VERIFICATION_PLANS[record.kind];
+                const planState = getPlanStatus(record);
+                const isRejecting = rejectingMembership === email;
+                const displayDate = (value?: string) =>
+                  value ? value.split('-').reverse().join('/') : '';
+                return (
+                  <div
+                    key={email}
+                    className="p-4 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-stone-900 dark:text-stone-100 flex items-center gap-1.5 flex-wrap">
+                          {record.kind === 'restaurant' ? (
+                            <Store className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          ) : (
+                            <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />
+                          )}
+                          <span className="break-words">{record.profile.fullName}</span>
+                          <VerifiedBadge kind={record.kind} language={language} />
+                        </p>
+                        <p className="text-[11px] text-stone-500 dark:text-stone-400 break-all">{email}</p>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                          record.status === 'pending'
+                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                            : record.status === 'approved'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {record.status === 'pending'
+                          ? isEn ? 'Pending' : 'Chờ duyệt'
+                          : record.status === 'approved'
+                            ? isEn ? 'Approved' : 'Đã duyệt'
+                            : isEn ? 'Rejected' : 'Từ chối'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 text-[11px] text-stone-600 dark:text-stone-300">
+                      <p>
+                        <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Phone' : 'SĐT'}:</span>{' '}
+                        <span className="font-semibold">{record.profile.phone}</span>
+                      </p>
+                      <p>
+                        <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Birth date' : 'Ngày sinh'}:</span>{' '}
+                        {displayDate(record.profile.birthDate)}
+                      </p>
+                      <p>
+                        <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Submitted' : 'Gửi'}:</span>{' '}
+                        {formatSubmissionTime(record.submittedAt, language, true)}
+                      </p>
+                      {record.kind === 'restaurant' && record.profile.restaurantName && (
+                        <p className="sm:col-span-2">
+                          <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Restaurant' : 'Nhà hàng'}:</span>{' '}
+                          <span className="font-semibold">{record.profile.restaurantName}</span>
+                        </p>
+                      )}
+                      {record.profile.specialty && (
+                        <p>
+                          <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Specialty' : 'Chuyên môn'}:</span>{' '}
+                          {record.profile.specialty}
+                        </p>
+                      )}
+                      {record.profile.address && (
+                        <p className="sm:col-span-2">
+                          <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Address' : 'Địa chỉ'}:</span>{' '}
+                          {record.profile.address}
+                        </p>
+                      )}
+                      {record.profile.openingDate && (
+                        <p>
+                          <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Opened' : 'Mở cửa'}:</span>{' '}
+                          {displayDate(record.profile.openingDate)}
+                        </p>
+                      )}
+                      {record.profile.cuisine && (
+                        <p>
+                          <span className="text-stone-400 dark:text-stone-500">{isEn ? 'Cuisine' : 'Ẩm thực'}:</span>{' '}
+                          {record.profile.cuisine}
+                        </p>
+                      )}
+                    </div>
+
+                    {(record.profile.bio || record.profile.description) && (
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+                        {record.profile.bio || record.profile.description}
+                      </p>
+                    )}
+
+                    {record.reviewNote && (
+                      <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                        {isEn ? 'Reject reason: ' : 'Lý do từ chối: '}
+                        {record.reviewNote}
+                      </p>
+                    )}
+
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn ? 'Plan' : 'Gói'}: {plan.priceVnd.toLocaleString('vi-VN')} đ/
+                      {isEn ? 'month' : 'tháng'} ·{' '}
+                      {planState.state === 'active'
+                        ? `${isEn ? 'active until' : 'hoạt động đến'} ${formatSubmissionTime(
+                            record.planActiveUntil!,
+                            language,
+                            true,
+                          )} (${planState.daysLeft} ${isEn ? 'days left' : 'ngày'})`
+                        : planState.state === 'expired'
+                          ? isEn ? 'expired' : 'đã hết hạn'
+                          : isEn ? 'not activated' : 'chưa kích hoạt'}
+                    </p>
+
+                    {record.status === 'pending' && !isRejecting && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          onClick={() => handleApproveMembership(email)}
+                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-1.5"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {isEn ? 'Approve & activate 30 days' : 'Duyệt & kích hoạt 30 ngày'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setRejectingMembership(email);
+                            setMembershipRejectNote('');
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 transition-colors flex items-center gap-1.5"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          {isEn ? 'Reject' : 'Từ chối'}
+                        </button>
+                      </div>
+                    )}
+
+                    {isRejecting && (
+                      <div className="space-y-2 pt-1">
+                        <label
+                          htmlFor={`membership-reject-${email}`}
+                          className="text-[11px] font-bold text-stone-700 dark:text-stone-300"
+                        >
+                          {isEn ? 'Reason for rejection' : 'Lý do từ chối'}
+                        </label>
+                        <textarea
+                          id={`membership-reject-${email}`}
+                          value={membershipRejectNote}
+                          onChange={(e) => setMembershipRejectNote(e.target.value)}
+                          rows={2}
+                          maxLength={300}
+                          className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 resize-none"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            onClick={() => handleRejectMembership(email)}
+                            disabled={!membershipRejectNote.trim()}
+                            className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors"
+                          >
+                            {isEn ? 'Confirm rejection' : 'Xác nhận từ chối'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setRejectingMembership(null);
+                              setMembershipRejectNote('');
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-colors"
+                          >
+                            {isEn ? 'Cancel' : 'Hủy'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {record.status === 'approved' && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          onClick={() => handleRenewMembership(email)}
+                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors flex items-center gap-1.5"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          {isEn ? 'Renew 30 days' : 'Gia hạn 30 ngày'}
+                        </button>
+                        {record.reviewedAt && (
+                          <span className="text-[10px] text-stone-400 dark:text-stone-500">
+                            {isEn ? 'Approved' : 'Duyệt'} {formatSubmissionTime(record.reviewedAt, language, true)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       )}

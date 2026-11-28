@@ -113,8 +113,8 @@ npm run preview
 ```
 
 Mở trang một lần để cài service worker, sau đó tắt máy chủ và tải lại: app shell, công
-thức, phông chữ và âm thanh vẫn mở được. Ảnh công thức từ Unsplash/Open Food Facts là
-tài nguyên mạng nên có thể trống khi ngoại tuyến. Bản mới triển khai sẽ hiện thông báo
+thức, phông chữ và âm thanh vẫn mở được. Ảnh công thức đã lưu vào bộ nhớ ngoại tuyến
+vẫn hiện khi mất mạng; ảnh chưa lưu cần kết nối mạng. Bản mới triển khai sẽ hiện thông báo
 "Bếp Việt có bản cập nhật mới" với lựa chọn Cập nhật hoặc Để sau.
 
 ## Triển khai Netlify

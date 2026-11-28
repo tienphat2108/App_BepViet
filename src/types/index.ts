@@ -107,6 +107,7 @@ export interface Recipe {
     avatar: string;
     isVerified?: boolean;
     badgeTitle?: string;
+    verification?: VerificationKind;
   };
   likesCount: number;
   isCommunityShared?: boolean;
@@ -278,6 +279,45 @@ export interface Challenge {
 
 export type UserRole = 'super_admin' | 'admin' | 'user';
 
+export type VerificationKind = 'chef' | 'restaurant';
+export type VerificationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface VerificationProfile {
+  fullName: string;
+  phone: string;
+  birthDate: string;
+  specialty?: string;
+  bio?: string;
+  restaurantName?: string;
+  address?: string;
+  openingDate?: string;
+  cuisine?: string;
+  description?: string;
+}
+
+export interface VerificationRecord {
+  kind: VerificationKind;
+  status: VerificationStatus;
+  profile: VerificationProfile;
+  consentAt: string;
+  /** Phiên bản chính sách riêng tư tại thời điểm đồng ý. */
+  policyVersion?: string;
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  /** Ngày hết hạn gói tháng (mô phỏng) do quản trị viên kích hoạt hoặc gia hạn. */
+  planActiveUntil?: string;
+}
+
+export interface RestaurantPageInfo {
+  name: string;
+  ownerName: string;
+  address?: string;
+  openingDate?: string;
+  cuisine?: string;
+  description?: string;
+}
+
 /** Bài viết được chia sẻ lại về trang cá nhân (kiểu Facebook). */
 export interface SharedPost {
   id: string;
@@ -430,6 +470,8 @@ export interface PublicPerson {
   avatar: string;
   badgeTitle?: string;
   isVerified?: boolean;
+  verification?: VerificationKind;
+  restaurant?: RestaurantPageInfo;
   bio?: string;
   joinedLabel?: string;
   xp?: number;

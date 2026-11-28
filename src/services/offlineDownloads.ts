@@ -4,6 +4,10 @@ import type { User } from '../types';
 const STORAGE_KEY = 'bepviet_downloaded_recipes';
 const LEGACY_BUCKET = '__legacy__';
 const DEFAULT_OFFLINE_IDS = ['thit-kho-tau', 'canh-chua-ca-loc', 'spaghetti-bolognese-italy'];
+// Phải trùng cacheName của runtimeCaching trong vite.config.ts để service worker
+// tìm lại được ảnh khi mất mạng.
+export const IMAGE_CACHE_NAME = 'bepviet-recipe-images';
+let persistenceRequested = false;
 
 type DownloadStore = Record<string, string[]>;
 
@@ -70,4 +74,115 @@ export function saveOfflineDownloads(user: User, ids: string[]): void {
   delete store[LEGACY_BUCKET];
   store[key] = Array.from(new Set(ids));
   writeStore(store);
+}
+
+function preloadImage(url: string, signal?: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(false);
+    const image = new Image();
+    const finish = (ok: boolean) => {
+      image.onload = null;
+      image.onerror = null;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(ok);
+    };
+    const onAbort = () => finish(false);
+    const timer = window.setTimeout(() => finish(false), 15000);
+    image.onload = () => finish(true);
+    image.onerror = () => finish(false);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    image.src = url;
+  });
+}
+
+/**
+ * Warm the service-worker image cache used by downloaded recipes. The normal
+ * image load gives the active worker a chance to cache it; the direct Cache API
+ * write covers the first visit before the worker takes control.
+ */
+export async function cacheOfflineRecipeImage(url: string | undefined, signal?: AbortSignal): Promise<boolean> {
+  if (!url || typeof window === 'undefined' || typeof caches === 'undefined') return false;
+  try {
+    await preloadImage(url, signal);
+    if (signal?.aborted) return false;
+    const cache = await caches.open(IMAGE_CACHE_NAME);
+    if (!(await cache.match(url, { ignoreVary: true }))) {
+      const response = await fetch(url, {
+        mode: 'no-cors',
+        credentials: 'omit',
+        signal,
+      });
+      if (response.ok || response.type === 'opaque') await cache.put(url, response);
+    }
+    return Boolean(await cache.match(url, { ignoreVary: true }));
+  } catch {
+    return false;
+  }
+}
+
+export async function removeOfflineRecipeImage(url: string | undefined): Promise<boolean> {
+  if (!url || typeof caches === 'undefined') return false;
+  try {
+    const cache = await caches.open(IMAGE_CACHE_NAME);
+    return await cache.delete(url, { ignoreVary: true });
+  } catch {
+    return false;
+  }
+}
+
+export async function measureOfflineRecipeImages(): Promise<{ entries: number; bytes: number }> {
+  const empty = { entries: 0, bytes: 0 };
+  if (typeof caches === 'undefined') return empty;
+  try {
+    if (!(await caches.keys()).includes(IMAGE_CACHE_NAME)) return empty;
+    const cache = await caches.open(IMAGE_CACHE_NAME);
+    const requests = await cache.keys();
+    let bytes = 0;
+    let entries = 0;
+    for (const request of requests) {
+      try {
+        const response = await cache.match(request, { ignoreVary: true });
+        if (!response) continue;
+        entries += 1;
+        bytes += (await response.clone().blob()).size;
+      } catch {
+        // Bỏ qua response không thể đọc hoặc đã bị xóa trong lúc đo.
+      }
+    }
+    return { entries, bytes };
+  } catch {
+    return empty;
+  }
+}
+
+export async function clearOfflineRecipeImages(): Promise<boolean> {
+  if (typeof caches === 'undefined') return false;
+  try {
+    if (!(await caches.keys()).includes(IMAGE_CACHE_NAME)) return true;
+    return await caches.delete(IMAGE_CACHE_NAME);
+  } catch {
+    return false;
+  }
+}
+
+export function requestOfflineStoragePersistence(): void {
+  if (persistenceRequested || typeof navigator === 'undefined') return;
+  persistenceRequested = true;
+  try {
+    void navigator.storage?.persist?.().catch(() => false);
+  } catch {
+    // Persistence is optional and must never block an offline download.
+  }
+}
+
+export async function hasOfflineRecipeImage(url: string | undefined): Promise<boolean> {
+  if (!url || typeof caches === 'undefined') return false;
+  try {
+    if (!(await caches.keys()).includes(IMAGE_CACHE_NAME)) return false;
+    const cache = await caches.open(IMAGE_CACHE_NAME);
+    return Boolean(await cache.match(url, { ignoreVary: true }));
+  } catch {
+    return false;
+  }
 }

@@ -18,6 +18,27 @@ try {
 
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+const PRELOAD_RELOAD_KEY = 'bepviet_preload_reload_at';
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    const now = Date.now();
+    const lastReload = Number(sessionStorage.getItem(PRELOAD_RELOAD_KEY) || 0);
+    if (lastReload > 0 && now - lastReload < 10000) {
+      event.preventDefault();
+      return;
+    }
+    sessionStorage.setItem(PRELOAD_RELOAD_KEY, String(now));
+    window.location.reload();
+  } catch {
+    event.preventDefault();
+  }
+});
+
+createRoot(document.getElementById('root')!).render(
+  <AppErrorBoundary>
+    <App />
+  </AppErrorBoundary>,
+);

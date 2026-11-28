@@ -85,6 +85,10 @@ export function loadUser(): User {
     const raw = localStorage.getItem(STORAGE_KEYS.USER);
     if (raw) {
       const parsed = JSON.parse(raw) as User;
+      // Máy đã dùng bản cũ còn lưu tên admin cũ trong phiên hiện tại.
+      if (parsed.name === LEGACY_ROOT_ADMIN_NAME && parsed.email.toLowerCase() === ROOT_ADMIN_EMAIL) {
+        parsed.name = ROOT_ADMIN_NAME;
+      }
       return {
         ...parsed,
         likedRecipeIds: parsed.likedRecipeIds ?? [],
@@ -493,11 +497,15 @@ export function saveSubmissions(submissions: DishVerificationSubmission[]): void
 // SYSTEM USERS & ROLE-BASED ACCESS CONTROL (RBAC) STORAGE
 // ============================================================
 
+const ROOT_ADMIN_EMAIL = 'admin@bepviet.vn';
+const ROOT_ADMIN_NAME = 'Bếp Việt';
+const LEGACY_ROOT_ADMIN_NAME = 'Quản Trị Viên';
+
 export const INITIAL_SYSTEM_USERS: SystemUserAccount[] = [
   {
     id: 'user-admin',
-    name: 'Quản Trị Viên',
-    email: 'admin@bepviet.vn',
+    name: ROOT_ADMIN_NAME,
+    email: ROOT_ADMIN_EMAIL,
     role: 'super_admin',
     avatar: '',
     joinedDate: '01/01/2026',
@@ -535,7 +543,13 @@ export function loadSystemUsers(): SystemUserAccount[] {
     const raw = localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((account: SystemUserAccount) =>
+          account.id === 'user-admin' && account.name === LEGACY_ROOT_ADMIN_NAME
+            ? { ...account, name: ROOT_ADMIN_NAME }
+            : account
+        );
+      }
     }
   } catch (e) {
     console.warn('Failed reading system users from storage', e);

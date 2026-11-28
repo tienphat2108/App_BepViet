@@ -416,19 +416,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
     );
   };
 
-  const handleGuest = () => {
-    const guestUser: User = {
-      ...baseUser,
-      id: `guest-${Date.now()}`,
-      name: isEn ? 'Guest Cook' : 'Khách Ghé Thăm',
-      email: 'guest@bepviet.vn',
-      avatar: '',
-      role: 'user',
-      provider: 'guest',
-    };
-    finish(guestUser, isEn ? 'Browsing as guest. Enjoy Bếp Việt!' : 'Vào bếp với tư cách khách. Chúc bạn ngon miệng!');
-  };
-
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-sans">
       {/* Ambient background wash */}
@@ -687,10 +674,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   )}
 
                   <div className="mt-4 pt-4 border-t border-stone-200 dark:border-stone-800 space-y-2.5">
-                    <button type="button" onClick={handleGuest} className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors flex items-center justify-center gap-2">
-                      <ChefHat className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                      <span>{isEn ? 'Continue as guest (no account)' : 'Vào bếp không cần tài khoản (khách)'}</span>
-                    </button>
                     <p className="text-[11px] text-center text-stone-400 dark:text-stone-500">
                       {isEn ? 'Read our ' : 'Xem '}
                       <button type="button" onClick={onOpenPrivacy} className="font-bold text-amber-700 dark:text-amber-400 underline underline-offset-2">

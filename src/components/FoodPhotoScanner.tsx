@@ -56,6 +56,32 @@ const confiTone = (confidence: number) => {
   return 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300';
 };
 
+interface ReviewDraft {
+  dishName: string;
+  grams: string;
+  calories: string;
+  protein: string;
+  carbs: string;
+  fat: string;
+}
+
+const formatDraftNumber = (value: number) =>
+  Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
+
+const draftFromAnalysis = (analysis: FoodVisionAnalysis, isEn: boolean): ReviewDraft => ({
+  dishName: isEn && analysis.nameEn ? analysis.nameEn : analysis.dishName,
+  grams: String(Math.max(1, Math.round(analysis.grams))),
+  calories: formatDraftNumber(analysis.calories),
+  protein: formatDraftNumber(analysis.protein),
+  carbs: formatDraftNumber(analysis.carbs),
+  fat: formatDraftNumber(analysis.fat),
+});
+
+const readDraftNumber = (value: string): number => {
+  const parsed = Number(value.replace(',', '.').trim());
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+};
+
 export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
   language,
   recipes,
@@ -70,6 +96,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<FoodVisionAnalysis | null>(null);
+  const [review, setReview] = useState<ReviewDraft | null>(null);
   const [consent, setConsent] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualQuery, setManualQuery] = useState('');
@@ -122,6 +149,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
   const resetPhoto = () => {
     setPhoto('');
     setResult(null);
+    setReview(null);
     setError('');
     setConsent(false);
     setManualOpen(false);
@@ -134,6 +162,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
     event.target.value = '';
     if (!file) return;
     setResult(null);
+    setReview(null);
     setError('');
     setConsent(false);
     setManualOpen(false);
@@ -171,9 +200,11 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
     setBusy(true);
     setError('');
     setResult(null);
+    setReview(null);
     try {
       const analysis = await analyzeFoodPhoto(photo, true);
       setResult(analysis);
+      setReview(draftFromAnalysis(analysis, isEn));
     } catch (err) {
       const code = err instanceof FoodVisionError ? err.code : 'server';
       const message =
@@ -190,20 +221,67 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
     }
   };
 
-  const useAnalysis = () => {
-    if (!result || !photo) return;
-    const grams = Math.max(1, Math.round(result.grams));
+  const reviewNumbers = review
+    ? {
+        grams: readDraftNumber(review.grams),
+        calories: readDraftNumber(review.calories),
+        protein: readDraftNumber(review.protein),
+        carbs: readDraftNumber(review.carbs),
+        fat: readDraftNumber(review.fat),
+      }
+    : null;
+
+  const reviewError = (() => {
+    if (!review || !reviewNumbers) return '';
+    if (!review.dishName.trim()) {
+      return isEn ? 'Enter a dish name before saving.' : 'Hãy nhập tên món trước khi lưu.';
+    }
+    if (!Number.isFinite(reviewNumbers.grams) || reviewNumbers.grams < 1 || reviewNumbers.grams > 5000) {
+      return isEn ? 'Portion weight must be between 1 and 5000 g.' : 'Khối lượng phải từ 1 đến 5000 g.';
+    }
+    if (!Number.isFinite(reviewNumbers.calories) || reviewNumbers.calories < 0 || reviewNumbers.calories > 5000) {
+      return isEn ? 'Calories must be a number between 0 and 5000.' : 'Calo phải là số từ 0 đến 5000.';
+    }
+    const macros = [reviewNumbers.protein, reviewNumbers.carbs, reviewNumbers.fat];
+    if (macros.some((value) => !Number.isFinite(value) || value < 0 || value > 1000)) {
+      return isEn
+        ? 'Protein, carbs and fat must be numbers between 0 and 1000.'
+        : 'Đạm, bột đường và chất béo phải là số từ 0 đến 1000.';
+    }
+    return '';
+  })();
+
+  const aiDraft = result ? draftFromAnalysis(result, isEn) : null;
+  const reviewDirty = Boolean(
+    review &&
+      aiDraft &&
+      (review.dishName !== aiDraft.dishName ||
+        review.grams !== aiDraft.grams ||
+        review.calories !== aiDraft.calories ||
+        review.protein !== aiDraft.protein ||
+        review.carbs !== aiDraft.carbs ||
+        review.fat !== aiDraft.fat),
+  );
+
+  const restoreAiReview = () => {
+    if (result) setReview(draftFromAnalysis(result, isEn));
+  };
+
+  const confirmAnalysis = () => {
+    if (!result || !photo || !review || !reviewNumbers || reviewError) return;
+    const grams = Math.max(1, Math.round(reviewNumbers.grams));
     const per100 = 100 / grams;
+    const name = review.dishName.trim();
     const food: FoodItem = {
       id: `ai-photo-${Date.now()}`,
-      name: result.dishName,
-      nameEn: result.nameEn,
-      category: inferCategory([], result.dishName),
+      name,
+      nameEn: name,
+      category: inferCategory([], name),
       basis: '100g',
-      calories: Math.round(result.calories * per100 * 10) / 10,
-      protein: Math.round(result.protein * per100 * 10) / 10,
-      carbs: Math.round(result.carbs * per100 * 10) / 10,
-      fat: Math.round(result.fat * per100 * 10) / 10,
+      calories: Math.round(reviewNumbers.calories * per100 * 10) / 10,
+      protein: Math.round(reviewNumbers.protein * per100 * 10) / 10,
+      carbs: Math.round(reviewNumbers.carbs * per100 * 10) / 10,
+      fat: Math.round(reviewNumbers.fat * per100 * 10) / 10,
       fiber: 0,
       servingGrams: grams,
       servingLabelVi: '1 phần trong ảnh',
@@ -455,19 +533,18 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
           </div>
         )}
 
-        {result && (
+        {result && review && (
           <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30 p-4 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {isEn ? 'AI result' : 'Kết quả AI'}
+                  {isEn ? 'AI result - review before saving' : 'Kết quả AI - xem lại trước khi lưu'}
                 </span>
-                <h5 className="font-extrabold text-sm text-stone-900 dark:text-stone-100 leading-snug">
-                  {isEn && result.nameEn ? result.nameEn : result.dishName}
-                </h5>
-                <p className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-                  ≈ {result.grams} g · P {result.protein}g · C {result.carbs}g · F {result.fat}g
+                <p id="ai-review-hint" className="text-[11px] text-stone-600 dark:text-stone-300 mt-1 leading-relaxed">
+                  {isEn
+                    ? 'Check the dish name, portion and nutrition. Your corrections are used for the log.'
+                    : 'Kiểm tra tên món, khẩu phần và dinh dưỡng. Số bạn sửa sẽ được dùng khi ghi nhật ký.'}
                 </p>
               </div>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${confiTone(result.confidence)}`}>
@@ -475,10 +552,111 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
               </span>
             </div>
 
-            <div className="flex items-end gap-1.5">
-              <span className="text-3xl font-black tabular-nums text-stone-900 dark:text-stone-50">{Math.round(result.calories)}</span>
-              <span className="text-xs font-bold text-stone-500 dark:text-stone-400 pb-1">kcal</span>
+            <div className="space-y-2.5">
+              <label className="block">
+                <span className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-1">
+                  {isEn ? 'Dish name' : 'Tên món'}
+                </span>
+                <input
+                  type="text"
+                  value={review.dishName}
+                  maxLength={120}
+                  onChange={(event) => setReview({ ...review, dishName: event.target.value })}
+                  aria-describedby="ai-review-hint"
+                  className="w-full min-h-10 px-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-sm font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <label className="block">
+                  <span className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-1">
+                    {isEn ? 'Portion (g)' : 'Khối lượng (g)'}
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={5000}
+                    step={1}
+                    value={review.grams}
+                    onChange={(event) => setReview({ ...review, grams: event.target.value })}
+                    aria-describedby="ai-review-hint"
+                    className="w-full min-h-10 px-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-1">
+                    {isEn ? 'Calories (kcal)' : 'Calo (kcal)'}
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={5000}
+                    step="0.1"
+                    value={review.calories}
+                    onChange={(event) => setReview({ ...review, calories: event.target.value })}
+                    aria-describedby="ai-review-hint"
+                    className="w-full min-h-10 px-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-1">
+                    {isEn ? 'Protein (g)' : 'Đạm (g)'}
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={1000}
+                    step="0.1"
+                    value={review.protein}
+                    onChange={(event) => setReview({ ...review, protein: event.target.value })}
+                    aria-describedby="ai-review-hint"
+                    className="w-full min-h-10 px-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-1">
+                    {isEn ? 'Carbs (g)' : 'Bột đường (g)'}
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={1000}
+                    step="0.1"
+                    value={review.carbs}
+                    onChange={(event) => setReview({ ...review, carbs: event.target.value })}
+                    aria-describedby="ai-review-hint"
+                    className="w-full min-h-10 px-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                  />
+                </label>
+                <label className="block col-span-2 sm:col-span-1">
+                  <span className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-1">
+                    {isEn ? 'Fat (g)' : 'Chất béo (g)'}
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={1000}
+                    step="0.1"
+                    value={review.fat}
+                    onChange={(event) => setReview({ ...review, fat: event.target.value })}
+                    aria-describedby="ai-review-hint"
+                    className="w-full min-h-10 px-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                  />
+                </label>
+              </div>
             </div>
+
+            {reviewError && (
+              <p role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-start gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{reviewError}</span>
+              </p>
+            )}
 
             {result.note && (
               <p className="text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed flex items-start gap-1.5">
@@ -490,15 +668,26 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={useAnalysis}
-                className="min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition-colors inline-flex items-center gap-1.5"
+                onClick={confirmAnalysis}
+                disabled={Boolean(reviewError)}
+                className="min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md transition-colors inline-flex items-center gap-1.5"
               >
                 <UtensilsCrossed className="w-4 h-4" />
-                {isEn ? 'Adjust portion & log' : 'Chỉnh khẩu phần & ghi nhật ký'}
+                {isEn ? 'Use result & log' : 'Dùng kết quả & ghi nhật ký'}
               </button>
+              {reviewDirty && (
+                <button
+                  type="button"
+                  onClick={restoreAiReview}
+                  className="min-h-11 px-3 rounded-xl border border-stone-200 dark:border-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-white dark:hover:bg-stone-800 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 inline-block mr-1" />
+                  {isEn ? 'Restore AI values' : 'Khôi phục số AI'}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => openManualPicker(result.dishName)}
+                onClick={() => openManualPicker(review.dishName)}
                 className="min-h-11 px-3 rounded-xl border border-stone-200 dark:border-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-white dark:hover:bg-stone-800 transition-colors"
               >
                 {isEn ? 'Pick a different dish' : 'Chọn món khác'}

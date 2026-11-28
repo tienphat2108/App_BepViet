@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
-import { Award, ChefHat, Crown, Flame, Heart, Share2, ShieldCheck, TrendingUp, UtensilsCrossed, PencilLine, Check, X, Users, UserCheck, UserMinus, UserRound, Clock } from 'lucide-react';
-import { FriendRequest, FriendState, Language, Recipe, User } from '../types';
+import React, { useEffect, useState } from 'react';
+import { Award, BadgeCheck, CalendarClock, ChefHat, Crown, Flame, Heart, Share2, ShieldCheck, Store, TrendingUp, UtensilsCrossed, PencilLine, Check, X, Users, UserCheck, UserMinus, UserRound, Clock } from 'lucide-react';
+import { FriendRequest, FriendState, Language, Recipe, User, VerificationRecord } from '../types';
 import { EditableAvatar } from './UserAvatar';
 import { CommunityPostCard } from './CommunityPostCard';
 import { RecipeCard } from './RecipeCard';
+import { VerifiedBadge } from './VerifiedBadge';
+import { VerificationModal } from './VerificationModal';
 import { isRecipeOwnedBy } from '../utils/recipeOwnership';
 import { formatTimeAgo } from '../utils/time';
+import { estimateEngagement, getPlanStatus, getVerification } from '../services/verification';
 
 interface ProfileViewProps {
   user: User;
@@ -34,6 +37,9 @@ interface ProfileViewProps {
   onRemoveFriend: (key: string) => void;
   onOpenPerson: (key: string) => void;
   onOpenAuthor?: (author: Recipe['author']) => void;
+  verificationVersion: number;
+  onVerificationChange: () => void;
+  onOpenPrivacy: () => void;
 }
 
 type ProfileTab = 'shares' | 'recipes' | 'favorites' | 'friends';
@@ -65,6 +71,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onRemoveFriend,
   onOpenPerson,
   onOpenAuthor,
+  verificationVersion,
+  onVerificationChange,
+  onOpenPrivacy,
 }) => {
   const isEn = language === 'en';
   const [tab, setTab] = useState<ProfileTab>('shares');
@@ -74,6 +83,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState(user.bio ?? '');
   const [removingFriendKey, setRemovingFriendKey] = useState<string | null>(null);
+  const [verificationOpen, setVerificationOpen] = useState(false);
+  const [verificationRecord, setVerificationRecord] = useState<VerificationRecord | null>(() =>
+    getVerification(user.email),
+  );
+
+  useEffect(() => {
+    setVerificationRecord(getVerification(user.email));
+  }, [user.email, verificationVersion]);
 
   const saveName = () => {
     const clean = nameDraft.trim().replace(/\s+/g, ' ');
@@ -112,6 +129,39 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     { icon: Flame, label: `${user.streakDays} ${isEn ? 'day streak' : 'ngày chuỗi'}`, tint: 'text-orange-600 dark:text-orange-400' },
     { icon: ChefHat, label: `${user.dishesCookedCount} ${isEn ? 'dishes cooked' : 'món đã nấu'}`, tint: 'text-rose-600 dark:text-rose-400' },
   ];
+
+  const verificationApproved = verificationRecord?.status === 'approved';
+  const planStatus = getPlanStatus(verificationRecord);
+  const engagement = verificationApproved ? estimateEngagement(recipes, user.email) : null;
+  const planUntilLabel = verificationRecord?.planActiveUntil
+    ? new Date(verificationRecord.planActiveUntil).toLocaleDateString(isEn ? 'en-GB' : 'vi-VN')
+    : '';
+  const verificationCta = !verificationRecord
+    ? isEn ? 'Register' : 'Đăng ký'
+    : verificationRecord.status === 'pending'
+      ? isEn ? 'View application' : 'Xem hồ sơ'
+      : verificationRecord.status === 'rejected'
+        ? isEn ? 'See reason' : 'Xem lý do'
+        : isEn ? 'Manage plan' : 'Quản lý gói';
+  const verificationSummary = !verificationRecord
+    ? isEn
+      ? 'Register as a chef for a blue check, or open a separate restaurant page. Plans are simulated and approved by an admin.'
+      : 'Đăng ký Đầu bếp để nhận tích xanh, hoặc mở trang Nhà hàng riêng. Gói tháng mô phỏng, quản trị viên duyệt.'
+    : verificationRecord.status === 'pending'
+      ? isEn
+        ? 'Your application is waiting for admin review.'
+        : 'Hồ sơ đang chờ quản trị viên duyệt.'
+      : verificationRecord.status === 'rejected'
+        ? isEn
+          ? 'Your application was rejected. Open it to read the reason and resubmit.'
+          : 'Hồ sơ bị từ chối. Mở để xem lý do và gửi lại.'
+        : verificationRecord.kind === 'restaurant'
+          ? isEn
+            ? 'Restaurant page verified. Your public page shows the restaurant details and dishes.'
+            : 'Trang nhà hàng đã xác minh. Trang công khai hiển thị thông tin nhà hàng và các món.'
+          : isEn
+            ? 'Verified chef. Your posts now carry the blue check.'
+            : 'Đầu bếp đã xác minh. Bài đăng của bạn đã có tích xanh.';
 
   return (
     <div className="max-w-3xl mx-auto space-y-5">
@@ -184,6 +234,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </button>
                   </>
                 )}
+                {verificationApproved && (
+                  <VerifiedBadge kind={verificationRecord?.kind} language={language} size="md" />
+                )}
                 {user.role === 'super_admin' ? (
                   <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
                     <Crown className="w-3 h-3" /> Super Admin
@@ -192,11 +245,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3" /> Admin
                   </span>
-                ) : (
+                ) : !verificationApproved ? (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold uppercase">
                     {isEn ? 'Member' : 'Thành viên'}
                   </span>
-                )}
+                ) : null}
               </div>
               {nameError && (
                 <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">{nameError}</p>
@@ -278,6 +331,87 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
+      {/* Verification & monthly plan - quản trị viên đã có huy hiệu vai trò, chỉ hiện khi còn hồ sơ cũ để hủy */}
+      {(user.role === 'user' || verificationRecord) && user.email && (
+        <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-4 sm:p-5 space-y-3">
+          <div className="flex items-start gap-3">
+            <span
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                verificationRecord?.kind === 'restaurant' && verificationApproved
+                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                  : 'bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400'
+              }`}
+            >
+              {verificationRecord?.kind === 'restaurant' && verificationApproved ? (
+                <Store className="w-5 h-5" />
+              ) : (
+                <BadgeCheck className="w-5 h-5" />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                {isEn ? 'Verification & monthly plan' : 'Xác minh & gói tháng'}
+              </p>
+              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+                {verificationSummary}
+              </p>
+            </div>
+            <button
+              onClick={() => setVerificationOpen(true)}
+              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors shrink-0"
+            >
+              {verificationCta}
+            </button>
+          </div>
+
+          {verificationApproved && engagement && (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700/70 p-2 text-center">
+                  <p className="text-sm font-extrabold text-stone-900 dark:text-stone-100 tabular-nums">
+                    {engagement.posts}
+                  </p>
+                  <p className="text-[10px] text-stone-500 dark:text-stone-400">
+                    {isEn ? 'Community posts' : 'Bài cộng đồng'}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700/70 p-2 text-center">
+                  <p className="text-sm font-extrabold text-stone-900 dark:text-stone-100 tabular-nums">
+                    {engagement.score}
+                  </p>
+                  <p className="text-[10px] text-stone-500 dark:text-stone-400">
+                    {isEn ? 'Engagement points' : 'Điểm tương tác'}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700/70 p-2 text-center">
+                  <p className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {engagement.incomeVnd.toLocaleString('vi-VN')} đ
+                  </p>
+                  <p className="text-[10px] text-stone-500 dark:text-stone-400">
+                    {isEn ? 'Estimated income' : 'Thu nhập ước tính'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[10px] text-stone-400 dark:text-stone-500 leading-relaxed flex items-start gap-1.5">
+                <CalendarClock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>
+                  {planStatus.state === 'active'
+                    ? `${isEn ? 'Plan active until' : 'Gói hoạt động đến'} ${planUntilLabel} (${planStatus.daysLeft} ${
+                        isEn ? 'days left' : 'ngày còn lại'
+                      }). `
+                    : isEn
+                      ? 'Plan expired, waiting for admin renewal. '
+                      : 'Gói đã hết hạn, chờ quản trị viên gia hạn. '}
+                  {isEn
+                    ? 'Income and fees are simulated, no real money is transferred.'
+                    : 'Thu nhập và phí là mô phỏng, chưa chuyển tiền thật.'}
+                </span>
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Profile tabs */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1" role="tablist">
         {tabs.map((item) => (
@@ -344,7 +478,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   language={language}
                   isLiked={likedIds.includes(recipe.id)}
                   isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
-                  isDownloaded={downloadedRecipeIds.includes(recipe.id)}
+                  isDownloaded={Boolean(recipe.isDownloadedOffline)}
                   onToggleLike={onToggleLike}
                   onToggleFavorite={onToggleFavorite}
                   onToggleDownload={onToggleDownload}
@@ -625,6 +759,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {verificationOpen && (
+        <VerificationModal
+          user={user}
+          language={language}
+          record={verificationRecord}
+          onClose={() => setVerificationOpen(false)}
+          onChanged={(next) => {
+            setVerificationRecord(next);
+            onVerificationChange();
+          }}
+          onOpenPrivacy={onOpenPrivacy}
+        />
       )}
     </div>
   );

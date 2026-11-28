@@ -39,6 +39,7 @@ export function buildPeopleDirectory(
     };
     if (author.badgeTitle) person.badgeTitle = author.badgeTitle;
     if (author.isVerified) person.isVerified = true;
+    if (author.verification) person.verification = author.verification;
     put(person);
   });
 

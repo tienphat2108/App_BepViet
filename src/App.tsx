@@ -81,7 +81,7 @@ import {
 import { isRecipeCatalogConfigured, fetchPublishedWorldRecipes, mergeWorldCatalog } from './services/worldCatalog';
 import { getTranslation } from './utils/i18n';
 import { ADMIN_AUTHOR_NAME, isRecipeOwnedBy } from './utils/recipeOwnership';
-import { authorKey, buildPeopleDirectory, nameKey, userKey } from './utils/people';
+import { authorKey, buildPeopleDirectory, emailKey, nameKey, userKey } from './utils/people';
 import {
   acceptFriendRequest,
   cancelFriendRequest,
@@ -96,6 +96,7 @@ import {
 import { loadPreferences, savePreferences, applyPreferences, prefersReducedMotion } from './services/preferences';
 import { setSoundEnabled, playSound } from './services/sound';
 import { configureNotifications, subscribeNotices, notify } from './services/notifications';
+import { loadVerificationStore, toRestaurantPageInfo, withdrawVerification } from './services/verification';
 import { useScrollReveal } from './hooks/useScrollReveal';
 
 // Components needed for the first paint stay static; everything behind a tab
@@ -106,7 +107,7 @@ import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { RecipeCard } from './components/RecipeCard';
 import { SmartSearch } from './components/SmartSearch';
-import { loadOfflineDownloads, saveOfflineDownloads } from './services/offlineDownloads';
+import { cacheOfflineRecipeImage, hasOfflineRecipeImage, loadOfflineDownloads, removeOfflineRecipeImage, requestOfflineStoragePersistence, saveOfflineDownloads } from './services/offlineDownloads';
 import { loadShoppingForUser, saveShoppingForUser } from './services/shoppingList';
 import { HERO_FEAST } from './assets/images';
 
@@ -229,23 +230,44 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [prefs, setPrefs] = useState<AppPreferences>(() => loadPreferences());
   const [notices, setNotices] = useState<InAppNotice[]>([]);
+  const [verificationVersion, setVerificationVersion] = useState(0);
 
   // Món tải ngoại tuyến: lưu theo từng tài khoản, khách chưa đăng nhập thì danh sách trống.
   const [downloadedRecipeIds, setDownloadedRecipeIds] = useState<string[]>(() => loadOfflineDownloads(user));
+  const [offlineCacheVersion, setOfflineCacheVersion] = useState(0);
+  const [cachedOfflineRecipeIds, setCachedOfflineRecipeIds] = useState<Set<string>>(() => new Set());
 
   // Role permissions
   const isSuperAdmin = user.role === 'super_admin';
   const isAdminSmall = user.role === 'admin';
   const hasAdminAccess = isSuperAdmin || isAdminSmall;
 
+  // Hồ sơ xác minh đã duyệt được gắn vào tác giả bài đăng để huy hiệu hiện ở mọi nơi.
+  const verificationStore = useMemo(() => loadVerificationStore(), [verificationVersion]);
+
   // Merge built-in and user-created recipes with offline status and community comments
   const allRecipes = useMemo(() => {
-    return mergeWorldCatalog(INITIAL_RECIPES, isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes, customRecipes).map((r) => ({
-      ...r,
-      isDownloadedOffline: downloadedRecipeIds.includes(r.id),
-      comments: [...(postComments[r.id] ?? []), ...(r.comments ?? [])],
-    }));
-  }, [worldRecipes, publishedWorldRecipes, customRecipes, downloadedRecipeIds, postComments]);
+    return mergeWorldCatalog(INITIAL_RECIPES, isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes, customRecipes).map((r) => {
+      const email = r.author?.email?.trim().toLowerCase() ?? '';
+      const record = email ? verificationStore[email] : undefined;
+      const verification = record?.status === 'approved' ? record.kind : undefined;
+      return {
+        ...r,
+        isDownloadedOffline: cachedOfflineRecipeIds.has(r.id),
+        comments: [...(postComments[r.id] ?? []), ...(r.comments ?? [])],
+        author: verification ? { ...r.author, isVerified: true, verification } : r.author,
+      };
+    });
+  }, [worldRecipes, publishedWorldRecipes, customRecipes, cachedOfflineRecipeIds, postComments, verificationStore]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all(allRecipes.map(async (recipe) => [recipe.id, await hasOfflineRecipeImage(recipe.image)] as const))
+      .then((entries) => {
+        if (active) setCachedOfflineRecipeIds(new Set(entries.filter(([, cached]) => cached).map(([id]) => id)));
+      });
+    return () => { active = false; };
+  }, [worldRecipes, publishedWorldRecipes, customRecipes, offlineCacheVersion]);
 
   // Public catalog recipes (hiding recipes flagged as private)
   const publicRecipes = useMemo(() => {
@@ -636,6 +658,11 @@ export default function App() {
     }
 
     setSystemUsers((prev) => prev.filter((u) => u.id !== userId));
+
+    // Xóa tài khoản thì xóa luôn hồ sơ xác minh gắn với email đó.
+    if (withdrawVerification(target.email)) {
+      setVerificationVersion((v) => v + 1);
+    }
   };
 
   // Safe hash navigation for #admin
@@ -808,14 +835,34 @@ export default function App() {
     setShoppingList((prev) => prev.filter((item) => !item.checked));
   };
 
-  const handleToggleDownloadOffline = (recipeOrId: Recipe | string) => {
+  const handleToggleDownloadOffline = async (
+    recipeOrId: Recipe | string,
+    action: 'remove' | 'download' = 'download',
+  ): Promise<boolean> => {
     const targetId = typeof recipeOrId === 'string' ? recipeOrId : recipeOrId.id;
-    setDownloadedRecipeIds((prev) => {
-      const exists = prev.includes(targetId);
-      const updated = exists ? prev.filter((id) => id !== targetId) : [...prev, targetId];
+    const imageUrl =
+      typeof recipeOrId === 'string'
+        ? allRecipes.find((recipe) => recipe.id === targetId)?.image
+        : recipeOrId.image;
+    const isDownloadedNow = downloadedRecipeIds.includes(targetId);
+    if (action === 'remove') {
+      const updated = downloadedRecipeIds.filter((id) => id !== targetId);
+      setDownloadedRecipeIds(updated);
       saveOfflineDownloads(user, updated);
-      return updated;
-    });
+      await removeOfflineRecipeImage(imageUrl);
+      setOfflineCacheVersion((version) => version + 1);
+      return true;
+    }
+
+    if (!isDownloadedNow) {
+      const updated = [...downloadedRecipeIds, targetId];
+      setDownloadedRecipeIds(updated);
+      saveOfflineDownloads(user, updated);
+    }
+    requestOfflineStoragePersistence();
+    const cached = await cacheOfflineRecipeImage(imageUrl);
+    setOfflineCacheVersion((version) => version + 1);
+    return cached;
   };
 
   // Leaving the console is navigation only: the role comes from the signed-in
@@ -1153,11 +1200,16 @@ export default function App() {
       'Sign in to save favorites to your profile.'
     )) handleToggleFavorite(recipeId);
   };
-  const toggleDownload = (recipeOrId: Recipe | string) => {
-    if (requireAuth(
+  const toggleDownload = async (recipeOrId: Recipe | string, action?: 'remove' | 'download'): Promise<boolean | undefined> => {
+    if (!requireAuth(
       'Đăng nhập để tải công thức xem ngoại tuyến.',
       'Sign in to download recipes for offline viewing.'
-    )) handleToggleDownloadOffline(recipeOrId);
+    )) return undefined;
+    const targetId = typeof recipeOrId === 'string' ? recipeOrId : recipeOrId.id;
+    const resolvedAction = action ?? (downloadedRecipeIds.includes(targetId) && cachedOfflineRecipeIds.has(targetId)
+      ? 'remove'
+      : 'download');
+    return handleToggleDownloadOffline(recipeOrId, resolvedAction);
   };
   const openCreateRecipe = () => {
     if (requireAuth(
@@ -1215,10 +1267,19 @@ export default function App() {
   };
 
   // Bạn bè và trang cá nhân công khai: lưu cục bộ theo từng tài khoản.
-  const people = useMemo(
-    () => buildPeopleDirectory(allRecipes, systemUsers, leaderboard, user),
-    [allRecipes, systemUsers, leaderboard, user]
-  );
+  const people = useMemo(() => {
+    const directory = buildPeopleDirectory(allRecipes, systemUsers, leaderboard, user);
+    Object.entries(verificationStore).forEach(([email, record]) => {
+      if (record.status !== 'approved') return;
+      const person = directory.get(emailKey(email));
+      if (!person) return;
+      person.isVerified = true;
+      person.verification = record.kind;
+      const restaurant = toRestaurantPageInfo(record);
+      if (restaurant) person.restaurant = restaurant;
+    });
+    return directory;
+  }, [allRecipes, systemUsers, leaderboard, user, verificationStore]);
   const selfKey = userKey(user);
 
   useEffect(() => {
@@ -1357,6 +1418,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col font-sans transition-colors">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:inline-flex focus:items-center focus:min-h-11 focus:px-4 focus:rounded-xl focus:bg-amber-600 focus:text-white focus:text-sm focus:font-bold focus:shadow-xl"
+      >
+        {language === 'en' ? 'Skip to main content' : 'Bỏ qua điều hướng, tới nội dung chính'}
+      </a>
+
       {/* Header + dải nhắc khách ghim chung một khối sticky: cuộn lên/xuống
           đều luôn thấy lời nhắc đăng nhập ngay dưới thanh điều hướng. */}
       <div className="sticky top-0 z-40">
@@ -1385,7 +1453,11 @@ export default function App() {
       </div>
 
       {/* Main Container Content */}
-      <main className="flex-1 max-w-7xl 2xl:max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-7xl 2xl:max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+      >
         {/* TAB 1: DISCOVER & RECIPE CATALOG */}
         {currentTab === 'discover' && (
           <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-300">
@@ -1478,7 +1550,8 @@ export default function App() {
                     key={recipe.id}
                     recipe={recipe}
                     isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
-                    isDownloaded={downloadedRecipeIds.includes(recipe.id)}
+                    isDownloaded={cachedOfflineRecipeIds.has(recipe.id)}
+                    isOfflineMarked={downloadedRecipeIds.includes(recipe.id)}
                     onToggleFavorite={toggleFavorite}
                     onToggleDownload={toggleDownload}
                     onSelectRecipe={openRecipeDetail}
@@ -1632,6 +1705,9 @@ export default function App() {
                 onRemoveFriend={handleRemoveFriend}
                 onOpenPerson={openPublicProfile}
                 onOpenAuthor={handleOpenAuthor}
+                verificationVersion={verificationVersion}
+                onVerificationChange={() => setVerificationVersion((value) => value + 1)}
+                onOpenPrivacy={() => setIsOpenPolicy(true)}
               />
             </div>
           )}
@@ -1674,6 +1750,8 @@ export default function App() {
                   onExitAdmin={handleExitAdminView}
                   language={language}
                   onPublishedWorldDishes={refreshPublishedRecipes}
+                  verificationVersion={verificationVersion}
+                  onVerificationChange={() => setVerificationVersion((value) => value + 1)}
                 />
               ) : (
                 <div className="p-12 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 space-y-4">
@@ -1790,6 +1868,7 @@ export default function App() {
             onClose={() => setSelectedRecipeForDetail(null)}
             isFavorite={user.favoriteRecipeIds.includes(selectedRecipeForDetail.id)}
             isDownloaded={downloadedRecipeIds.includes(selectedRecipeForDetail.id)}
+            isImageCached={cachedOfflineRecipeIds.has(selectedRecipeForDetail.id)}
             onToggleFavorite={toggleFavorite}
             onToggleDownload={toggleDownload}
             onStartCooking={(r) => {
@@ -1890,6 +1969,7 @@ export default function App() {
             onUpdatePrefs={setPrefs}
             recipes={allRecipes}
             downloadedCount={downloadedRecipeIds.length}
+            missingImageCount={downloadedRecipeIds.filter((id) => !cachedOfflineRecipeIds.has(id)).length}
             canDownloadOffline={authed}
             onMarkDownloaded={(ids) => {
               setDownloadedRecipeIds((prev) => {
@@ -1898,6 +1978,7 @@ export default function App() {
                 return merged;
               });
             }}
+            onOfflineImagesChanged={() => setOfflineCacheVersion((version) => version + 1)}
             onOpenAuth={() => {
               setIsOpenSettings(false);
               openAccount();
