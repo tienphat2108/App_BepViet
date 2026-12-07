@@ -8,6 +8,7 @@ import {
   Flame,
   Heart,
   MapPin,
+  MessageCircle,
   ShieldCheck,
   Store,
   UserCheck,
@@ -34,6 +35,7 @@ interface PublicProfileModalProps {
   onAcceptRequest: () => void;
   onDeclineRequest: () => void;
   onRemoveFriend: () => void;
+  onMessageFriend?: () => void;
   onOpenRecipe: (recipe: Recipe) => void;
 }
 
@@ -48,6 +50,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   onAcceptRequest,
   onDeclineRequest,
   onRemoveFriend,
+  onMessageFriend,
   onOpenRecipe,
 }) => {
   const isEn = language === 'en';
@@ -104,6 +107,15 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         </span>
       ) : (
         <span className="flex items-center gap-2 flex-wrap">
+          {onMessageFriend && (
+            <button
+              onClick={onMessageFriend}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors flex items-center gap-1.5"
+            >
+              <MessageCircle className="w-4 h-4" />
+              {isEn ? 'Message' : 'Nhắn tin'}
+            </button>
+          )}
           <span className="px-4 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
             <UserCheck className="w-4 h-4" />
             {isEn ? 'Friends' : 'Bạn bè'}
@@ -202,25 +214,21 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-lg p-5 space-y-3">
             <div className="flex items-start gap-4">
               <img
-                src={person.avatar || defaultAvatarDataUrl(displayName)}
+                src={person.role === 'admin' ? '/icons/icon.svg' : person.avatar || defaultAvatarDataUrl(displayName)}
                 alt={displayName}
                 referrerPolicy="no-referrer"
                 className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover ring-4 ring-white dark:ring-stone-900 shadow-md shrink-0 bg-stone-200 dark:bg-stone-700 -mt-10"
               />
               <div className="min-w-0 flex-1 pt-1 space-y-1.5">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h2 className="text-lg sm:text-xl font-extrabold text-stone-900 dark:text-stone-100 tracking-tight break-words">
+                  <h2 className="text-lg sm:text-xl font-heading font-semibold text-stone-900 dark:text-stone-100 tracking-tight break-words">
                     {displayName}
                   </h2>
                   {person.isVerified && (
                     <VerifiedBadge kind={person.verification} language={language} size="md" />
                   )}
-                  {person.role === 'super_admin' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                      <Crown className="w-3 h-3" /> Super Admin
-                    </span>
-                  ) : person.role === 'admin' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
+                  {person.role === 'admin' ? (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
                       <ShieldCheck className="w-3 h-3" /> Admin
                     </span>
                   ) : null}
@@ -322,7 +330,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                   <button
                     key={recipe.id}
                     onClick={() => onOpenRecipe(recipe)}
-                    className="group text-left rounded-2xl overflow-hidden bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 hover:border-amber-400 dark:hover:border-amber-700 shadow-xs hover:shadow-md transition-all"
+                    className="group text-left rounded-2xl overflow-hidden bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 hover:border-amber-400 dark:hover:border-amber-700 shadow-xs hover:shadow-md transition-[color,background-color,border-color,box-shadow,transform]"
                   >
                     <div className="h-32 overflow-hidden bg-stone-200 dark:bg-stone-800">
                       <img
@@ -333,7 +341,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                         sizes="(min-width: 640px) 300px, 92vw"
                         alt={isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                       />
                     </div>
                     <div className="p-3 space-y-1">

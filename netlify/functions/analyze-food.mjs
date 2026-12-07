@@ -26,10 +26,10 @@ if (!AUTH_ENABLED) {
   );
 }
 
-const PROMPT = `Bạn là chuyên gia dinh dưỡng Việt Nam. Nhìn ảnh và nhận diện MÓN ĂN CHÍNH trong khung hình.
+const PROMPT = `Bạn là chuyên gia dinh dưỡng Việt Nam. Nhìn ảnh và nhận diện món ăn trong khung hình.
 Ưu tiên tên món Việt Nam (ví dụ "Cơm tấm sườn bì chả", "Phở bò", "Thịt kho trứng").
-Ước lượng khối lượng phần ăn NHÌN THẤY trong ảnh (gram) và năng lượng cho đúng phần đó.
-Nếu ảnh có nhiều món, chọn món chiếm nhiều nhất làm dishName, liệt kê các món còn lại trong note.
+Ước lượng khối lượng phần ăn NHÌN THẤY trong ảnh (gram), năng lượng, đạm, tinh bột, béo và chất xơ (fiber) cho đúng phần đó.
+Nếu ảnh là mâm cơm nhiều món, chọn món chiếm nhiều nhất làm dishName và liệt kê các món còn lại trong mảng items (mỗi món có name, grams, calories, protein, carbs, fat, fiber) cũng như trong note.
 Nếu ảnh không phải món ăn, đặt confidence thấp và ghi rõ trong note.
 Trả về JSON đúng schema. Mọi con số là ước tính, không phải số đo chính xác.
 Chỉ dùng thông tin nhìn thấy trong ảnh; không suy đoán nguyên liệu không quan sát được.`;
@@ -44,8 +44,26 @@ const RESPONSE_SCHEMA = {
     protein: { type: 'NUMBER' },
     carbs: { type: 'NUMBER' },
     fat: { type: 'NUMBER' },
+    fiber: { type: 'NUMBER' },
     confidence: { type: 'NUMBER' },
     note: { type: 'STRING' },
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' },
+          grams: { type: 'NUMBER' },
+          calories: { type: 'NUMBER' },
+          protein: { type: 'NUMBER' },
+          carbs: { type: 'NUMBER' },
+          fat: { type: 'NUMBER' },
+          fiber: { type: 'NUMBER' },
+          priceVnd: { type: 'NUMBER' },
+        },
+        required: ['name'],
+      },
+    },
   },
   required: ['dishName', 'grams', 'calories', 'protein', 'carbs', 'fat', 'confidence'],
 };
@@ -88,14 +106,20 @@ async function verifyAccessToken(token) {
 }
 
 /**
- * Khóa giới hạn: id người dùng khi Bearer token hợp lệ, ngược lại là mã băm IP.
+ * Khóa giới hạn: khi máy chủ bật xác thực (Supabase), bắt buộc phải có Bearer token hợp lệ.
+ * Chỉ rơi về giới hạn theo mã băm IP ở chế độ chạy cục bộ chưa cấu hình xác thực.
  * Không log token, email hay IP gốc.
  */
-async function resolveRateKey(request, context) {
+export async function resolveRateKey(
+  request,
+  context,
+  { authEnabled = AUTH_ENABLED, verifyToken = verifyAccessToken } = {},
+) {
   const header = request.headers.get('authorization') || '';
   const token = header.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
-  if (AUTH_ENABLED && token) {
-    const user = await verifyAccessToken(token);
+  if (authEnabled) {
+    if (!token) return { error: 'unauthorized' };
+    const user = await verifyToken(token);
     if (!user) return { error: 'unauthorized' };
     return { key: `user:${user.id}` };
   }
@@ -206,7 +230,6 @@ export default async (request, context) => {
     return json(200, {
       ok: true,
       configured,
-      model: configured ? MODEL : undefined,
       authRequired: AUTH_ENABLED,
       limits: { daily: DAILY_LIMIT, burstPerMinute: BURST_LIMIT },
     });
@@ -215,7 +238,7 @@ export default async (request, context) => {
     return json(405, { ok: false, error: 'Method not allowed' });
   }
   if (!process.env.GEMINI_API_KEY) {
-    return json(503, { ok: false, code: 'not_configured', error: 'Chưa cấu hình GEMINI_API_KEY trên máy chủ.' });
+    return json(503, { ok: false, code: 'not_configured', error: 'Tính năng nhận diện ảnh hiện chưa được bật trên máy chủ.' });
   }
 
   const identity = await resolveRateKey(request, context);

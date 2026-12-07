@@ -38,6 +38,9 @@ export interface WorldDishRun {
 }
 
 const DISH_COLUMNS = 'source_id,title_key,meal,status,review,imported_at,reviewed_at';
+const ALLOWED_STATUSES = new Set<WorldDishStatus>(['pending', 'approved', 'rejected']);
+const REVIEW_DECISIONS = new Set<'approved' | 'rejected'>(['approved', 'rejected']);
+const SOURCE_ID_PATTERN = /^\d+$/;
 
 async function client() {
   const { getCloudClient } = await import('./cloudSync');
@@ -115,16 +118,22 @@ export async function fetchPublishedWorldRecipes(): Promise<Recipe[]> {
       if (recipe) recipes.push(recipe);
     }
     if (rows.length < 200) break;
-    after = rows[rows.length - 1].source_id;
+    const nextCursor = rows[rows.length - 1]?.source_id;
+    if (typeof nextCursor !== 'string' || !SOURCE_ID_PATTERN.test(nextCursor) || (after && nextCursor <= after)) {
+      throw new Error('INVALID_PAGINATION_CURSOR');
+    }
+    after = nextCursor;
   }
   return recipes.sort((a, b) => (b.source?.addedAt ?? '').localeCompare(a.source?.addedAt ?? ''));
 }
 
 export async function fetchWorldDishQueue(status: WorldDishStatus, offset = 0): Promise<{ rows: WorldDishRow[]; hasMore: boolean }> {
+  if (!ALLOWED_STATUSES.has(status)) throw new Error('INVALID_STATUS');
+  const safeOffset = Number.isInteger(offset) && offset >= 0 ? offset : 0;
   const supabase = await client();
   const { data, error } = await supabase.from('world_dishes').select(DISH_COLUMNS)
     .eq('status', status).order('imported_at', { ascending: false }).order('source_id')
-    .range(offset, offset + 20);
+    .range(safeOffset, safeOffset + 20);
   if (error) throw error;
   const rows = (data ?? []) as WorldDishRow[];
   return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
@@ -140,10 +149,12 @@ export async function fetchWorldDishRuns(): Promise<WorldDishRun[]> {
 }
 
 export async function reviewWorldDish(sourceId: string, status: 'approved' | 'rejected', review?: WorldDishReview): Promise<void> {
+  if (typeof sourceId !== 'string' || !SOURCE_ID_PATTERN.test(sourceId)) throw new Error('INVALID_SOURCE_ID');
+  if (!REVIEW_DECISIONS.has(status)) throw new Error('INVALID_STATUS');
   if (status === 'approved' && !validWorldDishReview(review)) throw new Error('INVALID_REVIEW');
   const supabase = await client();
   const { error } = await supabase.rpc('review_world_dish', {
-    p_source_id: sourceId, p_status: status, p_review: review ?? null,
+    p_source_id: sourceId, p_status: status, p_review: status === 'approved' ? review! : null,
   });
   if (error) throw error;
 }
@@ -153,8 +164,8 @@ export function catalogErrorMessage(error: unknown, language: Language): string 
   const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string };
   if (message.includes('INVALID_REVIEW')) return isEn ? 'Enter valid nutrition, servings, times and a nutrition reference.' : 'Nhập đủ dinh dưỡng, khẩu phần, thời gian và nguồn tính dinh dưỡng hợp lệ.';
   if (message.includes('ALREADY_REVIEWED')) return isEn ? 'Another admin has already reviewed this dish. Refresh the list.' : 'Món đã được quản trị viên khác xử lý. Hãy tải lại danh sách.';
-  if (code === '42501' || /FORBIDDEN|permission denied/i.test(message)) return isEn ? 'A Supabase admin account is required.' : 'Cần đăng nhập tài khoản quản trị Supabase.';
-  if (['42P01', 'PGRST205', 'PGRST202'].includes(code)) return isEn ? 'Recipe server is not set up. Apply daily_recipes.sql in Supabase.' : 'Máy chủ món ăn chưa được cài đặt. Cần chạy daily_recipes.sql trong Supabase.';
-  if (code === 'not-configured') return isEn ? 'Supabase is not configured in this build.' : 'Bản web này chưa cấu hình Supabase.';
-  return isEn ? 'Could not load recipe server data. Please retry.' : 'Chưa kết nối được dữ liệu món ăn trên máy chủ. Vui lòng thử lại.';
+  if (code === '42501' || /FORBIDDEN|permission denied/i.test(message)) return isEn ? 'An administrator account is required.' : 'Cần đăng nhập tài khoản quản trị.';
+  if (['42P01', 'PGRST205', 'PGRST202'].includes(code)) return isEn ? 'Recipe catalog is currently unavailable.' : 'Kho món ăn hiện chưa khả dụng.';
+  if (code === 'not-configured') return isEn ? 'Cloud sync is not enabled yet.' : 'Tính năng đồng bộ trực tuyến chưa được bật.';
+  return isEn ? 'Could not load recipe catalog. Please retry.' : 'Chưa tải được dữ liệu món ăn. Vui lòng thử lại.';
 }

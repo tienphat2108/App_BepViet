@@ -6,6 +6,7 @@ import type {
   FoodSource,
   MealSlot,
   Recipe,
+  SavedQuickMeal,
 } from '../types';
 import { LOCAL_FOODS, POPULAR_FOOD_IDS } from '../data/foods';
 
@@ -254,6 +255,52 @@ export function invalidateCatalogCache(): void {
   catalogPromise = null;
 }
 
+/**
+ * Tra cứu thực phẩm đóng gói theo mã vạch (EAN-13 / EAN-8 / UPC).
+ * Ưu tiên tìm tức thì trong kho 591 sản phẩm đóng gói trên máy, sau đó mới hỏi Open Food Facts nếu online.
+ */
+export async function lookupFoodByBarcode(
+  rawCode: string,
+  signal?: AbortSignal
+): Promise<FoodItem | null> {
+  const code = rawCode.replace(/\D/g, '').trim();
+  if (code.length < 6) return null;
+
+  const catalog = await loadFoodCatalog();
+  const localMatch = catalog.find(
+    (item) =>
+      item.barcode === code ||
+      item.id === `off-${code}` ||
+      (item.barcode && item.barcode.replace(/^0+/, '') === code.replace(/^0+/, ''))
+  );
+  if (localMatch) return localMatch;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+
+  const { signal: timedSignal, cancel } = withTimeout(signal, 6000);
+  try {
+    for (const host of LIVE_HOSTS) {
+      const response = await fetch(
+        `${host}/api/v2/product/${encodeURIComponent(code)}.json?fields=${encodeURIComponent(LIVE_FIELDS)}`,
+        { signal: timedSignal }
+      );
+      if (!response.ok) continue;
+      const payload = (await response.json()) as { status?: number; product?: OffProduct };
+      if (payload.status === 1 && payload.product) {
+        const parsed = productToFood({ ...payload.product, code: payload.product.code || code });
+        if (parsed) return parsed;
+      }
+    }
+  } catch {
+    return null;
+  } finally {
+    cancel();
+  }
+  return null;
+}
+
 function scoreFood(food: FoodItem, foldedQuery: string, tokens: string[]): number {
   const name = foldVi(food.name);
   const nameEn = foldVi(food.nameEn || '');
@@ -409,8 +456,8 @@ export async function searchFoods(
         liveFailures += 1;
         if (liveFailures >= 2) liveMutedUntil = Date.now() + 10 * 60 * 1000;
         outcome.notice = {
-          vi: 'Không gọi được API thực phẩm (mất mạng hoặc máy chủ bận). Vẫn tra cứu được dữ liệu đã đồng bộ.',
-          en: 'Food API unreachable (offline or busy). The synced catalog still works.',
+          vi: 'Không tải thêm được danh sách thực phẩm (mất mạng hoặc kết nối chậm). Vẫn tra cứu được dữ liệu đã lưu.',
+          en: 'Could not load more foods right now (offline or busy). Saved items still work.',
           tone: 'warning',
         };
       }
@@ -535,6 +582,19 @@ export function createLogEntry(food: FoodItem, amount: number, meal: MealSlot): 
   };
 }
 
+export function estimateRecipeFiberGrams(recipe: Recipe): number {
+  const vegCount = (recipe.ingredients || []).filter((i) => i.aisle === 'vegetable').length;
+  const base =
+    recipe.category === 'xao' || recipe.category === 'chay'
+      ? 4.5
+      : recipe.category === 'canh'
+        ? 3.2
+        : recipe.category === 'trang_mieng'
+          ? 2.5
+          : 1.5;
+  return Math.round((base + Math.min(5, vegCount * 0.8)) * 10) / 10;
+}
+
 export function recipeToFoodItem(recipe: Recipe): FoodItem {
   return {
     id: `recipe-${recipe.id}`,
@@ -546,12 +606,52 @@ export function recipeToFoodItem(recipe: Recipe): FoodItem {
     protein: recipe.protein || 0,
     carbs: recipe.carbs || 0,
     fat: recipe.fat || 0,
-    fiber: 0,
+    fiber: estimateRecipeFiberGrams(recipe),
     servingGrams: 0,
     servingLabelVi: '1 phần ăn',
     servingLabelEn: '1 serving',
     image: recipe.image,
     source: 'recipe',
+  };
+}
+
+export const QUICK_MEALS_KEY = 'bepviet_quick_meals_v1';
+
+export function loadQuickMeals(): SavedQuickMeal[] {
+  try {
+    const raw = localStorage.getItem(QUICK_MEALS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveQuickMeals(meals: SavedQuickMeal[]): void {
+  try {
+    localStorage.setItem(QUICK_MEALS_KEY, JSON.stringify(meals.slice(0, 24)));
+  } catch {
+    // Bo qua neu bo nho day
+  }
+}
+
+export function updateLogEntryAmount(
+  entry: FoodLogEntry,
+  nextAmount: number,
+  nextMeal: MealSlot
+): FoodLogEntry {
+  const safeAmount = Math.max(0.25, Math.round(nextAmount * 10) / 10);
+  const ratio = entry.amount > 0 ? safeAmount / entry.amount : 1;
+  return {
+    ...entry,
+    meal: nextMeal,
+    amount: safeAmount,
+    calories: Math.round(entry.calories * ratio),
+    protein: Math.round(entry.protein * ratio * 10) / 10,
+    carbs: Math.round(entry.carbs * ratio * 10) / 10,
+    fat: Math.round(entry.fat * ratio * 10) / 10,
+    fiber: Math.round(entry.fiber * ratio * 10) / 10,
   };
 }
 

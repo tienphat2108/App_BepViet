@@ -1,4 +1,189 @@
-import { DailyMealPlan, Recipe } from '../types';
+import {
+  DailyMealPlan,
+  MealCuisinePreference,
+  MealDietPreset,
+  MealSlotKey,
+  Recipe,
+  ShoppingItem,
+  WeekdayKey,
+  WeeklyMealPlan,
+} from '../types';
+import { estimateIngredientPriceVnd, mergeShoppingItems } from './shopping';
+
+export const MEAL_PLANNER_VERSION = 2;
+
+export type { MealSlotKey };
+
+export const WEEKDAY_ORDER: { key: WeekdayKey; shortVi: string; labelVi: string; shortEn: string; labelEn: string }[] = [
+  { key: 'mon', shortVi: 'T2', labelVi: 'Thứ Hai', shortEn: 'Mon', labelEn: 'Monday' },
+  { key: 'tue', shortVi: 'T3', labelVi: 'Thứ Ba', shortEn: 'Tue', labelEn: 'Tuesday' },
+  { key: 'wed', shortVi: 'T4', labelVi: 'Thứ Tư', shortEn: 'Wed', labelEn: 'Wednesday' },
+  { key: 'thu', shortVi: 'T5', labelVi: 'Thứ Năm', shortEn: 'Thu', labelEn: 'Thursday' },
+  { key: 'fri', shortVi: 'T6', labelVi: 'Thứ Sáu', shortEn: 'Fri', labelEn: 'Friday' },
+  { key: 'sat', shortVi: 'T7', labelVi: 'Thứ Bảy', shortEn: 'Sat', labelEn: 'Saturday' },
+  { key: 'sun', shortVi: 'CN', labelVi: 'Chủ Nhật', shortEn: 'Sun', labelEn: 'Sunday' },
+];
+
+export const MEAL_DIET_PRESETS: {
+  id: MealDietPreset;
+  labelVi: string;
+  labelEn: string;
+  descVi: string;
+  descEn: string;
+}[] = [
+  {
+    id: 'balanced',
+    labelVi: 'Cân bằng',
+    labelEn: 'Balanced',
+    descVi: 'Bám sát TDEE hằng ngày',
+    descEn: 'Aligned with your daily TDEE',
+  },
+  {
+    id: 'eat_clean',
+    labelVi: 'Eat Clean',
+    labelEn: 'Eat Clean',
+    descVi: 'Ít dầu mỡ, giàu đạm và rau xanh',
+    descEn: 'Lean protein, light oil & fresh greens',
+  },
+  {
+    id: 'low_carb',
+    labelVi: 'Low-Carb',
+    labelEn: 'Low-Carb',
+    descVi: 'Hạn chế tinh bột, ưu tiên đạm & rau',
+    descEn: 'Lower carbs, higher protein & greens',
+  },
+  {
+    id: 'vegetarian',
+    labelVi: 'Ăn chay',
+    labelEn: 'Vegetarian',
+    descVi: 'Ưu tiên món chay, đậu phụ và rau củ',
+    descEn: 'Plant-forward, tofu & vegetables',
+  },
+  {
+    id: 'kids',
+    labelVi: 'Cho bé',
+    labelEn: 'Kid-friendly',
+    descVi: 'Vị thanh dịu, không cay, dễ ăn',
+    descEn: 'Mild, non-spicy & nutritious',
+  },
+  {
+    id: 'budget',
+    labelVi: 'Tiết kiệm',
+    labelEn: 'Budget',
+    descVi: 'Ưu tiên nguyên liệu bình dân, dễ mua',
+    descEn: 'Affordable everyday ingredients',
+  },
+];
+
+export interface GenerateMealPlanOptions {
+  dateStr?: string;
+  targetCalories?: number;
+  cuisine?: MealCuisinePreference;
+  diet?: MealDietPreset;
+  leanMode?: boolean;
+  pinnedSlots?: MealSlotKey[];
+  previousPlan?: DailyMealPlan | null;
+}
+
+export function isVietnameseRecipe(recipe: Recipe): boolean {
+  if (recipe.cuisineZone) return recipe.cuisineZone === 'vietnam';
+  if (recipe.countryCode) return recipe.countryCode.toUpperCase() === 'VN';
+  if (recipe.country) {
+    const normalized = recipe.country.toLowerCase();
+    return normalized.includes('việt') || normalized.includes('vietnam');
+  }
+  return true;
+}
+
+export function getRecipeSlot(plan: DailyMealPlan, slot: MealSlotKey): Recipe | null {
+  if (slot === 'breakfast') return plan.breakfast;
+  const [mealTime, subCat] = slot.split('.') as ['lunch' | 'dinner', 'man' | 'canh' | 'xao'];
+  return plan[mealTime][subCat];
+}
+
+export function setRecipeSlot(plan: DailyMealPlan, slot: MealSlotKey, recipe: Recipe | null): DailyMealPlan {
+  if (slot === 'breakfast') {
+    return { ...plan, breakfast: recipe };
+  }
+  const [mealTime, subCat] = slot.split('.') as ['lunch' | 'dinner', 'man' | 'canh' | 'xao'];
+  return {
+    ...plan,
+    [mealTime]: {
+      ...plan[mealTime],
+      [subCat]: recipe,
+    },
+  };
+}
+
+export function estimateRecipeCostVnd(recipe: Recipe): number {
+  return recipe.ingredients.reduce(
+    (sum, ing) => sum + estimateIngredientPriceVnd(ing.name, `${ing.amount} ${ing.unit}`, ing.aisle),
+    0
+  );
+}
+
+function recipeTextBlob(recipe: Recipe): string {
+  const ingText = recipe.ingredients.map((i) => i.name).join(' ');
+  const tagsText = (recipe.tags || []).join(' ');
+  return `${recipe.title} ${recipe.description} ${tagsText} ${ingText}`.toLowerCase();
+}
+
+function isMeatOrSeafoodRecipe(recipe: Recipe): boolean {
+  if (recipe.category === 'chay') return false;
+  const hasAnimalAisle = recipe.ingredients.some((i) => i.aisle === 'meat' || i.aisle === 'seafood');
+  if (hasAnimalAisle) {
+    // Cho phép món có trứng nếu đang lọc chay linh hoạt? Không, kiểm tra kỹ thịt/cá/tôm/mực
+    const animalKeywords = ['thịt', 'sườn', 'bò', 'heo', 'gà', 'vịt', 'cá', 'tôm', 'mực', 'ngao', 'xương', 'xúc xích'];
+    return recipe.ingredients.some((i) => {
+      const lower = i.name.toLowerCase();
+      return (i.aisle === 'meat' || i.aisle === 'seafood') && animalKeywords.some((kw) => lower.includes(kw));
+    });
+  }
+  return false;
+}
+
+function isSpicyOrAdultRecipe(recipe: Recipe): boolean {
+  const blob = recipeTextBlob(recipe);
+  return ['cay', 'sa tế', 'kim chi', 'rượu vang', 'tiêu đen', 'khổ qua', 'mướp đắng', 'tom yum'].some((kw) =>
+    blob.includes(kw)
+  );
+}
+
+function dietPenaltyForRecipe(recipe: Recipe, diet: MealDietPreset): number {
+  switch (diet) {
+    case 'eat_clean': {
+      let penalty = 0;
+      if (recipe.calories > 420) penalty += (recipe.calories - 420) * 1.4;
+      if (recipe.fat > 18) penalty += (recipe.fat - 18) * 12;
+      const blob = recipeTextBlob(recipe);
+      if (['hấp', 'luộc', 'áp chảo', 'salad', 'eat clean', 'thanh đạm', 'bí đao'].some((kw) => blob.includes(kw))) {
+        penalty -= 80;
+      }
+      return penalty;
+    }
+    case 'low_carb': {
+      let penalty = recipe.carbs * 8;
+      if (recipe.protein >= 20) penalty -= 50;
+      return penalty;
+    }
+    case 'vegetarian': {
+      if (recipe.category === 'chay') return -220;
+      if (!isMeatOrSeafoodRecipe(recipe)) return -140;
+      return 320;
+    }
+    case 'kids': {
+      let penalty = isSpicyOrAdultRecipe(recipe) ? 260 : -40;
+      if (recipe.difficulty === 'easy') penalty -= 25;
+      return penalty;
+    }
+    case 'budget': {
+      return Math.round(estimateRecipeCostVnd(recipe) / 1000) * 3;
+    }
+    case 'balanced':
+    default:
+      return 0;
+  }
+}
 
 export function getRandomRecipe(
   recipes: Recipe[],
@@ -11,7 +196,6 @@ export function getRandomRecipe(
     if (matched.length > 0) pool = matched;
   }
   if (pool.length === 0) {
-    // fallback without exclude
     pool = categoryFilter ? recipes.filter((r) => r.category === categoryFilter) : recipes;
   }
   if (pool.length === 0) return null;
@@ -19,62 +203,441 @@ export function getRandomRecipe(
   return pool[randomIndex];
 }
 
-export function generateDailyMealPlan(recipes: Recipe[], dateStr?: string): DailyMealPlan {
-  const today = dateStr || new Date().toISOString().split('T')[0];
+function getSlotPools(
+  recipes: Recipe[],
+  cuisine: MealCuisinePreference,
+  diet: MealDietPreset
+): {
+  sang: Recipe[];
+  man: Recipe[];
+  canh: Recipe[];
+  xao: Recipe[];
+} {
+  const scoped = cuisine === 'vietnam' ? recipes.filter(isVietnameseRecipe) : recipes;
+  const base = scoped.length >= 6 ? scoped : recipes;
 
-  // Pool by category
-  const manRecipes = recipes.filter((r) => r.category === 'man');
-  const canhRecipes = recipes.filter((r) => r.category === 'canh');
-  const xaoRecipes = recipes.filter((r) => r.category === 'xao');
-  const sangRecipes = recipes.filter((r) => r.category === 'sang' || r.mealTime === 'sang');
+  const pickWithFallback = (
+    primaryFilter: (r: Recipe) => boolean,
+    fallbackCategory: Recipe['category']
+  ): Recipe[] => {
+    const inScoped = base.filter(primaryFilter);
+    if (inScoped.length > 0) return inScoped;
+    const inAll = recipes.filter((r) => r.category === fallbackCategory);
+    return inAll.length > 0 ? inAll : base;
+  };
 
-  const breakfast = sangRecipes.length > 0 
-    ? sangRecipes[Math.floor(Math.random() * sangRecipes.length)]
-    : recipes[0];
+  let man = pickWithFallback(
+    (r) => r.category === 'man' || (cuisine === 'vietnam' && r.category === 'chay'),
+    'man'
+  );
+  let canh = pickWithFallback((r) => r.category === 'canh', 'canh');
+  let xao = pickWithFallback((r) => r.category === 'xao', 'xao');
+  let sang = base.filter((r) => r.category === 'sang' || r.mealTime === 'sang');
 
-  // Lunch trio
-  const lunchMan = manRecipes.length > 0 
-    ? manRecipes[Math.floor(Math.random() * manRecipes.length)] 
-    : recipes[0];
+  if (sang.length === 0) {
+    sang = recipes.filter((r) => r.category === 'sang' || r.mealTime === 'sang');
+  }
+  if (sang.length === 0) {
+    sang = base.slice(0, 3);
+  }
 
-  const lunchCanh = canhRecipes.length > 0
-    ? canhRecipes[Math.floor(Math.random() * canhRecipes.length)]
-    : recipes[1];
+  // Lọc mềm theo chế độ ăn, luôn giữ tối thiểu 2 món cho mỗi nhóm nếu có thể
+  if (diet === 'eat_clean') {
+    const leanMan = man.filter((r) => r.calories <= 320 || r.fat <= 14);
+    const leanCanh = canh.filter((r) => r.calories <= 220);
+    const leanXao = xao.filter((r) => r.calories <= 200);
+    const leanSang = base.filter(
+      (r) =>
+        (r.category === 'sang' || r.mealTime === 'sang' || r.category === 'chay' || r.category === 'xao') &&
+        r.calories <= 450
+    );
+    if (leanMan.length >= 2) man = leanMan;
+    if (leanCanh.length >= 2) canh = leanCanh;
+    if (leanXao.length >= 2) xao = leanXao;
+    if (leanSang.length >= 2) sang = leanSang;
+  } else if (diet === 'vegetarian') {
+    const vegBase = base.filter((r) => !isMeatOrSeafoodRecipe(r));
+    if (vegBase.length > 0) {
+      const vegMains = vegBase.filter((r) => r.category === 'chay' || r.category === 'xao');
+      if (vegMains.length > 0) man = vegMains;
+      const vegXao = vegBase.filter((r) => r.category === 'xao' || r.category === 'chay');
+      if (vegXao.length > 0) xao = vegXao;
+      const vegSang = vegBase.filter((r) => r.category === 'chay' || r.category === 'xao' || r.category === 'trang_mieng');
+      if (vegSang.length > 0) sang = vegSang;
+    }
+  } else if (diet === 'kids') {
+    const mildMan = man.filter((r) => !isSpicyOrAdultRecipe(r));
+    const mildCanh = canh.filter((r) => !isSpicyOrAdultRecipe(r));
+    const mildXao = xao.filter((r) => !isSpicyOrAdultRecipe(r));
+    if (mildMan.length >= 2) man = mildMan;
+    if (mildCanh.length >= 2) canh = mildCanh;
+    if (mildXao.length >= 2) xao = mildXao;
+  } else if (diet === 'low_carb') {
+    const lcMan = man.filter((r) => r.carbs <= 25);
+    const lcCanh = canh.filter((r) => r.carbs <= 20);
+    const lcXao = xao.filter((r) => r.carbs <= 18);
+    const lcSang = base.filter((r) => r.carbs <= 22 && r.calories <= 420);
+    if (lcMan.length >= 2) man = lcMan;
+    if (lcCanh.length >= 2) canh = lcCanh;
+    if (lcXao.length >= 2) xao = lcXao;
+    if (lcSang.length >= 2) sang = lcSang;
+  }
 
-  const lunchXao = xaoRecipes.length > 0
-    ? xaoRecipes[Math.floor(Math.random() * xaoRecipes.length)]
-    : recipes[2];
+  return { sang, man, canh, xao };
+}
 
-  // Dinner trio (prefer distinct from lunch if possible)
-  const dinnerManPool = manRecipes.filter((r) => r.id !== lunchMan?.id);
-  const dinnerMan = dinnerManPool.length > 0
-    ? dinnerManPool[Math.floor(Math.random() * dinnerManPool.length)]
-    : lunchMan;
+function pickFrom<T>(list: T[]): T {
+  return list[Math.floor(Math.random() * list.length)];
+}
 
-  const dinnerCanhPool = canhRecipes.filter((r) => r.id !== lunchCanh?.id);
-  const dinnerCanh = dinnerCanhPool.length > 0
-    ? dinnerCanhPool[Math.floor(Math.random() * dinnerCanhPool.length)]
-    : lunchCanh;
+function pickDistinct(pool: Recipe[], excludeId?: string): Recipe | null {
+  if (pool.length === 0) return null;
+  const filtered = excludeId ? pool.filter((r) => r.id !== excludeId) : pool;
+  return pickFrom(filtered.length > 0 ? filtered : pool);
+}
 
-  const dinnerXaoPool = xaoRecipes.filter((r) => r.id !== lunchXao?.id);
-  const dinnerXao = dinnerXaoPool.length > 0
-    ? dinnerXaoPool[Math.floor(Math.random() * dinnerXaoPool.length)]
-    : lunchXao;
+function countSharedDishes(a: DailyMealPlan, b: DailyMealPlan | null | undefined): number {
+  if (!b) return 0;
+  const slots: MealSlotKey[] = [
+    'breakfast',
+    'lunch.man',
+    'lunch.canh',
+    'lunch.xao',
+    'dinner.man',
+    'dinner.canh',
+    'dinner.xao',
+  ];
+  let shared = 0;
+  for (const slot of slots) {
+    const idA = getRecipeSlot(a, slot)?.id;
+    const idB = getRecipeSlot(b, slot)?.id;
+    if (idA && idA === idB) shared += 1;
+  }
+  return shared;
+}
+
+function buildPlanCandidate(
+  pools: ReturnType<typeof getSlotPools>,
+  date: string,
+  cuisine: MealCuisinePreference,
+  diet: MealDietPreset,
+  pinnedSet: Set<MealSlotKey>,
+  previousPlan?: DailyMealPlan | null
+): DailyMealPlan {
+  const lockedOr = (slot: MealSlotKey, fallback: () => Recipe | null): Recipe | null => {
+    if (pinnedSet.has(slot) && previousPlan) {
+      const existing = getRecipeSlot(previousPlan, slot);
+      if (existing) return existing;
+    }
+    return fallback();
+  };
+
+  const breakfast = lockedOr('breakfast', () => (pools.sang.length > 0 ? pickFrom(pools.sang) : null));
+  const lunchMan = lockedOr('lunch.man', () => (pools.man.length > 0 ? pickFrom(pools.man) : null));
+  const lunchCanh = lockedOr('lunch.canh', () => (pools.canh.length > 0 ? pickFrom(pools.canh) : null));
+  const lunchXao = lockedOr('lunch.xao', () => (pools.xao.length > 0 ? pickFrom(pools.xao) : null));
+
+  const dinnerMan = lockedOr('dinner.man', () => pickDistinct(pools.man, lunchMan?.id));
+  const dinnerCanh = lockedOr('dinner.canh', () => pickDistinct(pools.canh, lunchCanh?.id));
+  const dinnerXao = lockedOr('dinner.xao', () => pickDistinct(pools.xao, lunchXao?.id));
 
   return {
-    date: today,
-    breakfast: breakfast || null,
+    date,
+    cuisine,
+    diet,
+    pinnedSlots: [...pinnedSet],
+    plannerVersion: MEAL_PLANNER_VERSION,
+    breakfast,
     lunch: {
-      man: lunchMan || null,
-      canh: lunchCanh || null,
-      xao: lunchXao || null,
+      man: lunchMan,
+      canh: lunchCanh,
+      xao: lunchXao,
     },
     dinner: {
-      man: dinnerMan || null,
-      canh: dinnerCanh || null,
-      xao: dinnerXao || null,
+      man: dinnerMan,
+      canh: dinnerCanh,
+      xao: dinnerXao,
     },
   };
+}
+
+export function generateDailyMealPlan(
+  recipes: Recipe[],
+  dateStrOrOptions?: string | GenerateMealPlanOptions
+): DailyMealPlan {
+  const options: GenerateMealPlanOptions =
+    typeof dateStrOrOptions === 'string'
+      ? { dateStr: dateStrOrOptions }
+      : dateStrOrOptions ?? {};
+
+  const today = options.dateStr || new Date().toISOString().split('T')[0];
+  const cuisine: MealCuisinePreference = options.cuisine ?? 'vietnam';
+  const diet: MealDietPreset = options.diet ?? (options.leanMode ? 'eat_clean' : 'balanced');
+  const leanMode = Boolean(options.leanMode) || diet === 'eat_clean';
+  const pinnedSet = new Set<MealSlotKey>(options.pinnedSlots ?? options.previousPlan?.pinnedSlots ?? []);
+
+  const targetCalories =
+    options.targetCalories && options.targetCalories > 0
+      ? leanMode
+        ? Math.min(options.targetCalories, 1480)
+        : options.targetCalories
+      : leanMode
+        ? 1380
+        : 1800;
+
+  const pools = getSlotPools(recipes, cuisine, diet);
+
+  const SAMPLE_SIZE = 72;
+  const scored: { plan: DailyMealPlan; score: number }[] = [];
+
+  for (let i = 0; i < SAMPLE_SIZE; i += 1) {
+    const candidate = buildPlanCandidate(pools, today, cuisine, diet, pinnedSet, options.previousPlan);
+    const total = calculateDailyMealPlanCalories(candidate).total;
+    const rawDiff = Math.abs(total - targetCalories);
+    const overshootPenalty = total > targetCalories + 120 ? (total - targetCalories - 120) * 0.6 : 0;
+
+    const dishes = [
+      candidate.breakfast,
+      candidate.lunch.man,
+      candidate.lunch.canh,
+      candidate.lunch.xao,
+      candidate.dinner.man,
+      candidate.dinner.canh,
+      candidate.dinner.xao,
+    ].filter(Boolean) as Recipe[];
+
+    const dietScore = dishes.reduce((sum, dish) => sum + dietPenaltyForRecipe(dish, diet), 0) * 0.35;
+    const overlapPenalty = countSharedDishes(candidate, options.previousPlan) * 24;
+    const score = rawDiff + overshootPenalty + dietScore + overlapPenalty;
+    scored.push({ plan: candidate, score });
+  }
+
+  scored.sort((a, b) => a.score - b.score);
+  const bestScore = scored[0]?.score ?? 0;
+  const topCandidates = scored.filter((item) => item.score <= bestScore + 65).slice(0, 4);
+  return pickFrom(topCandidates).plan;
+}
+
+export function pickReplacementRecipe(
+  recipes: Recipe[],
+  slot: MealSlotKey,
+  currentPlan: DailyMealPlan,
+  options: {
+    targetCalories?: number;
+    cuisine?: MealCuisinePreference;
+    diet?: MealDietPreset;
+  } = {}
+): Recipe | null {
+  const cuisine: MealCuisinePreference = options.cuisine ?? currentPlan.cuisine ?? 'vietnam';
+  const diet: MealDietPreset = options.diet ?? currentPlan.diet ?? 'balanced';
+  const pools = getSlotPools(recipes, cuisine, diet);
+
+  let pool: Recipe[];
+  let excludeIds: string[] = [];
+
+  if (slot === 'breakfast') {
+    pool = pools.sang;
+    if (currentPlan.breakfast) excludeIds = [currentPlan.breakfast.id];
+  } else {
+    const [mealTime, subCat] = slot.split('.') as ['lunch' | 'dinner', 'man' | 'canh' | 'xao'];
+    const otherMeal = mealTime === 'lunch' ? 'dinner' : 'lunch';
+    pool = pools[subCat];
+    const currentId = currentPlan[mealTime][subCat]?.id;
+    const siblingId = currentPlan[otherMeal][subCat]?.id;
+    excludeIds = [currentId, siblingId].filter(Boolean) as string[];
+  }
+
+  let candidates = pool.filter((r) => !excludeIds.includes(r.id));
+  if (candidates.length === 0) {
+    const currentOnly = excludeIds.slice(0, 1);
+    candidates = pool.filter((r) => !currentOnly.includes(r.id));
+  }
+  if (candidates.length === 0) return null;
+
+  const target = options.targetCalories;
+  if (!target || target <= 0) {
+    return pickFrom(candidates);
+  }
+
+  const currentTotal = calculateDailyMealPlanCalories(currentPlan).total;
+  const currentSlotCalories = getRecipeSlot(currentPlan, slot)?.calories || 0;
+  const baseWithoutSlot = currentTotal - currentSlotCalories;
+
+  const ranked = candidates
+    .map((candidate) => ({
+      candidate,
+      diff:
+        Math.abs(baseWithoutSlot + candidate.calories - target) +
+        dietPenaltyForRecipe(candidate, diet) * 0.35,
+    }))
+    .sort((a, b) => a.diff - b.diff);
+
+  const top = ranked.slice(0, Math.min(3, ranked.length));
+  return pickFrom(top).candidate;
+}
+
+export function getMondayDateStr(referenceDate: Date = new Date()): string {
+  const date = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const day = date.getDay(); // 0 = Sun, 1 = Mon, ...
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  date.setDate(date.getDate() + diffToMonday);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayWeekdayKey(referenceDate: Date = new Date()): WeekdayKey {
+  const map: WeekdayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  return map[referenceDate.getDay()];
+}
+
+function addDaysToIso(isoDate: string, daysOffset: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + daysOffset);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+export function generateWeeklyMealPlan(
+  recipes: Recipe[],
+  options: {
+    weekStartDate?: string;
+    targetCalories?: number;
+    cuisine?: MealCuisinePreference;
+    diet?: MealDietPreset;
+    previousWeek?: WeeklyMealPlan | null;
+    todayPlanOverride?: DailyMealPlan | null;
+  } = {}
+): WeeklyMealPlan {
+  const weekStartDate = options.weekStartDate || getMondayDateStr();
+  const cuisine: MealCuisinePreference = options.cuisine ?? 'vietnam';
+  const diet: MealDietPreset = options.diet ?? 'balanced';
+  const days = {} as Record<WeekdayKey, DailyMealPlan>;
+
+  let rollingPrev: DailyMealPlan | null = null;
+  WEEKDAY_ORDER.forEach((dayInfo, idx) => {
+    const dateStr = addDaysToIso(weekStartDate, idx);
+    if (options.todayPlanOverride && options.todayPlanOverride.date === dateStr) {
+      days[dayInfo.key] = {
+        ...options.todayPlanOverride,
+        cuisine,
+        diet,
+        plannerVersion: MEAL_PLANNER_VERSION,
+      };
+      rollingPrev = days[dayInfo.key];
+      return;
+    }
+
+    const prevForDay = options.previousWeek?.days?.[dayInfo.key];
+    const generated = generateDailyMealPlan(recipes, {
+      dateStr,
+      targetCalories: options.targetCalories,
+      cuisine,
+      diet,
+      pinnedSlots: prevForDay?.pinnedSlots ?? [],
+      previousPlan: prevForDay || rollingPrev,
+    });
+    days[dayInfo.key] = generated;
+    rollingPrev = generated;
+  });
+
+  return {
+    weekStartDate,
+    cuisine,
+    diet,
+    plannerVersion: MEAL_PLANNER_VERSION,
+    days,
+  };
+}
+
+export function collectShoppingItemsFromPlans(
+  plans: DailyMealPlan[],
+  options: {
+    householdSize?: number;
+    pantryItems?: Array<{ name: string; aisle?: string }>;
+    assumeBasicStaples?: boolean;
+  } = {}
+): ShoppingItem[] {
+  const rawItems: ShoppingItem[] = [];
+  const pantryNames = new Set(
+    (options.pantryItems ?? []).map((p) => p.name.trim().toLowerCase())
+  );
+  const basicStapleSet = options.assumeBasicStaples
+    ? new Set(['muối', 'đường', 'nước mắm', 'dầu ăn', 'tiêu', 'hạt tiêu', 'tỏi', 'hành tím', 'nước tương', 'hạt nêm'])
+    : new Set<string>();
+
+  plans.forEach((plan, planIdx) => {
+    const slotStates = plan.slotStates ?? {};
+    const targetServings = options.householdSize ?? plan.householdSize;
+    const slotDishes: Array<{ key: MealSlotKey; recipe: Recipe | null }> = [
+      { key: 'breakfast', recipe: plan.breakfast },
+      { key: 'lunch.man', recipe: plan.lunch.man },
+      { key: 'lunch.canh', recipe: plan.lunch.canh },
+      { key: 'lunch.xao', recipe: plan.lunch.xao },
+      { key: 'dinner.man', recipe: plan.dinner.man },
+      { key: 'dinner.canh', recipe: plan.dinner.canh },
+      { key: 'dinner.xao', recipe: plan.dinner.xao },
+    ];
+
+    slotDishes.forEach(({ key, recipe: dish }) => {
+      if (!dish) return;
+      const state = slotStates[key];
+      // Bỏ qua bữa ăn ngoài hoặc bữa ăn lại đồ dư để không mua trùng nguyên liệu
+      if (state === 'skip' || state === 'leftover') return;
+      const ratio =
+        targetServings && dish.servings > 0 ? targetServings / dish.servings : 1;
+
+      dish.ingredients.forEach((ing, ingIdx) => {
+        const lowerName = ing.name.trim().toLowerCase();
+        if (basicStapleSet.has(lowerName)) return;
+        if (
+          pantryNames.size > 0 &&
+          Array.from(pantryNames).some((pn) => pn === lowerName || lowerName.includes(pn) || pn.includes(lowerName))
+        ) {
+          return;
+        }
+        const num = Number(String(ing.amount).replace(',', '.'));
+        const scaledAmount =
+          Number.isFinite(num) && num > 0 && ratio !== 1
+            ? String(Math.round(num * ratio * 10) / 10)
+            : ing.amount;
+        const quantity = `${scaledAmount} ${ing.unit}`.trim();
+        rawItems.push({
+          id: `shop-plan-${planIdx}-${dish.id}-${ingIdx}-${Date.now()}`,
+          name: ing.name,
+          nameEn: ing.nameEn,
+          quantity,
+          aisle: ing.aisle,
+          checked: false,
+          recipeOrigin: dish.title,
+          estimatedPriceVnd: estimateIngredientPriceVnd(ing.name, quantity, ing.aisle),
+        });
+      });
+    });
+  });
+
+  return mergeShoppingItems([], rawItems);
+}
+
+export function estimateDailyMealPlanCostVnd(plan: DailyMealPlan, householdSize?: number): number {
+  const slotStates = plan.slotStates ?? {};
+  const targetServings = householdSize ?? plan.householdSize;
+  const slots: Array<{ key: MealSlotKey; recipe: Recipe | null }> = [
+    { key: 'breakfast', recipe: plan.breakfast },
+    { key: 'lunch.man', recipe: plan.lunch.man },
+    { key: 'lunch.canh', recipe: plan.lunch.canh },
+    { key: 'lunch.xao', recipe: plan.lunch.xao },
+    { key: 'dinner.man', recipe: plan.dinner.man },
+    { key: 'dinner.canh', recipe: plan.dinner.canh },
+    { key: 'dinner.xao', recipe: plan.dinner.xao },
+  ];
+  return slots.reduce((sum, { key, recipe }) => {
+    if (!recipe) return sum;
+    if (slotStates[key] === 'skip' || slotStates[key] === 'leftover') return sum;
+    const baseCost = estimateRecipeCostVnd(recipe);
+    const ratio = targetServings && recipe.servings > 0 ? targetServings / recipe.servings : 1;
+    return sum + Math.round(baseCost * ratio);
+  }, 0);
 }
 
 export function calculateDailyMealPlanCalories(plan: DailyMealPlan): {
@@ -84,8 +647,14 @@ export function calculateDailyMealPlanCalories(plan: DailyMealPlan): {
   dinner: number;
 } {
   const b = plan.breakfast?.calories || 0;
-  const l = (plan.lunch.man?.calories || 0) + (plan.lunch.canh?.calories || 0) + (plan.lunch.xao?.calories || 0);
-  const d = (plan.dinner.man?.calories || 0) + (plan.dinner.canh?.calories || 0) + (plan.dinner.xao?.calories || 0);
+  const l =
+    (plan.lunch.man?.calories || 0) +
+    (plan.lunch.canh?.calories || 0) +
+    (plan.lunch.xao?.calories || 0);
+  const d =
+    (plan.dinner.man?.calories || 0) +
+    (plan.dinner.canh?.calories || 0) +
+    (plan.dinner.xao?.calories || 0);
   return {
     breakfast: b,
     lunch: l,

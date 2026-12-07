@@ -1,14 +1,75 @@
-import React, { useEffect, useState } from 'react';
-import { Award, BadgeCheck, CalendarClock, ChefHat, Crown, Flame, Heart, Share2, ShieldCheck, Store, TrendingUp, UtensilsCrossed, PencilLine, Check, X, Users, UserCheck, UserMinus, UserRound, Clock } from 'lucide-react';
-import { FriendRequest, FriendState, Language, Recipe, User, VerificationRecord } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Award, BadgeCheck, CalendarClock, ChefHat, Flame, Globe, Heart, Lock, MapPin, MessageCircle, Phone, Settings2, Share2, ShieldCheck, Store, TrendingUp, UtensilsCrossed, Check, X, Users, UserCheck, UserMinus, UserRound, Clock } from 'lucide-react';
+import { FriendRequest, FriendState, Language, ReactionType, Recipe, SharedPost, User, VerificationRecord } from '../types';
 import { EditableAvatar } from './UserAvatar';
 import { CommunityPostCard } from './CommunityPostCard';
+import { ConfirmHidePostModal } from './CommunityPostModals';
 import { RecipeCard } from './RecipeCard';
 import { VerifiedBadge } from './VerifiedBadge';
 import { VerificationModal } from './VerificationModal';
 import { isRecipeOwnedBy } from '../utils/recipeOwnership';
+import { isNonRecipeCommunityPost, isVisibleInCommunityFeed } from '../utils/communityPosts';
 import { formatTimeAgo } from '../utils/time';
 import { estimateEngagement, getPlanStatus, getVerification } from '../services/verification';
+
+export interface ProfileTimelineItem {
+  id: string;
+  kind: 'shared' | 'community-recipe' | 'community-post' | 'announcement';
+  recipe: Recipe;
+  sharedPost?: SharedPost;
+  timestamp: number;
+}
+
+/**
+ * Gộp Bài chia sẻ + Bài/Công thức cộng đồng của chính người dùng trên Trang Cá Nhân.
+ * Chỉ giữ các bài thực sự còn tồn tại trong hệ thống (không còn lỗi đếm thừa bài đã xóa).
+ */
+export function buildProfileTimelineItems(user: User, recipes: Recipe[]): ProfileTimelineItem[] {
+  const hiddenSet = new Set(user.hiddenPostIds ?? []);
+  const recipeById = new Map(recipes.map((r) => [r.id, r]));
+  const items: ProfileTimelineItem[] = [];
+
+  for (const shared of user.sharedPosts ?? []) {
+    if (hiddenSet.has(shared.recipeId)) continue;
+    const recipe = recipeById.get(shared.recipeId);
+    if (!recipe) continue;
+    const ts = Date.parse(shared.sharedAt || '');
+    items.push({
+      id: `shared-${shared.id}`,
+      kind: 'shared',
+      recipe,
+      sharedPost: shared,
+      timestamp: Number.isFinite(ts) ? ts : 0,
+    });
+  }
+
+  for (const recipe of recipes) {
+    if (hiddenSet.has(recipe.id)) continue;
+    const owned = user.createdRecipeIds.includes(recipe.id) || isRecipeOwnedBy(recipe, user);
+    if (!owned) continue;
+
+    let kind: ProfileTimelineItem['kind'] | null = null;
+    if (recipe.postType === 'announcement') {
+      kind = 'announcement';
+    } else if (recipe.postType === 'status') {
+      kind = 'community-post';
+    } else if (isVisibleInCommunityFeed(recipe)) {
+      kind = 'community-recipe';
+    }
+    if (!kind) continue;
+
+    const rawTime = recipe.createdAt || recipe.source?.addedAt || '';
+    const ts = Date.parse(rawTime);
+    items.push({
+      id: `own-${recipe.id}`,
+      kind,
+      recipe,
+      timestamp: Number.isFinite(ts) ? ts : 0,
+    });
+  }
+
+  return items.sort((a, b) => b.timestamp - a.timestamp);
+}
 
 interface ProfileViewProps {
   user: User;
@@ -17,6 +78,7 @@ interface ProfileViewProps {
   downloadedRecipeIds: string[];
   onUpdateUser: (user: User) => void;
   onToggleLike: (recipeId: string) => void;
+  onSelectReaction?: (recipeId: string, reaction: ReactionType | null) => void;
   onToggleFavorite: (recipeId: string) => void;
   onToggleDownload: (recipeId: string) => void;
   onShare: (recipe: Recipe) => void;
@@ -26,6 +88,7 @@ interface ProfileViewProps {
   onHide: (recipeId: string) => void;
   onReport: (recipe: Recipe) => void;
   onUnshare: (sharedId: string) => void;
+  onDeletePost?: (recipeId: string) => void;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe) => void;
   onOpenCreateRecipe: () => void;
@@ -35,11 +98,13 @@ interface ProfileViewProps {
   onDeclineFriend: (request: FriendRequest) => void;
   onCancelFriend: (request: FriendRequest) => void;
   onRemoveFriend: (key: string) => void;
+  onMessageFriend?: (key: string) => void;
   onOpenPerson: (key: string) => void;
   onOpenAuthor?: (author: Recipe['author']) => void;
   verificationVersion: number;
   onVerificationChange: () => void;
   onOpenPrivacy: () => void;
+  onOpenAccountSettings?: () => void;
 }
 
 type ProfileTab = 'shares' | 'recipes' | 'favorites' | 'friends';
@@ -51,6 +116,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   downloadedRecipeIds,
   onUpdateUser,
   onToggleLike,
+  onSelectReaction,
   onToggleFavorite,
   onToggleDownload,
   onShare,
@@ -60,6 +126,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onHide,
   onReport,
   onUnshare,
+  onDeletePost,
   onSelectRecipe,
   onStartCooking,
   onOpenCreateRecipe,
@@ -69,20 +136,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onDeclineFriend,
   onCancelFriend,
   onRemoveFriend,
+  onMessageFriend,
   onOpenPerson,
   onOpenAuthor,
   verificationVersion,
   onVerificationChange,
   onOpenPrivacy,
+  onOpenAccountSettings,
 }) => {
   const isEn = language === 'en';
   const [tab, setTab] = useState<ProfileTab>('shares');
-  const [editingName, setEditingName] = useState(false);
-  const [nameDraft, setNameDraft] = useState(user.name);
-  const [nameError, setNameError] = useState('');
-  const [editingBio, setEditingBio] = useState(false);
-  const [bioDraft, setBioDraft] = useState(user.bio ?? '');
+  const [recipePrivacyFilter, setRecipePrivacyFilter] = useState<'all' | 'public' | 'private'>('all');
   const [removingFriendKey, setRemovingFriendKey] = useState<string | null>(null);
+  const [pendingHideRecipe, setPendingHideRecipe] = useState<Recipe | null>(null);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [verificationRecord, setVerificationRecord] = useState<VerificationRecord | null>(() =>
     getVerification(user.email),
@@ -92,39 +158,41 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setVerificationRecord(getVerification(user.email));
   }, [user.email, verificationVersion]);
 
-  const saveName = () => {
-    const clean = nameDraft.trim().replace(/\s+/g, ' ');
-    if (clean.length < 2 || clean.length > 40) {
-      setNameError(isEn ? 'Name must be 2-40 characters.' : 'Tên cần từ 2 đến 40 ký tự.');
-      return;
-    }
-    onUpdateUser({ ...user, name: clean });
-    setEditingName(false);
-    setNameError('');
-  };
-
-  const saveBio = () => {
-    onUpdateUser({ ...user, bio: bioDraft.trim() || undefined });
-    setEditingBio(false);
-  };
-
-  const hiddenIds = user.hiddenPostIds ?? [];
-  const sharedPosts = (user.sharedPosts ?? []).filter((s) => !hiddenIds.includes(s.recipeId));
   const likedIds = user.likedRecipeIds ?? [];
-  const myRecipes = recipes.filter(
-    (r) => user.createdRecipeIds.includes(r.id) || isRecipeOwnedBy(r, user)
+  const timelineItems = useMemo(() => buildProfileTimelineItems(user, recipes), [user, recipes]);
+  const myRecipes = useMemo(
+    () =>
+      recipes.filter(
+        (r) => !isNonRecipeCommunityPost(r) && (user.createdRecipeIds.includes(r.id) || isRecipeOwnedBy(r, user))
+      ),
+    [recipes, user]
   );
-  const favoriteRecipes = recipes.filter((r) => user.favoriteRecipeIds.includes(r.id));
+  const myPublicCount = useMemo(() => myRecipes.filter((r) => !r.isPrivate).length, [myRecipes]);
+  const myPrivateCount = myRecipes.length - myPublicCount;
+  const visibleMyRecipes = useMemo(() => {
+    if (recipePrivacyFilter === 'public') return myRecipes.filter((r) => !r.isPrivate);
+    if (recipePrivacyFilter === 'private') return myRecipes.filter((r) => Boolean(r.isPrivate));
+    return myRecipes;
+  }, [myRecipes, recipePrivacyFilter]);
+
+  const favoriteRecipes = useMemo(
+    () => recipes.filter((r) => !isNonRecipeCommunityPost(r) && user.favoriteRecipeIds.includes(r.id)),
+    [recipes, user.favoriteRecipeIds]
+  );
 
   const tabs: { id: ProfileTab; label: string; count: number }[] = [
-    { id: 'shares', label: isEn ? 'Shared posts' : 'Bài chia sẻ', count: sharedPosts.length },
+    {
+      id: 'shares',
+      label: isEn ? 'Shares & Community' : 'Bài chia sẻ & Cộng đồng',
+      count: timelineItems.length,
+    },
     { id: 'recipes', label: isEn ? 'My recipes' : 'Công thức của tôi', count: myRecipes.length },
     { id: 'favorites', label: isEn ? 'Favorites' : 'Yêu thích', count: favoriteRecipes.length },
     { id: 'friends', label: isEn ? 'Friends' : 'Bạn bè', count: friends.friends.length },
   ];
 
   const stats = [
-    { icon: Award, label: `${user.xpPoints} XP`, tint: 'text-amber-600 dark:text-amber-400' },
+    { icon: Award, label: `${user.xpPoints.toLocaleString()} XP`, tint: 'text-amber-600 dark:text-amber-400' },
     { icon: TrendingUp, label: `Lvl ${user.level}`, tint: 'text-emerald-600 dark:text-emerald-400' },
     { icon: Flame, label: `${user.streakDays} ${isEn ? 'day streak' : 'ngày chuỗi'}`, tint: 'text-orange-600 dark:text-orange-400' },
     { icon: ChefHat, label: `${user.dishesCookedCount} ${isEn ? 'dishes cooked' : 'món đã nấu'}`, tint: 'text-rose-600 dark:text-rose-400' },
@@ -145,8 +213,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         : isEn ? 'Manage plan' : 'Quản lý gói';
   const verificationSummary = !verificationRecord
     ? isEn
-      ? 'Register as a chef for a blue check, or open a separate restaurant page. Plans are simulated and approved by an admin.'
-      : 'Đăng ký Đầu bếp để nhận tích xanh, hoặc mở trang Nhà hàng riêng. Gói tháng mô phỏng, quản trị viên duyệt.'
+      ? 'Register as a chef for a verified badge, or open a separate restaurant page.'
+      : 'Đăng ký Đầu bếp để nhận tích xanh, hoặc mở trang Nhà hàng riêng.'
     : verificationRecord.status === 'pending'
       ? isEn
         ? 'Your application is waiting for admin review.'
@@ -185,76 +253,64 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               onUpdateUser={onUpdateUser}
               language={language}
               sizeClass="w-24 h-24 rounded-full ring-4 ring-white dark:ring-stone-900 shadow-md"
+              showActions={false}
             />
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                {editingName ? (
-                  <span className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <input
-                      value={nameDraft}
-                      onChange={(e) => setNameDraft(e.target.value)}
-                      maxLength={40}
-                      autoFocus
-                      aria-label={isEn ? 'Display name' : 'Tên hiển thị'}
-                      className="min-w-0 flex-1 px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
-                    />
-                    <button
-                      onClick={saveName}
-                      title={isEn ? 'Save name' : 'Lưu tên'}
-                      className="p-1.5 shrink-0 rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEditingName(false);
-                        setNameError('');
-                      }}
-                      title={isEn ? 'Cancel' : 'Hủy'}
-                      className="p-1.5 shrink-0 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 transition-colors"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </span>
-                ) : (
-                  <>
-                    <h2 className="text-xl sm:text-2xl font-extrabold text-stone-900 dark:text-stone-100 tracking-tight truncate">
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-xl sm:text-2xl font-heading font-semibold text-stone-900 dark:text-stone-100 tracking-tight truncate">
                       {user.name}
                     </h2>
-                    <button
-                      onClick={() => {
-                        setNameDraft(user.name);
-                        setNameError('');
-                        setEditingName(true);
-                      }}
-                      title={isEn ? 'Change display name' : 'Đổi tên hiển thị'}
-                      className="p-1.5 shrink-0 rounded-lg text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
-                    >
-                      <PencilLine className="w-3.5 h-3.5" />
-                    </button>
-                  </>
+                    {verificationApproved && (
+                      <VerifiedBadge kind={verificationRecord?.kind} language={language} size="md" />
+                    )}
+                    {user.role === 'admin' ? (
+                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3" /> Admin
+                      </span>
+                    ) : !verificationApproved ? (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold uppercase">
+                        {isEn ? 'Member' : 'Thành viên'}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-xs text-stone-500 dark:text-stone-400 truncate mt-0.5">{user.email}</p>
+                </div>
+
+                {onOpenAccountSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenAccountSettings}
+                    className="shrink-0 min-h-9 px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:border-amber-400 dark:hover:border-amber-600 hover:text-amber-700 dark:hover:text-amber-300 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors inline-flex items-center gap-1.5"
+                  >
+                    <Settings2 className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Account settings' : 'Chỉnh sửa hồ sơ'}</span>
+                  </button>
                 )}
-                {verificationApproved && (
-                  <VerifiedBadge kind={verificationRecord?.kind} language={language} size="md" />
-                )}
-                {user.role === 'super_admin' ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                    <Crown className="w-3 h-3" /> Super Admin
-                  </span>
-                ) : user.role === 'admin' ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                    <ShieldCheck className="w-3 h-3" /> Admin
-                  </span>
-                ) : !verificationApproved ? (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold uppercase">
-                    {isEn ? 'Member' : 'Thành viên'}
-                  </span>
-                ) : null}
               </div>
-              {nameError && (
-                <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">{nameError}</p>
+
+              {(user.phone || user.city) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-600 dark:text-stone-300">
+                  {user.city && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>{user.city}</span>
+                    </span>
+                  )}
+                  {user.phone && (
+                    <span
+                      className="inline-flex items-center gap-1.5 tabular-nums text-stone-500 dark:text-stone-400"
+                      title={isEn ? 'Only visible to you' : 'Chỉ hiển thị với riêng bạn'}
+                    >
+                      <Phone className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                      <span>{user.phone}</span>
+                      <Lock className="w-3 h-3 text-stone-400 shrink-0" aria-hidden="true" />
+                    </span>
+                  )}
+                </div>
               )}
-              <p className="text-xs text-stone-500 dark:text-stone-400 truncate">{user.email}</p>
+
               <div className="flex flex-wrap gap-2">
                 {stats.map((stat) => (
                   <span
@@ -266,66 +322,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 ))}
               </div>
-              <div className="pt-2 border-t border-stone-200/80 dark:border-stone-700/80">
-                {editingBio ? (
-                  <div className="space-y-2">
-                    <textarea
-                      value={bioDraft}
-                      onChange={(e) => setBioDraft(e.target.value)}
-                      maxLength={160}
-                      rows={3}
-                      autoFocus
-                      placeholder={isEn ? 'A few lines about you and your kitchen…' : 'Vài dòng về bạn và căn bếp của bạn…'}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs text-stone-700 dark:text-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 resize-none"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] text-stone-400 tabular-nums">{bioDraft.length}/160</span>
-                      <span className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => setEditingBio(false)}
-                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-stone-600 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
-                        >
-                          {isEn ? 'Cancel' : 'Hủy'}
-                        </button>
-                        <button
-                          onClick={saveBio}
-                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 transition-colors flex items-center gap-1"
-                        >
-                          <Check className="w-3 h-3" />
-                          {isEn ? 'Save bio' : 'Lưu mô tả'}
-                        </button>
-                      </span>
-                    </div>
-                  </div>
-                ) : user.bio ? (
-                  <div className="flex items-start gap-2">
-                    <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed whitespace-pre-wrap break-words min-w-0 flex-1">
-                      {user.bio}
-                    </p>
-                    <button
-                      onClick={() => {
-                        setBioDraft(user.bio ?? '');
-                        setEditingBio(true);
-                      }}
-                      title={isEn ? 'Edit bio' : 'Sửa mô tả'}
-                      className="p-1.5 shrink-0 rounded-lg text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
-                    >
-                      <PencilLine className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
+
+              {user.bio ? (
+                <div className="pt-2.5 border-t border-stone-200/80 dark:border-stone-700/80">
+                  <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed whitespace-pre-wrap break-words">
+                    {user.bio}
+                  </p>
+                </div>
+              ) : onOpenAccountSettings && !user.phone ? (
+                <div className="pt-2.5 border-t border-stone-200/80 dark:border-stone-700/80">
                   <button
-                    onClick={() => {
-                      setBioDraft('');
-                      setEditingBio(true);
-                    }}
+                    type="button"
+                    onClick={onOpenAccountSettings}
                     className="w-full px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors flex items-center justify-center gap-1.5"
                   >
-                    <PencilLine className="w-3.5 h-3.5" />
-                    {isEn ? 'Add a short bio about yourself' : 'Thêm mô tả ngắn về bản thân'}
+                    <Settings2 className="w-3.5 h-3.5" />
+                    {isEn
+                      ? 'Complete your profile (phone, city, short bio...)'
+                      : 'Hoàn thiện hồ sơ (số điện thoại, khu vực, giới thiệu...)'}
                   </button>
-                )}
-              </div>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -403,8 +420,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? 'Plan expired, waiting for admin renewal. '
                       : 'Gói đã hết hạn, chờ quản trị viên gia hạn. '}
                   {isEn
-                    ? 'Income and fees are simulated, no real money is transferred.'
-                    : 'Thu nhập và phí là mô phỏng, chưa chuyển tiền thật.'}
+                    ? 'Estimated engagement stats for preview.'
+                    : 'Số liệu ước tính theo lượt tương tác.'}
                 </span>
               </p>
             </>
@@ -446,51 +463,65 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ))}
       </div>
 
-      {/* Tab: shared posts */}
+      {/* Tab: shared posts + own community recipes/posts (with clear type labels) */}
       {tab === 'shares' && (
         <div className="space-y-5">
-          {sharedPosts.length === 0 ? (
+          {timelineItems.length === 0 ? (
             <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center space-y-3">
               <Share2 className="w-10 h-10 text-stone-300 dark:text-stone-700 mx-auto" />
               <h3 className="text-sm font-bold text-stone-700 dark:text-stone-300">
-                {isEn ? 'No shared posts yet' : 'Chưa có bài chia sẻ nào'}
+                {isEn ? 'No shared or community posts yet' : 'Chưa có bài chia sẻ hay bài cộng đồng nào'}
               </h3>
               <p className="text-xs text-stone-500 dark:text-stone-400 max-w-sm mx-auto">
                 {isEn
-                  ? 'Share a community post and it will appear on your page.'
-                  : 'Chia sẻ một bài viết từ Cộng đồng và bài sẽ xuất hiện tại đây.'}
+                  ? 'Posts you share or publish to the Community will appear here with clear labels.'
+                  : 'Bài bạn chia sẻ hoặc đăng lên Cộng đồng sẽ xuất hiện tại đây kèm nhãn phân loại rõ ràng.'}
               </p>
               <button
                 onClick={onGoCommunity}
                 className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors"
               >
-                {isEn ? 'Browse the community' : 'Khám phá Cộng đồng'}
+                {isEn ? 'Browse the community' : 'Mở Cộng đồng'}
               </button>
             </div>
           ) : (
-            sharedPosts.map((shared) => {
-              const recipe = recipes.find((r) => r.id === shared.recipeId);
-              if (!recipe) return null;
+            timelineItems.map((item) => {
+              const { recipe, sharedPost } = item;
+              const profileKindLabel =
+                item.kind === 'shared'
+                  ? { label: isEn ? 'Shared post' : 'Bài chia sẻ', tone: 'share' as const }
+                  : item.kind === 'community-recipe'
+                    ? { label: isEn ? 'Community recipe' : 'Công thức cộng đồng', tone: 'community-recipe' as const }
+                    : item.kind === 'announcement'
+                      ? { label: isEn ? 'Announcement' : 'Thông báo cộng đồng', tone: 'announcement' as const }
+                      : { label: isEn ? 'Community post' : 'Bài viết cộng đồng', tone: 'community-post' as const };
+
               return (
                 <CommunityPostCard
-                  key={shared.id}
+                  key={item.id}
                   recipe={recipe}
                   language={language}
                   isLiked={likedIds.includes(recipe.id)}
+                  reaction={user.postReactions?.[recipe.id] ?? (likedIds.includes(recipe.id) ? 'like' : null)}
                   isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
                   isDownloaded={Boolean(recipe.isDownloadedOffline)}
                   onToggleLike={onToggleLike}
+                  onSelectReaction={onSelectReaction}
                   onToggleFavorite={onToggleFavorite}
                   onToggleDownload={onToggleDownload}
                   onShare={onShare}
                   onOpenPost={onOpenPost}
                   onOpenComments={onOpenComments}
                   onPreviewPost={onPreviewPost}
-                  onHide={onHide}
+                  onHide={() => setPendingHideRecipe(recipe)}
                   onReport={onReport}
                   onOpenAuthor={onOpenAuthor}
-                  sharedPost={shared}
-                  onUnshare={onUnshare}
+                  sharedPost={sharedPost}
+                  sharerName={user.name}
+                  onUnshare={sharedPost ? onUnshare : undefined}
+                  profileKindLabel={profileKindLabel}
+                  canDelete={item.kind !== 'shared' && Boolean(onDeletePost)}
+                  onDelete={item.kind !== 'shared' ? onDeletePost : undefined}
                 />
               );
             })
@@ -498,9 +529,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {/* Tab: my recipes */}
+      {/* Tab: my recipes (Public + Private clearly displayed) */}
       {tab === 'recipes' && (
-        <div>
+        <div className="space-y-4">
           {myRecipes.length === 0 ? (
             <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center space-y-3">
               <ChefHat className="w-10 h-10 text-stone-300 dark:text-stone-700 mx-auto" />
@@ -515,19 +546,63 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {myRecipes.map((recipe) => (
-                <RecipeCard
-                  key={recipe.id}
-                  recipe={recipe}
-                  isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
-                  onToggleFavorite={onToggleFavorite}
-                  onSelectRecipe={onSelectRecipe}
-                  onStartCooking={onStartCooking}
-                  language={language}
-                />
-              ))}
-            </div>
+            <>
+              <div className="flex flex-wrap items-center gap-2 px-0.5">
+                {(
+                  [
+                    { id: 'all', label: isEn ? `All (${myRecipes.length})` : `Tất cả (${myRecipes.length})` },
+                    { id: 'public', label: isEn ? `Public (${myPublicCount})` : `Công khai (${myPublicCount})` },
+                    { id: 'private', label: isEn ? `Private (${myPrivateCount})` : `Riêng tư (${myPrivateCount})` },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setRecipePrivacyFilter(pill.id)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-colors ${
+                      recipePrivacyFilter === pill.id
+                        ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                        : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              {visibleMyRecipes.length === 0 ? (
+                <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-8 text-center text-xs text-stone-500 dark:text-stone-400">
+                  {recipePrivacyFilter === 'private'
+                    ? isEn ? 'No private recipes yet.' : 'Chưa có công thức riêng tư nào.'
+                    : isEn ? 'No public recipes yet.' : 'Chưa có công thức công khai nào.'}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  {visibleMyRecipes.map((recipe) => (
+                    <div key={recipe.id} className="relative">
+                      <span
+                        className={`pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md ${
+                          recipe.isPrivate
+                            ? 'bg-stone-900/80 text-stone-100 border border-white/15'
+                            : 'bg-emerald-600/90 text-white border border-white/20'
+                        }`}
+                      >
+                        {recipe.isPrivate ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
+                        <span>{recipe.isPrivate ? (isEn ? 'Private' : 'Riêng tư') : isEn ? 'Public' : 'Công khai'}</span>
+                      </span>
+                      <RecipeCard
+                        recipe={recipe}
+                        isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
+                        onToggleFavorite={onToggleFavorite}
+                        onSelectRecipe={onSelectRecipe}
+                        onStartCooking={onStartCooking}
+                        language={language}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -736,7 +811,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         </button>
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex items-center gap-1.5 flex-wrap">
+                        {onMessageFriend && (
+                          <button
+                            onClick={() => onMessageFriend(friend.key)}
+                            className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors flex items-center gap-1"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            {isEn ? 'Message' : 'Nhắn tin'}
+                          </button>
+                        )}
                         <button
                           onClick={() => onOpenPerson(friend.key)}
                           className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors flex items-center gap-1"
@@ -772,6 +856,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onVerificationChange();
           }}
           onOpenPrivacy={onOpenPrivacy}
+        />
+      )}
+
+      {pendingHideRecipe && (
+        <ConfirmHidePostModal
+          recipe={pendingHideRecipe}
+          language={language}
+          onCancel={() => setPendingHideRecipe(null)}
+          onConfirm={() => {
+            const targetId = pendingHideRecipe.id;
+            setPendingHideRecipe(null);
+            onHide(targetId);
+          }}
         />
       )}
     </div>

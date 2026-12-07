@@ -11,12 +11,13 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
-  Sparkles,
+  ScanLine,
   Upload,
   UtensilsCrossed,
 } from 'lucide-react';
 import type { FoodItem, Language, Recipe } from '../types';
 import { defaultAmount, inferCategory, recipeToFoodItem, searchFoods } from '../services/foodApi';
+import { resolveFoodIcon } from '../utils/foodIcons';
 import {
   analyzeFoodPhoto,
   fetchFoodVisionStatus,
@@ -24,6 +25,7 @@ import {
   prepareFoodImage,
   type FoodVisionAnalysis,
 } from '../services/foodVision';
+import { updateConsentPurposes } from '../data/privacy';
 
 interface FoodPhotoScannerProps {
   language: Language;
@@ -202,6 +204,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
     setResult(null);
     setReview(null);
     try {
+      updateConsentPurposes({ aiPhotoAnalysis: true });
       const analysis = await analyzeFoodPhoto(photo, true);
       setResult(analysis);
       setReview(draftFromAnalysis(analysis, isEn));
@@ -340,8 +343,8 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
             </h4>
             <p className="text-[11px] sm:text-xs text-white/85 mt-0.5">
               {isEn
-                ? 'AI identifies the dish and estimates the portion in your photo.'
-                : 'AI nhận diện món và ước tính khẩu phần trong ảnh của bạn.'}
+                ? 'Automatically identifies the dish and estimates the portion in your photo.'
+                : 'Tự động nhận diện món ăn và ước tính khẩu phần trong ảnh của bạn.'}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
@@ -351,12 +354,16 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                   : isEn ? 'PC: upload only' : 'Máy tính: chỉ tải ảnh'}
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
-                <Sparkles className="w-3 h-3" />
+                <ShieldCheck className="w-3 h-3" />
+                {isEn ? 'AI-powered · Google Gemini' : 'Ước tính bởi AI · Google Gemini'}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
+                <CheckCircle2 className="w-3 h-3" />
                 {status === 'ready'
-                  ? isEn ? 'AI ready' : 'AI sẵn sàng'
+                  ? isEn ? 'Ready' : 'Sẵn sàng'
                   : status === 'checking'
-                    ? isEn ? 'Checking AI…' : 'Đang kiểm tra AI…'
-                    : isEn ? 'AI not connected' : 'Chưa nối AI'}
+                    ? isEn ? 'Checking…' : 'Đang kiểm tra…'
+                    : isEn ? 'Manual lookup' : 'Chọn món thủ công'}
               </span>
             </div>
           </div>
@@ -480,8 +487,8 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                   <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   <span>
                     {isEn
-                      ? 'AI is not connected on this server yet. You can still upload a photo and pick the dish to get exact values from the nutrition table.'
-                      : 'Máy chủ chưa nối dịch vụ AI. Bạn vẫn tải ảnh lên và chọn đúng món để lấy calo từ bảng dinh dưỡng chuẩn.'}
+                      ? 'Automatic photo recognition is currently unavailable. You can still upload a photo and pick the dish to get values from the nutrition table.'
+                      : 'Tính năng nhận diện ảnh tự động hiện chưa bật. Bạn vẫn có thể tải ảnh lên và chọn tên món để lấy calo từ bảng dinh dưỡng chuẩn.'}
                   </span>
                 </p>
               )}
@@ -493,11 +500,11 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                   disabled={busy || (status === 'ready' && !consent)}
                   className="min-h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold shadow-md transition-colors inline-flex items-center justify-center gap-2"
                 >
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
                   {busy
                     ? isEn ? 'Analyzing photo…' : 'Đang phân tích ảnh…'
                     : status === 'ready'
-                      ? isEn ? 'Analyze with AI' : 'Phân tích bằng AI'
+                      ? isEn ? 'Analyze photo' : 'Phân tích ảnh'
                       : isEn ? 'Pick the dish' : 'Chọn món trong ảnh'}
                 </button>
                 {status === 'ready' && !result && (
@@ -513,7 +520,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
 
               {busy && (
                 <p role="status" className="text-[11px] text-stone-500 dark:text-stone-400">
-                  {isEn ? 'The AI is reading the photo, usually 5-15 seconds.' : 'AI đang đọc ảnh, thường mất 5-15 giây.'}
+                  {isEn ? 'Analyzing your photo, usually 5-15 seconds.' : 'Đang phân tích ảnh món ăn, thường mất 5-15 giây.'}
                 </p>
               )}
 
@@ -539,7 +546,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
               <div className="min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {isEn ? 'AI result - review before saving' : 'Kết quả AI - xem lại trước khi lưu'}
+                  {isEn ? 'AI estimate - review before saving' : 'Kết quả do AI ước tính - xem lại trước khi lưu'}
                 </span>
                 <p id="ai-review-hint" className="text-[11px] text-stone-600 dark:text-stone-300 mt-1 leading-relaxed">
                   {isEn
@@ -682,7 +689,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                   className="min-h-11 px-3 rounded-xl border border-stone-200 dark:border-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-white dark:hover:bg-stone-800 transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5 inline-block mr-1" />
-                  {isEn ? 'Restore AI values' : 'Khôi phục số AI'}
+                  {isEn ? 'Restore estimate' : 'Khôi phục ước tính'}
                 </button>
               )}
               <button
@@ -725,22 +732,34 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
               </p>
             ) : (
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {manualItems.map((food) => (
-                  <li key={food.id}>
-                    <button
-                      type="button"
-                      onClick={() => pickManual(food)}
-                      className="w-full text-left min-h-12 px-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:border-rose-400 dark:hover:border-rose-700 transition-colors"
-                    >
-                      <span className="block text-xs font-bold text-stone-800 dark:text-stone-100 truncate">
-                        {isEn ? food.nameEn || food.name : food.name}
-                      </span>
-                      <span className="block text-[10px] text-rose-600 dark:text-rose-400 font-bold tabular-nums mt-0.5">
-                        {food.calories} kcal/{food.basis === '100g' ? (food.category === 'do-uong' ? '100ml' : '100g') : isEn ? 'serving' : 'phần'}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                {manualItems.map((food) => {
+                  const spec = resolveFoodIcon(food);
+                  const FoodIcon = spec.icon;
+                  return (
+                    <li key={food.id}>
+                      <button
+                        type="button"
+                        onClick={() => pickManual(food)}
+                        className="w-full text-left min-h-12 px-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:border-rose-400 dark:hover:border-rose-700 transition-colors flex items-center gap-2.5"
+                      >
+                        <span
+                          className={`w-9 h-9 rounded-lg border ${spec.bg} flex items-center justify-center shrink-0`}
+                          aria-hidden="true"
+                        >
+                          <FoodIcon className={`w-4 h-4 ${spec.tint}`} strokeWidth={1.9} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-bold text-stone-800 dark:text-stone-100 truncate">
+                            {isEn ? food.nameEn || food.name : food.name}
+                          </span>
+                          <span className="block text-[10px] text-rose-600 dark:text-rose-400 font-bold tabular-nums mt-0.5">
+                            {food.calories} kcal/{food.basis === '100g' ? (food.category === 'do-uong' ? '100ml' : '100g') : isEn ? 'serving' : 'phần'}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

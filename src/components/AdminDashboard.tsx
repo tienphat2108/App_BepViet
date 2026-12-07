@@ -44,6 +44,8 @@ import {
 } from '../types';
 import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
 import { WorldDishQueue } from './WorldDishQueue';
+import { GITHUB_RECIPE_SOURCES, type DishSyncState } from '../services/dishSync';
+import { LIVE_WORLD_RECIPE_SOURCES } from '../services/liveRecipeFeed';
 import { VerifiedBadge } from './VerifiedBadge';
 import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
@@ -83,6 +85,9 @@ interface AdminDashboardProps {
   onExitAdmin: () => void;
   language: Language;
   onPublishedWorldDishes: () => Promise<void>;
+  dishSyncState?: DishSyncState;
+  syncingDishes?: boolean;
+  onSyncDailyDishes?: () => Promise<void>;
   verificationVersion: number;
   onVerificationChange: () => void;
 }
@@ -105,18 +110,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin,
   language,
   onPublishedWorldDishes,
+  dishSyncState,
+  syncingDishes = false,
+  onSyncDailyDishes,
   verificationVersion,
   onVerificationChange,
 }) => {
   const isEn = language === 'en';
-  const isSuperAdmin = user.role === 'super_admin';
-  const isAdminSmall = user.role === 'admin';
+  const isAdmin = user.role === 'admin';
 
   const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'memberships' | 'recipes' | 'world' | 'rbac' | 'analytics'>('verifications');
 
   // RBAC user management filter states
   const [rbacSearch, setRbacSearch] = useState('');
-  const [rbacRoleFilter, setRbacRoleFilter] = useState<'all' | 'super_admin' | 'admin' | 'user'>('all');
+  const [rbacRoleFilter, setRbacRoleFilter] = useState<'all' | 'admin' | 'user'>('all');
   const [roleChangeSuccessMessage, setRoleChangeSuccessMessage] = useState<string>('');
   const [accountToDelete, setAccountToDelete] = useState<SystemUserAccount | null>(null);
   
@@ -231,8 +238,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [systemUsers, rbacRoleFilter, rbacSearch]);
 
-  const superAdminCount = systemUsers.filter((u) => u.role === 'super_admin').length;
-  const adminSmallCount = systemUsers.filter((u) => u.role === 'admin').length;
+  const adminCount = systemUsers.filter((u) => u.role === 'admin').length;
   const standardUserCount = systemUsers.filter((u) => u.role === 'user').length;
 
   // Handle Approve Submission
@@ -272,27 +278,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-start gap-4">
             <div>
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
-                  {isSuperAdmin ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                      <span>{isEn ? 'Super Admin Portal (Highest Authority)' : 'Quản Trị Viên Tối Cao (Super Admin)'}</span>
-                    </span>
-                  ) : (
-                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                      <span>{isEn ? 'Moderator / Small Admin' : 'Admin Nhỏ (Kiểm Duyệt Viên)'}</span>
-                    </span>
-                  )}
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
+                    <span>{isEn ? 'Admin Portal' : 'Quản Trị Viên (Admin)'}</span>
+                  </span>
 
                   <span className="text-xs text-rose-300">
                     {isEn ? 'Signed in as' : 'Tài khoản:'} <strong className="text-white">{user.name} ({user.email})</strong>
                   </span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                <h1 className="text-2xl sm:text-3xl font-heading font-semibold tracking-tight">
                   {isEn ? 'Culinary Platform Command Center' : 'Bảng Điều Khiển Quản Trị Bếp Việt'}
                 </h1>
                 <p className="mt-1 text-xs sm:text-sm text-stone-300 max-w-2xl leading-relaxed">
-                  {isSuperAdmin
-                    ? 'Bạn đang nắm quyền cao nhất trong hệ thống: Toàn quyền quản trị công thức, kiểm duyệt thành phẩm và phân quyền tất cả tài khoản người dùng.'
-                    : 'Chế độ Admin Nhỏ: Bạn có quyền quản lý công thức quốc tế và kiểm duyệt ảnh thành phẩm của người dùng. (Phần phân quyền tài khoản được bảo mật và ẩn khỏi giao diện này).'}
+                  {isEn
+                    ? 'Full platform administration: manage recipes, world sync feeds, dish approvals, and user accounts.'
+                    : 'Toàn quyền quản trị hệ thống: quản lý công thức, nguồn đồng bộ món thế giới, kiểm duyệt thành phẩm và quản lý tài khoản người dùng.'}
                 </p>
               </div>
             </div>
@@ -300,13 +300,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 onClick={onOpenCreateRecipe}
-                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
+                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
               >
                 <span>{isEn ? 'Add Global Recipe' : 'Thêm Món Mới'}</span>
               </button>
               <button
                 onClick={onExitAdmin}
-                className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white rounded-xl text-xs sm:text-sm font-semibold transition-all border border-white/15 flex items-center gap-2"
+                className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white rounded-xl text-xs sm:text-sm font-semibold transition-[color,background-color,border-color,box-shadow,transform] border border-white/15 flex items-center gap-2"
               >
                 <span>{isEn ? 'Back to User View' : 'Quay Lại Giao Diện Người Dùng'}</span>
               </button>
@@ -344,10 +344,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
               <span className="text-[11px] font-bold text-stone-400 block uppercase tracking-wider">
-                {isSuperAdmin ? 'Tài Khoản Hệ Thống' : 'Thành Viên Xếp Hạng'}
+                {isEn ? 'System Accounts' : 'Tài Khoản Hệ Thống'}
               </span>
               <span className="text-xl sm:text-2xl font-black text-sky-400 mt-1 block tabular-nums">
-                {isSuperAdmin ? systemUsers.length : leaderboard.length}
+                {systemUsers.length}
               </span>
             </div>
           </div>
@@ -357,7 +357,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="flex items-center gap-2 border-b border-stone-200 dark:border-stone-800 pb-2 overflow-x-auto custom-scrollbar">
           <button
             onClick={() => setActiveAdminTab('verifications')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
               activeAdminTab === 'verifications'
                 ? 'bg-rose-600 text-white shadow-sm'
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -373,7 +373,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <button
             onClick={() => setActiveAdminTab('memberships')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
               activeAdminTab === 'memberships'
                 ? 'bg-rose-600 text-white shadow-sm'
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -389,7 +389,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <button
             onClick={() => setActiveAdminTab('recipes')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
               activeAdminTab === 'recipes'
                 ? 'bg-rose-600 text-white shadow-sm'
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -401,7 +401,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <button
             onClick={() => setActiveAdminTab('world')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
               activeAdminTab === 'world'
                 ? 'bg-rose-600 text-white shadow-sm'
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -410,17 +410,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <span>{isEn ? 'Daily World Dishes' : 'Món Thế Giới Hằng Ngày'}</span>
           </button>
 
-          {/* TAB: Phân Quyền & Quản Lý Người Dùng - CHỈ HIỂN THỊ KHI LÀ SUPER ADMIN (Quyền cao nhất) */}
-          {isSuperAdmin && (
+          {/* TAB: Phân Quyền & Quản Lý Tài Khoản */}
+          {isAdmin && (
             <button
               onClick={() => setActiveAdminTab('rbac')}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
                 activeAdminTab === 'rbac'
                   ? 'bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow-md'
                   : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border border-rose-300/80 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40'
               }`}
             >
-              <span>{isEn ? 'RBAC & User Permissions' : 'Phân Quyền & Quản Lý Người Dùng'}</span>
+              <span>{isEn ? 'User Permissions' : 'Phân Quyền & Quản Lý Người Dùng'}</span>
               <span className="px-2 py-0.5 rounded-full bg-black/20 text-amber-200 text-[10px] font-black">
                 {systemUsers.length}
               </span>
@@ -429,7 +429,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <button
             onClick={() => setActiveAdminTab('analytics')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
               activeAdminTab === 'analytics'
                 ? 'bg-rose-600 text-white shadow-sm'
                 : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -656,7 +656,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="shrink-0 px-4 py-4 sm:px-6 bg-gradient-to-r from-stone-900 to-rose-950 text-white flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <span className="text-[10px] font-bold uppercase tracking-widest text-rose-300 block">Thẩm Định Thành Phẩm</span>
-                    <h3 id="submission-review-title" className="text-base sm:text-lg font-black break-words">{reviewingSubmission.recipeTitle}</h3>
+                    <h3 id="submission-review-title" className="text-base sm:text-lg font-heading font-semibold break-words">{reviewingSubmission.recipeTitle}</h3>
                   </div>
                   <button type="button" onClick={() => setReviewingSubmission(null)} aria-label="Đóng hộp duyệt ảnh" className="h-11 w-11 shrink-0 flex items-center justify-center text-stone-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors">
                     <XCircle className="w-5 h-5" />
@@ -757,7 +757,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                 {isEn
                   ? 'Approve to grant the badge and activate a simulated 30-day plan. No payment is processed in this version.'
-                  : 'Duyệt để cấp huy hiệu và kích hoạt gói 30 ngày mô phỏng. Bản này chưa xử lý thanh toán.'}
+                  : 'Duyệt để cấp huy hiệu và kích hoạt gói thành viên 30 ngày trải nghiệm.'}
               </p>
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1092,7 +1092,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         }
                       }}
                       className="p-2 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                      title={r.source?.catalog === 'shared' ? (isEn ? 'Server recipe: cannot delete locally' : 'Món trên máy chủ: không xóa cục bộ') : 'Xóa công thức'}
+                      title={r.source?.catalog === 'shared' ? (isEn ? 'System recipe: cannot delete' : 'Món hệ thống: không thể xóa') : 'Xóa công thức'}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1105,34 +1105,112 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {activeAdminTab === 'world' && (
-        <WorldDishQueue language={language} onPublished={onPublishedWorldDishes} />
+        <div className="space-y-5">
+          <section className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  <Globe className="w-4 h-4" />
+                  <span>{isEn ? 'GitHub & Open Recipe Feeds (Daily Auto-Sync)' : 'Nguồn Món Ăn Mở GitHub & TheMealDB (Cập Nhật Hằng Ngày)'}</span>
+                </div>
+                <h3 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100">
+                  {isEn
+                    ? `Catalog currently holds ${allRecipes.length} real recipes`
+                    : `Kho hiện có ${allRecipes.length} công thức nấu ăn thật`}
+                </h3>
+                <p className="text-xs text-stone-500 dark:text-stone-400">
+                  {dishSyncState?.lastRunAt
+                    ? isEn
+                      ? `Last daily sync: ${formatSubmissionTime(dishSyncState.lastRunAt, language)} (+${dishSyncState.lastAddedCount} new dishes)`
+                      : `Lần đồng bộ gần nhất: ${formatSubmissionTime(dishSyncState.lastRunAt, language)} (+${dishSyncState.lastAddedCount} món mới)`
+                    : isEn
+                      ? 'Automatically fetches fresh recipes once per day when online and via GitHub Actions.'
+                      : 'Tự động lấy thêm món nấu ăn mới mỗi ngày khi trực tuyến và qua lịch GitHub Actions.'}
+                </p>
+              </div>
+              {onSyncDailyDishes && (
+                <button
+                  type="button"
+                  disabled={syncingDishes}
+                  onClick={() => void onSyncDailyDishes()}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors shrink-0"
+                >
+                  <RefreshCw className={`w-4 h-4 ${syncingDishes ? 'animate-spin' : ''}`} />
+                  <span>
+                    {syncingDishes
+                      ? isEn ? 'Syncing new recipes...' : 'Đang lấy món mới...'
+                      : isEn ? 'Sync New Recipes Now' : 'Đồng bộ món mới ngay'}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {GITHUB_RECIPE_SOURCES.map((src) => (
+                <a
+                  key={src.id}
+                  href={src.repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700/70 hover:border-amber-400 dark:hover:border-amber-600 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate">{src.name}</p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">{src.repoUrl}</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                </a>
+              ))}
+            </div>
+
+            <div className="pt-3 border-t border-stone-100 dark:border-stone-800 space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                {isEn
+                  ? 'Live Global New-Recipe Auto-Push Feeds (checked automatically)'
+                  : 'Luồng Món Ăn Mới Ra Mắt Toàn Cầu (Tự động kiểm tra & đẩy lên Web/App)'}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {LIVE_WORLD_RECIPE_SOURCES.map((src) => (
+                  <a
+                    key={src.id}
+                    href={src.homepageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 hover:border-emerald-400 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-stone-800 dark:text-stone-100 truncate">{src.name}</p>
+                      <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">{src.homepageUrl}</p>
+                    </div>
+                    <ChevronRight className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <WorldDishQueue language={language} onPublished={onPublishedWorldDishes} />
+        </div>
       )}
 
-      {/* TAB CONTENT 3: RBAC & USER ROLE MANAGEMENT (SUPER ADMIN ONLY) */}
-      {activeAdminTab === 'rbac' && isSuperAdmin && (
+      {/* TAB CONTENT 3: RBAC & USER ROLE MANAGEMENT */}
+      {activeAdminTab === 'rbac' && isAdmin && (
         <div className="space-y-6 animate-in fade-in">
           {/* Header & Success Alert */}
           <div className="p-6 bg-gradient-to-r from-stone-900 via-rose-950 to-stone-900 rounded-3xl border border-rose-800/50 text-white shadow-lg space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <div>
-                  <h3 className="text-lg font-black tracking-tight text-white flex items-center gap-2">
-                    <span>Phân Quyền & Quản Lý Toàn Bộ Tài Khoản</span>
+                  <h3 className="text-lg font-heading font-semibold tracking-tight text-white flex items-center gap-2">
+                    <span>Quản Lý & Phân Quyền Tài Khoản</span>
                     <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-[10px] font-black uppercase tracking-wider text-white">
-                      Super Admin Exclusive
+                      Admin
                     </span>
                   </h3>
                   <p className="text-xs text-stone-300 mt-0.5 max-w-2xl leading-relaxed">
-                    Tại đây, Quản Trị Viên Tối Cao có thể phân chia và cấp quyền cho tất cả thành viên trong hệ thống: 
-                    <strong> Super Admin</strong> (Toàn quyền), <strong>Admin Nhỏ</strong> (Chỉ vào trang quản lý công thức & duyệt ảnh, không thấy tab phân quyền này), hoặc <strong>Người Dùng</strong> thường.
+                    Quản trị hệ thống với 2 vai trò rõ ràng: <strong>Admin</strong> (Toàn quyền quản trị) và <strong>Người Dùng</strong>.
                   </p>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold text-amber-300 border border-white/10 flex items-center gap-1.5">
-                  <span>Quyền Hạn Cao Nhất</span>
-                </span>
               </div>
             </div>
 
@@ -1144,22 +1222,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
 
             {/* Quick Metrics by Role */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-white/10">
+            <div className="grid grid-cols-3 gap-3 pt-2 border-t border-white/10">
               <div className="p-3 bg-white/5 rounded-xl border border-white/10">
                 <span className="text-[11px] font-semibold text-stone-400 block">Tổng Tài Khoản</span>
                 <span className="text-xl font-black text-white mt-0.5 block tabular-nums">{systemUsers.length}</span>
               </div>
               <div className="p-3 bg-rose-500/10 rounded-xl border border-rose-500/30">
-                <span className="text-[11px] font-semibold text-rose-300 block">
-                  <span>Super Admin</span>
-                </span>
-                <span className="text-xl font-black text-rose-300 mt-0.5 block tabular-nums">{superAdminCount}</span>
-              </div>
-              <div className="p-3 bg-indigo-500/10 rounded-xl border border-indigo-500/30">
-                <span className="text-[11px] font-semibold text-indigo-300 block">
-                  <span>Admin Nhỏ</span>
-                </span>
-                <span className="text-xl font-black text-indigo-300 mt-0.5 block tabular-nums">{adminSmallCount}</span>
+                <span className="text-[11px] font-semibold text-rose-300 block">Admin</span>
+                <span className="text-xl font-black text-rose-300 mt-0.5 block tabular-nums">{adminCount}</span>
               </div>
               <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/30">
                 <span className="text-[11px] font-semibold text-emerald-300 block">Người Dùng</span>
@@ -1200,26 +1270,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => setRbacRoleFilter('super_admin')}
+                onClick={() => setRbacRoleFilter('admin')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
-                  rbacRoleFilter === 'super_admin'
+                  rbacRoleFilter === 'admin'
                     ? 'bg-rose-600 text-white shadow-xs'
                     : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
                 }`}
               >
-                <span>Super Admin ({superAdminCount})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRbacRoleFilter('admin')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
-                  rbacRoleFilter === 'admin'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200'
-                }`}
-              >
-                <span>Admin Nhỏ ({adminSmallCount})</span>
+                <span>Admin ({adminCount})</span>
               </button>
 
               <button
@@ -1240,15 +1298,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs">
             <div className="p-4 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between text-xs text-stone-500 font-bold">
               <span>Danh Sách Tài Khoản Trong Hệ Thống ({filteredSystemUsers.length} tài khoản)</span>
-              <span>Cấp quyền theo thời gian thực (Real-time RBAC)</span>
+              <span>Cấp quyền quản trị theo thời gian thực</span>
             </div>
-
-            {import.meta.env.DEV && (
-              <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
-                Cảnh báo môi trường phát triển: quyền quản trị đang đọc từ dữ liệu trên máy (localStorage).
-                Thao tác xoá tài khoản chỉ chạy ở chế độ này; bản phát hành sẽ yêu cầu xác thực Supabase.
-              </div>
-            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs lg:text-sm">
@@ -1264,8 +1315,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </thead>
                 <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                   {filteredSystemUsers.map((acc) => {
-                    const isAccSuperAdmin = acc.role === 'super_admin';
-                    const isAccAdminSmall = acc.role === 'admin';
+                    const isAccAdmin = acc.role === 'admin';
                     const isCurrentActiveUser = acc.email.toLowerCase() === user.email.toLowerCase() || acc.id === user.id;
 
                     return (
@@ -1282,6 +1332,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               name={acc.name}
                               avatar={acc.avatar}
                               seed={acc.id}
+                              isAdmin={isAccAdmin}
                               className="w-10 h-10 rounded-full ring-2 ring-stone-200 dark:ring-stone-700"
                             />
                             <div className="min-w-0">
@@ -1310,7 +1361,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {/* 2. Joined Date */}
                         <td className="py-4 px-4 text-stone-600 dark:text-stone-300 text-xs">
                           <span className="font-medium block">{acc.joinedDate}</span>
-                          <span className="text-[10px] text-stone-400">Cấp bởi: {acc.assignedBy || 'Root'}</span>
+                          <span className="text-[10px] text-stone-400">Cấp bởi: {acc.assignedBy || 'Admin'}</span>
                         </td>
 
                         {/* 3. Cooking Stats */}
@@ -1325,13 +1376,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                         {/* 4. Current Role Badge */}
                         <td className="py-4 px-4">
-                          {isAccSuperAdmin ? (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-[11px] shadow-xs">
-                              <span>Super Admin</span>
-                            </span>
-                          ) : isAccAdminSmall ? (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-600 text-white font-bold text-[11px] shadow-xs">
-                              <span>Admin Nhỏ</span>
+                          {isAccAdmin ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white font-bold text-[11px] shadow-xs">
+                              <span>Admin</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 font-semibold text-[11px] border border-stone-200 dark:border-stone-700">
@@ -1352,31 +1399,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 40, spread: 50, origin: { y: 0.6 } });
                                 setRoleChangeSuccessMessage(
                                   `Đã cập nhật vai trò của "${acc.name}" thành: ${
-                                    newRole === 'super_admin'
-                                      ? 'Quản Trị Viên Tối Cao (Super Admin)'
-                                      : newRole === 'admin'
-                                      ? 'Admin Nhỏ (Kiểm Duyệt)'
-                                      : 'Người Dùng Tiêu Chuẩn'
+                                    newRole === 'admin' ? 'Admin' : 'Người Dùng'
                                   }`
                                 );
                                 setTimeout(() => setRoleChangeSuccessMessage(''), 4000);
                               }}
-                              className={`px-3 py-1.5 text-xs font-bold rounded-xl border focus:outline-none transition-all cursor-pointer ${
-                                isAccSuperAdmin
+                              className={`px-3 py-1.5 text-xs font-bold rounded-xl border focus:outline-none transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer ${
+                                isAccAdmin
                                   ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-800'
-                                  : isAccAdminSmall
-                                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800'
                                   : 'bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700'
                               }`}
                             >
-                              <option value="super_admin">Super Admin</option>
-                              <option value="admin">Admin Nhỏ (Kiểm duyệt)</option>
+                              <option value="admin">Admin</option>
                               <option value="user">Người Dùng</option>
                             </select>
                           </div>
                         </td>
 
-                        {/* 6. Status and Actions (Including Super Admin Delete) */}
+                        {/* 6. Status and Actions */}
                         <td className="py-4 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
@@ -1403,29 +1443,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               +100 XP
                             </button>
 
-                            {/* Super Admin Delete Action: Can delete User and Admin Nhỏ */}
-                            {isSuperAdmin && (
-                              isCurrentActiveUser ? (
-                                <span 
-                                  className="p-1.5 text-stone-300 dark:text-stone-600 cursor-not-allowed inline-block" 
-                                  title="Không thể tự xóa chính tài khoản đang đăng nhập"
-                                >
-                                  <Trash2 className="w-4 h-4 opacity-30" />
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setAccountToDelete(acc)}
-                                  className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
-                                  title={
-                                    acc.role === 'admin'
-                                      ? `Xóa quyền & tài khoản Admin Nhỏ: ${acc.name}`
-                                      : `Xóa tài khoản người dùng: ${acc.name}`
-                                  }
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )
+                            {isCurrentActiveUser ? (
+                              <span
+                                className="p-1.5 text-stone-300 dark:text-stone-600 cursor-not-allowed inline-block"
+                                title="Không thể tự xóa chính tài khoản đang đăng nhập"
+                              >
+                                <Trash2 className="w-4 h-4 opacity-30" />
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setAccountToDelete(acc)}
+                                className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
+                                title={`Xóa tài khoản: ${acc.name}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
                             )}
                           </div>
                         </td>
@@ -1436,30 +1469,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </table>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Warning if non-super-admin tries to access RBAC */}
-      {activeAdminTab === 'rbac' && !isSuperAdmin && (
-        <div className="p-8 bg-rose-50 dark:bg-rose-950/50 rounded-3xl border border-rose-300 dark:border-rose-900 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-rose-600 text-white flex items-center justify-center mx-auto shadow-md">
-            <ShieldAlert className="w-8 h-8" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-rose-950 dark:text-rose-100">
-              Khu Vực Phân Quyền Hạn Chế
-            </h3>
-            <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 max-w-md mx-auto">
-              Chỉ Quản Trị Viên Tối Cao (Super Admin) mới có quyền xem và phân quyền các tài khoản người dùng trong hệ thống. Tài khoản Admin Nhỏ của bạn không có thẩm quyền này.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveAdminTab('verifications')}
-            className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold"
-          >
-            Quay Về Trang Kiểm Duyệt Món
-          </button>
         </div>
       )}
 
@@ -1474,15 +1483,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between font-semibold">
                   <span>Việt Nam (Cơm nhà & Vùng miền)</span>
-                  <span className="text-rose-600 font-bold">14 món</span>
+                  <span className="text-rose-600 font-bold">
+                    {allRecipes.filter((r) => r.countryCode === 'VN' || r.country?.includes('Việt Nam')).length} món
+                  </span>
                 </div>
                 <div className="flex justify-between font-semibold">
-                  <span>Phương Tây & Châu Âu (Ý, Pháp, Mỹ, Anh, Đức, Tây Ban Nha, Hy Lạp)</span>
-                  <span className="text-amber-600 font-bold">12 món</span>
+                  <span>Ẩm thực Quốc Tế (Châu Âu, Châu Mỹ, Châu Á & Toàn Cầu)</span>
+                  <span className="text-amber-600 font-bold">
+                    {allRecipes.filter((r) => r.countryCode !== 'VN' && !r.country?.includes('Việt Nam')).length} món
+                  </span>
                 </div>
                 <div className="flex justify-between font-semibold">
-                  <span>Châu Á & Toàn Cầu (Nhật Bản, Hàn Quốc, Trung Quốc, Thái Lan, Ấn Độ, Mexico, Úc)</span>
-                  <span className="text-sky-600 font-bold">10 món</span>
+                  <span>Tổng số công thức đang phục vụ</span>
+                  <span className="text-sky-600 font-bold">{allRecipes.length} món</span>
                 </div>
               </div>
             </div>
@@ -1532,7 +1545,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* Delete Account Confirmation Modal (Super Admin Exclusive) */}
+      {/* Delete Account Confirmation Modal */}
       {accountToDelete && (
         <div 
           onClick={(e) => {
@@ -1550,13 +1563,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <Trash2 className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
+                <h3 className="text-base font-heading font-semibold text-stone-900 dark:text-stone-100">
                   {accountToDelete.role === 'admin' 
-                    ? 'Xác Nhận Xóa Admin Nhỏ'
+                    ? 'Xác Nhận Xóa Tài Khoản Admin'
                     : 'Xác Nhận Xóa Người Dùng'}
                 </h3>
                 <span className="text-xs text-stone-500">
-                  Hành động quản trị cấp cao của Super Admin
+                  Hành động quản trị hệ thống
                 </span>
               </div>
             </div>
@@ -1567,6 +1580,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 name={accountToDelete.name}
                 avatar={accountToDelete.avatar}
                 seed={accountToDelete.id}
+                isAdmin={accountToDelete.role === 'admin'}
                 className="w-12 h-12 rounded-2xl ring-2 ring-stone-200 dark:ring-stone-700"
               />
               <div className="min-w-0 flex-1">
@@ -1576,10 +1590,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </span>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                     accountToDelete.role === 'admin'
-                      ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300'
+                      ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300'
                       : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
                   }`}>
-                    {accountToDelete.role === 'admin' ? 'Admin Nhỏ' : 'Người Dùng'}
+                    {accountToDelete.role === 'admin' ? 'Admin' : 'Người Dùng'}
                   </span>
                 </div>
                 <span className="text-xs text-stone-500 block truncate font-mono mt-0.5">
@@ -1602,7 +1616,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <p>
                 Tài khoản <strong>{accountToDelete.name}</strong> sẽ bị xóa hoàn toàn khỏi hệ thống Bếp Việt. 
                 {accountToDelete.role === 'admin' 
-                  ? ' Quyền kiểm duyệt món ăn và truy cập trang Admin sẽ bị hủy bỏ ngay lập tức.' 
+                  ? ' Quyền quản trị và truy cập trang Admin sẽ bị hủy bỏ ngay lập tức.' 
                   : ' Lịch sử và thông tin tài khoản sẽ không thể phục hồi.'}
               </p>
             </div>
@@ -1621,7 +1635,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() => {
                   if (onDeleteUserAccount && accountToDelete) {
                     const name = accountToDelete.name;
-                    const roleTitle = accountToDelete.role === 'admin' ? 'Admin Nhỏ' : 'Người Dùng';
+                    const roleTitle = accountToDelete.role === 'admin' ? 'Admin' : 'Người Dùng';
                     onDeleteUserAccount(accountToDelete.id);
                     setAccountToDelete(null);
                     setRoleChangeSuccessMessage(`Đã xóa vĩnh viễn tài khoản "${name}" (${roleTitle}) khỏi hệ thống!`);

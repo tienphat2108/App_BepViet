@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Lock, ArrowRight, UserPlus, UtensilsCrossed } from 'lucide-react';
+import { X, Lock, UserPlus, UtensilsCrossed } from 'lucide-react';
 import { Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -49,7 +49,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
           <span className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/25">
             <Lock className="w-6 h-6" />
           </span>
-          <h2 className="mt-3 text-lg font-extrabold text-stone-900 dark:text-stone-50 tracking-tight">
+          <h2 className="mt-3 text-lg font-heading font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
             {isEn ? 'Sign in to continue' : 'Cần đăng nhập để tiếp tục'}
           </h2>
           <p className="mt-1.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
@@ -61,17 +61,16 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
           <button
             type="button"
             onClick={onOpenLogin}
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 text-white text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2"
+            className="w-full py-2.5 rounded-xl border border-transparent bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold shadow-sm transition-colors flex items-center justify-center"
           >
-            <ArrowRight className="w-4 h-4" />
             <span>{isEn ? 'Sign in' : 'Đăng nhập'}</span>
           </button>
           <button
             type="button"
             onClick={onOpenRegister}
-            className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-sm font-bold transition-colors flex items-center justify-center gap-2"
+            className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-sm font-semibold transition-colors flex items-center justify-center gap-2"
           >
-            <UserPlus className="w-4 h-4" />
+            <UserPlus className="w-4 h-4 shrink-0" />
             <span>{isEn ? 'Create a free account' : 'Tạo tài khoản miễn phí'}</span>
           </button>
           <button

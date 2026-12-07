@@ -15,13 +15,17 @@ import {
   Check, 
   SlidersHorizontal,
   FolderHeart,
+  FolderPlus,
   Share2,
-  Sparkles,
-  WifiOff
+  WifiOff,
+  X,
+  Pencil
 } from 'lucide-react';
-import { Recipe, RecipeCategory, Language, User } from '../types';
+import { Recipe, RecipeCategory, RecipeCollection, Language, User } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { ADMIN_AUTHOR_NAME } from '../utils/recipeOwnership';
+import { normalizeIngredientName } from '../utils/shopping';
+import { SUGGESTED_COLLECTION_NAMES } from '../utils/collections';
 
 interface MyRecipeVaultProps {
   user: User;
@@ -30,7 +34,12 @@ interface MyRecipeVaultProps {
   allRecipes: Recipe[];
   downloadedRecipeIds: string[];
   favoriteRecipeIds: string[];
+  collections?: RecipeCollection[];
+  onCreateCollection?: (name: string, initialRecipeId?: string) => void;
+  onDeleteCollection?: (collectionId: string) => void;
+  onToggleRecipeInCollection?: (collectionId: string, recipeId: string) => void;
   onOpenCreateRecipe: () => void;
+  onEditRecipe?: (recipe: Recipe) => void;
   onTogglePrivacy: (recipeId: string) => void;
   onDeleteRecipe: (recipeId: string) => void;
   onToggleFavorite: (recipeId: string) => void;
@@ -40,7 +49,7 @@ interface MyRecipeVaultProps {
   language: Language;
 }
 
-type VaultFilterTab = 'all' | 'private' | 'public' | 'favorites' | 'offline';
+type VaultFilterTab = 'all' | 'private' | 'public' | 'favorites' | 'collections' | 'offline';
 
 export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   user,
@@ -49,7 +58,12 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   allRecipes,
   downloadedRecipeIds,
   favoriteRecipeIds,
+  collections = [],
+  onCreateCollection,
+  onDeleteCollection,
+  onToggleRecipeInCollection,
   onOpenCreateRecipe,
+  onEditRecipe,
   onTogglePrivacy,
   onDeleteRecipe,
   onToggleFavorite,
@@ -65,6 +79,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const effectiveTab: VaultFilterTab = isAdmin && activeTab === 'private' ? 'all' : activeTab;
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
+  const [newCollectionName, setNewCollectionName] = useState('');
   const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
   const [privacyToast, setPrivacyToast] = useState<string | null>(null);
 
@@ -86,6 +102,17 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const publicCount = customRecipes.filter((r) => !r.isPrivate).length;
   const favoriteRecipes = allRecipes.filter((r) => favoriteRecipeIds.includes(r.id));
   const offlineRecipes = allRecipes.filter((r) => downloadedRecipeIds.includes(r.id));
+  const collectionRecipeIds = useMemo(() => {
+    if (selectedCollectionId === 'all') {
+      return new Set(collections.flatMap((c) => c.recipeIds));
+    }
+    const found = collections.find((c) => c.id === selectedCollectionId);
+    return new Set(found ? found.recipeIds : []);
+  }, [collections, selectedCollectionId]);
+  const collectionRecipes = useMemo(
+    () => allRecipes.filter((r) => collectionRecipeIds.has(r.id)),
+    [allRecipes, collectionRecipeIds]
+  );
 
   // Determine current list to display based on active tab
   const baseList = useMemo(() => {
@@ -96,30 +123,38 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
         return customRecipes.filter((r) => !r.isPrivate);
       case 'favorites':
         return favoriteRecipes;
+      case 'collections':
+        return collectionRecipes;
       case 'offline':
         return offlineRecipes;
       case 'all':
       default:
         return customRecipes;
     }
-  }, [effectiveTab, customRecipes, favoriteRecipes, offlineRecipes]);
+  }, [effectiveTab, customRecipes, favoriteRecipes, collectionRecipes, offlineRecipes]);
 
   // Apply search term and category filters
   const filteredList = useMemo(() => {
     return baseList.filter((r) => {
-      // Search text match
+      // Search text match (không phân biệt dấu tiếng Việt)
       if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase();
-        const matchTitle = (r.title || '').toLowerCase().includes(query) || (r.titleEn || '').toLowerCase().includes(query);
-        const matchDesc = (r.description || '').toLowerCase().includes(query);
-        const matchIng = r.ingredients.some((i) => i.name.toLowerCase().includes(query));
-        const matchTag = (r.tags || []).some((t) => t.toLowerCase().includes(query));
+        const query = normalizeIngredientName(searchTerm);
+        const matchTitle =
+          normalizeIngredientName(r.title || '').includes(query) ||
+          normalizeIngredientName(r.titleEn || '').includes(query);
+        const matchDesc = normalizeIngredientName(r.description || '').includes(query);
+        const matchIng = r.ingredients.some((i) => normalizeIngredientName(i.name).includes(query));
+        const matchTag = (r.tags || []).some((t) => normalizeIngredientName(t).includes(query));
         if (!matchTitle && !matchDesc && !matchIng && !matchTag) return false;
       }
 
       // Category match
-      if (selectedCategory !== 'all' && r.category !== selectedCategory) {
-        return false;
+      if (selectedCategory !== 'all') {
+        if (selectedCategory === 'chay_dessert') {
+          if (r.category !== 'chay' && r.category !== 'trang_mieng') return false;
+        } else if (r.category !== selectedCategory) {
+          return false;
+        }
       }
 
       return true;
@@ -131,7 +166,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
       {/* Toast Notification */}
       {privacyToast && (
         <div className="fixed bottom-24 right-4 left-4 sm:left-auto sm:right-6 lg:bottom-6 z-50 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 px-4 py-3 rounded-2xl shadow-xl border border-stone-700 dark:border-stone-200 flex items-center gap-3">
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+          <Check className="w-4 h-4 text-amber-400 shrink-0" />
           <span className="text-xs font-semibold">{privacyToast}</span>
         </div>
       )}
@@ -152,7 +187,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-heading font-semibold tracking-tight leading-tight">
               {isEn ? 'My Recipes & Culinary Vault' : 'Nơi Lưu Giữ Công Thức Của Bạn'}
             </h1>
 
@@ -170,7 +205,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
             <button
               onClick={onOpenCreateRecipe}
-              className="px-5 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-amber-500/25 transition-all flex items-center justify-center gap-2 active:scale-95"
+              className="px-5 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-amber-500/25 transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-2 active:scale-95"
             >
               <Plus className="w-4 h-4" />
               <span>{isEn ? 'Create New Recipe' : 'Thêm Công Thức Mới'}</span>
@@ -233,84 +268,226 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
 
       {/* Vault Navigation Tabs & Filters */}
       <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Main Vault Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <button
+              type="button"
               onClick={() => setActiveTab('all')}
-              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              aria-pressed={effectiveTab === 'all'}
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
                 effectiveTab === 'all'
                   ? 'bg-amber-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>{isEn ? 'All My Recipes' : 'Tất Cả Món Của Tôi'} ({customRecipes.length})</span>
+              <span>{isEn ? 'All' : 'Tất cả'} ({customRecipes.length})</span>
             </button>
 
             {!isAdmin && (
               <button
+                type="button"
                 onClick={() => setActiveTab('private')}
-                className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                aria-pressed={effectiveTab === 'private'}
+                title={isEn ? 'Private recipes visible only to you' : 'Công thức riêng tư chỉ mình bạn xem'}
+                className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
                   effectiveTab === 'private'
                     ? 'bg-stone-800 text-white shadow-xs dark:bg-stone-700'
                     : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
                 }`}
               >
-                <Lock className="w-3.5 h-3.5 text-amber-500" />
-                <span>{isEn ? 'Private (Only Me)' : 'Riêng Tư (Chỉ mình tôi)'} ({privateCount})</span>
+                <Lock className={`w-3.5 h-3.5 ${effectiveTab === 'private' ? 'text-amber-300' : 'text-amber-500'}`} />
+                <span>{isEn ? 'Private' : 'Riêng tư'} ({privateCount})</span>
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => setActiveTab('public')}
-              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              aria-pressed={effectiveTab === 'public'}
+              title={isEn ? 'Public recipes shared with the community' : 'Công thức công khai chia sẻ với cộng đồng'}
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
                 effectiveTab === 'public'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <Globe className="w-3.5 h-3.5 text-emerald-300" />
-              <span>{isEn ? 'Public (Community)' : 'Công Khai (Cộng đồng)'} ({publicCount})</span>
+              <Globe className={`w-3.5 h-3.5 ${effectiveTab === 'public' ? 'text-white' : 'text-emerald-500'}`} />
+              <span>{isEn ? 'Public' : 'Công khai'} ({publicCount})</span>
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab('favorites')}
-              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              aria-pressed={effectiveTab === 'favorites'}
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
                 effectiveTab === 'favorites'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <Heart className="w-3.5 h-3.5 text-rose-400" />
-              <span>{isEn ? 'Favorites' : 'Món Yêu Thích'} ({favoriteRecipes.length})</span>
+              <Heart className={`w-3.5 h-3.5 ${effectiveTab === 'favorites' ? 'text-white' : 'text-rose-400'}`} />
+              <span>{isEn ? 'Favorites' : 'Yêu thích'} ({favoriteRecipes.length})</span>
             </button>
 
             <button
+              type="button"
+              onClick={() => setActiveTab('collections')}
+              aria-pressed={effectiveTab === 'collections'}
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+                effectiveTab === 'collections'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <FolderHeart className={`w-3.5 h-3.5 ${effectiveTab === 'collections' ? 'text-white' : 'text-indigo-500'}`} />
+              <span>{isEn ? 'Folders' : 'Bộ sưu tập'} ({collections.length})</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab('offline')}
-              className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              aria-pressed={effectiveTab === 'offline'}
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
                 effectiveTab === 'offline'
                   ? 'bg-sky-600 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <Download className="w-3.5 h-3.5 text-sky-400" />
-              <span>{isEn ? 'Offline Saved' : 'Đã Tải Ngoại Tuyến'} ({offlineRecipes.length})</span>
+              <Download className={`w-3.5 h-3.5 ${effectiveTab === 'offline' ? 'text-white' : 'text-sky-500'}`} />
+              <span>{isEn ? 'Offline' : 'Ngoại tuyến'} ({offlineRecipes.length})</span>
             </button>
           </div>
 
           {/* Quick Search inside vault */}
-          <div className="relative min-w-[240px]">
+          <div className="relative min-w-[220px] lg:w-64 shrink-0">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label={isEn ? 'Search my cookbook' : 'Tìm trong sổ tay món ăn'}
               placeholder={isEn ? 'Search my cookbook...' : 'Tìm trong sổ tay món ăn...'}
               className="w-full pl-9 pr-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             />
           </div>
         </div>
+
+        {/* Personal Collections Folder Bar */}
+        {effectiveTab === 'collections' && (
+          <div className="pt-3 border-t border-stone-100 dark:border-stone-800 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={selectedCollectionId === 'all'}
+                onClick={() => setSelectedCollectionId('all')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  selectedCollectionId === 'all'
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                    : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200'
+                }`}
+              >
+                {isEn ? 'All saved folders' : 'Tất cả thư mục'}
+              </button>
+
+              {collections.map((col) => {
+                const active = selectedCollectionId === col.id;
+                return (
+                  <div
+                    key={col.id}
+                    className={`inline-flex items-center rounded-xl border text-xs font-bold overflow-hidden ${
+                      active
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCollectionId(col.id)}
+                      className="px-3 py-1.5 inline-flex items-center gap-1.5"
+                    >
+                      <FolderHeart className="w-3.5 h-3.5" />
+                      <span>{col.name}</span>
+                      <span className="text-[10px] opacity-80 tabular-nums">({col.recipeIds.length})</span>
+                    </button>
+                    {onDeleteCollection && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteCollection(col.id);
+                          if (selectedCollectionId === col.id) setSelectedCollectionId('all');
+                        }}
+                        aria-label={isEn ? `Delete folder ${col.name}` : `Xóa thư mục ${col.name}`}
+                        title={isEn ? 'Delete folder' : 'Xóa thư mục'}
+                        className="px-2 py-1.5 hover:bg-black/15 transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {onCreateCollection && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newCollectionName.trim()) return;
+                    onCreateCollection(newCollectionName.trim());
+                    setNewCollectionName('');
+                  }}
+                  className="flex items-center gap-2 flex-1 max-w-md"
+                >
+                  <input
+                    type="text"
+                    value={newCollectionName}
+                    onChange={(e) => setNewCollectionName(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Create new folder (e.g. Guest Dinners, Weekend)...'
+                        : 'Tạo thư mục mới (vd: Mâm cơm đãi khách, Món cuối tuần)...'
+                    }
+                    className="flex-1 px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newCollectionName.trim()}
+                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shrink-0"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Create' : 'Tạo thư mục'}</span>
+                  </button>
+                </form>
+
+                {collections.length === 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {SUGGESTED_COLLECTION_NAMES.slice(0, 3).map((preset) => (
+                      <button
+                        key={preset.vi}
+                        type="button"
+                        onClick={() => onCreateCollection(isEn ? preset.en : preset.vi)}
+                        className="px-2.5 py-1.5 rounded-lg border border-dashed border-indigo-300 dark:border-indigo-700 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                      >
+                        + {isEn ? preset.en : preset.vi}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedCollectionId !== 'all' && onToggleRecipeInCollection && (
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                {isEn
+                  ? 'Tip: Open any recipe and click the folder icon at top-right to add or remove it from this collection.'
+                  : 'Mẹo: Mở bất kỳ món ăn nào và nhấn nút thư mục ở góc trên phải để thêm hoặc gỡ món khỏi bộ sưu tập này.'}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Category Pills inside vault */}
         <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs">
@@ -322,7 +499,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             { id: 'man', label: isEn ? 'Savory Dishes' : 'Món Mặn' },
             { id: 'canh', label: isEn ? 'Soups' : 'Món Canh' },
             { id: 'xao', label: isEn ? 'Stir-fried' : 'Món Xào' },
-            { id: 'chay', label: isEn ? 'Vegetarian / Dessert' : 'Món Chay / Tráng Miệng' },
+            { id: 'chay_dessert', label: isEn ? 'Vegetarian / Dessert' : 'Món Chay / Tráng Miệng' },
             { id: 'sang', label: isEn ? 'Breakfast' : 'Ăn Sáng' },
           ].map((cat) => (
             <button
@@ -354,7 +531,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             return (
               <div
                 key={recipe.id}
-                className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col group"
+                className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-xs hover:shadow-xl transition-[color,background-color,border-color,box-shadow,transform] duration-300 flex flex-col group"
               >
                 {/* Image and Top Badges */}
                 <div className="relative aspect-[4/3] overflow-hidden bg-stone-100 dark:bg-stone-800">
@@ -362,7 +539,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                     src={recipe.image}
                     alt={recipe.title}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
 
@@ -396,9 +573,16 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                   {/* Actions (Heart & Offline Download) */}
                   <div className="absolute top-3 right-3 flex items-center gap-1.5">
                     <button
+                      type="button"
                       onClick={() => onToggleDownload(recipe.id)}
-                      title={isDown ? 'Đã tải ngoại tuyến' : 'Tải xuống để xem khi không có mạng'}
-                      className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all ${
+                      aria-pressed={isDown}
+                      aria-label={
+                        isDown
+                          ? isEn ? `Remove ${recipe.titleEn || recipe.title} from offline` : `Bỏ lưu ngoại tuyến ${recipe.title}`
+                          : isEn ? `Save ${recipe.titleEn || recipe.title} for offline` : `Lưu ngoại tuyến ${recipe.title}`
+                      }
+                      title={isDown ? (isEn ? 'Saved offline' : 'Đã tải ngoại tuyến') : (isEn ? 'Save for offline reading' : 'Tải xuống để xem khi không có mạng')}
+                      className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform] ${
                         isDown
                           ? 'bg-emerald-600 text-white shadow-md'
                           : 'bg-black/50 text-white hover:bg-black/70'
@@ -408,8 +592,16 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => onToggleFavorite(recipe.id)}
-                      className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all ${
+                      aria-pressed={isFav}
+                      aria-label={
+                        isFav
+                          ? isEn ? `Remove ${recipe.titleEn || recipe.title} from favorites` : `Bỏ yêu thích ${recipe.title}`
+                          : isEn ? `Add ${recipe.titleEn || recipe.title} to favorites` : `Thêm ${recipe.title} vào yêu thích`
+                      }
+                      title={isFav ? (isEn ? 'Remove from favorites' : 'Bỏ yêu thích') : (isEn ? 'Add to favorites' : 'Lưu vào yêu thích')}
+                      className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform] ${
                         isFav
                           ? 'bg-rose-500 text-white shadow-md'
                           : 'bg-black/50 text-white hover:bg-black/70'
@@ -421,7 +613,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
 
                   {/* Title on lower edge of image */}
                   <div className="absolute bottom-3 left-3 right-3 text-white">
-                    <h3 className="font-extrabold text-sm sm:text-base leading-snug line-clamp-1 drop-shadow-md">
+                    <h3 className="font-heading font-semibold text-sm sm:text-base leading-snug line-clamp-1 drop-shadow-md">
                       {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
                     </h3>
                     <div className="flex items-center gap-3 text-[11px] text-stone-200 mt-1">
@@ -465,10 +657,10 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                       {lockedPublic ? (
                         <span
                           className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1 shrink-0"
-                          title={isEn ? 'Administrator recipes are always Public' : 'Bài của Quản trị viên luôn Công khai, không thể chuyển Riêng tư'}
+                          title={isEn ? 'Public recipe' : 'Công khai'}
                         >
-                          <Lock className="w-3 h-3" />
-                          <span>{isEn ? 'Always Public' : 'Luôn Công Khai'}</span>
+                          <Globe className="w-3 h-3" />
+                          <span>{isEn ? 'Public' : 'Công khai'}</span>
                         </span>
                       ) : (
                         <button
@@ -476,7 +668,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                             onTogglePrivacy(recipe.id);
                             notifyPrivacyChange(recipe.title, !isPriv);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-[color,background-color,border-color,box-shadow,transform] shrink-0 ${
                             isPriv
                               ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
                               : 'bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600 text-stone-800 dark:text-stone-200'
@@ -500,11 +692,24 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                     </button>
 
                     <div className="flex items-center gap-1.5">
+                      {isCreatedByUser && onEditRecipe && (
+                        <button
+                          type="button"
+                          onClick={() => onEditRecipe(recipe)}
+                          aria-label={isEn ? `Edit ${recipe.titleEn || recipe.title}` : `Chỉnh sửa món ${recipe.title}`}
+                          className="p-1.5 rounded-xl text-stone-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
+                          title={isEn ? 'Edit recipe' : 'Chỉnh sửa công thức'}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {isCreatedByUser && (
                         <button
+                          type="button"
                           onClick={() => setRecipeToDelete(recipe)}
+                          aria-label={isEn ? `Delete ${recipe.titleEn || recipe.title}` : `Xóa món ${recipe.title} khỏi sổ tay`}
                           className="p-1.5 rounded-xl text-stone-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                          title="Xóa món này khỏi sổ tay"
+                          title={isEn ? 'Delete from cookbook' : 'Xóa món này khỏi sổ tay'}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -554,7 +759,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <button
               onClick={onOpenCreateRecipe}
-              className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-2"
+              className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />
               <span>{isEn ? 'Add Recipe Now' : 'Thêm Công Thức Ngay'}</span>
@@ -582,7 +787,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center mb-4">
               <Trash2 className="w-6 h-6" />
             </div>
-            <h3 className="font-extrabold text-base text-stone-900 dark:text-stone-100">
+            <h3 className="font-heading font-semibold text-base text-stone-900 dark:text-stone-100">
               {isEn ? 'Delete Recipe from Vault?' : 'Xóa Món Khỏi Sổ Tay?'}
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-2 leading-relaxed">

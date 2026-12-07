@@ -12,6 +12,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   defaultServings: 2,
   notifications: { cooking: true, community: true, news: true, water: false },
   quietHours: { enabled: false, from: '22:00', to: '06:00' },
+  passwordReminderMonths: 1,
 };
 
 export const FONT_SCALE_PX: Record<FontScale, number> = { sm: 15, md: 16, lg: 17.5, xl: 19 };
@@ -57,6 +58,7 @@ export function loadPreferences(): AppPreferences {
         from: cleanTime(parsed.quietHours?.from, '22:00'),
         to: cleanTime(parsed.quietHours?.to, '06:00'),
       },
+      passwordReminderMonths: parsed.passwordReminderMonths === 2 ? 2 : 1,
     };
   } catch {
     return DEFAULT_PREFERENCES;

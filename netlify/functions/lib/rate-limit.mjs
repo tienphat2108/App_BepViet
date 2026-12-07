@@ -5,12 +5,12 @@ export function createRateLimiter({
   burstLimit = 5,
   burstWindowMs = 60_000,
   dayWindowMs = 86_400_000,
+  maxBuckets = 2000,
   now = Date.now,
 } = {}) {
   const buckets = new Map();
 
-  function snapshot() {
-    const time = now();
+  function pruneExpired(time) {
     let fresh = 0;
     for (const [key, entry] of buckets) {
       if (time - entry.dayStart >= dayWindowMs) {
@@ -19,7 +19,11 @@ export function createRateLimiter({
         fresh += 1;
       }
     }
-    return { tracked: fresh };
+    return fresh;
+  }
+
+  function snapshot() {
+    return { tracked: pruneExpired(now()) };
   }
 
   return {
@@ -29,6 +33,14 @@ export function createRateLimiter({
      */
     check(key) {
       const time = now();
+      if (!buckets.has(key) && buckets.size >= maxBuckets) {
+        pruneExpired(time);
+        while (buckets.size >= maxBuckets) {
+          const oldestKey = buckets.keys().next().value;
+          if (oldestKey === undefined) break;
+          buckets.delete(oldestKey);
+        }
+      }
       let entry = buckets.get(key);
       if (!entry || time - entry.dayStart >= dayWindowMs) {
         entry = { dayStart: time, dayCount: 0, burstStart: time, burstCount: 0 };

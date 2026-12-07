@@ -24,6 +24,7 @@ const GROUP_DEFS: Omit<StorageGroup, 'bytes'>[] = [
       'bepviet_dish_sync_v1',
       'bepviet_downloaded_recipes',
       'bepviet_meal_plan_v1',
+      'bepviet_weekly_meal_plan_v1',
     ],
     bar: 'bg-amber-500',
   },
@@ -31,7 +32,7 @@ const GROUP_DEFS: Omit<StorageGroup, 'bytes'>[] = [
     id: 'nutrition',
     vi: 'Dinh dưỡng & nhật ký calo',
     en: 'Nutrition & calorie log',
-    keys: ['bepviet_food_catalog_v1', 'bepviet_food_log_v1'],
+    keys: ['bepviet_food_catalog_v1', 'bepviet_food_log_v1', 'bepviet_wellness_log_v1'],
     bar: 'bg-emerald-500',
   },
   {
@@ -42,33 +43,130 @@ const GROUP_DEFS: Omit<StorageGroup, 'bytes'>[] = [
       'bepviet_user_v1',
       'bepviet_system_users_v1',
       'bepviet_local_credentials_v1',
+      'bepviet_password_changed_v1',
       'bepviet_verifications_v1',
       'bepviet_friends_v1',
+      'bepviet_messages_v1',
       'bepviet_submissions_v1',
+      'bepviet_post_comments_v1',
+      'bepviet_post_reports_v1',
     ],
     bar: 'bg-sky-500',
   },
   {
     id: 'daily',
-    vi: 'Đi chợ & nhắc giờ',
-    en: 'Grocery & reminders',
-    keys: ['bepviet_shopping_list_v1', 'bepviet_reminders_v1'],
+    vi: 'Đi chợ, tủ lạnh & nhắc giờ',
+    en: 'Grocery, fridge & reminders',
+    keys: [
+      'bepviet_shopping_list_v1',
+      'bepviet_pantry_v1',
+      'bepviet_reminders_v1',
+      'bepviet_water_reminder_next_at_v1',
+    ],
     bar: 'bg-indigo-500',
   },
   {
     id: 'settings',
     vi: 'Cài đặt',
     en: 'Settings',
-    keys: ['bepviet_lang_v1', 'bepviet_theme_v1', 'bepviet_prefs_v1'],
+    keys: [
+      'bepviet_lang_v1',
+      'bepviet_theme_v1',
+      'bepviet_prefs_v1',
+      'bepviet_chatbot_pos_v1',
+      'bepviet_chatbot_custom_kb_v1',
+    ],
     bar: 'bg-stone-400',
   },
 ];
+
+/**
+ * Danh sách trắng các khóa được phép xuất/nhập khi sao lưu.
+ * Loại bỏ hoàn toàn thông tin xác thực, phiên đăng nhập, danh bạ hệ thống và hồ sơ xác minh nhạy cảm.
+ */
+export const BACKUP_ALLOWED_KEYS = new Set<string>([
+  'bepviet_custom_recipes_v1',
+  'bepviet_world_recipes_v1',
+  'bepviet_dish_sync_v1',
+  'bepviet_downloaded_recipes',
+  'bepviet_meal_plan_v1',
+  'bepviet_weekly_meal_plan_v1',
+  'bepviet_food_catalog_v1',
+  'bepviet_food_log_v1',
+  'bepviet_wellness_log_v1',
+  'bepviet_user_v1',
+  'bepviet_friends_v1',
+  'bepviet_messages_v1',
+  'bepviet_submissions_v1',
+  'bepviet_post_comments_v1',
+  'bepviet_post_reports_v1',
+  'bepviet_shopping_list_v1',
+  'bepviet_pantry_v1',
+  'bepviet_reminders_v1',
+  'bepviet_water_reminder_next_at_v1',
+  'bepviet_lang_v1',
+  'bepviet_theme_v1',
+  'bepviet_prefs_v1',
+  'bepviet_chatbot_pos_v1',
+  'bepviet_chatbot_custom_kb_v1',
+]);
+
+function sanitizeUserExport(rawJson: string): string {
+  try {
+    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return rawJson;
+    const { role: _role, status: _status, ...safe } = parsed;
+    void _role;
+    void _status;
+    return JSON.stringify(safe);
+  } catch {
+    return rawJson;
+  }
+}
+
+function sanitizeUserImport(incomingJson: string, currentJson: string | null): string {
+  try {
+    const incoming = JSON.parse(incomingJson) as Record<string, unknown>;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+      return currentJson ?? incomingJson;
+    }
+    const { role: _role, status: _status, id: _id, email: _email, provider: _provider, ...safeIncoming } = incoming;
+    void _role;
+    void _status;
+    void _id;
+    void _email;
+    void _provider;
+    let current: Record<string, unknown> = {};
+    if (currentJson) {
+      try {
+        const parsedCurrent = JSON.parse(currentJson) as Record<string, unknown>;
+        if (parsedCurrent && typeof parsedCurrent === 'object' && !Array.isArray(parsedCurrent)) {
+          current = parsedCurrent;
+        }
+      } catch {
+        current = {};
+      }
+    }
+    return JSON.stringify({
+      ...current,
+      ...safeIncoming,
+      // Không cho tệp sao lưu tự nâng quyền, đổi trạng thái khóa hay chiếm tài khoản khác.
+      id: current.id ?? 'user_default',
+      email: current.email ?? '',
+      provider: current.provider ?? 'email',
+      role: current.role ?? 'user',
+      status: current.status ?? 'active',
+    });
+  } catch {
+    return currentJson ?? incomingJson;
+  }
+}
 
 export type ResetScope = 'log' | 'shopping' | 'custom' | 'all';
 
 export const RESET_SCOPES: { id: ResetScope; vi: string; en: string; keys: string[] | null }[] = [
   { id: 'log', vi: 'Nhật ký calo', en: 'Calorie log', keys: ['bepviet_food_log_v1'] },
-  { id: 'shopping', vi: 'Danh sách đi chợ', en: 'Grocery list', keys: ['bepviet_shopping_list_v1'] },
+  { id: 'shopping', vi: 'Đi chợ & tủ lạnh', en: 'Grocery & fridge', keys: ['bepviet_shopping_list_v1', 'bepviet_pantry_v1'] },
   {
     id: 'custom',
     vi: 'Món tự tạo & tải offline',
@@ -122,8 +220,11 @@ export interface BackupBundle {
 export function buildBackup(): BackupBundle {
   const data: Record<string, string> = {};
   for (const key of allKeys()) {
+    if (!BACKUP_ALLOWED_KEYS.has(key)) continue;
     const value = localStorage.getItem(key);
-    if (value !== null) data[key] = value;
+    if (value !== null) {
+      data[key] = key === 'bepviet_user_v1' ? sanitizeUserExport(value) : value;
+    }
   }
   return { app: 'bepviet', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data };
 }
@@ -162,6 +263,7 @@ export async function readBackup(file: File): Promise<BackupBundle> {
   const data: Record<string, string> = {};
   for (const [key, value] of Object.entries(bundle.data)) {
     if (!key.startsWith(PREFIX) || typeof value !== 'string') throw new Error('invalid-key');
+    if (!BACKUP_ALLOWED_KEYS.has(key)) continue;
     data[key] = value;
   }
   if (!Object.keys(data).length) throw new Error('empty-backup');
@@ -185,10 +287,16 @@ export function restoreSnapshot(snapshot: Snapshot): void {
 
 /** Ghi bản sao lưu; hỏng giữa chừng (hết hạn mức) thì trả lại nguyên trạng. */
 export function applyBackup(bundle: BackupBundle): { keys: number; snapshot: Snapshot } {
-  const keys = Object.keys(bundle.data);
+  const keys = Object.keys(bundle.data).filter((key) => BACKUP_ALLOWED_KEYS.has(key));
   const snapshot = snapshotKeys([...keys, ...allKeys()]);
   try {
-    for (const key of keys) localStorage.setItem(key, bundle.data[key]);
+    for (const key of keys) {
+      const value =
+        key === 'bepviet_user_v1'
+          ? sanitizeUserImport(bundle.data[key], localStorage.getItem('bepviet_user_v1'))
+          : bundle.data[key];
+      localStorage.setItem(key, value);
+    }
   } catch (error) {
     restoreSnapshot(snapshot);
     throw error;

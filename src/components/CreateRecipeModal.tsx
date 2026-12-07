@@ -7,59 +7,135 @@ import {
   Image as ImageIcon,
   Check,
   Lock,
-  Globe
+  Globe,
+  ClipboardPaste
 } from 'lucide-react';
-import { Recipe, RecipeCategory, Difficulty, Region, Language, User } from '../types';
+import { Recipe, RecipeCategory, Difficulty, Region, Language, User, AisleType } from '../types';
 
 import { useModalA11y } from '../hooks/useModalA11y';
-import { defaultAvatarDataUrl } from '../utils/avatar';
-import { ADMIN_AUTHOR_NAME } from '../utils/recipeOwnership';
+import { defaultAvatarDataUrl, SYSTEM_LOGO_AVATAR } from '../utils/avatar';
+import { isAdminRole } from '../utils/roles';
+import { classifyIngredientAisle } from '../utils/shopping';
+import { parseRawRecipeText } from '../utils/recipeImporter';
+import { compressCooksnapImage } from '../utils/collections';
 
 interface CreateRecipeModalProps {
   user: User;
   onClose: () => void;
-  onSaveRecipe: (recipe: Recipe) => void;
+  onSaveRecipe: (recipe: Recipe, isEdit?: boolean) => void;
+  initialRecipe?: Recipe | null;
+  mode?: 'create' | 'edit' | 'fork';
   isAdmin?: boolean;
   language: Language;
 }
+
+const COVER_PRESETS = [
+  { label: 'Thịt kho', url: '/images/dishes/thit-kho-tau.jpg' },
+  { label: 'Sườn xào', url: '/images/dishes/suon-xao-chua-ngot.jpg' },
+  { label: 'Cá hấp', url: '/images/dishes/ca-hap-gung-hanh.jpg' },
+  { label: 'Canh chua', url: '/images/dishes/canh-chua-ca-loc.jpg' },
+  { label: 'Rau xào', url: '/images/dishes/rau-muong-xao-toi.jpg' },
+  { label: 'Phở bò', url: '/images/dishes/pho-bo-ha-noi.jpg' },
+  { label: 'Đậu phụ', url: '/images/dishes/dau-phu-sot-ca-chua.jpg' },
+  { label: 'Chè ngon', url: '/images/dishes/che-khuc-bach.jpg' },
+];
 
 export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   user,
   onClose,
   onSaveRecipe,
+  initialRecipe = null,
+  mode = 'create',
   isAdmin = false,
   language,
 }) => {
   useModalA11y(true, onClose);
 
   const isEn = language === 'en';
-  const isAdministrator = isAdmin || user.role === 'admin';
+  const isAdministrator = isAdmin || isAdminRole(user.role);
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<RecipeCategory>('man');
-  const [isPrivate, setIsPrivate] = useState<boolean>(false);
-  const [prepTime, setPrepTime] = useState(15);
-  const [cookTime, setCookTime] = useState(25);
-  const [servings, setServings] = useState(4);
-  const [calories, setCalories] = useState(320);
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
-  const [region, setRegion] = useState<Region>('all');
-  const [image, setImage] = useState('https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80');
+  const [title, setTitle] = useState(() =>
+    initialRecipe
+      ? mode === 'fork'
+        ? `${initialRecipe.title} (${isEn ? 'My version' : 'Bản nhà mình'})`
+        : initialRecipe.title
+      : ''
+  );
+  const [description, setDescription] = useState(() => initialRecipe?.description ?? '');
+  const [category, setCategory] = useState<RecipeCategory>(() => initialRecipe?.category ?? 'man');
+  const [isPrivate, setIsPrivate] = useState<boolean>(() =>
+    mode === 'fork' ? true : Boolean(initialRecipe?.isPrivate)
+  );
+  const [prepTime, setPrepTime] = useState(() => initialRecipe?.prepTimeMinutes ?? 15);
+  const [cookTime, setCookTime] = useState(() => initialRecipe?.cookTimeMinutes ?? 25);
+  const [servings, setServings] = useState(() => initialRecipe?.servings ?? 4);
+  const [calories, setCalories] = useState(() => initialRecipe?.calories ?? 320);
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => initialRecipe?.difficulty ?? 'medium');
+  const [region, setRegion] = useState<Region>(() => initialRecipe?.region ?? 'all');
+  const [image, setImage] = useState(() => initialRecipe?.image || '/images/dishes/thit-kho-tau.jpg');
+  const [showImportBox, setShowImportBox] = useState(false);
+  const [rawImportText, setRawImportText] = useState('');
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
   // Dynamic ingredients
-  const [ingredients, setIngredients] = useState([
-    { name: 'Thịt ba chỉ heo', amount: '400', unit: 'g', aisle: 'meat' as const },
-    { name: 'Hành tím & tỏi', amount: '3', unit: 'củ', aisle: 'vegetable' as const },
-    { name: 'Nước mắm ngon', amount: '2', unit: 'muỗng', aisle: 'spice' as const },
-  ]);
+  const [ingredients, setIngredients] = useState<Array<{ name: string; amount: string; unit: string; aisle: AisleType }>>(() =>
+    initialRecipe && initialRecipe.ingredients.length > 0
+      ? initialRecipe.ingredients.map((i) => ({ ...i }))
+      : [
+          { name: 'Thịt ba chỉ heo', amount: '400', unit: 'g', aisle: 'meat' },
+          { name: 'Hành tím và tỏi', amount: '3', unit: 'củ', aisle: 'vegetable' },
+          { name: 'Nước mắm ngon', amount: '2', unit: 'muỗng', aisle: 'spice' },
+        ]
+  );
 
   // Dynamic steps
-  const [steps, setSteps] = useState([
-    { stepNumber: 1, instruction: 'Sơ chế sạch nguyên liệu và thái miếng vừa ăn.', instructionEn: 'Clean ingredients and cut to bite-sized pieces.', timerSeconds: 300 },
-    { stepNumber: 2, instruction: 'Ướp gia vị trong 15 phút cho ngấm đều.', instructionEn: 'Marinate with spices for 15 minutes.', timerSeconds: 900 },
-    { stepNumber: 3, instruction: 'Bắc nồi lên bếp nấu chín tới và nêm nếm vừa miệng.', instructionEn: 'Cook until tender and season to taste.', timerSeconds: 600 },
-  ]);
+  const [steps, setSteps] = useState(() =>
+    initialRecipe && initialRecipe.steps.length > 0
+      ? initialRecipe.steps.map((s, idx) => ({
+          stepNumber: idx + 1,
+          instruction: s.instruction,
+          instructionEn: s.instructionEn || '',
+          timerSeconds: s.timerSeconds ?? 0,
+        }))
+      : [
+          { stepNumber: 1, instruction: 'Sơ chế sạch nguyên liệu và thái miếng vừa ăn.', instructionEn: 'Clean ingredients and cut to bite-sized pieces.', timerSeconds: 0 },
+          { stepNumber: 2, instruction: 'Ướp gia vị trong 15 phút cho ngấm đều.', instructionEn: 'Marinate with spices for 15 minutes.', timerSeconds: 900 },
+          { stepNumber: 3, instruction: 'Bắc nồi lên bếp nấu chín tới và nêm nếm vừa miệng.', instructionEn: 'Cook until tender and season to taste.', timerSeconds: 600 },
+        ]
+  );
+
+  const handleApplyRawImport = () => {
+    if (!rawImportText.trim()) return;
+    const parsed = parseRawRecipeText(rawImportText);
+    if (parsed.title) setTitle(parsed.title);
+    if (parsed.description) setDescription(parsed.description);
+    setCategory(parsed.category);
+    setServings(parsed.servings);
+    setPrepTime(parsed.prepTimeMinutes);
+    setCookTime(parsed.cookTimeMinutes);
+    setCalories(parsed.calories);
+    setDifficulty(parsed.difficulty);
+    setIngredients(parsed.ingredients);
+    setSteps(parsed.steps.map((s) => ({ ...s, timerSeconds: s.timerSeconds ?? 0 })));
+    setShowImportBox(false);
+    setRawImportText('');
+    setImportFeedback(
+      isEn
+        ? `Imported ${parsed.ingredients.length} ingredients and ${parsed.steps.length} steps. Please review before saving.`
+        : `Đã tách tự động ${parsed.ingredients.length} nguyên liệu và ${parsed.steps.length} bước nấu. Bạn hãy rà lại trước khi lưu.`
+    );
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressCooksnapImage(file);
+      setImage(compressed);
+    } catch {
+      // Giữ nguyên ảnh hiện tại nếu tệp lỗi
+    }
+  };
 
   const addIngredientRow = () => {
     setIngredients([...ingredients, { name: '', amount: '1', unit: 'phần', aisle: 'vegetable' }]);
@@ -76,7 +152,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
         stepNumber: steps.length + 1,
         instruction: '',
         instructionEn: '',
-        timerSeconds: 300,
+        timerSeconds: 0,
       },
     ]);
   };
@@ -102,26 +178,34 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     const cleanDesc = description.trim().slice(0, 800) || 'Món ngon tự làm thơm ngon bổ dưỡng.';
 
     const safeIngredients = ingredients
-      .map((i) => ({
-        name: i.name.trim().slice(0, 80),
-        amount: i.amount.trim().slice(0, 30),
-        unit: i.unit.trim().slice(0, 30),
-        aisle: i.aisle,
-      }))
+      .map((i) => {
+        const cleanName = i.name.trim().slice(0, 80);
+        return {
+          name: cleanName,
+          amount: i.amount.trim().slice(0, 30),
+          unit: i.unit.trim().slice(0, 30),
+          aisle: cleanName ? classifyIngredientAisle(cleanName) : i.aisle,
+        };
+      })
       .filter((i) => i.name.length > 0);
 
     const safeSteps = steps
-      .map((s, idx) => ({
-        stepNumber: idx + 1,
-        instruction: s.instruction.trim().slice(0, 600),
-        instructionEn: s.instructionEn ? s.instructionEn.trim().slice(0, 600) : '',
-        timerSeconds: Math.min(Math.max(Number(s.timerSeconds) || 300, 30), 7200),
-      }))
+      .map((s, idx) => {
+        const rawSec = Number(s.timerSeconds) || 0;
+        return {
+          stepNumber: idx + 1,
+          instruction: s.instruction.trim().slice(0, 600),
+          instructionEn: s.instructionEn ? s.instructionEn.trim().slice(0, 600) : '',
+          ...(rawSec >= 30 ? { timerSeconds: Math.min(rawSec, 7200) } : {}),
+        };
+      })
       .filter((s) => s.instruction.length > 0);
 
+    const isEditing = mode === 'edit' && Boolean(initialRecipe?.id);
     // Item 9: Chặn sửa Field (Protected Fields: ID độc nhất, Author thông tin cố định từ session, likesCount an toàn)
     const newRecipe: Recipe = {
-      id: `custom-recipe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: isEditing && initialRecipe ? initialRecipe.id : `custom-recipe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      postType: 'recipe',
       title: cleanTitle,
       titleEn: cleanTitle,
       description: cleanDesc,
@@ -143,20 +227,28 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       author: {
         id: user.id,
         email: user.email,
-        name: isAdministrator ? ADMIN_AUTHOR_NAME : user.name,
-        avatar: user.avatar || defaultAvatarDataUrl(user.avatarSeed || user.id),
+        name: user.name,
+        avatar: isAdministrator
+          ? SYSTEM_LOGO_AVATAR
+          : user.avatar || defaultAvatarDataUrl(user.avatarSeed || user.id),
         isVerified: true,
-        badgeTitle: isAdministrator ? 'Quản Trị Viên Hệ Thống' : 'Đầu Bếp Thành Viên',
+        badgeTitle: isAdministrator ? 'Quản Trị Viên' : 'Đầu Bếp Thành Viên',
       },
-      likesCount: isAdministrator ? 25 : 1,
+      likesCount: 0,
+      createdAt: new Date().toISOString(),
       isPrivate: finalIsPrivate,
-      isCommunityShared: !finalIsPrivate,
+      // Công thức của Admin chỉ hiển thị ở mục Khám Phá; công thức công khai của Người dùng hiện cả Cộng Đồng và Khám Phá.
+      isCommunityShared: !isAdministrator && !finalIsPrivate,
       comments: [],
       isCustom: true,
-      tags: finalIsPrivate ? ['tự nấu', category, 'riêng tư'] : ['tự nấu', category, 'cộng đồng', 'công khai'],
+      tags: finalIsPrivate
+        ? ['tự nấu', category, 'riêng tư']
+        : isAdministrator
+          ? ['công khai', category, 'khám phá']
+          : ['tự nấu', category, 'cộng đồng', 'công khai'],
     };
 
-    onSaveRecipe(newRecipe);
+    onSaveRecipe(newRecipe, isEditing);
     onClose();
   };
 
@@ -169,8 +261,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               <ChefHat className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-extrabold text-lg text-stone-900 dark:text-stone-100">
-                {isEn ? 'Create New Recipe' : 'Lưu Công Thức Nấu Ăn'}
+              <h2 className="font-heading font-semibold text-lg text-stone-900 dark:text-stone-100">
+                {mode === 'edit'
+                  ? (isEn ? 'Edit Recipe' : 'Chỉnh Sửa Công Thức')
+                  : mode === 'fork'
+                    ? (isEn ? 'Customize Forked Recipe' : 'Biến Tấu Công Thức Riêng')
+                    : (isEn ? 'Create New Recipe' : 'Lưu Công Thức Nấu Ăn')}
               </h2>
               <span className="text-xs text-stone-500">
                 Lưu vào sổ tay cá nhân hoặc chia sẻ cùng cộng đồng
@@ -225,7 +321,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPrivate(false)}
-                  className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 ${
+                  className={`p-3 rounded-xl border text-left transition-[color,background-color,border-color,box-shadow,transform] flex items-start gap-3 ${
                     !isPrivate
                       ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-1 ring-amber-500 shadow-xs'
                       : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 hover:border-stone-300'
@@ -252,7 +348,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPrivate(true)}
-                  className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 ${
+                  className={`p-3 rounded-xl border text-left transition-[color,background-color,border-color,box-shadow,transform] flex items-start gap-3 ${
                     isPrivate
                       ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 ring-1 ring-rose-500 shadow-xs'
                       : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 hover:border-stone-300'
@@ -278,6 +374,89 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Fast Paste-Text Recipe Importer + Cover Photo Picker */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowImportBox((v) => !v)}
+                className="h-9 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-amber-100 transition-colors"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Import from pasted text (FB/Zalo/Blog)' : 'Nhập nhanh từ văn bản (Facebook, Zalo, Blog)'}</span>
+              </button>
+
+              <label className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-amber-400 inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                <ImageIcon className="w-3.5 h-3.5 text-amber-600" />
+                <span>{isEn ? 'Upload cover photo' : 'Tải ảnh món lên'}</span>
+                <input type="file" accept="image/*" onChange={handleCoverUpload} className="sr-only" />
+              </label>
+            </div>
+
+            {showImportBox && (
+              <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 space-y-2">
+                <textarea
+                  rows={5}
+                  value={rawImportText}
+                  onChange={(e) => setRawImportText(e.target.value)}
+                  placeholder={
+                    isEn
+                      ? 'Paste recipe text here (Title, Ingredients, Steps)...'
+                      : 'Dán công thức copy từ Facebook / Zalo / TikTok vào đây (Tên món, Nguyên liệu, Cách làm)...'
+                  }
+                  className="w-full p-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowImportBox(false)}
+                    className="h-8 px-3 rounded-lg text-xs text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-700"
+                  >
+                    {isEn ? 'Cancel' : 'Hủy'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApplyRawImport}
+                    className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                  >
+                    {isEn ? 'Parse into form' : 'Tách tự động vào biểu mẫu'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {importFeedback && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-900/60">
+                {importFeedback}
+              </p>
+            )}
+
+            {/* Cover preview & quick preset strip */}
+            <div className="flex items-center gap-3 overflow-x-auto pb-1">
+              <img
+                src={image}
+                alt={title || 'Cover'}
+                className="w-16 h-12 rounded-xl object-cover border border-stone-200 dark:border-stone-700 shrink-0"
+              />
+              <div className="flex items-center gap-1.5">
+                {COVER_PRESETS.map((preset) => (
+                  <button
+                    key={preset.url}
+                    type="button"
+                    onClick={() => setImage(preset.url)}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] whitespace-nowrap transition-colors ${
+                      image === preset.url
+                        ? 'bg-amber-600 border-amber-600 text-white font-semibold'
+                        : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
 
           {/* Title & Category */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -506,7 +685,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
+              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
             >
               <Check className="w-4 h-4" />
               <span>Đăng Công Thức</span>

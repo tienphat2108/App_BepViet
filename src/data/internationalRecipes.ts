@@ -22,7 +22,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Ý (Italy)',
     countryCode: 'IT',
     cuisineZone: 'western',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/30/Tagliatelle_al_ragu_Bolognese.jpg/960px-Tagliatelle_al_ragu_Bolognese.jpg',
+    image: '/images/dishes/spaghetti-bolognese-italy.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-person-cooking-food-in-a-pan-43405-large.mp4',
     tags: ['phương tây', 'mì ý', 'spaghetti', 'bò bằm', 'ẩm thực ý'],
     author: {
@@ -93,7 +93,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Ý (Italy)',
     countryCode: 'IT',
     cuisineZone: 'western',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/88/Pizza_Margherita_01.jpg/960px-Pizza_Margherita_01.jpg',
+    image: '/images/dishes/pizza-margherita-italy.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-hands-taking-a-slice-of-pizza-out-of-a-box-43394-large.mp4',
     tags: ['phương tây', 'pizza', 'margherita', 'phô mai', 'ẩm thực ý'],
     author: {
@@ -160,7 +160,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Pháp (France)',
     countryCode: 'FR',
     cuisineZone: 'western',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Beef_bourguignon-01.jpg/960px-Beef_bourguignon-01.jpg',
+    image: '/images/dishes/beef-bourguignon-france.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['phương tây', 'ẩm thực pháp', 'bò hầm', 'rượu vang', 'cao cấp'],
     author: {
@@ -230,7 +230,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Pháp (France)',
     countryCode: 'FR',
     cuisineZone: 'western',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/b/be/French_Onion_Soup%2C_Applebee%27s.jpg',
+    image: '/images/dishes/french-onion-soup-france.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['phương tây', 'ẩm thực pháp', 'súp', 'hành tây', 'phô mai'],
     author: {
@@ -500,7 +500,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Nhật Bản (Japan)',
     countryCode: 'JP',
     cuisineZone: 'asia_east',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3b/Beef_curry_rice_003.jpg/960px-Beef_curry_rice_003.jpg',
+    image: '/images/dishes/japanese-beef-curry-japan.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['ẩm thực nhật', 'cà ri nhật', 'cơm cà ri', 'thịt bò'],
     author: {
@@ -638,7 +638,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Hàn Quốc (Korea)',
     countryCode: 'KR',
     cuisineZone: 'asia_east',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/d/d6/Korean.cuisine-Kimchi_jjigae-01.jpg',
+    image: '/images/dishes/kimchi-jjigae-korea.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['ẩm thực hàn quốc', 'kimchi', 'canh kim chi', 'jjigae', 'đậu phụ'],
     author: {
@@ -706,7 +706,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Thái Lan (Thailand)',
     countryCode: 'TH',
     cuisineZone: 'asia_southeast',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Tom_yam_kung_1.jpg/960px-Tom_yam_kung_1.jpg',
+    image: '/images/dishes/tom-yum-goong-thailand.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['ẩm thực thái lan', 'tom yum', 'tôm sú', 'chua cay', 'đông nam á'],
     author: {
@@ -777,7 +777,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Thái Lan (Thailand)',
     countryCode: 'TH',
     cuisineZone: 'asia_southeast',
-    image: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/thai-pineapple-rice-thailand.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-person-cooking-food-in-a-pan-43405-large.mp4',
     tags: ['ẩm thực thái lan', 'cơm chiên', 'trái thơm', 'hải sản'],
     author: {
@@ -1055,7 +1055,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Anh Quốc (UK)',
     countryCode: 'GB',
     cuisineZone: 'western',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/76/Fish_and_chips.jpg/960px-Fish_and_chips.jpg',
+    image: '/images/dishes/fish-chips-uk.jpg',
     tags: ['phương tây', 'anh quốc', 'cá chiên', 'khoai tây', 'fish and chips'],
     author: {
       name: 'Đầu Bếp Arthur',
@@ -1124,7 +1124,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Đức (Germany)',
     countryCode: 'DE',
     cuisineZone: 'western',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/2023-01-23_Currywurst_in_Berlin.jpg/960px-2023-01-23_Currywurst_in_Berlin.jpg',
+    image: '/images/dishes/currywurst-germany.jpg',
     tags: ['phương tây', 'nước đức', 'xúc xích', 'currywurst', 'món mặn'],
     author: {
       name: 'Đầu Bếp Hans',
@@ -1186,7 +1186,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Hy Lạp (Greece)',
     countryCode: 'GR',
     cuisineZone: 'western',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d7/Mousakas.jpg/960px-Mousakas.jpg',
+    image: '/images/dishes/moussaka-greece.jpg',
     tags: ['phương tây', 'hy lạp', 'cà tím', 'đút lò', 'địa trung hải'],
     author: {
       name: 'Bếp Trưởng Elena',
@@ -1255,7 +1255,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Trung Quốc (China)',
     countryCode: 'CN',
     cuisineZone: 'asia_east',
-    image: 'https://images.unsplash.com/photo-1518492104633-130d0cc84637?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/peking-duck-china.jpg',
     tags: ['đông á', 'trung quốc', 'vịt quay', 'bắc kinh', 'da giòn'],
     author: {
       name: 'Đầu Bếp Vương',
@@ -1325,7 +1325,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Indonesia',
     countryCode: 'ID',
     cuisineZone: 'asia_southeast',
-    image: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/nasi-goreng-indonesia.jpg',
     tags: ['đông nam á', 'indonesia', 'cơm chiên', 'nasi goreng', 'hải sản'],
     author: {
       name: 'Đầu Bếp Budi',
@@ -1394,7 +1394,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Úc (Australia)',
     countryCode: 'AU',
     cuisineZone: 'americas',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6e/Aussie_meat_pie.jpg/960px-Aussie_meat_pie.jpg',
+    image: '/images/dishes/meat-pie-australia.jpg',
     tags: ['phương tây', 'nước úc', 'bánh nướng', 'bò hầm', 'meat pie'],
     author: {
       name: 'Đầu Bếp Liam',

@@ -1,6 +1,9 @@
 import { Recipe } from '../types';
 import { DISH_IMAGES } from '../assets/images';
+import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { INTERNATIONAL_RECIPES } from './internationalRecipes';
+import { EXPANDED_VIETNAMESE_RECIPES } from './vnRecipesExpanded';
+import githubRecipesRaw from './githubRecipes.json';
 
 const VIETNAMESE_RECIPES: Recipe[] = [
   {
@@ -70,16 +73,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
         tip: 'Không đậy vung kín để nước thịt kho được trong và có màu đẹp.',
       },
     ],
-    comments: [
-      {
-        id: 'c1',
-        userName: 'Minh Hằng',
-        userAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=80&q=80',
-        content: 'Công thức nấu nước dừa chuẩn vị miền Tây luôn ạ, cả nhà khen ngon tấm tắc!',
-        createdAt: 'Hôm qua',
-        rating: 5,
-      },
-    ],
+    comments: [],
   },
   {
     id: 'canh-chua-ca-loc',
@@ -166,7 +160,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/rau-muong-xao-toi.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-being-stir-fried-in-a-pan-43403-large.mp4',
     tags: ['món xào', 'rau muống', 'nhanh gọn', 'dễ làm'],
     author: {
@@ -293,7 +287,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 26,
     difficulty: 'medium',
     region: 'bac',
-    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/suon-xao-chua-ngot.jpg',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-stirring-food-in-a-pan-43407-large.mp4',
     tags: ['món mặn', 'sườn heo', 'chua ngọt', 'món ngon mỗi ngày'],
     author: {
@@ -357,7 +351,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 2,
     difficulty: 'easy',
     region: 'bac',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Clam_soup.JPG/960px-Clam_soup.JPG',
+    image: '/images/dishes/canh-nga-nau-chua.jpg',
     tags: ['món canh', 'ngao', 'thanh nhiệt', 'dễ nấu'],
     author: {
       name: 'Bếp Nhà Trang',
@@ -417,7 +411,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 5,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/79/Stir_Fried_Squid_%28Taiwan%29.jpg/960px-Stir_Fried_Squid_%28Taiwan%29.jpg',
+    image: '/images/dishes/muc-xao-can-toi-tay.jpg',
     tags: ['món xào', 'hải sản', 'mực tươi', 'giàu đạm'],
     author: {
       name: 'Bếp Trưởng Lâm',
@@ -478,7 +472,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 22,
     difficulty: 'medium',
     region: 'all',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/Bo_Luc_Lac-_the_shaking_beef.jpg/960px-Bo_Luc_Lac-_the_shaking_beef.jpg',
+    image: '/images/dishes/bo-luc-lac-xao-khoai.jpg',
     tags: ['món mặn', 'thịt bò', 'cao cấp', 'giàu protein'],
     author: {
       name: 'MasterChef Việt',
@@ -532,7 +526,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'medium',
     region: 'nam',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Soup_made_from_stuffed_bitter_melon%2C_Canh_Kho_Qua.jpg',
+    image: '/images/dishes/canh-kho-qua-nhoi-thit.jpg',
     tags: ['món canh', 'khổ qua', 'thanh nhiệt', 'ít béo'],
     author: {
       name: 'Cô Ba Sài Gòn',
@@ -586,7 +580,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 11,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dau-phu-sot-ca-chua.jpg',
     tags: ['món chay', 'đậu hũ', 'bình dân', 'tiết kiệm'],
     author: {
       name: 'Bếp Mẹ Bông',
@@ -640,7 +634,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'medium',
     region: 'nam',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Banana%2C_tapioca%2C_coconut_creme_Vietnamese_pudding_%28che_chuoi%29.jpg/960px-Banana%2C_tapioca%2C_coconut_creme_Vietnamese_pudding_%28che_chuoi%29.jpg',
+    image: '/images/dishes/che-buoi-an-giang.jpg',
     tags: ['tráng miệng', 'chè bưởi', 'ngọt mát', 'đặc sản'],
     author: {
       name: 'Cô Ba Sài Gòn',
@@ -749,7 +743,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 3,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/Thai_steamed_fish_with_lime_juice-2.jpg/960px-Thai_steamed_fish_with_lime_juice-2.jpg',
+    image: '/images/dishes/ca-hap-gung-hanh.jpg',
     tags: ['giảm cân', 'món hấp', 'cá tươi', 'ít dầu mỡ', 'món mặn'],
     author: {
       name: 'HLV Dinh Dưỡng An',
@@ -802,7 +796,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 2,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://upload.wikimedia.org/wikipedia/commons/7/7f/Winter_melon_soup.jpg',
+    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
     tags: ['giảm cân', 'canh bí đao', 'thanh nhiệt', 'đốt mỡ', 'món canh'],
     author: {
       name: 'Bếp Mẹ Bông',
@@ -893,12 +887,46 @@ const VIETNAMESE_RECIPES: Recipe[] = [
   },
 ];
 
+export const SYSTEM_ADMIN_AUTHOR: Recipe['author'] = {
+  id: 'user-admin',
+  email: 'admin@bepviet.vn',
+  name: 'Bếp Việt',
+  avatar: SYSTEM_LOGO_AVATAR,
+  isVerified: true,
+  badgeTitle: 'Quản Trị Viên',
+};
+
+function normalizeBuiltInRecipe(recipe: Recipe, defaults?: Partial<Recipe>): Recipe {
+  return {
+    ...recipe,
+    ...defaults,
+    author: { ...SYSTEM_ADMIN_AUTHOR },
+    likesCount: 0,
+    comments: [],
+    isCommunityShared: true,
+    isPrivate: false,
+  };
+}
+
+const GITHUB_IMPORTED_RECIPES: Recipe[] = Array.isArray(githubRecipesRaw)
+  ? (githubRecipesRaw as Recipe[])
+  : [];
+
 export const INITIAL_RECIPES: Recipe[] = [
-  ...VIETNAMESE_RECIPES.map((r) => ({
-    ...r,
-    country: r.country || 'Việt Nam',
-    countryCode: r.countryCode || 'VN',
-    cuisineZone: r.cuisineZone || 'vietnam',
-  })),
-  ...INTERNATIONAL_RECIPES,
+  ...VIETNAMESE_RECIPES.map((r) =>
+    normalizeBuiltInRecipe(r, {
+      country: r.country || 'Việt Nam',
+      countryCode: r.countryCode || 'VN',
+      cuisineZone: r.cuisineZone || 'vietnam',
+    })
+  ),
+  ...EXPANDED_VIETNAMESE_RECIPES.map((r) =>
+    normalizeBuiltInRecipe(r, {
+      country: 'Việt Nam',
+      countryCode: 'VN',
+      cuisineZone: 'vietnam',
+    })
+  ),
+  ...INTERNATIONAL_RECIPES.map((r) => normalizeBuiltInRecipe(r)),
+  ...GITHUB_IMPORTED_RECIPES.map((r) => normalizeBuiltInRecipe(r)),
 ];

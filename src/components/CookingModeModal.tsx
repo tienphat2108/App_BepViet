@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   X, 
   ChevronLeft, 
@@ -13,11 +13,22 @@ import {
   Lightbulb, 
   Timer,
   Camera,
-  Sparkles
+  Sun,
+  Refrigerator,
+  Check,
+  ListChecks,
+  Mic,
+  MicOff,
+  ArrowLeftRight,
+  StickyNote,
+  Pin
 } from 'lucide-react';
-import { Recipe, Language } from '../types';
+import { Recipe, Language, RecipePantryMatch } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { playSound } from '../services/sound';
+import { scaleAmount, scaleFactor, scaleInstructionText } from '../utils/servings';
+import { getIngredientSubstitution, parseVoiceCookingCommand } from '../utils/cookingHelpers';
+import type { PantryDeductionInput } from '../utils/pantry';
 
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -25,16 +36,26 @@ interface CookingModeModalProps {
   recipe: Recipe;
   onClose: () => void;
   onRequestPhotoVerification: (recipe: Recipe) => void;
+  onQuickFinishCook?: (recipe: Recipe, servings: number, logCalories: boolean, saveLeftover: boolean) => void;
+  onPinBackgroundTimer?: (label: string, seconds: number, recipeTitle?: string) => void;
+  personalNote?: string;
   language: Language;
   defaultServings?: number;
+  pantryMatch?: RecipePantryMatch;
+  onDeductPantry?: (deductions: PantryDeductionInput[]) => void;
 }
 
 export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   recipe,
   onClose,
   onRequestPhotoVerification,
+  onQuickFinishCook,
+  onPinBackgroundTimer,
+  personalNote,
   language,
   defaultServings,
+  pantryMatch,
+  onDeductPantry,
 }) => {
   useModalA11y(true, onClose);
 
@@ -45,10 +66,114 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [stayAwake, setStayAwake] = useState(false);
+  const [deductedDone, setDeductedDone] = useState(false);
+  const [showIngredientsPanel, setShowIngredientsPanel] = useState(false);
+  const [checkedIngredientIndices, setCheckedIngredientIndices] = useState<number[]>([]);
+  const [openSubIndex, setOpenSubIndex] = useState<number | null>(null);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [servings, setServings] = useState(() => Math.min(12, Math.max(1, defaultServings ?? recipe.servings)));
+  const [logCaloriesOnFinish, setLogCaloriesOnFinish] = useState(true);
+  const [saveLeftoverOnFinish, setSaveLeftoverOnFinish] = useState(false);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const timerRef = useRef<any>(null);
+  const recognitionRef = useRef<{ stop: () => void; start?: () => void } | null>(null);
+  const voiceWantedRef = useRef(false);
+  const voiceActionRef = useRef<(transcript: string) => void>(() => {});
+
+  const supportsVoice =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+        .SpeechRecognition ||
+        (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+          .webkitSpeechRecognition
+    );
+
+  const factor = scaleFactor(servings, recipe.servings);
+
+  const pantryDeductionCandidates = useMemo(() => {
+    if (!pantryMatch) return [];
+    const unique: Array<{ pantryItemId: string; pantryName: string; pantryQty: string; usedQty: string }> = [];
+    const seen = new Set<string>();
+    for (const entry of pantryMatch.ingredientStatuses) {
+      if (entry.status !== 'pantry' || !entry.matchedPantryItem) continue;
+      if (seen.has(entry.matchedPantryItem.id)) continue;
+      seen.add(entry.matchedPantryItem.id);
+      unique.push({
+        pantryItemId: entry.matchedPantryItem.id,
+        pantryName: isEn && entry.matchedPantryItem.nameEn ? entry.matchedPantryItem.nameEn : entry.matchedPantryItem.name,
+        pantryQty: entry.matchedPantryItem.quantity,
+        usedQty: `${scaleAmount(entry.ingredient.amount, factor)} ${entry.ingredient.unit}`.trim(),
+      });
+    }
+    return unique;
+  }, [pantryMatch, factor, isEn]);
+
+  const [selectedDeductionIds, setSelectedDeductionIds] = useState<string[]>(() =>
+    pantryDeductionCandidates.map((item) => item.pantryItemId),
+  );
+
+  useEffect(() => {
+    setSelectedDeductionIds(pantryDeductionCandidates.map((item) => item.pantryItemId));
+  }, [pantryDeductionCandidates]);
+
+  const toggleDeductionId = (id: string) => {
+    setSelectedDeductionIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const handleConfirmPantryDeduction = () => {
+    if (!onDeductPantry || selectedDeductionIds.length === 0) return;
+    const deductions: PantryDeductionInput[] = pantryDeductionCandidates
+      .filter((item) => selectedDeductionIds.includes(item.pantryItemId))
+      .map((item) => ({
+        pantryItemId: item.pantryItemId,
+        usedQuantity: item.usedQty,
+      }));
+    if (deductions.length === 0) return;
+    onDeductPantry(deductions);
+    setDeductedDone(true);
+  };
+
+  // Mob Kitchen pattern: keep phone screen awake while hands are busy cooking
+  const toggleStayAwake = async () => {
+    if (stayAwake) {
+      try {
+        await wakeLockRef.current?.release();
+      } catch {
+        // ignore release errors
+      }
+      wakeLockRef.current = null;
+      setStayAwake(false);
+      return;
+    }
+    try {
+      const nav = navigator as Navigator & {
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+      };
+      if (nav.wakeLock) {
+        wakeLockRef.current = await nav.wakeLock.request('screen');
+      }
+      setStayAwake(true);
+    } catch {
+      setStayAwake(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      void wakeLockRef.current?.release().catch(() => {});
+      wakeLockRef.current = null;
+    };
+  }, []);
 
   const steps = recipe.steps;
   const currentStep = steps[currentStepIndex];
+  const scaledInstruction = scaleInstructionText(
+    isEn ? currentStep.instructionEn : currentStep.instruction,
+    factor
+  );
 
   // Set default timer on step change
   useEffect(() => {
@@ -87,7 +212,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   // Handle SpeechSynthesis
   const toggleSpeech = () => {
     if (!('speechSynthesis' in window)) {
-      alert('Trình duyệt không hỗ trợ đọc giọng nói');
+      setVoiceFeedback(isEn ? 'Speech synthesis is unavailable in this browser.' : 'Trình duyệt này không hỗ trợ đọc giọng nói.');
       return;
     }
 
@@ -95,8 +220,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
     } else {
-      const textToRead = isEn ? currentStep.instructionEn : currentStep.instruction;
-      const utterance = new SpeechSynthesisUtterance(textToRead);
+      const utterance = new SpeechSynthesisUtterance(scaledInstruction);
       utterance.lang = isEn ? 'en-US' : 'vi-VN';
       utterance.rate = 0.95;
       utterance.onend = () => setIsSpeaking(false);
@@ -105,6 +229,99 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
       setIsSpeaking(true);
     }
   };
+
+  voiceActionRef.current = (transcript: string) => {
+    const cmd = parseVoiceCookingCommand(transcript);
+    if (!cmd) return;
+    if (cmd === 'next') {
+      setCurrentStepIndex((prev) => Math.min(steps.length - 1, prev + 1));
+      setVoiceFeedback(isEn ? 'Voice: Next step' : 'Giọng nói: Bước tiếp theo');
+    } else if (cmd === 'prev') {
+      setCurrentStepIndex((prev) => Math.max(0, prev - 1));
+      setVoiceFeedback(isEn ? 'Voice: Previous step' : 'Giọng nói: Quay lại bước trước');
+    } else if (cmd === 'read') {
+      toggleSpeech();
+      setVoiceFeedback(isEn ? 'Voice: Reading step' : 'Giọng nói: Đọc lại bước này');
+    } else if (cmd === 'timer_toggle' && currentStep?.timerSeconds) {
+      setIsTimerRunning((prev) => !prev);
+      setVoiceFeedback(isEn ? 'Voice: Toggled timer' : 'Giọng nói: Bật / dừng hẹn giờ');
+    } else if (cmd === 'ingredients') {
+      setShowIngredientsPanel((prev) => !prev);
+      setVoiceFeedback(isEn ? 'Voice: Toggled ingredients' : 'Giọng nói: Mở / đóng nguyên liệu');
+    }
+  };
+
+  const toggleVoiceControl = () => {
+    if (voiceActive) {
+      voiceWantedRef.current = false;
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+      setVoiceActive(false);
+      return;
+    }
+
+    const SpeechCtor =
+      (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any })
+        .SpeechRecognition ||
+      (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any })
+        .webkitSpeechRecognition;
+    if (!SpeechCtor) return;
+
+    try {
+      const recognition = new SpeechCtor();
+      recognition.lang = isEn ? 'en-US' : 'vi-VN';
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.onresult = (event: any) => {
+        const last = event.results?.[event.results.length - 1];
+        const text = last?.[0]?.transcript;
+        if (typeof text === 'string') {
+          voiceActionRef.current(text);
+        }
+      };
+      recognition.onerror = () => {
+        voiceWantedRef.current = false;
+        setVoiceActive(false);
+      };
+      recognition.onend = () => {
+        if (voiceWantedRef.current) {
+          try {
+            recognition.start();
+            return;
+          } catch {
+            // Fall through to stopped state
+          }
+        }
+        setVoiceActive(false);
+      };
+      voiceWantedRef.current = true;
+      recognition.start();
+      recognitionRef.current = recognition;
+      setVoiceActive(true);
+      setVoiceFeedback(
+        isEn
+          ? 'Listening: say "Next", "Back", "Read", "Timer", "Ingredients"'
+          : 'Đang nghe: nói "Tiếp theo", "Quay lại", "Đọc lại", "Hẹn giờ", "Nguyên liệu"'
+      );
+    } catch {
+      voiceWantedRef.current = false;
+      setVoiceActive(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   const handleFinish = () => {
     onRequestPhotoVerification(recipe);
@@ -126,26 +343,70 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               <ChefHat className="w-6 h-6" />
             </div>
             <div className="min-w-0">
-              <span className="text-xs text-amber-600 dark:text-amber-400 font-bold uppercase tracking-wider block">
-                {isEn ? 'Step-by-Step Cooking' : 'Chế Độ Nấu Rảnh Tay'}
-              </span>
-              <h2 className="text-base sm:text-lg font-black text-stone-900 dark:text-stone-100 truncate">
+              <h2 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 truncate">
                 {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
               </h2>
-              <p className="text-[11px] font-bold text-stone-500 dark:text-stone-400 tabular-nums">
+              <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
                 {isEn
-                  ? `Cooking for ${defaultServings ?? recipe.servings} · recipe base ${recipe.servings}`
+                  ? `Cooking for ${defaultServings ?? recipe.servings} · base ${recipe.servings}`
                   : `Nấu cho ${defaultServings ?? recipe.servings} người · công thức gốc ${recipe.servings} người`}
               </p>
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowIngredientsPanel((prev) => !prev)}
+              aria-pressed={showIngredientsPanel}
+              title={isEn ? 'Toggle ingredients checklist' : 'Xem nhanh bảng nguyên liệu'}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                showIngredientsPanel
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isEn ? 'Ingredients' : 'Nguyên liệu'}</span>
+            </button>
+            {supportsVoice && (
+              <button
+                type="button"
+                onClick={toggleVoiceControl}
+                aria-pressed={voiceActive}
+                title={isEn ? 'Hands-free voice commands' : 'Điều khiển giọng nói rảnh tay'}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                  voiceActive
+                    ? 'bg-rose-600 border-rose-600 text-white'
+                    : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'
+                }`}
+              >
+                {voiceActive ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
+                <span className="hidden md:inline">{isEn ? 'Voice' : 'Giọng nói'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={toggleStayAwake}
+              aria-pressed={stayAwake}
+              title={isEn ? 'Keep screen awake while cooking' : 'Giữ màn hình luôn sáng khi nấu'}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                stayAwake
+                  ? 'bg-amber-600 border-amber-600 text-white'
+                  : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isEn ? 'Stay awake' : 'Giữ sáng'}</span>
+            </button>
+            <button
+              onClick={onClose}
+              aria-label={isEn ? 'Close cooking mode' : 'Đóng chế độ nấu'}
+              className="p-2 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Step Progress Tracker */}
@@ -157,7 +418,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
             {steps.map((_, i) => (
               <span
                 key={i}
-                className={`h-1.5 rounded-full transition-all ${
+                className={`h-1.5 rounded-full transition-[color,background-color,border-color,box-shadow,transform] ${
                   i === currentStepIndex
                     ? 'w-6 bg-amber-500'
                     : i < currentStepIndex
@@ -171,12 +432,108 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
 
         {/* Main Step Body */}
         <div className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-6">
+          {voiceFeedback && (
+            <div className="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+                <span>{voiceFeedback}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setVoiceFeedback(null)}
+                className="text-[11px] underline"
+              >
+                {isEn ? 'Hide' : 'Ẩn'}
+              </button>
+            </div>
+          )}
+
+          {showIngredientsPanel && (
+            <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                  <ListChecks className="w-4 h-4" />
+                  <span>
+                    {isEn
+                      ? `Ingredients (${checkedIngredientIndices.length}/${recipe.ingredients.length})`
+                      : `Bảng nguyên liệu nhanh (${checkedIngredientIndices.length}/${recipe.ingredients.length})`}
+                  </span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowIngredientsPanel(false)}
+                  className="text-[11px] font-bold text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+                >
+                  {isEn ? 'Collapse' : 'Thu gọn'}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                {recipe.ingredients.map((ing, idx) => {
+                  const checked = checkedIngredientIndices.includes(idx);
+                  const subTip = getIngredientSubstitution(ing.name, language);
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700/80 p-2 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCheckedIngredientIndices((prev) =>
+                              prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+                            )
+                          }
+                          className="flex items-center gap-2 min-w-0 text-left flex-1"
+                        >
+                          <span
+                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                              checked
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'border-stone-300 dark:border-stone-600'
+                            }`}
+                          >
+                            {checked && <Check className="w-3 h-3" />}
+                          </span>
+                          <span className={`truncate ${checked ? 'line-through text-stone-400' : 'text-stone-800 dark:text-stone-200 font-medium'}`}>
+                            {isEn && ing.nameEn ? ing.nameEn : ing.name}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="font-bold text-amber-700 dark:text-amber-400 tabular-nums">
+                            {scaleAmount(ing.amount, factor)} {ing.unit}
+                          </span>
+                          {subTip && (
+                            <button
+                              type="button"
+                              onClick={() => setOpenSubIndex((prev) => (prev === idx ? null : idx))}
+                              title={isEn ? 'Substitute idea' : 'Gợi ý thay thế'}
+                              className="p-0.5 text-stone-400 hover:text-amber-600"
+                            >
+                              <ArrowLeftRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {subTip && openSubIndex === idx && (
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-2 py-1">
+                          <strong>{isEn ? 'Sub: ' : 'Thay thế: '}</strong>
+                          {subTip}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3">
             <span className="inline-block px-3 py-1 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold text-xs">
               Bước {currentStep.stepNumber}
             </span>
             <p className="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-50 leading-relaxed font-sans">
-              {isEn ? currentStep.instructionEn : currentStep.instruction}
+              {scaledInstruction}
             </p>
           </div>
 
@@ -247,10 +604,156 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               <span>{isSpeaking ? t.stopVoice : t.voiceRead}</span>
             </button>
           </div>
+
+          {/* Final Step Pantry Deduction Checklist */}
+          {currentStepIndex === steps.length - 1 &&
+            onDeductPantry &&
+            (pantryDeductionCandidates.length > 0 || deductedDone) && (
+              <div className="p-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Refrigerator className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="text-xs sm:text-sm font-bold text-stone-900 dark:text-stone-100">
+                      {isEn ? 'Deduct used ingredients from Fridge' : 'Trừ nguyên liệu đã dùng khỏi Tủ lạnh'}
+                    </span>
+                  </div>
+                  {deductedDone && (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      <Check className="w-3.5 h-3.5" />
+                      {isEn ? 'Updated!' : 'Đã cập nhật!'}
+                    </span>
+                  )}
+                </div>
+
+                {!deductedDone && (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {pantryDeductionCandidates.map((item) => {
+                        const checked = selectedDeductionIds.includes(item.pantryItemId);
+                        return (
+                          <button
+                            key={item.pantryItemId}
+                            type="button"
+                            onClick={() => toggleDeductionId(item.pantryItemId)}
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-colors ${
+                              checked
+                                ? 'bg-white dark:bg-stone-900 border-emerald-500 text-stone-900 dark:text-stone-100 shadow-xs'
+                                : 'bg-transparent border-stone-300 dark:border-stone-700 text-stone-500 dark:text-stone-400'
+                            }`}
+                          >
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center border ${
+                                checked
+                                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                                  : 'border-stone-400 dark:border-stone-600'
+                              }`}
+                            >
+                              {checked && <Check className="w-3 h-3" />}
+                            </span>
+                            <span>{item.pantryName}</span>
+                            <span className="text-[11px] text-stone-400">(-{item.usedQty})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-end">
+                      <button
+                        type="button"
+                        onClick={handleConfirmPantryDeduction}
+                        disabled={selectedDeductionIds.length === 0}
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors disabled:opacity-50"
+                      >
+                        {isEn
+                          ? `Deduct ${selectedDeductionIds.length} item${selectedDeductionIds.length === 1 ? '' : 's'} from Fridge`
+                          : `Trừ ${selectedDeductionIds.length} nguyên liệu khỏi Tủ lạnh`}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
         </div>
 
+        {/* Quick Kitchen Bar: Live Servings + Pin Background Timer + Personal Note */}
+        <div className="px-4 sm:px-6 py-2.5 bg-stone-50 dark:bg-stone-800/40 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-stone-500 dark:text-stone-400 font-medium">
+              {isEn ? 'Servings:' : 'Khẩu phần:'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setServings((s) => Math.max(1, s - 1))}
+              className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-semibold"
+            >
+              -
+            </button>
+            <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums min-w-[24px] text-center">
+              {servings}
+            </span>
+            <button
+              type="button"
+              onClick={() => setServings((s) => Math.min(12, s + 1))}
+              className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-semibold"
+            >
+              +
+            </button>
+          </div>
+
+          {onPinBackgroundTimer && (
+            <button
+              type="button"
+              onClick={() => {
+                const secs = secondsRemaining > 0 ? secondsRemaining : (currentStep?.timerSeconds || 300);
+                onPinBackgroundTimer(
+                  `${isEn ? recipe.titleEn || recipe.title : recipe.title} - B${currentStepIndex + 1}`,
+                  secs,
+                  recipe.title
+                );
+              }}
+              className="h-7 px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-amber-100 transition-colors"
+            >
+              <Pin className="w-3 h-3" />
+              <span>{isEn ? 'Pin timer to background' : 'Ghim hẹn giờ chạy nền'}</span>
+            </button>
+          )}
+        </div>
+
+        {personalNote && (
+          <div className="px-4 sm:px-6 py-2 bg-amber-50/70 dark:bg-amber-950/30 border-t border-amber-200/70 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
+            <StickyNote className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+            <span className="truncate">
+              <strong>{isEn ? 'Your note: ' : 'Ghi chú của bạn: '}</strong>
+              {personalNote}
+            </span>
+          </div>
+        )}
+
+        {currentStepIndex === steps.length - 1 && onQuickFinishCook && (
+          <div className="px-4 sm:px-6 py-2.5 bg-emerald-50/60 dark:bg-emerald-950/30 border-t border-emerald-200/70 dark:border-emerald-900/60 flex flex-wrap items-center gap-4 text-xs text-stone-700 dark:text-stone-200">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={logCaloriesOnFinish}
+                onChange={(e) => setLogCaloriesOnFinish(e.target.checked)}
+                className="accent-emerald-600 rounded"
+              />
+              <span>{isEn ? 'Log 1 serving to Calorie Tracker' : 'Ghi 1 khẩu phần vào Nhật ký Calo'}</span>
+            </label>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={saveLeftoverOnFinish}
+                onChange={(e) => setSaveLeftoverOnFinish(e.target.checked)}
+                className="accent-amber-600 rounded"
+              />
+              <span>{isEn ? 'Save leftovers to Fridge (2 days)' : 'Lưu đồ ăn dư vào Tủ lạnh (2 ngày)'}</span>
+            </label>
+          </div>
+        )}
+
         {/* Footer Navigation Bar */}
-        <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/30 flex items-center justify-between gap-3">
+        <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/30 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => setCurrentStepIndex((prev) => Math.max(0, prev - 1))}
             disabled={currentStepIndex === 0}
@@ -269,14 +772,28 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               <ChevronRight className="w-4 h-4" />
             </button>
           ) : (
-            <button
-              onClick={handleFinish}
-              className="px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2 shadow-md transition-all hover:scale-105 active:scale-95"
-            >
-              <Camera className="w-4 h-4" />
-              <span>{isEn ? 'Take Photo for Review' : 'Chụp Ảnh Thành Phẩm Gửi Duyệt'}</span>
-              <Sparkles className="w-3.5 h-3.5 text-amber-200" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onQuickFinishCook && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onQuickFinishCook(recipe, servings, logCaloriesOnFinish, saveLeftoverOnFinish);
+                    onClose();
+                  }}
+                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{isEn ? 'Finish meal' : 'Hoàn tất bữa nấu'}</span>
+                </button>
+              )}
+              <button
+                onClick={handleFinish}
+                className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2 shadow-sm transition-colors"
+              >
+                <Camera className="w-4 h-4" />
+                <span>{isEn ? 'Submit photo' : 'Gửi ảnh duyệt'}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>

@@ -4,7 +4,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
 export type ContrastMode = 'normal' | 'high';
 export type PortionPreset = 'auto' | '100' | '150' | '200';
-export type NotificationCategory = 'cooking' | 'community' | 'news';
+export type NotificationCategory = 'cooking' | 'water' | 'community' | 'news';
 
 export interface NotificationPreferences {
   cooking: boolean;
@@ -29,6 +29,8 @@ export interface AppPreferences {
   defaultServings: number;
   notifications: NotificationPreferences;
   quietHours: QuietHours;
+  /** Chu kỳ nhắc đổi mật khẩu liên tục: chỉ chọn 1 hoặc 2 tháng. */
+  passwordReminderMonths: 1 | 2;
 }
 
 export interface InAppNotice {
@@ -70,12 +72,38 @@ export interface RecipeComment {
   content: string;
   createdAt: string;
   rating: number;
+  cooksnapPhotoUrl?: string;
+  variationNote?: string;
+  isCooksnap?: boolean;
+}
+
+export interface RecipeCollection {
+  id: string;
+  name: string;
+  recipeIds: string[];
+  createdAt: string;
 }
 
 export type CuisineZone = 'all' | 'vietnam' | 'western' | 'asia_east' | 'asia_southeast' | 'americas' | 'south_asia';
+export type CommunityPostType = 'recipe' | 'announcement' | 'status';
+
+export interface CommunityPostMeta {
+  /** Cảm xúc / hoạt động bếp núc kiểu FB (vd: "😋 Đang thèm ăn") */
+  feeling?: string;
+  /** Địa điểm check-in quán ăn / căn bếp (vd: "Bếp nhà mình") */
+  location?: string;
+  /** Chủ đề ẩm thực hoặc nhãn thông báo */
+  topic?: string;
+  /** Mã nền màu kiểu bài đăng chữ nổi Facebook */
+  bgStyle?: string;
+}
 
 export interface Recipe {
   id: string;
+  /** Phân loại bài đăng: công thức nấu ăn ('recipe'), thông báo của Admin ('announcement'), hoặc bài viết kiểu FB của người dùng ('status'). */
+  postType?: CommunityPostType;
+  /** Thông tin bổ sung kiểu Facebook cho bài viết/thông báo cộng đồng. */
+  communityMeta?: CommunityPostMeta;
   title: string;
   titleEn: string;
   description: string;
@@ -110,15 +138,16 @@ export interface Recipe {
     verification?: VerificationKind;
   };
   likesCount: number;
+  createdAt?: string;
   isCommunityShared?: boolean;
   isPrivate?: boolean; // true = private cookbook only, false/undefined = public
   comments: RecipeComment[];
   isCustom?: boolean;
   isApproved?: boolean;
   tags: string[];
-  /** Set on dishes imported automatically by the daily world-dish sync. */
+  /** Set on dishes imported automatically by the daily world-dish / GitHub / live RSS recipe sync. */
   source?: {
-    provider: 'themealdb';
+    provider: 'themealdb' | 'github-dummyjson' | 'github-bbc' | 'github-kodeco' | 'world-rss';
     id: string;
     url: string;
     addedAt: string;
@@ -277,7 +306,9 @@ export interface Challenge {
   daysRemaining: number;
 }
 
-export type UserRole = 'super_admin' | 'admin' | 'user';
+export type UserRole = 'admin' | 'user';
+
+export type ReactionType = 'like' | 'love' | 'haha' | 'wow' | 'sad' | 'angry' | 'star';
 
 export type VerificationKind = 'chef' | 'restaurant';
 export type VerificationStatus = 'pending' | 'approved' | 'rejected';
@@ -323,8 +354,22 @@ export interface SharedPost {
   id: string;
   recipeId: string;
   sharedAt: string;
+  visibility?: 'public' | 'private';
   note?: string;
 }
+
+/** Tin nhắn trực tiếp giữa hai tài khoản đã là bạn bè. */
+export interface DirectMessage {
+  id: string;
+  senderKey: string;
+  receiverKey: string;
+  text: string;
+  createdAt: string;
+  read?: boolean;
+}
+
+/** Bản đồ hội thoại theo khóa bạn bè (friend.key -> danh sách tin nhắn). */
+export type ConversationMap = Record<string, DirectMessage[]>;
 
 export interface PostReport {
   id: string;
@@ -348,7 +393,62 @@ export interface SystemUserAccount {
   dishesCooked: number;
   xpPoints: number;
   phone?: string;
+  birthDate?: string;
+  city?: string;
+  bio?: string;
   assignedBy?: string;
+}
+
+export type KitchenAppliance = 'air_fryer' | 'rice_cooker' | 'single_stove' | 'no_oven';
+
+export interface UserDietaryProfile {
+  householdSize: number;
+  regionPreference: Region;
+  excludedAllergens: string[];
+  dietGoal: MealDietPreset;
+  monthlyBudgetVnd: number;
+  kitchenAppliances: KitchenAppliance[];
+  onboardingCompleted?: boolean;
+}
+
+export interface CookingHistoryEntry {
+  id: string;
+  recipeId: string;
+  recipeTitle: string;
+  category: RecipeCategory;
+  cookedAt: string;
+  servings: number;
+  caloriesLogged: boolean;
+}
+
+export interface SavedQuickMeal {
+  id: string;
+  name: string;
+  meal: MealSlot;
+  items: Array<{
+    foodId: string;
+    name: string;
+    nameEn?: string;
+    amount: number;
+    unit: 'g' | 'serving';
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    fiber: number;
+    source: FoodSource;
+  }>;
+  createdAt: string;
+}
+
+export interface KitchenTimer {
+  id: string;
+  label: string;
+  recipeTitle?: string;
+  totalSeconds: number;
+  remainingSeconds: number;
+  isRunning: boolean;
+  completed?: boolean;
 }
 
 export interface User {
@@ -356,24 +456,38 @@ export interface User {
   name: string;
   email: string;
   avatar: string;
-  provider: 'google' | 'facebook' | 'zalo' | 'apple' | 'guest' | 'email';
+  provider: 'google' | 'facebook' | 'zalo' | 'x' | 'instagram' | 'apple' | 'guest' | 'email';
   streakDays: number;
+  streakFreezeAvailable?: number;
+  streakFreezeWeek?: string;
+  streakLastDate?: string;
   xpPoints: number;
   level: number;
   dishesCookedCount: number;
+  shoppingTripsCompleted?: number;
   favoriteRecipeIds: string[];
   likedRecipeIds?: string[];
+  postReactions?: Record<string, ReactionType>;
   sharedPosts?: SharedPost[];
   avatarSeed?: string;
   createdRecipeIds: string[];
   downloadedRecipeIds?: string[];
   hiddenPostIds?: string[];
   unlockedBadgeIds: string[];
+  claimedChallengeIds?: string[];
+  claimedChallengeWeek?: string;
+  recipeCollections?: RecipeCollection[];
+  recipeNotes?: Record<string, string>;
+  cookingHistory?: CookingHistoryEntry[];
+  dietaryProfile?: UserDietaryProfile;
   healthProfile: UserHealthProfile;
   lastActiveDate: string;
   role?: UserRole;
   status?: 'active' | 'suspended';
   joinedDate?: string;
+  phone?: string;
+  birthDate?: string;
+  city?: string;
   bio?: string;
 }
 
@@ -386,10 +500,74 @@ export interface ShoppingItem {
   checked: boolean;
   recipeOrigin?: string;
   estimatedPriceVnd?: number;
+  actualPriceVnd?: number;
 }
+
+export type PantryZone = 'fridge' | 'freezer' | 'pantry';
+
+export interface PantryItem {
+  id: string;
+  name: string;
+  nameEn?: string;
+  quantity: string;
+  aisle: AisleType;
+  zone: PantryZone;
+  /** Ngày hết hạn tùy chọn theo định dạng YYYY-MM-DD. */
+  expiresAt?: string;
+  addedAt: string;
+  /** Đánh dấu đồ ăn nấu dư (leftover) để ưu tiên ăn trước khi hỏng. */
+  isLeftover?: boolean;
+  leftoverServings?: number;
+}
+
+export type PantryExpiryState = 'none' | 'fresh' | 'soon' | 'expired';
+
+export interface RecipeIngredientMatch {
+  ingredient: Ingredient;
+  status: 'pantry' | 'staple' | 'missing';
+  matchedPantryItem?: PantryItem;
+  isExpiring?: boolean;
+}
+
+export interface RecipePantryMatch {
+  totalCount: number;
+  matchedCount: number;
+  pantryMatchedCount: number;
+  stapleCount: number;
+  matchPercent: number;
+  usesExpiringItems: boolean;
+  expiringItemNames: string[];
+  missingIngredients: Ingredient[];
+  matchedPantryItemIds: string[];
+  ingredientStatuses: RecipeIngredientMatch[];
+}
+
+export type MealCuisinePreference = 'vietnam' | 'all';
+
+export type MealDietPreset = 'balanced' | 'eat_clean' | 'low_carb' | 'vegetarian' | 'kids' | 'budget';
+
+export type MealSlotKey =
+  | 'breakfast'
+  | 'lunch.man'
+  | 'lunch.canh'
+  | 'lunch.xao'
+  | 'dinner.man'
+  | 'dinner.canh'
+  | 'dinner.xao';
+
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export type MealSlotStatus = 'normal' | 'skip' | 'leftover';
 
 export interface DailyMealPlan {
   date: string;
+  cuisine?: MealCuisinePreference;
+  diet?: MealDietPreset;
+  householdSize?: number;
+  dailyBudgetVnd?: number;
+  pinnedSlots?: MealSlotKey[];
+  slotStates?: Partial<Record<MealSlotKey, MealSlotStatus>>;
+  plannerVersion?: number;
   breakfast: Recipe | null;
   lunch: {
     man: Recipe | null;
@@ -401,6 +579,14 @@ export interface DailyMealPlan {
     canh: Recipe | null;
     xao: Recipe | null;
   };
+}
+
+export interface WeeklyMealPlan {
+  weekStartDate: string;
+  cuisine: MealCuisinePreference;
+  diet: MealDietPreset;
+  plannerVersion: number;
+  days: Record<WeekdayKey, DailyMealPlan>;
 }
 
 export interface LeaderboardUser {

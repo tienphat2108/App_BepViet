@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mergeWorldCatalog, publishedWorldDish, recipeSourceUrl, validWorldDishReview, type WorldDishRow } from '../src/services/worldCatalog';
+import {
+  fetchWorldDishQueue,
+  mergeWorldCatalog,
+  publishedWorldDish,
+  recipeSourceUrl,
+  reviewWorldDish,
+  validWorldDishReview,
+  type WorldDishRow,
+  type WorldDishStatus,
+} from '../src/services/worldCatalog';
 
 const row: WorldDishRow = {
   source_id: '52772', title_key: 'test dish', status: 'approved',
@@ -64,4 +73,19 @@ test('cloud recipes deduplicate against existing titles and provider IDs', () =>
   const custom = { ...recipe, id: 'personal-recipe', isPrivate: true };
   assert.deepEqual(mergeWorldCatalog([builtIn], [duplicateName, recipe, duplicateId], [custom]).map(r => r.id),
     ['local-1', recipe.id, 'personal-recipe']);
+});
+
+test('runtime query guards reject non-whitelisted statuses and malformed source IDs before contacting Supabase', async () => {
+  await assert.rejects(
+    fetchWorldDishQueue('unexpected-status' as unknown as WorldDishStatus),
+    /INVALID_STATUS/,
+  );
+  await assert.rejects(
+    reviewWorldDish('abc-52772', 'rejected'),
+    /INVALID_SOURCE_ID/,
+  );
+  await assert.rejects(
+    reviewWorldDish('52772', 'pending' as unknown as 'approved' | 'rejected'),
+    /INVALID_STATUS/,
+  );
 });

@@ -17,12 +17,31 @@ import {
   Camera,
   Download,
   Loader2,
-  AlertTriangle
+  AlertTriangle,
+  Refrigerator,
+  ArrowLeftRight,
+  FolderPlus,
+  FolderHeart,
+  ImagePlus,
+  StickyNote,
+  CopyPlus,
+  CalendarPlus,
+  CheckCircle2
 } from 'lucide-react';
-import { Recipe, Language, ShoppingItem, RecipeComment } from '../types';
+import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { localImageSrcSet } from '../assets/images';
-import { scaleAmount, scaleFactor } from '../utils/servings';
+import { scaleAmount, scaleFactor, scaleInstructionText } from '../utils/servings';
+import { estimateIngredientPriceVnd } from '../utils/shopping';
+import { getIngredientSubstitution } from '../utils/cookingHelpers';
+import {
+  compressCooksnapImage,
+  COOKSNAP_REWARD_XP,
+  getCollectionsForRecipe,
+  SUGGESTED_COLLECTION_NAMES,
+} from '../utils/collections';
+import { UserAvatar } from './UserAvatar';
+import type { PantryDeductionInput } from '../utils/pantry';
 
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -32,13 +51,25 @@ interface RecipeDetailModalProps {
   isFavorite: boolean;
   isDownloaded?: boolean;
   isImageCached?: boolean;
+  pantryMatch?: RecipePantryMatch;
+  hasPantryItems?: boolean;
+  onDeductPantry?: (deductions: PantryDeductionInput[]) => void;
   onToggleFavorite: (id: string) => void;
   onToggleDownload?: (recipe: Recipe, action?: 'remove' | 'download') => void | Promise<boolean | undefined>;
-  onStartCooking: (recipe: Recipe) => void;
+  onStartCooking: (recipe: Recipe, servings?: number) => void;
+  onQuickFinishCook?: (recipe: Recipe, servings: number, logCalories: boolean) => void;
+  onForkRecipe?: (recipe: Recipe) => void;
+  onAddToMealPlan?: (recipe: Recipe, slot: 'breakfast' | 'lunch.man' | 'dinner.man') => void;
+  personalNote?: string;
+  onSavePersonalNote?: (recipeId: string, note: string) => void;
   onOpenPhotoVerification?: (recipe: Recipe) => void;
   onAddShoppingItem: (item: ShoppingItem) => void;
   onAddAllIngredientsToShopping: (items: ShoppingItem[]) => void;
   onAddComment: (recipeId: string, comment: RecipeComment) => void;
+  currentUser?: User;
+  collections?: RecipeCollection[];
+  onCreateCollection?: (name: string, initialRecipeId?: string) => void;
+  onToggleRecipeInCollection?: (collectionId: string, recipeId: string) => void;
   language: Language;
   defaultServings?: number;
 }
@@ -49,13 +80,25 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   isFavorite,
   isDownloaded,
   isImageCached,
+  pantryMatch,
+  hasPantryItems = false,
+  onDeductPantry,
   onToggleFavorite,
   onToggleDownload,
   onStartCooking,
+  onQuickFinishCook,
+  onForkRecipe,
+  onAddToMealPlan,
+  personalNote = '',
+  onSavePersonalNote,
   onOpenPhotoVerification,
   onAddShoppingItem,
   onAddAllIngredientsToShopping,
   onAddComment,
+  currentUser,
+  collections = [],
+  onCreateCollection,
+  onToggleRecipeInCollection,
   language,
   defaultServings,
 }) => {
@@ -71,7 +114,24 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [commentRating, setCommentRating] = useState(5);
+  const [isCooksnapMode, setIsCooksnapMode] = useState(false);
+  const [cooksnapPhoto, setCooksnapPhoto] = useState<string | null>(null);
+  const [variationNote, setVariationNote] = useState('');
+  const [cooksnapNotice, setCooksnapNotice] = useState<string | null>(null);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
   const [addedAllSuccess, setAddedAllSuccess] = useState(false);
+  const [addedMissingSuccess, setAddedMissingSuccess] = useState(false);
+  const [deductedSuccess, setDeductedSuccess] = useState(false);
+  const [openSubIndices, setOpenSubIndices] = useState<number[]>([]);
+  const [noteDraft, setNoteDraft] = useState(personalNote);
+  const [noteSaved, setNoteSaved] = useState(false);
+  const [addedToPlanLabel, setAddedToPlanLabel] = useState<string | null>(null);
+  const [quickCookedDone, setQuickCookedDone] = useState(false);
+
+  const toggleSubTip = (idx: number) => {
+    setOpenSubIndices((prev) => (prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]));
+  };
   const [servings, setServings] = useState(() => Math.min(12, Math.max(1, defaultServings ?? recipe.servings)));
   const factor = scaleFactor(servings, recipe.servings);
   const scaled = (amount: string) => scaleAmount(amount, factor);
@@ -138,35 +198,109 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   };
 
   const handleAddAllIngredients = () => {
-    const items: ShoppingItem[] = recipe.ingredients.map((ing) => ({
-      id: `shop-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      name: ing.name,
-      nameEn: ing.nameEn,
-      quantity: `${scaled(ing.amount)} ${ing.unit}`,
-      aisle: ing.aisle,
-      checked: false,
-      recipeOrigin: recipe.title,
-      estimatedPriceVnd: 15000,
-    }));
+    const items: ShoppingItem[] = recipe.ingredients.map((ing) => {
+      const quantity = `${scaled(ing.amount)} ${ing.unit}`;
+      return {
+        id: `shop-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        name: ing.name,
+        nameEn: ing.nameEn,
+        quantity,
+        aisle: ing.aisle,
+        checked: false,
+        recipeOrigin: recipe.title,
+        estimatedPriceVnd: estimateIngredientPriceVnd(ing.name, quantity, ing.aisle),
+      };
+    });
     onAddAllIngredientsToShopping(items);
     setAddedAllSuccess(true);
     setTimeout(() => setAddedAllSuccess(false), 2500);
   };
 
+  const handleAddMissingIngredients = () => {
+    if (!pantryMatch || pantryMatch.missingIngredients.length === 0) return;
+    const items: ShoppingItem[] = pantryMatch.missingIngredients.map((ing) => {
+      const quantity = `${scaled(ing.amount)} ${ing.unit}`;
+      return {
+        id: `shop-missing-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        name: ing.name,
+        nameEn: ing.nameEn,
+        quantity,
+        aisle: ing.aisle,
+        checked: false,
+        recipeOrigin: recipe.title,
+        estimatedPriceVnd: estimateIngredientPriceVnd(ing.name, quantity, ing.aisle),
+      };
+    });
+    onAddAllIngredientsToShopping(items);
+    setAddedMissingSuccess(true);
+    setTimeout(() => setAddedMissingSuccess(false), 2500);
+  };
+
+  const handleDeductMatchedPantry = () => {
+    if (!pantryMatch || !onDeductPantry || pantryMatch.pantryMatchedCount === 0) return;
+    const deductions: PantryDeductionInput[] = [];
+    const seen = new Set<string>();
+    for (const entry of pantryMatch.ingredientStatuses) {
+      if (entry.status !== 'pantry' || !entry.matchedPantryItem) continue;
+      if (seen.has(entry.matchedPantryItem.id)) continue;
+      seen.add(entry.matchedPantryItem.id);
+      deductions.push({
+        pantryItemId: entry.matchedPantryItem.id,
+        usedQuantity: `${scaled(entry.ingredient.amount)} ${entry.ingredient.unit}`.trim(),
+      });
+    }
+    if (deductions.length === 0) return;
+    onDeductPantry(deductions);
+    setDeductedSuccess(true);
+    setTimeout(() => setDeductedSuccess(false), 3000);
+  };
+
+  const handleCooksnapFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressCooksnapImage(file, 720);
+      setCooksnapPhoto(compressed);
+      setIsCooksnapMode(true);
+    } catch {
+      // Bỏ qua nếu không đọc được tệp ảnh.
+    }
+    e.target.value = '';
+  };
+
   const handleSubmitComment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    if (!commentText.trim() && !cooksnapPhoto) return;
+    const isSnap = Boolean(isCooksnapMode && cooksnapPhoto);
     const newComment: RecipeComment = {
       id: `comment-${Date.now()}`,
-      userName: 'Bạn',
-      userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-      content: commentText.trim(),
-      createdAt: 'Vừa xong',
+      userName: currentUser?.name || (isEn ? 'You' : 'Bạn'),
+      userAvatar: currentUser?.avatar || '',
+      content:
+        commentText.trim() ||
+        (isEn ? 'I cooked this dish!' : 'Mình đã nấu thành công món này!'),
+      createdAt: isEn ? 'Just now' : 'Vừa xong',
       rating: commentRating,
+      ...(isSnap ? { isCooksnap: true, cooksnapPhotoUrl: cooksnapPhoto || undefined } : {}),
+      ...(variationNote.trim() ? { variationNote: variationNote.trim() } : {}),
     };
     onAddComment(recipe.id, newComment);
     setCommentText('');
+    setVariationNote('');
+    setCooksnapPhoto(null);
+    setIsCooksnapMode(false);
+    if (isSnap) {
+      setCooksnapNotice(
+        isEn
+          ? `Cooksnap shared! You earned +${COOKSNAP_REWARD_XP} XP.`
+          : `Đã chia sẻ ảnh thành phẩm Cooksnap! Bạn nhận +${COOKSNAP_REWARD_XP} XP.`
+      );
+      window.setTimeout(() => setCooksnapNotice(null), 4000);
+    }
   };
+
+  const recipeCollections = getCollectionsForRecipe(collections, recipe.id);
+  const cooksnapComments = recipe.comments.filter((c) => Boolean(c.cooksnapPhotoUrl));
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
@@ -243,6 +377,23 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
             </button>
 
+            {onToggleRecipeInCollection && onCreateCollection && (
+              <button
+                type="button"
+                onClick={() => setShowFolderPicker((prev) => !prev)}
+                aria-expanded={showFolderPicker}
+                aria-label={isEn ? 'Save to personal folder' : 'Lưu vào thư mục sưu tập'}
+                title={isEn ? 'Save to personal folder' : 'Lưu vào thư mục sưu tập cá nhân'}
+                className={`p-2.5 rounded-full backdrop-blur-md transition-colors ${
+                  recipeCollections.length > 0 || showFolderPicker
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-black/40 hover:bg-black/60 text-white'
+                }`}
+              >
+                <FolderPlus className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               onClick={handleShare}
               aria-label={t.shareRecipe}
@@ -265,7 +416,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           {recipe.videoPreviewUrl && (
             <button
               onClick={() => setIsPlayingVideo(!isPlayingVideo)}
-              className="absolute bottom-4 right-4 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg transition-all"
+              className="absolute bottom-4 right-4 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg transition-[color,background-color,border-color,box-shadow,transform]"
             >
               {isPlayingVideo ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               <span>{isPlayingVideo ? 'Dừng Video' : 'Xem Video Hướng Dẫn'}</span>
@@ -279,7 +430,19 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 {recipe.country || 'Việt Nam'}
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-black/60 text-white/90 font-medium text-xs">
-                {recipe.category === 'man' ? 'Món Mặn' : recipe.category === 'canh' ? 'Món Canh' : recipe.category === 'xao' ? 'Món Xào' : 'Món Ăn'}
+                {recipe.category === 'man'
+                  ? (isEn ? 'Main' : 'Món Mặn')
+                  : recipe.category === 'canh'
+                    ? (isEn ? 'Soup' : 'Món Canh')
+                    : recipe.category === 'xao'
+                      ? (isEn ? 'Stir-fry' : 'Món Xào')
+                      : recipe.category === 'chay'
+                        ? (isEn ? 'Vegetarian' : 'Món Chay')
+                        : recipe.category === 'sang'
+                          ? (isEn ? 'Breakfast' : 'Bữa Sáng')
+                          : recipe.category === 'trang_mieng'
+                            ? (isEn ? 'Dessert' : 'Tráng Miệng')
+                            : (isEn ? 'Dish' : 'Món Ăn')}
               </span>
               {isDownloaded && isImageCached && (
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-600/90 text-white font-semibold text-[11px] flex items-center gap-1">
@@ -290,7 +453,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               {isDownloaded && !isImageCached && (
                 <div className="flex items-center gap-1.5">
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-600/90 text-white font-semibold text-[11px]">
-                    {isEn ? 'Photo not saved' : 'Chưa lưu ảnh'}
+                    {isEn ? 'Offline copy pending' : 'Chưa tải bản ngoại tuyến'}
                   </span>
                   <button
                     type="button"
@@ -298,12 +461,12 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     disabled={downloadBusy}
                     className="px-2.5 py-1 rounded-full bg-white/95 text-stone-900 text-[11px] font-bold disabled:opacity-60"
                   >
-                    {isEn ? 'Retry photo' : 'Tải lại ảnh'}
+                    {isEn ? 'Save offline' : 'Lưu ngoại tuyến'}
                   </button>
                 </div>
               )}
             </div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight drop-shadow-sm line-clamp-1">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-heading font-semibold tracking-tight drop-shadow-sm line-clamp-1">
               {title}
             </h1>
             <div className="flex items-center gap-3 text-xs sm:text-sm text-stone-200 mt-1">
@@ -347,6 +510,87 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
         {/* Modal Scrollable Body */}
         <div className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-8">
+          {/* Personal Collection Folder Picker */}
+          {showFolderPicker && onToggleRecipeInCollection && onCreateCollection && (
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-3 animate-in fade-in">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                  <FolderHeart className="w-4 h-4" />
+                  <span>{isEn ? 'Save to My Collections' : 'Lưu vào thư mục sưu tập cá nhân'}</span>
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setShowFolderPicker(false)}
+                  className="text-xs text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+                >
+                  {isEn ? 'Done' : 'Xong'}
+                </button>
+              </div>
+
+              {collections.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {collections.map((col) => {
+                    const saved = col.recipeIds.includes(recipe.id);
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        aria-pressed={saved}
+                        onClick={() => onToggleRecipeInCollection(col.id, recipe.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
+                          saved
+                            ? 'bg-amber-600 border-amber-600 text-white'
+                            : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:border-amber-400'
+                        }`}
+                      >
+                        {saved && <Check className="w-3.5 h-3.5" />}
+                        <span>{col.name}</span>
+                        <span className="text-[10px] opacity-80 tabular-nums">({col.recipeIds.length})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {SUGGESTED_COLLECTION_NAMES.map((preset) => (
+                    <button
+                      key={preset.vi}
+                      type="button"
+                      onClick={() => onCreateCollection(isEn ? preset.en : preset.vi, recipe.id)}
+                      className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-dashed border-amber-300 dark:border-amber-800 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 dark:hover:bg-amber-950/60 transition-colors"
+                    >
+                      + {isEn ? preset.en : preset.vi}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newFolderName.trim()) return;
+                  onCreateCollection(newFolderName.trim(), recipe.id);
+                  setNewFolderName('');
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  placeholder={isEn ? 'New folder name (e.g. Weekend Specials)...' : 'Tạo thư mục mới (vd: Món cuối tuần, Đãi khách)...'}
+                  className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                />
+                <button
+                  type="submit"
+                  disabled={!newFolderName.trim()}
+                  className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold transition-colors shrink-0"
+                >
+                  {isEn ? 'Create & Save' : 'Tạo & Lưu'}
+                </button>
+              </form>
+            </div>
+          )}
           {/* Description & Macro Strip */}
           <div>
             <p className="text-stone-700 dark:text-stone-300 text-sm sm:text-base leading-relaxed">
@@ -394,12 +638,12 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
           {/* Ingredients Section */}
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
                 <span>{t.ingredientsHeader}</span>
               </h3>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1 px-1.5 py-1 rounded-xl bg-stone-100 dark:bg-stone-800" role="group" aria-label={isEn ? 'Servings' : 'Số người ăn'}>
                   <button
                     type="button"
@@ -421,7 +665,31 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     +
                   </button>
                 </div>
+
+                {hasPantryItems &&
+                  pantryMatch &&
+                  pantryMatch.missingIngredients.length > 0 &&
+                  pantryMatch.missingIngredients.length < recipe.ingredients.length && (
+                    <button
+                      type="button"
+                      onClick={handleAddMissingIngredients}
+                      className="px-3.5 min-h-10 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-1.5 shadow-xs"
+                    >
+                      {addedMissingSuccess ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
+                      <span>
+                        {addedMissingSuccess
+                          ? isEn
+                            ? 'Missing added!'
+                            : 'Đã thêm phần thiếu!'
+                          : isEn
+                            ? `Add ${pantryMatch.missingIngredients.length} missing`
+                            : `Thêm ${pantryMatch.missingIngredients.length} món còn thiếu`}
+                      </span>
+                    </button>
+                  )}
+
                 <button
+                  type="button"
                   onClick={handleAddAllIngredients}
                   className="px-3.5 min-h-10 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors flex items-center gap-1.5"
                 >
@@ -430,6 +698,47 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {hasPantryItems && pantryMatch && pantryMatch.totalCount > 0 && (
+              <div className="mb-3 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200/80 dark:border-stone-700/80 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-stone-800 dark:text-stone-100">
+                    <Refrigerator className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    {isEn
+                      ? `Fridge match: ${pantryMatch.matchedCount}/${pantryMatch.totalCount} (${pantryMatch.matchPercent}%)`
+                      : `Khớp tủ lạnh: ${pantryMatch.matchedCount}/${pantryMatch.totalCount} nguyên liệu (${pantryMatch.matchPercent}%)`}
+                  </span>
+                  {pantryMatch.usesExpiringItems && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
+                      <Clock className="w-3 h-3" />
+                      {isEn
+                        ? `Uses expiring: ${pantryMatch.expiringItemNames.join(', ')}`
+                        : `Dùng đồ sắp hết hạn: ${pantryMatch.expiringItemNames.join(', ')}`}
+                    </span>
+                  )}
+                </div>
+
+                {pantryMatch.pantryMatchedCount > 0 && onDeductPantry && (
+                  <button
+                    type="button"
+                    onClick={handleDeductMatchedPantry}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:border-emerald-500 text-stone-700 dark:text-stone-200 flex items-center gap-1.5 transition-colors"
+                  >
+                    {deductedSuccess ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Refrigerator className="w-3.5 h-3.5 text-amber-600" />}
+                    <span>
+                      {deductedSuccess
+                        ? isEn
+                          ? 'Deducted from fridge!'
+                          : 'Đã trừ khỏi tủ lạnh!'
+                        : isEn
+                          ? 'Cooked - deduct from fridge'
+                          : 'Đã nấu - trừ khỏi tủ lạnh'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {factor !== 1 && (
               <p className="mb-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                 {isEn
@@ -439,46 +748,110 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {recipe.ingredients.map((ing, idx) => (
-                <div
-                  key={idx}
-                  className="p-3 bg-stone-50 dark:bg-stone-800/60 rounded-xl border border-stone-200/60 dark:border-stone-700/60 flex items-center justify-between text-xs sm:text-sm"
-                >
-                  <span className="font-medium text-stone-800 dark:text-stone-200">
-                    {ing.name}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-amber-600 dark:text-amber-400">
-                      {scaled(ing.amount)} {ing.unit}
-                    </span>
-                    <button
-                      onClick={() =>
-                        onAddShoppingItem({
-                          id: `shop-${recipe.id}-${ing.name}-${Date.now()}`,
-                          name: ing.name,
-                          quantity: `${scaled(ing.amount)} ${ing.unit}`,
-                          aisle: ing.aisle,
-                          checked: false,
-                          recipeOrigin: recipe.title,
-                          estimatedPriceVnd: 15000,
-                        })
-                      }
-                      title="Thêm nguyên liệu này vào đi chợ"
-                      className="p-1 hover:bg-stone-200 dark:hover:bg-stone-700 rounded text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5" />
-                    </button>
+              {recipe.ingredients.map((ing, idx) => {
+                const matchEntry = hasPantryItems ? pantryMatch?.ingredientStatuses[idx] : undefined;
+                const status = matchEntry?.status;
+                const subTip = getIngredientSubstitution(ing.name, language);
+                const subOpen = openSubIndices.includes(idx);
+                return (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-xl border flex flex-col gap-1.5 text-xs sm:text-sm ${
+                      status === 'pantry'
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70'
+                        : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200/60 dark:border-stone-700/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <span className="font-medium text-stone-800 dark:text-stone-200 block">
+                          {isEn && ing.nameEn ? ing.nameEn : ing.name}
+                        </span>
+                        {status === 'pantry' && matchEntry?.matchedPantryItem && (
+                          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 mt-0.5">
+                            <Check className="w-3 h-3" />
+                            {isEn
+                              ? `In fridge (${matchEntry.matchedPantryItem.quantity})`
+                              : `Có trong tủ (${matchEntry.matchedPantryItem.quantity})`}
+                          </span>
+                        )}
+                        {status === 'staple' && (
+                          <span className="text-[11px] text-stone-500 dark:text-stone-400 block mt-0.5">
+                            {isEn ? 'Basic pantry staple' : 'Gia vị cơ bản sẵn có'}
+                          </span>
+                        )}
+                        {status === 'missing' && (
+                          <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400 block mt-0.5">
+                            {isEn ? 'Missing' : 'Còn thiếu'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-bold text-amber-600 dark:text-amber-400">
+                          {scaled(ing.amount)} {ing.unit}
+                        </span>
+                        {subTip && (
+                          <button
+                            type="button"
+                            onClick={() => toggleSubTip(idx)}
+                            aria-expanded={subOpen}
+                            title={isEn ? 'View substitute ingredient' : 'Xem gợi ý nguyên liệu thay thế'}
+                            className={`p-1 rounded transition-colors ${
+                              subOpen
+                                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                                : 'text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700 hover:text-stone-700 dark:hover:text-stone-200'
+                            }`}
+                          >
+                            <ArrowLeftRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const quantity = `${scaled(ing.amount)} ${ing.unit}`;
+                            onAddShoppingItem({
+                              id: `shop-${recipe.id}-${ing.name}-${Date.now()}`,
+                              name: ing.name,
+                              nameEn: ing.nameEn,
+                              quantity,
+                              aisle: ing.aisle,
+                              checked: false,
+                              recipeOrigin: recipe.title,
+                              estimatedPriceVnd: estimateIngredientPriceVnd(ing.name, quantity, ing.aisle),
+                            });
+                          }}
+                          title={isEn ? 'Add this ingredient to shopping list' : 'Thêm nguyên liệu này vào đi chợ'}
+                          className="p-1 hover:bg-stone-200 dark:hover:bg-stone-700 rounded text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {subTip && subOpen && (
+                      <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50 rounded-lg px-2.5 py-1.5">
+                        <strong>{isEn ? 'Substitute: ' : 'Thay thế: '}</strong>
+                        {subTip}
+                      </p>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
           {/* Cooking Steps */}
           <div>
-            <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 mb-4">
-              {t.instructionsHeader}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
+                {t.instructionsHeader}
+              </h3>
+              {factor !== 1 && (
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-full border border-amber-200/70 dark:border-amber-800/50">
+                  {isEn ? `Step quantities scaled ×${factor.toFixed(2)}` : `Định lượng trong bước nấu đã tự nhân ×${factor.toFixed(2)}`}
+                </span>
+              )}
+            </div>
 
             <div className="space-y-4">
               {recipe.steps.map((st) => (
@@ -491,7 +864,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   </div>
                   <div className="flex-1 space-y-1.5">
                     <p className="text-xs sm:text-sm text-stone-800 dark:text-stone-200 leading-relaxed font-medium">
-                      {isEn ? st.instructionEn : st.instruction}
+                      {scaleInstructionText(isEn ? st.instructionEn : st.instruction, factor)}
                     </p>
                     {st.tip && (
                       <p className="text-xs text-amber-700 dark:text-amber-400 italic">
@@ -504,51 +877,159 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Comments & Reviews Section */}
-          <div className="pt-4 border-t border-stone-200 dark:border-stone-800">
-            <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 mb-4 flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-amber-500" />
-              <span>Đánh Giá & Nhận Xét ({recipe.comments.length})</span>
-            </h3>
+          {/* Comments, Cooksnap & Reviews Section */}
+          <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-amber-500" />
+                <span>
+                  {isEn
+                    ? `Cooksnaps & Reviews (${recipe.comments.length})`
+                    : `Cooksnap & Đánh Giá (${recipe.comments.length})`}
+                </span>
+              </h3>
+              {cooksnapComments.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                  {isEn
+                    ? `${cooksnapComments.length} Cooksnap photo${cooksnapComments.length > 1 ? 's' : ''}`
+                    : `${cooksnapComments.length} ảnh thành phẩm Cooksnap`}
+                </span>
+              )}
+            </div>
 
-            {/* Submit Comment Form */}
-            <form onSubmit={handleSubmitComment} className="mb-6 space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-stone-500 font-medium">Chấm điểm:</span>
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((star) => (
+            {cooksnapNotice && (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{cooksnapNotice}</span>
+              </div>
+            )}
+
+            {/* Cooksnap Gallery Strip */}
+            {cooksnapComments.length > 0 && (
+              <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                {cooksnapComments.map((snap) => (
+                  <div
+                    key={`snap-${snap.id}`}
+                    className="w-28 shrink-0 rounded-xl overflow-hidden border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                  >
+                    <img
+                      src={snap.cooksnapPhotoUrl}
+                      alt={snap.userName}
+                      className="w-28 h-20 object-cover"
+                    />
+                    <span className="block px-2 py-1 text-[10px] font-semibold text-stone-700 dark:text-stone-300 truncate">
+                      {snap.userName}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Submit Comment / Cooksnap Form */}
+            <form onSubmit={handleSubmitComment} className="space-y-3 rounded-2xl border border-stone-200/80 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/30 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-stone-500 font-medium">Chấm điểm:</span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        type="button"
+                        key={star}
+                        onClick={() => setCommentRating(star)}
+                        className="p-1 focus:outline-none"
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            star <= commentRating
+                              ? 'text-amber-400 fill-amber-400'
+                              : 'text-stone-300 dark:text-stone-600'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-xs">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>
+                    {isEn
+                      ? `I cooked this! (+${COOKSNAP_REWARD_XP} XP)`
+                      : `Tôi đã nấu món này! (+${COOKSNAP_REWARD_XP} XP)`}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCooksnapFileChange}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
+              {cooksnapPhoto && (
+                <div className="flex flex-col sm:flex-row items-start gap-3 p-3 rounded-xl bg-white dark:bg-stone-900 border border-emerald-200 dark:border-emerald-800/70">
+                  <div className="relative shrink-0">
+                    <img
+                      src={cooksnapPhoto}
+                      alt={isEn ? 'Cooksnap preview' : 'Ảnh thành phẩm'}
+                      className="w-24 h-20 rounded-xl object-cover"
+                    />
                     <button
                       type="button"
-                      key={star}
-                      onClick={() => setCommentRating(star)}
-                      className="p-1 focus:outline-none"
+                      onClick={() => {
+                        setCooksnapPhoto(null);
+                        setIsCooksnapMode(false);
+                      }}
+                      aria-label={isEn ? 'Remove photo' : 'Gỡ ảnh'}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-stone-900 text-white flex items-center justify-center"
                     >
-                      <Star
-                        className={`w-4 h-4 ${
-                          star <= commentRating
-                            ? 'text-amber-400 fill-amber-400'
-                            : 'text-stone-300 dark:text-stone-600'
-                        }`}
-                      />
+                      <X className="w-3 h-3" />
                     </button>
-                  ))}
+                  </div>
+                  <div className="flex-1 w-full space-y-1.5">
+                    <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 block">
+                      {isEn
+                        ? `Cooksnap ready! Attach your twist note (+${COOKSNAP_REWARD_XP} XP on post):`
+                        : `Đã đính kèm ảnh Cooksnap! Ghi thêm biến tấu của bạn (nhận +${COOKSNAP_REWARD_XP} XP khi gửi):`}
+                    </span>
+                    <input
+                      type="text"
+                      value={variationNote}
+                      onChange={(e) => setVariationNote(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'Optional twist (e.g. less sugar, added roasted garlic)...'
+                          : 'Ghi chú biến tấu (vd: giảm bớt 1 muỗng đường, thêm hành phi)...'
+                      }
+                      className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Chia sẻ cảm nhận sau khi nấu món này..."
-                  className="flex-1 px-4 py-2.5 text-xs sm:text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                  placeholder={
+                    isCooksnapMode
+                      ? isEn
+                        ? 'Share how your dish turned out...'
+                        : 'Chia sẻ cảm nhận về thành phẩm bạn vừa nấu...'
+                      : isEn
+                        ? 'Share your review after cooking this dish...'
+                        : 'Chia sẻ cảm nhận sau khi nấu món này...'
+                  }
+                  className="flex-1 px-4 py-2.5 text-xs sm:text-sm bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                  disabled={!commentText.trim() && !cooksnapPhoto}
+                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Gửi</span>
+                  <span>{cooksnapPhoto ? (isEn ? 'Post Cooksnap' : 'Gửi Cooksnap') : (isEn ? 'Post' : 'Gửi')}</span>
                 </button>
               </div>
             </form>
@@ -559,36 +1040,149 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 {recipe.comments.map((c) => (
                   <div
                     key={c.id}
-                    className="p-3.5 bg-stone-50 dark:bg-stone-800/50 rounded-xl border border-stone-100 dark:border-stone-800 flex items-start gap-3"
+                    className={`p-3.5 rounded-xl border flex items-start gap-3 ${
+                      c.isCooksnap
+                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/60'
+                        : 'bg-stone-50 dark:bg-stone-800/50 border-stone-100 dark:border-stone-800'
+                    }`}
                   >
-                    <img loading="lazy" decoding="async"
-                      src={c.userAvatar}
-                      alt={c.userName}
-                      referrerPolicy="no-referrer"
-                      className="w-8 h-8 rounded-full object-cover shrink-0"
+                    <UserAvatar
+                      name={c.userName}
+                      avatar={c.userAvatar}
+                      seed={c.userName}
+                      className="w-8 h-8 rounded-full shrink-0"
                     />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-stone-900 dark:text-stone-100">
-                          {c.userName}
-                        </span>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-xs text-stone-900 dark:text-stone-100">
+                            {c.userName}
+                          </span>
+                          {c.isCooksnap && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                              {isEn ? 'Cooked it!' : 'Đã nấu món này'}
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center">
                           {[...Array(c.rating)].map((_, i) => (
                             <Star key={i} className="w-3 h-3 text-amber-400 fill-amber-400" />
                           ))}
                         </div>
                       </div>
-                      <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">
+                      <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
                         {c.content}
                       </p>
+                      {c.variationNote && (
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50 rounded-lg px-2.5 py-1.5">
+                          <strong>{isEn ? 'My twist: ' : 'Biến tấu: '}</strong>
+                          {c.variationNote}
+                        </p>
+                      )}
+                      {c.cooksnapPhotoUrl && (
+                        <img
+                          loading="lazy"
+                          decoding="async"
+                          src={c.cooksnapPhotoUrl}
+                          alt={`${c.userName} Cooksnap`}
+                          className="mt-1.5 max-h-52 rounded-xl object-cover border border-stone-200 dark:border-stone-700"
+                        />
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
               <p className="text-xs text-stone-400 italic">
-                Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận!
+                Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận hoặc ảnh Cooksnap!
               </p>
+            )}
+            {/* Personal Private Kitchen Note + Quick Actions (Fork / Add to Today Menu) */}
+            {(onSavePersonalNote || onForkRecipe || onAddToMealPlan) && (
+              <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700/80 space-y-3">
+                {onSavePersonalNote && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-stone-800 dark:text-stone-200 flex items-center gap-1.5">
+                        <StickyNote className="w-3.5 h-3.5 text-amber-600" />
+                        <span>{isEn ? 'Private kitchen note (only visible to you)' : 'Ghi chú bếp riêng tư (chỉ mình bạn thấy)'}</span>
+                      </label>
+                      {noteSaved && (
+                        <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                          {isEn ? 'Saved' : 'Đã lưu'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={noteDraft}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                        placeholder={isEn ? 'e.g. Less fish sauce, simmer 10 mins longer...' : 'VD: Nhà ăn nhạt hơn 1 thìa mắm, kho thêm 10 phút...'}
+                        className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSavePersonalNote(recipe.id, noteDraft.trim());
+                          setNoteSaved(true);
+                          window.setTimeout(() => setNoteSaved(false), 2000);
+                        }}
+                        className="h-9 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold hover:opacity-90 transition-opacity"
+                      >
+                        {isEn ? 'Save note' : 'Lưu ghi chú'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {onForkRecipe && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onForkRecipe(recipe);
+                      }}
+                      className="h-8 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-amber-400 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <CopyPlus className="w-3.5 h-3.5 text-amber-600" />
+                      <span>{isEn ? 'Fork & customize' : 'Nhân bản để biến tấu'}</span>
+                    </button>
+                  )}
+
+                  {onAddToMealPlan && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const slot = recipe.category === 'sang' ? 'breakfast' : 'dinner.man';
+                        onAddToMealPlan(recipe, slot);
+                        setAddedToPlanLabel(isEn ? 'Added to today menu' : 'Đã đưa vào Thực đơn hôm nay');
+                        window.setTimeout(() => setAddedToPlanLabel(null), 2500);
+                      }}
+                      className="h-8 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-emerald-400 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{addedToPlanLabel || (isEn ? 'Add to today menu' : 'Đưa vào Thực đơn hôm nay')}</span>
+                    </button>
+                  )}
+
+                  {onQuickFinishCook && (
+                    <button
+                      type="button"
+                      disabled={quickCookedDone}
+                      onClick={() => {
+                        onQuickFinishCook(recipe, servings, true);
+                        setQuickCookedDone(true);
+                      }}
+                      className="h-8 px-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-xs font-semibold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{quickCookedDone ? (isEn ? 'Logged meal & streak' : 'Đã ghi bữa nấu & chuỗi') : (isEn ? 'Done cooking + log 1 serving' : 'Đã nấu xong + ghi calo')}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </div>
@@ -599,7 +1193,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             onClick={onClose}
             className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
           >
-            Đóng
+            {isEn ? 'Close' : 'Đóng'}
           </button>
 
           <div className="flex items-center gap-2">
@@ -609,7 +1203,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   onClose();
                   onOpenPhotoVerification(recipe);
                 }}
-                className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 border border-stone-200 dark:border-stone-700"
+                className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 border border-stone-200 dark:border-stone-700"
               >
                 <Camera className="w-4 h-4 text-amber-500" />
                 <span>{isEn ? 'Submit Photo for Review' : 'Gửi Ảnh Duyệt Điểm'}</span>
@@ -619,9 +1213,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <button
               onClick={() => {
                 onClose();
-                onStartCooking(recipe);
+                onStartCooking(recipe, servings);
               }}
-              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
+              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
             >
               <ChefHat className="w-4 h-4" />
               <span>{t.startCooking}</span>

@@ -1,27 +1,64 @@
 import { CookingStep, CuisineZone, Ingredient, Recipe, RecipeCategory } from '../types';
 import { COUNTRIES } from '../data/countries';
+import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 
 /**
- * Daily world-dish sync.
+ * Daily world-dish & GitHub open-dataset recipe sync.
  *
- * Source: TheMealDB (https://www.themealdb.com/api.php) - free public recipe API,
- * no signup required for the test key "1". The API sends CORS headers, so the
- * browser can call it directly (this project has no backend).
- *
- * Endpoints used (all free / official):
- *  - /v1/1/list.php?a=list     → every cuisine area ("Japanese", "Canadian", ...)
- *  - /v1/1/filter.php?a=Area   → light list of dishes for one area
- *  - /v1/1/lookup.php?i=ID     → full recipe for one dish
- *  - /v1/1/random.php          → fallback: one full random dish
- *  - /v2/1/latest.php          → newest additions (undocumented on the free key;
- *                                returns a single item, so it is used best-effort)
+ * Sources (all free, public, CORS-enabled, no signup required):
+ *  1. GitHub Open Recipe Feeds (raw.githubusercontent.com):
+ *     - Ovi/DummyJSON (database/recipes.json - 50 structured dishes with CDN photos & calories)
+ *     - sami9644/Food-recipes-json-file (recipes.json - 1,617 BBC Good Food dishes)
+ *     - kodecocodes/recipes (Recipes.json - structured recipes with step timers)
+ *  2. TheMealDB (https://www.themealdb.com/api.php - 195 countries, updated continuously):
+ *     - /v1/1/list.php?a=list     -> every cuisine area
+ *     - /v1/1/filter.php?a=Area   -> dishes for one area
+ *     - /v1/1/lookup.php?i=ID     -> full recipe for one dish
+ *     - /v1/1/random.php          -> fallback random dish
+ *     - /v2/1/latest.php          -> newest additions
  */
 
 const API_V1 = 'https://www.themealdb.com/api/json/v1';
 const API_V2 = 'https://www.themealdb.com/api/json/v2';
 const TEST_KEY = '1';
 
-export const DAILY_DISH_LIMIT = 3;
+export const GITHUB_RECIPE_SOURCES = [
+  {
+    id: 'github-dummyjson' as const,
+    name: 'GitHub · Ovi/DummyJSON Recipes',
+    repoUrl: 'https://github.com/Ovi/DummyJSON',
+    rawUrl: 'https://raw.githubusercontent.com/Ovi/DummyJSON/master/database/recipes.json',
+  },
+  {
+    id: 'github-bbc' as const,
+    name: 'GitHub · Food Recipes JSON (1.600+ món)',
+    repoUrl: 'https://github.com/sami9644/Food-recipes-json-file',
+    rawUrl: 'https://raw.githubusercontent.com/sami9644/Food-recipes-json-file/main/recipes.json',
+  },
+  {
+    id: 'github-kodeco' as const,
+    name: 'GitHub · Kodeco Recipes',
+    repoUrl: 'https://github.com/kodecocodes/recipes',
+    rawUrl: 'https://raw.githubusercontent.com/kodecocodes/recipes/master/Recipes.json',
+  },
+  {
+    id: 'themealdb' as const,
+    name: 'TheMealDB Global API (195 quốc gia)',
+    repoUrl: 'https://www.themealdb.com',
+    rawUrl: 'https://www.themealdb.com/api/json/v1/1/list.php?a=list',
+  },
+] as const;
+
+export const DAILY_DISH_LIMIT = 6;
+
+const SYNC_ADMIN_AUTHOR: Recipe['author'] = {
+  id: 'user-admin',
+  email: 'admin@bepviet.vn',
+  name: 'Bếp Việt',
+  avatar: SYSTEM_LOGO_AVATAR,
+  isVerified: true,
+  badgeTitle: 'Quản Trị Viên',
+};
 
 export interface DishSyncState {
   lastRunDate: string | null;
@@ -392,13 +429,9 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
     image: meal.strMealThumb || '',
     ingredients: buildIngredients(meal),
     steps,
-    author: {
-      name: 'Bếp Việt Quốc Tế',
-      avatar: 'https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=120&q=80',
-      isVerified: true,
-      badgeTitle: 'Cập nhật tự động',
-    },
-    likesCount: 40 + (seed % 400),
+    author: { ...SYNC_ADMIN_AUTHOR },
+    likesCount: 0,
+    createdAt: addedAt,
     isCommunityShared: true,
     isPrivate: false,
     comments: [],
@@ -409,6 +442,372 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
       provider: 'themealdb',
       id: meal.idMeal,
       url: `https://www.themealdb.com/meal/${meal.idMeal}`,
+      addedAt,
+    },
+  };
+}
+
+export interface DummyJsonRecipeRaw {
+  id: number;
+  name: string;
+  ingredients?: string[];
+  instructions?: string[];
+  prepTimeMinutes?: number;
+  cookTimeMinutes?: number;
+  servings?: number;
+  difficulty?: string;
+  cuisine?: string;
+  caloriesPerServing?: number;
+  tags?: string[];
+  image?: string;
+  mealType?: string[];
+}
+
+export interface GithubBbcRecipeRaw {
+  Name?: string;
+  url?: string;
+  Description?: string;
+  Ingredients?: string[];
+  Method?: string[];
+}
+
+export interface GithubKodecoRecipeRaw {
+  name?: string;
+  ingredients?: { quantity?: string; name?: string; type?: string }[];
+  steps?: string[];
+  timers?: number[];
+  imageURL?: string;
+  originalURL?: string;
+}
+
+const CUISINE_TO_AREA: Record<string, string> = {
+  italian: 'italian',
+  asian: 'chinese',
+  american: 'american',
+  mexican: 'mexican',
+  mediterranean: 'greek',
+  pakistani: 'pakistani',
+  japanese: 'japanese',
+  moroccan: 'moroccan',
+  korean: 'korean',
+  greek: 'greek',
+  thai: 'thai',
+  indian: 'indian',
+  turkish: 'turkish',
+  smoothie: 'american',
+  russian: 'russian',
+  lebanese: 'turkish',
+  brazilian: 'brazilian',
+  spanish: 'spanish',
+  vietnamese: 'vietnamese',
+  hawaiian: 'american',
+};
+
+const FALLBACK_IMAGES_BY_CATEGORY: Record<RecipeCategory, string[]> = {
+  man: [
+    '/images/dishes/steak-bo-my.jpg',
+    '/images/dishes/ga-nuong-tandoori-an-do.jpg',
+    '/images/dishes/bo-ham-ruou-vang-phap.jpg',
+    '/images/dishes/ca-hoi-ap-chao-chua-ngot.jpg',
+  ],
+  canh: [
+    '/images/dishes/tom-yum-goong-thai.jpg',
+    '/images/dishes/ramen-tonkotsu-nhat-ban.jpg',
+    '/images/dishes/canh-kim-chi-han-quoc.jpg',
+  ],
+  xao: [
+    '/images/dishes/pad-thai-thai-lan.jpg',
+    '/images/dishes/nasi-goreng-indonesia.jpg',
+    '/images/dishes/bo-luc-lac.jpg',
+  ],
+  chay: [
+    '/images/dishes/salad-uc-ga-sot-me.jpg',
+    '/images/dishes/rau-cu-luoc-cham-kho-quet.jpg',
+  ],
+  sang: [
+    '/images/dishes/banh-mi-chao.jpg',
+    '/images/dishes/croissant-bo-toi-phap.jpg',
+  ],
+  trang_mieng: [
+    '/images/dishes/che-khuc-bach.jpg',
+    '/images/dishes/croissant-bo-toi-phap.jpg',
+  ],
+};
+
+function pickFallbackImage(category: RecipeCategory, seed: number): string {
+  const pool = FALLBACK_IMAGES_BY_CATEGORY[category] || FALLBACK_IMAGES_BY_CATEGORY.man;
+  return pool[Math.abs(seed) % pool.length];
+}
+
+function parseIngredientLine(line: string): Ingredient {
+  const clean = line.replace(/\s+/g, ' ').trim();
+  const m = clean.match(/^(\d+(?:[.,/]\d+)?(?:\s+\d+\/\d+)?)\s*(g|kg|ml|l|tbsp|tsp|cup|cups|oz|lb|cloves?|slices?|cans?|bunch|pinch|dash)?\s+(.+)$/i);
+  if (m) {
+    return {
+      amount: m[1].trim(),
+      unit: (m[2] || '').trim(),
+      name: m[3].trim(),
+      aisle: classifyAisle(m[3]),
+    };
+  }
+  return {
+    amount: '1',
+    unit: 'phần',
+    name: clean,
+    aisle: classifyAisle(clean),
+  };
+}
+
+function inferCategoryFromText(text: string): RecipeCategory {
+  const n = normalizeDishName(text);
+  if (/(dessert|cake|pie|tart|cookie|brownie|pudding|mousse|sweet|tiramisu|ice cream|smoothie|cheesecake|chocolate|pancake)/.test(n)) {
+    return 'trang_mieng';
+  }
+  if (/(breakfast|omelette|toast|waffle|porridge|granola|eggs benedict|muffin)/.test(n)) {
+    return 'sang';
+  }
+  if (/(soup|broth|ramen|pho|stew|chowder|bisque|laksa|tom yum)/.test(n)) {
+    return 'canh';
+  }
+  if (/(stir fry|noodle|fried rice|pad thai|wok|saute)/.test(n)) {
+    return 'xao';
+  }
+  if (/(salad|vegan|vegetarian|tofu|veggie|caprese|hummus|falafel|quinoa)/.test(n)) {
+    return 'chay';
+  }
+  return 'man';
+}
+
+export function buildRecipeFromDummyJson(
+  raw: DummyJsonRecipeRaw,
+  addedAt = new Date().toISOString()
+): Recipe | null {
+  const name = (raw.name || '').trim();
+  const rawIngredients = Array.isArray(raw.ingredients) ? raw.ingredients.filter(Boolean) : [];
+  const rawSteps = Array.isArray(raw.instructions) ? raw.instructions.filter(Boolean) : [];
+  if (!name || rawIngredients.length === 0 || rawSteps.length === 0) return null;
+
+  const seed = simpleHash(`dummy-${raw.id}-${name}`);
+  const cuisineNorm = normalizeDishName(raw.cuisine || '');
+  const mappedArea = CUISINE_TO_AREA[cuisineNorm] || cuisineNorm;
+  const areaInfo = AREA_INFO[mappedArea];
+  const knownCountry = areaInfo ? COUNTRIES.find((c) => c.code === areaInfo.code) : undefined;
+  const countryLabel = knownCountry?.name || areaInfo?.vi || raw.cuisine || 'Quốc tế';
+  const countryCode = knownCountry?.code || areaInfo?.code || undefined;
+  const cuisineZone: CuisineZone = knownCountry?.cuisineZone || areaInfo?.zone || 'all';
+
+  const mealTypes = (raw.mealType || []).map((m) => normalizeDishName(m));
+  let category: RecipeCategory = inferCategoryFromText(`${name} ${(raw.tags || []).join(' ')}`);
+  if (mealTypes.includes('dessert') || mealTypes.includes('beverage')) category = 'trang_mieng';
+  else if (mealTypes.includes('breakfast')) category = 'sang';
+
+  const mealTime: Recipe['mealTime'] =
+    mealTypes.includes('breakfast')
+      ? 'sang'
+      : mealTypes.includes('dinner')
+        ? 'toi'
+        : mealTypes.includes('lunch')
+          ? 'trua'
+          : category === 'trang_mieng'
+            ? 'all'
+            : 'trua';
+
+  const nutrition = estimateNutrition(category, seed);
+  const calories =
+    typeof raw.caloriesPerServing === 'number' && raw.caloriesPerServing > 40 && raw.caloriesPerServing < 2500
+      ? Math.round(raw.caloriesPerServing)
+      : nutrition.calories;
+
+  const diffNorm = normalizeDishName(raw.difficulty || '');
+  const difficulty: Recipe['difficulty'] =
+    diffNorm === 'easy' ? 'easy' : diffNorm === 'hard' ? 'hard' : 'medium';
+
+  const prepTimeMinutes = Math.max(5, Number(raw.prepTimeMinutes) || 15);
+  const cookTimeMinutes = Math.max(5, Number(raw.cookTimeMinutes) || 20);
+  const servings = Math.min(12, Math.max(1, Number(raw.servings) || 4));
+  const image = raw.image && /^https:\/\//i.test(raw.image) ? raw.image : pickFallbackImage(category, seed);
+
+  return {
+    id: `gh-dummy-${raw.id}`,
+    title: name,
+    titleEn: name,
+    description: `${name} là món ngon đặc trưng của ẩm thực ${countryLabel}, được đồng bộ từ kho dữ liệu mở GitHub (Ovi/DummyJSON). Đầy đủ nguyên liệu, định lượng và các bước nấu chi tiết.`,
+    descriptionEn: `${name} is a signature ${raw.cuisine || countryLabel} dish imported from the open GitHub dataset (Ovi/DummyJSON).`,
+    category,
+    mealTime,
+    prepTimeMinutes,
+    cookTimeMinutes,
+    servings,
+    calories,
+    protein: nutrition.protein,
+    carbs: nutrition.carbs,
+    fat: nutrition.fat,
+    difficulty,
+    region: countryCode === 'VN' ? 'all' : 'all',
+    country: countryLabel,
+    countryCode,
+    cuisineZone,
+    image,
+    ingredients: rawIngredients.map(parseIngredientLine),
+    steps: rawSteps.map((step, idx) => ({
+      stepNumber: idx + 1,
+      instruction: step.trim(),
+      instructionEn: step.trim(),
+    })),
+    author: { ...SYNC_ADMIN_AUTHOR },
+    likesCount: 0,
+    createdAt: addedAt,
+    isCommunityShared: true,
+    isPrivate: false,
+    comments: [],
+    isCustom: false,
+    isApproved: true,
+    tags: Array.from(new Set(['GitHub', 'Quốc tế', countryLabel, ...(raw.tags || [])])).slice(0, 6),
+    source: {
+      provider: 'github-dummyjson',
+      id: String(raw.id),
+      url: 'https://github.com/Ovi/DummyJSON/blob/master/database/recipes.json',
+      addedAt,
+    },
+  };
+}
+
+export function buildRecipeFromGithubBbc(
+  raw: GithubBbcRecipeRaw,
+  index: number,
+  addedAt = new Date().toISOString()
+): Recipe | null {
+  const name = (raw.Name || '').trim();
+  const rawIngredients = Array.isArray(raw.Ingredients) ? raw.Ingredients.filter(Boolean) : [];
+  const rawSteps = Array.isArray(raw.Method) ? raw.Method.filter(Boolean) : [];
+  if (!name || rawIngredients.length < 3 || rawSteps.length < 2) return null;
+
+  const seed = simpleHash(`bbc-${index}-${name}`);
+  const category = inferCategoryFromText(`${name} ${raw.Description || ''}`);
+  const nutrition = estimateNutrition(category, seed);
+  const steps: CookingStep[] = rawSteps.slice(0, 10).map((step, idx) => ({
+    stepNumber: idx + 1,
+    instruction: stripStepNumbering(step),
+    instructionEn: stripStepNumbering(step),
+  }));
+
+  const slug = normalizeDishName(name).replace(/\s+/g, '-').slice(0, 40) || String(index);
+  return {
+    id: `gh-bbc-${index}-${slug}`,
+    title: name,
+    titleEn: name,
+    description:
+      (raw.Description || '').trim() ||
+      `${name} được đồng bộ từ kho công thức mở GitHub (Food-recipes-json-file) với hướng dẫn từng bước chi tiết.`,
+    descriptionEn:
+      (raw.Description || '').trim() ||
+      `${name} imported from the open GitHub Food-recipes-json-file catalog.`,
+    category,
+    mealTime: category === 'sang' ? 'sang' : category === 'trang_mieng' ? 'all' : 'toi',
+    prepTimeMinutes: 15 + (seed % 15),
+    cookTimeMinutes: 20 + (seed % 35),
+    servings: 4,
+    calories: nutrition.calories,
+    protein: nutrition.protein,
+    carbs: nutrition.carbs,
+    fat: nutrition.fat,
+    difficulty: steps.length <= 3 ? 'easy' : steps.length <= 6 ? 'medium' : 'hard',
+    region: 'all',
+    country: 'Anh (UK)',
+    countryCode: 'GB',
+    cuisineZone: 'western',
+    image: pickFallbackImage(category, seed),
+    ingredients: rawIngredients.slice(0, 18).map(parseIngredientLine),
+    steps,
+    author: { ...SYNC_ADMIN_AUTHOR },
+    likesCount: 0,
+    createdAt: addedAt,
+    isCommunityShared: true,
+    isPrivate: false,
+    comments: [],
+    isCustom: false,
+    isApproved: true,
+    tags: ['GitHub', 'Quốc tế', 'Anh (UK)'],
+    source: {
+      provider: 'github-bbc',
+      id: String(index),
+      url:
+        raw.url && /^https?:\/\//i.test(raw.url)
+          ? raw.url
+          : 'https://github.com/sami9644/Food-recipes-json-file',
+      addedAt,
+    },
+  };
+}
+
+export function buildRecipeFromKodeco(
+  raw: GithubKodecoRecipeRaw,
+  index: number,
+  addedAt = new Date().toISOString()
+): Recipe | null {
+  const name = (raw.name || '').trim();
+  const rawIngredients = Array.isArray(raw.ingredients) ? raw.ingredients.filter((i) => i?.name) : [];
+  const rawSteps = Array.isArray(raw.steps) ? raw.steps.filter(Boolean) : [];
+  if (!name || rawIngredients.length === 0 || rawSteps.length === 0) return null;
+
+  const seed = simpleHash(`kodeco-${index}-${name}`);
+  const category = inferCategoryFromText(name);
+  const nutrition = estimateNutrition(category, seed);
+  const timers = Array.isArray(raw.timers) ? raw.timers : [];
+  const totalCookMins = timers.reduce((acc, m) => acc + (Number(m) > 0 ? Number(m) : 0), 0);
+
+  const image =
+    raw.imageURL && /^https:\/\//i.test(raw.imageURL)
+      ? raw.imageURL
+      : pickFallbackImage(category, seed);
+
+  const slug = normalizeDishName(name).replace(/\s+/g, '-').slice(0, 40) || String(index);
+  return {
+    id: `gh-kodeco-${index}-${slug}`,
+    title: name,
+    titleEn: name,
+    description: `${name} được đồng bộ từ kho dữ liệu công thức mở GitHub (kodecocodes/recipes) kèm thời gian hẹn giờ từng bước nấu.`,
+    descriptionEn: `${name} imported from the open GitHub kodecocodes/recipes dataset with per-step timers.`,
+    category,
+    mealTime: category === 'sang' ? 'sang' : category === 'trang_mieng' ? 'all' : 'toi',
+    prepTimeMinutes: 15,
+    cookTimeMinutes: Math.min(180, Math.max(15, totalCookMins || 30)),
+    servings: 4,
+    calories: nutrition.calories,
+    protein: nutrition.protein,
+    carbs: nutrition.carbs,
+    fat: nutrition.fat,
+    difficulty: rawSteps.length <= 4 ? 'easy' : 'medium',
+    region: 'all',
+    country: 'Mỹ (USA)',
+    countryCode: 'US',
+    cuisineZone: 'americas',
+    image,
+    ingredients: rawIngredients.map((i) => ({
+      name: (i.name || '').trim(),
+      amount: (i.quantity || '1').trim(),
+      unit: '',
+      aisle: classifyAisle(i.name || ''),
+    })),
+    steps: rawSteps.map((step, idx) => ({
+      stepNumber: idx + 1,
+      instruction: stripStepNumbering(step),
+      instructionEn: stripStepNumbering(step),
+      ...(timers[idx] && timers[idx] > 0 ? { timerSeconds: Math.min(7200, timers[idx] * 60) } : {}),
+    })),
+    author: { ...SYNC_ADMIN_AUTHOR },
+    likesCount: 0,
+    createdAt: addedAt,
+    isCommunityShared: true,
+    isPrivate: false,
+    comments: [],
+    isCustom: false,
+    isApproved: true,
+    tags: ['GitHub', 'Quốc tế', 'Mỹ (USA)'],
+    source: {
+      provider: 'github-kodeco',
+      id: String(index),
+      url: 'https://github.com/kodecocodes/recipes/blob/master/Recipes.json',
       addedAt,
     },
   };
@@ -442,11 +841,21 @@ async function fetchLatestMeals(): Promise<MealDbMeal[]> {
   return Array.isArray(data?.meals) ? data!.meals.filter((meal) => meal && meal.idMeal) : [];
 }
 
+async function fetchGithubDummyJson(): Promise<DummyJsonRecipeRaw[]> {
+  const data = await getJson<DummyJsonRecipeRaw[]>(GITHUB_RECIPE_SOURCES[0].rawUrl);
+  return Array.isArray(data) ? data : [];
+}
+
+async function fetchGithubBbcCatalog(): Promise<GithubBbcRecipeRaw[]> {
+  const data = await getJson<GithubBbcRecipeRaw[]>(GITHUB_RECIPE_SOURCES[1].rawUrl);
+  return Array.isArray(data) ? data : [];
+}
+
 /**
- * Collects up to `limit` dishes that are not in `existing`, blending:
- * 1. the newest additions on TheMealDB,
- * 2. cuisines the catalog does not cover yet,
- * 3. random dishes as a fallback.
+ * Collects up to `limit` fresh dishes that are not in `existing`, blending:
+ * 1. GitHub Open Recipe Datasets (Ovi/DummyJSON & Food-recipes-json-file - 1,600+ dishes),
+ * 2. TheMealDB newest additions & unexplored global/Asian cuisines,
+ * 3. Random TheMealDB fallback.
  */
 export async function fetchNewWorldDishes(
   existing: Recipe[],
@@ -456,6 +865,7 @@ export async function fetchNewWorldDishes(
     return { added: [], skippedDuplicates: 0, attempted: 0, error: 'offline' };
   }
 
+  const knownIds = new Set<string>(existing.map((r) => r.id));
   const knownNames = new Set<string>();
   existing.forEach((recipe) => {
     knownNames.add(normalizeDishName(recipe.title));
@@ -463,75 +873,98 @@ export async function fetchNewWorldDishes(
   });
   const knownCountries = new Set(existing.map((recipe) => recipe.countryCode).filter(Boolean) as string[]);
 
-  const picked: MealDbMeal[] = [];
-  const seenIds = new Set<string>();
+  const addedAt = new Date().toISOString();
+  const collected: Recipe[] = [];
   let skippedDuplicates = 0;
   let attempted = 0;
 
-  const accept = (meal: MealDbMeal | null): boolean => {
-    if (!meal || !meal.idMeal || !meal.strMeal) return false;
+  const acceptRecipe = (recipe: Recipe | null): boolean => {
+    if (!recipe || !recipe.id || !recipe.title) return false;
     attempted += 1;
-    const key = normalizeDishName(meal.strMeal);
-    if (seenIds.has(meal.idMeal) || knownNames.has(key)) {
+    const key = normalizeDishName(recipe.title);
+    if (knownIds.has(recipe.id) || knownNames.has(key)) {
       skippedDuplicates += 1;
       return false;
     }
-    seenIds.add(meal.idMeal);
+    knownIds.add(recipe.id);
     knownNames.add(key);
-    picked.push(meal);
+    collected.push(recipe);
     return true;
   };
 
-  // 1. Newest dishes worldwide.
-  if (picked.length < limit) {
-    const latest = await fetchLatestMeals();
-    for (const meal of latest) {
-      if (picked.length >= limit) break;
-      accept(meal);
+  // 1. GitHub Ovi/DummyJSON (50 structured recipes with CDN images & calories)
+  if (collected.length < limit) {
+    const ghDummy = await fetchGithubDummyJson();
+    const shuffled = [...ghDummy].sort(() => Math.random() - 0.5);
+    for (const item of shuffled) {
+      if (collected.length >= Math.min(limit, 2)) break;
+      acceptRecipe(buildRecipeFromDummyJson(item, addedAt));
     }
   }
 
-  // 2. Cuisines this catalog has never covered.
-  if (picked.length < limit) {
+  // 2. TheMealDB newest dishes worldwide
+  if (collected.length < limit) {
+    const latest = await fetchLatestMeals();
+    for (const meal of latest) {
+      if (collected.length >= limit) break;
+      acceptRecipe(buildRecipeFromMeal(meal, addedAt));
+    }
+  }
+
+  // 3. TheMealDB cuisines (prioritizing Vietnam/Asia + unexplored areas)
+  if (collected.length < limit) {
     const areas = await fetchAreas();
+    const preferredAreas = ['Vietnamese', 'Thai', 'Japanese', 'Chinese', 'Korean', 'Malaysian', 'Filipino'];
     const unexplored = areas.filter((area) => {
       const info = AREA_INFO[normalizeDishName(area)];
       return info ? !knownCountries.has(info.code) : true;
     });
-    // Shuffle so the same cuisines are not always tried first.
-    unexplored.sort(() => Math.random() - 0.5);
+    const candidateAreas = [
+      ...preferredAreas.filter((a) => areas.includes(a)),
+      ...unexplored.sort(() => Math.random() - 0.5),
+    ];
 
-    for (const area of unexplored.slice(0, 8)) {
-      if (picked.length >= limit) break;
+    for (const area of candidateAreas.slice(0, 8)) {
+      if (collected.length >= limit) break;
       const dishes = await fetchDishesByArea(area);
       if (!dishes.length) continue;
-      const candidate = pickRandom(dishes);
+      const freshCandidates = dishes.filter((d) => !knownNames.has(normalizeDishName(d.strMeal)));
+      const candidate = pickRandom(freshCandidates);
       if (!candidate) continue;
-      if (knownNames.has(normalizeDishName(candidate.strMeal))) {
-        skippedDuplicates += 1;
-        continue;
-      }
       const meal = await lookupMeal(candidate.idMeal);
-      accept(meal);
+      if (meal) acceptRecipe(buildRecipeFromMeal(meal, addedAt));
     }
   }
 
-  // 3. Random fallback.
+  // 4. GitHub Food-recipes-json-file (1,600+ BBC Good Food recipes) for guaranteed daily abundance
+  if (collected.length < limit) {
+    const bbcList = await fetchGithubBbcCatalog();
+    if (bbcList.length > 0) {
+      const daySeed = simpleHash(todayKey());
+      const startOffset = daySeed % bbcList.length;
+      for (let step = 0; step < Math.min(40, bbcList.length); step += 1) {
+        if (collected.length >= limit) break;
+        const idx = (startOffset + step * 17) % bbcList.length;
+        acceptRecipe(buildRecipeFromGithubBbc(bbcList[idx], idx, addedAt));
+      }
+    }
+  }
+
+  // 5. Random TheMealDB fallback
   let guard = 0;
-  while (picked.length < limit && guard < limit * 3) {
+  while (collected.length < limit && guard < limit * 2) {
     guard += 1;
     const meal = await fetchRandomMeal();
     if (!meal) break;
-    accept(meal);
+    acceptRecipe(buildRecipeFromMeal(meal, addedAt));
   }
 
-  if (!picked.length) {
+  if (!collected.length) {
     return { added: [], skippedDuplicates, attempted, error: attempted ? 'no-new-dishes' : 'network' };
   }
 
-  const addedAt = new Date().toISOString();
   return {
-    added: picked.map((meal) => buildRecipeFromMeal(meal, addedAt)),
+    added: collected,
     skippedDuplicates,
     attempted,
   };

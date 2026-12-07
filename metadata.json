@@ -1,7 +1,0 @@
-{
-  "name": "Bếp Việt - Cẩm Nang Nấu Ăn & Dinh Dưỡng Thông Minh",
-  "description": "Ứng dụng hướng dẫn nấu ăn gia đình, gợi ý thực đơn ngẫu nhiên, phân tích dinh dưỡng sức khỏe, danh sách đi chợ và kết nối cộng đồng ẩm thực.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
-

@@ -94,8 +94,10 @@ npm run test:health    # công thức dinh dưỡng
 npm run test:submissions # duyệt ảnh và XP
 npm run test:shopping  # gộp nguyên liệu đi chợ
 npm run test:vision    # giới hạn tần suất endpoint phân tích ảnh
-npm run check:text     # không có gạch ngang dài U+2014/U+2013
-npm run check:secrets  # không có mật khẩu demo hay khóa bí mật trong tệp
+npm run check:text         # không có gạch ngang dài U+2014/U+2013
+npm run check:secrets      # không có mật khẩu demo hay khóa bí mật trong tệp
+npm run check:legal        # kiểm tra tuân thủ pháp lý VN trong mã nguồn
+npm run check:legal:strict # cổng kiểm tra bắt buộc chủ quản thật trước deploy production
 npm run build          # build production kèm service worker
 npm run preview        # chạy thử bản build tại http://localhost:4173
 ```
@@ -123,9 +125,8 @@ vẫn hiện khi mất mạng; ảnh chưa lưu cần kết nối mạng. Bản 
 - Function: `netlify/functions/analyze-food.mjs`, định tuyến qua `public/_redirects`.
 - Đặt các biến máy chủ (`GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`) trong
   Site settings > Environment variables; không đặt chúng vào biến `VITE_`.
-- `public/_headers` đã bật các header bảo mật và CSP ở chế độ Report-Only. Sau lần deploy
-  đầu, mở DevTools kiểm tra không còn vi phạm rồi đổi tên header thành
-  `Content-Security-Policy` để siết thật.
+- `public/_headers` đã bật đầy đủ header bảo mật (HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`) và `Content-Security-Policy` ở chế độ thực thi (enforce).
+- Trước khi triển khai công khai, đặt đầy đủ biến môi trường chủ quản (`VITE_LEGAL_OWNER`, `VITE_PRIVACY_CONTACT`, `VITE_LEGAL_ADDRESS`, `VITE_SUPABASE_REGION`) và chạy `npm run check:legal:strict` để xác nhận.
 - Giới hạn tần suất phân tích ảnh hiện lưu trong bộ nhớ từng function instance
   (20 ảnh/ngày, 5 ảnh/phút); bộ đếm reset khi cold start. Khi cần chính xác trên diện rộng,
   chuyển sang bộ đếm trong Postgres hoặc Redis.

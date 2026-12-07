@@ -1,4 +1,5 @@
 import type { UserRole } from '../types';
+import { normalizeUserRole } from '../utils/roles';
 
 export interface DemoAccount {
   email: string;
@@ -21,7 +22,7 @@ function isValidAccount(value: unknown): value is DemoAccount {
     typeof account.email === 'string' &&
     typeof account.password === 'string' &&
     typeof account.name === 'string' &&
-    (account.role === 'super_admin' || account.role === 'admin' || account.role === 'user')
+    (account.role === 'admin' || account.role === 'user' || (account.role as string) === 'super_admin')
   );
 }
 
@@ -30,7 +31,13 @@ export function loadDemoAccounts(): Promise<DemoAccount[]> {
   if (!cache) {
     cache = fetch('/__dev/demo-accounts', { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : []))
-      .then((data) => (Array.isArray(data) ? data.filter(isValidAccount) : []))
+      .then((data) =>
+        Array.isArray(data)
+          ? data
+              .filter(isValidAccount)
+              .map((account) => ({ ...account, role: normalizeUserRole(account.role) }))
+          : []
+      )
       .catch(() => []);
   }
   return cache;

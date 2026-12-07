@@ -50,7 +50,7 @@ function emptyDraft(): ReviewDraft {
 }
 
 function isCloudAdmin(status: CloudStatus): boolean {
-  return status.signedIn && (status.role === 'admin' || status.role === 'super_admin');
+  return status.signedIn && status.role === 'admin';
 }
 
 function formatTimestamp(value: string, language: Language): string {
@@ -274,7 +274,7 @@ export const WorldDishQueue: React.FC<WorldDishQueueProps> = ({ language, onPubl
       <div className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div className="max-w-3xl space-y-2">
-            <h3 className="text-lg font-black tracking-tight text-stone-900 dark:text-stone-100">
+            <h3 className="text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-100">
               {isEn ? 'Daily new dishes' : 'Món mới hằng ngày'}
             </h3>
             <p className="text-sm leading-relaxed text-stone-600 dark:text-stone-400">

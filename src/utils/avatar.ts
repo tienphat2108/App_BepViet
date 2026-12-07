@@ -1,3 +1,5 @@
+export const SYSTEM_LOGO_AVATAR = '/icons/icon.svg';
+
 const AVATAR_PALETTE = [
   '#D97706',
   '#E11D48',
@@ -30,15 +32,20 @@ export function defaultAvatarDataUrl(seed: string): string {
   const bg = avatarColorFor(seed);
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">` +
-    `<circle cx="48" cy="48" r="48" fill="${bg}"/>` +
+    `<rect width="96" height="96" fill="${bg}"/>` +
     `<g fill="rgba(255,255,255,0.92)">` +
-    `<circle cx="48" cy="37" r="17"/>` +
-    `<ellipse cx="48" cy="88" rx="30" ry="27"/>` +
+    `<circle cx="48" cy="36" r="16"/>` +
+    `<ellipse cx="48" cy="86" rx="28" ry="25"/>` +
     `</g></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-export function resolveAvatarSrc(avatar: string | undefined, seed: string): string {
+export function resolveAvatarSrc(
+  avatar: string | undefined,
+  seed: string,
+  isAdmin = false
+): string {
+  if (isAdmin) return SYSTEM_LOGO_AVATAR;
   return avatar && avatar.trim() ? avatar : defaultAvatarDataUrl(seed);
 }
 

@@ -36,3 +36,69 @@ export function scaleFactor(servings: number, baseServings: number): number {
   if (!baseServings || baseServings <= 0) return 1;
   return servings / baseServings;
 }
+
+const CULINARY_UNITS = [
+  'muỗng canh',
+  'muỗng cà phê',
+  'thìa canh',
+  'thìa cà phê',
+  'muỗng',
+  'thìa',
+  'kilogram',
+  'gram',
+  'kg',
+  'gr',
+  'g',
+  'lạng',
+  'ml',
+  'lít',
+  'tablespoons?',
+  'teaspoons?',
+  'tbsp',
+  'tsp',
+  'cups?',
+  'chén',
+  'bát',
+  'tép',
+  'nhánh',
+  'củ',
+  'quả',
+  'trái',
+  'cây',
+  'bó',
+  'mớ',
+  'bìa',
+  'miếng',
+  'gói',
+  'hộp',
+  'lon',
+  'oz',
+  'lbs?',
+].join('|');
+
+const STEP_AMOUNT_REGEX = new RegExp(
+  `(?<![\\d.,/])(\\d+(?:\\s*\\/\\s*\\d+|[.,]\\d+)?(?:\\s*-\\s*\\d+(?:[.,]\\d+)?)?|[½¼¾⅓⅔])(\\s*)(${CULINARY_UNITS})(?![\\p{L}\\d])`,
+  'giu'
+);
+
+/**
+ * Tự động co giãn các định lượng nguyên liệu nằm trong văn bản các bước nấu
+ * khi đổi khẩu phần (không chạm vào phút, giờ, độ C hay số thứ tự).
+ */
+export function scaleInstructionText(text: string, factor: number): string {
+  if (!text || !Number.isFinite(factor) || Math.abs(factor - 1) < 0.001) return text;
+  return text.replace(STEP_AMOUNT_REGEX, (match, rawNum: string, space: string, unit: string) => {
+    const trimmedNum = rawNum.trim();
+    const rangeMatch = trimmedNum.match(/^(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)$/);
+    if (rangeMatch) {
+      const a = parseAmount(rangeMatch[1]);
+      const b = parseAmount(rangeMatch[2]);
+      if (a === null || b === null) return match;
+      return `${formatAmount(a * factor)}-${formatAmount(b * factor)}${space}${unit}`;
+    }
+    const cleanFraction = trimmedNum.replace(/\s*\/\s*/, '/');
+    const parsed = parseAmount(cleanFraction);
+    if (parsed === null || parsed <= 0) return match;
+    return `${formatAmount(parsed * factor)}${space}${unit}`;
+  });
+}

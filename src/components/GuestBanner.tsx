@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, ArrowRight, UserPlus } from 'lucide-react';
+import { Compass } from 'lucide-react';
 import { Language } from '../types';
 
 interface GuestBannerProps {
@@ -8,44 +8,44 @@ interface GuestBannerProps {
   onOpenRegister: () => void;
 }
 
-/** Dải nhắc đăng nhập cho khách: ghim ngay dưới header (khối sticky trong App),
-    luôn hiện khi cuộn lên/xuống lúc chưa có phiên. */
+/** Dải nhắc đăng nhập cho khách: gọn một dòng dưới header, phản ánh đúng quyền trải nghiệm mở. */
 export const GuestBanner: React.FC<GuestBannerProps> = ({ language, onOpenLogin, onOpenRegister }) => {
   const isEn = language === 'en';
   return (
-    <div className="z-30 border-b border-amber-200/70 dark:border-amber-900/60 bg-gradient-to-r from-amber-50 via-orange-50 to-rose-50 dark:from-amber-950/95 dark:via-stone-900/95 dark:to-rose-950/95 backdrop-blur-md shadow-sm">
-      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-        <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
-          <span className="shrink-0 w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-sm">
-            <Lock className="w-4 h-4" />
-          </span>
-          <p className="text-xs sm:text-sm text-stone-700 dark:text-stone-200 leading-snug min-w-0">
-            <strong className="font-bold text-stone-900 dark:text-stone-50">
-              {isEn ? 'Browsing as guest.' : 'Bạn đang xem với tư cách khách.'}
+    <div className="z-30 border-b border-amber-200/70 dark:border-stone-800 bg-amber-50/95 dark:bg-stone-900/95 backdrop-blur-md">
+      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <Compass className="w-3.5 h-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+          <p className="text-xs text-stone-700 dark:text-stone-300 leading-snug truncate">
+            <strong className="font-semibold text-stone-900 dark:text-stone-100">
+              {isEn ? 'Guest preview:' : 'Trải nghiệm khách:'}
             </strong>{' '}
-            {isEn
-              ? 'Sign in to open recipe details, cooking mode and save your own dishes.'
-              : 'Đăng nhập để mở chi tiết công thức, chế độ nấu và lưu món ngon của riêng bạn.'}
+            <span className="sm:hidden">
+              {isEn ? 'Sign in to save & sync.' : 'Đăng nhập để lưu và đồng bộ.'}
+            </span>
+            <span className="hidden sm:inline">
+              {isEn
+                ? 'Browse full recipes and try cooking mode freely. Sign in to save your vault, streak, and cloud sync.'
+                : 'Bạn có thể xem chi tiết công thức và dùng thử chế độ nấu ngay. Đăng nhập để lưu sổ tay, giữ chuỗi bếp và đồng bộ.'}
+            </span>
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0 pl-10 sm:pl-0">
-          <button
-            type="button"
-            onClick={onOpenLogin}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-colors"
-          >
-            <ArrowRight className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Sign in' : 'Đăng nhập'}</span>
-          </button>
+        <div className="flex items-center gap-2 shrink-0 sm:hidden">
           <button
             type="button"
             onClick={onOpenRegister}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-white/70 dark:bg-stone-900/60 hover:bg-white dark:hover:bg-stone-800 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors"
+            className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap"
           >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Register' : 'Đăng ký'}</span>
+            {isEn ? 'Register' : 'Đăng ký'}
           </button>
         </div>
+        <button
+          type="button"
+          onClick={onOpenLogin}
+          className="hidden sm:inline-flex text-xs font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 underline underline-offset-2 shrink-0 whitespace-nowrap transition-colors"
+        >
+          {isEn ? 'Sign in now' : 'Đăng nhập ngay'}
+        </button>
       </div>
     </div>
   );

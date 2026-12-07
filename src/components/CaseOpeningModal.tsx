@@ -5,15 +5,17 @@ import {
   Clock3,
   Flame,
   RotateCw,
-  Sparkles,
+  Dices,
   UtensilsCrossed,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import type { Language, Recipe, RecipeCategory } from '../types';
+import type { Language, Recipe, RecipeCategory, RecipePantryMatch } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { estimateRecipeCostVnd } from '../utils/mealRandomizer';
+import { recipeHasAllergen, type AllergenKey } from '../utils/cookingHelpers';
 import {
   isCaseMuted,
   playCaseReveal,
@@ -91,30 +93,60 @@ function buildSpin(pool: Recipe[]): SpinData {
 interface CaseOpeningModalProps {
   recipes: Recipe[];
   language: Language;
+  pantryMatchMap?: Map<string, RecipePantryMatch>;
+  excludedAllergens?: string[];
   onClose: () => void;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe) => void;
+  onAssignToTodayMenu?: (recipe: Recipe) => void;
   onOpenDailyMenu: () => void;
 }
+
+type CaseQuickFilter = 'vn' | 'all' | 'quick' | 'budget' | 'pantry';
 
 export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
   recipes,
   language,
+  pantryMatchMap,
+  excludedAllergens = [],
   onClose,
   onSelectRecipe,
   onStartCooking,
+  onAssignToTodayMenu,
   onOpenDailyMenu,
 }) => {
   const isEn = language === 'en';
-  // Rương là điểm nhấn vui của trang nên vẫn quay dù hệ điều hành tắt hiệu ứng;
-  // chỉ nhường khi người dùng tự bật "Giảm chuyển động" trong Cài đặt của app.
   const reducedMotion = useMemo(() => document.documentElement.dataset.motion === 'reduced', []);
-  const [spin, setSpin] = useState<SpinData | null>(() => (recipes.length > 0 ? buildSpin(recipes) : null));
+  const [quickFilter, setQuickFilter] = useState<CaseQuickFilter>('vn');
+
+  const filteredPool = useMemo(() => {
+    const safe = recipes.filter(
+      (r) =>
+        !excludedAllergens.some((a) => recipeHasAllergen(r, a as AllergenKey))
+    );
+    const byMode = safe.filter((r) => {
+      if (quickFilter === 'vn') return r.cuisineZone === 'vietnam' || r.countryCode === 'VN';
+      if (quickFilter === 'quick') return r.prepTimeMinutes + r.cookTimeMinutes <= 30;
+      if (quickFilter === 'budget') return estimateRecipeCostVnd(r) <= 50000;
+      if (quickFilter === 'pantry') return (pantryMatchMap?.get(r.id)?.pantryMatchedCount ?? 0) > 0;
+      return true;
+    });
+    return byMode.length > 0 ? byMode : safe.length > 0 ? safe : recipes;
+  }, [recipes, quickFilter, pantryMatchMap, excludedAllergens]);
+
+  const [spin, setSpin] = useState<SpinData | null>(() => (filteredPool.length > 0 ? buildSpin(filteredPool) : null));
   const [phase, setPhase] = useState<'idle' | 'spinning' | 'result'>('idle');
   const [muted, setMuted] = useState(() => isCaseMuted());
   const reelRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (phase !== 'spinning') {
+      setSpin(filteredPool.length > 0 ? buildSpin(filteredPool) : null);
+      setPhase('idle');
+    }
+  }, [quickFilter]);
 
   useModalA11y(true, onClose);
 
@@ -214,10 +246,16 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
   const winnerTitle = spin ? (isEn && spin.winner.titleEn ? spin.winner.titleEn : spin.winner.title) : '';
 
   const handleRespin = () => {
-    if (!recipes.length) return;
-    setSpin(buildSpin(recipes));
+    if (!filteredPool.length) return;
+    setSpin(buildSpin(filteredPool));
     setPhase('spinning');
     playCaseTick();
+  };
+
+  const handleInstantReveal = () => {
+    if (!spin) return;
+    setPhase('result');
+    playCaseReveal();
   };
 
   const handleToggleMute = () => {
@@ -286,12 +324,44 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
       </button>
 
       <div className="relative z-10 my-auto w-full max-w-4xl">
+        {/* Quick pre-spin filters */}
+        <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
+          {([
+            { id: 'vn', vi: 'Món Việt', en: 'Vietnamese' },
+            { id: 'quick', vi: 'Nhanh <= 30p', en: 'Quick <= 30m' },
+            { id: 'budget', vi: 'Dưới 50k', en: 'Under 50k' },
+            { id: 'pantry', vi: 'Từ Tủ Lạnh', en: 'From Fridge' },
+            { id: 'all', vi: 'Tất cả món', en: 'All dishes' },
+          ] as const).map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setQuickFilter(pill.id)}
+              className={`h-8 px-3 rounded-full border text-xs font-medium transition-colors ${
+                quickFilter === pill.id
+                  ? 'border-amber-400 bg-amber-500 text-stone-950 font-semibold'
+                  : 'border-white/15 bg-white/5 text-stone-300 hover:bg-white/10'
+              }`}
+            >
+              {isEn ? pill.en : pill.vi}
+            </button>
+          ))}
+          {phase === 'spinning' && (
+            <button
+              type="button"
+              onClick={handleInstantReveal}
+              className="h-8 px-3 rounded-full border border-emerald-400/40 bg-emerald-500/20 text-emerald-200 text-xs font-semibold hover:bg-emerald-500/30 transition-colors"
+            >
+              {isEn ? 'Skip spin' : 'Hiện ngay'}
+            </button>
+          )}
+        </div>
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-amber-300">
-            <Sparkles className="h-3.5 w-3.5" />
+            <Dices className="h-3.5 w-3.5" />
             {isEn ? 'Lucky Dish Case' : 'Rương Món Ngon'}
           </span>
-          <h2 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-3xl">
+          <h2 className="mt-2 text-2xl font-heading font-semibold tracking-tight text-white sm:text-3xl">
             {isEn ? 'What to Cook Today?' : 'Hôm Nay Ăn Gì?'}
           </h2>
           <p className="mt-1 text-xs text-stone-300 sm:text-sm">
@@ -352,7 +422,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                   return (
                     <div
                       key={`${dish.id}-${index}`}
-                      className={`flex h-[172px] w-[132px] shrink-0 flex-col rounded-xl border bg-stone-800/90 p-2 transition-all duration-300 ${
+                      className={`flex h-[172px] w-[132px] shrink-0 flex-col rounded-xl border bg-stone-800/90 p-2 transition-[color,background-color,border-color,box-shadow,transform] duration-300 ${
                         isWinner
                           ? 'scale-[1.06] border-amber-300 bg-stone-800 shadow-[0_0_34px_rgba(251,191,36,0.55)] ring-2 ring-amber-300/80'
                           : 'border-white/10'
@@ -424,7 +494,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                     >
                       {isEn ? CATEGORY_META[spin.winner.category].en : CATEGORY_META[spin.winner.category].vi}
                     </span>
-                    <h3 className="mt-1.5 line-clamp-2 text-lg font-black leading-snug text-white sm:text-2xl">
+                    <h3 className="mt-1.5 line-clamp-2 text-lg font-heading font-semibold leading-snug text-white sm:text-2xl">
                       {winnerTitle}
                     </h3>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-300">
@@ -463,11 +533,16 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={handleDailyMenu}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-stone-100 transition-colors hover:bg-white/15"
+                    onClick={() => {
+                      if (onAssignToTodayMenu && spin) {
+                        onAssignToTodayMenu(spin.winner);
+                      }
+                      handleDailyMenu();
+                    }}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25"
                   >
                     <UtensilsCrossed className="h-4 w-4" />
-                    {isEn ? "Today's meal plan" : 'Vào mâm cơm hôm nay'}
+                    {isEn ? 'Assign to today menu' : 'Gắn vào mâm cơm hôm nay'}
                   </button>
                   <button
                     type="button"

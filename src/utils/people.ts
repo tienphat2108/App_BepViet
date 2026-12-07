@@ -1,5 +1,6 @@
 import { LeaderboardUser, PublicPerson, Recipe, SystemUserAccount, User } from '../types';
-import { defaultAvatarDataUrl } from './avatar';
+import { defaultAvatarDataUrl, SYSTEM_LOGO_AVATAR } from './avatar';
+import { isAdminRole } from './roles';
 
 export const emailKey = (email: string): string => `email:${email.trim().toLowerCase()}`;
 export const nameKey = (name: string): string => `name:${name.trim().toLowerCase()}`;
@@ -60,7 +61,7 @@ export function buildPeopleDirectory(
     const person: PublicPerson = {
       key: emailKey(account.email),
       name: account.name,
-      avatar: account.avatar || defaultAvatarDataUrl(account.name),
+      avatar: isAdminRole(account.role) ? SYSTEM_LOGO_AVATAR : account.avatar || defaultAvatarDataUrl(account.name),
       joinedLabel: account.joinedDate,
       role: account.role,
       xp: account.xpPoints,
@@ -72,7 +73,7 @@ export function buildPeopleDirectory(
   const self: PublicPerson = {
     key: userKey(user),
     name: user.name,
-    avatar: user.avatar || defaultAvatarDataUrl(user.name),
+    avatar: isAdminRole(user.role) ? SYSTEM_LOGO_AVATAR : user.avatar || defaultAvatarDataUrl(user.name),
     xp: user.xpPoints,
     streakDays: user.streakDays,
     dishesCooked: user.dishesCookedCount,

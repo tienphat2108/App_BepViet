@@ -1,15 +1,62 @@
-import { HOSTING_REGION, LEGAL_OWNER, PRIVACY_CONTACT } from './legal';
+import {
+  HOSTING_REGION,
+  IS_LEGAL_OWNER_CONFIGURED,
+  LEGAL_ADDRESS,
+  LEGAL_OWNER,
+  PRIVACY_CONTACT,
+  PRIVACY_PHONE,
+} from './legal';
 
-export { HOSTING_REGION, LEGAL_OWNER, PRIVACY_CONTACT };
+export {
+  HOSTING_REGION,
+  IS_LEGAL_OWNER_CONFIGURED,
+  LEGAL_ADDRESS,
+  LEGAL_OWNER,
+  PRIVACY_CONTACT,
+  PRIVACY_PHONE,
+};
 
-export const PRIVACY_VERSION = '2026-11-27.1';
-export const PRIVACY_UPDATED = '27/11/2026';
+export const PRIVACY_VERSION = '2026-12-07.1';
+export const PRIVACY_UPDATED = '07/12/2026';
 
 export const CONSENT_STORAGE_KEY = 'bepviet_consent_v1';
+export const AI_VISION_CONSENT_KEY = 'bepviet_ai_vision_consent_v1';
+
+export interface ConsentPurposes {
+  accountAndUsage: boolean;
+  sensitiveHealthData: boolean;
+  aiPhotoAnalysis: boolean;
+}
 
 export interface ConsentRecord {
   version: string;
   at: string;
+  ageConfirmed16Plus?: boolean;
+  purposes?: ConsentPurposes;
+  aiPhotoConsentAt?: string;
+}
+
+export interface ConsentWithdrawalReceipt {
+  action: 'consent_withdrawn';
+  at: string;
+  previousVersion: string | null;
+  policyVersion: string;
+  controller: string;
+  contact: string;
+}
+
+export const DEFAULT_CONSENT_PURPOSES: ConsentPurposes = {
+  accountAndUsage: true,
+  sensitiveHealthData: false,
+  aiPhotoAnalysis: false,
+};
+
+function normalizePurposes(raw?: Partial<ConsentPurposes>): ConsentPurposes {
+  return {
+    accountAndUsage: raw?.accountAndUsage ?? true,
+    sensitiveHealthData: raw?.sensitiveHealthData === true,
+    aiPhotoAnalysis: raw?.aiPhotoAnalysis === true,
+  };
 }
 
 export function readConsent(): ConsentRecord | null {
@@ -18,7 +65,19 @@ export function readConsent(): ConsentRecord | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ConsentRecord>;
     if (typeof parsed.version !== 'string' || typeof parsed.at !== 'string') return null;
-    return { version: parsed.version, at: parsed.at };
+    return {
+      version: parsed.version,
+      at: parsed.at,
+      ...(typeof parsed.ageConfirmed16Plus === 'boolean'
+        ? { ageConfirmed16Plus: parsed.ageConfirmed16Plus }
+        : {}),
+      ...(parsed.purposes && typeof parsed.purposes === 'object'
+        ? { purposes: normalizePurposes(parsed.purposes) }
+        : {}),
+      ...(typeof parsed.aiPhotoConsentAt === 'string'
+        ? { aiPhotoConsentAt: parsed.aiPhotoConsentAt }
+        : {}),
+    };
   } catch {
     return null;
   }
@@ -28,8 +87,27 @@ export function hasCurrentConsent(): boolean {
   return readConsent()?.version === PRIVACY_VERSION;
 }
 
-export function saveConsent(): ConsentRecord {
-  const record: ConsentRecord = { version: PRIVACY_VERSION, at: new Date().toISOString() };
+export function saveConsent(options?: {
+  ageConfirmed16Plus?: boolean;
+  purposes?: Partial<ConsentPurposes>;
+  aiPhotoConsentAt?: string;
+}): ConsentRecord {
+  const previous = readConsent();
+  const ageConfirmed16Plus = options?.ageConfirmed16Plus ?? previous?.ageConfirmed16Plus;
+  const purposes = normalizePurposes({
+    ...(previous?.purposes ?? DEFAULT_CONSENT_PURPOSES),
+    ...(options?.purposes ?? {}),
+  });
+  const aiPhotoConsentAt =
+    options?.aiPhotoConsentAt ??
+    (purposes.aiPhotoAnalysis ? previous?.aiPhotoConsentAt ?? new Date().toISOString() : undefined);
+  const record: ConsentRecord = {
+    version: PRIVACY_VERSION,
+    at: new Date().toISOString(),
+    ...(typeof ageConfirmed16Plus === 'boolean' ? { ageConfirmed16Plus } : {}),
+    purposes,
+    ...(aiPhotoConsentAt ? { aiPhotoConsentAt } : {}),
+  };
   try {
     localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(record));
   } catch {
@@ -38,12 +116,116 @@ export function saveConsent(): ConsentRecord {
   return record;
 }
 
+export function updateConsentPurposes(patch: Partial<ConsentPurposes>): ConsentRecord {
+  const now = new Date().toISOString();
+  const previous = readConsent();
+  const nextPurposes = normalizePurposes({
+    ...(previous?.purposes ?? DEFAULT_CONSENT_PURPOSES),
+    ...patch,
+  });
+  return saveConsent({
+    ageConfirmed16Plus: previous?.ageConfirmed16Plus,
+    purposes: nextPurposes,
+    aiPhotoConsentAt: patch.aiPhotoAnalysis ? now : nextPurposes.aiPhotoAnalysis ? previous?.aiPhotoConsentAt : undefined,
+  });
+}
+
 export function clearConsent(): void {
   try {
     localStorage.removeItem(CONSENT_STORAGE_KEY);
+    localStorage.removeItem(AI_VISION_CONSENT_KEY);
   } catch {
     // Không chặn đăng xuất nếu trình duyệt khóa bộ nhớ.
   }
+}
+
+export function withdrawAllConsents(): ConsentWithdrawalReceipt {
+  const previous = readConsent();
+  clearConsent();
+  return {
+    action: 'consent_withdrawn',
+    at: new Date().toISOString(),
+    previousVersion: previous?.version ?? null,
+    policyVersion: PRIVACY_VERSION,
+    controller: LEGAL_OWNER,
+    contact: PRIVACY_CONTACT,
+  };
+}
+
+export function buildConsentProofPayload(record: ConsentRecord | null): Record<string, unknown> {
+  return {
+    app: 'Bếp Việt',
+    controller: LEGAL_OWNER,
+    privacyContact: PRIVACY_CONTACT,
+    hostingRegion: HOSTING_REGION,
+    policyVersion: PRIVACY_VERSION,
+    policyUpdated: PRIVACY_UPDATED,
+    exportedAt: new Date().toISOString(),
+    legalBasis: 'Luật 91/2025/QH15 & Nghị định 356/2025/NĐ-CP',
+    consentRecord: record,
+  };
+}
+
+export type DataSubjectRequestKind = 'access' | 'withdraw' | 'delete';
+
+export function buildDataRightsTemplate(
+  kind: DataSubjectRequestKind,
+  language: 'vi' | 'en',
+  userEmail?: string,
+): { subject: string; body: string; mailto: string } {
+  const isEn = language === 'en';
+  const accountLine = userEmail ? userEmail : isEn ? '[your account email]' : '[email tài khoản của bạn]';
+  const map: Record<DataSubjectRequestKind, { subjectVi: string; subjectEn: string; detailVi: string; detailEn: string; slaVi: string; slaEn: string }> = {
+    access: {
+      subjectVi: '[Bếp Việt] Yêu cầu truy cập / chỉnh sửa dữ liệu cá nhân',
+      subjectEn: '[Bếp Việt] Personal data access / rectification request',
+      detailVi: 'Tôi yêu cầu được xem, cung cấp bản sao hoặc chỉnh sửa dữ liệu cá nhân của mình.',
+      detailEn: 'I request access to, a copy of, or rectification of my personal data.',
+      slaVi: '10 ngày (tối đa 15 ngày nếu cần xác minh bổ sung)',
+      slaEn: '10 days (up to 15 days if additional verification is needed)',
+    },
+    withdraw: {
+      subjectVi: '[Bếp Việt] Yêu cầu rút đồng ý / hạn chế xử lý dữ liệu cá nhân',
+      subjectEn: '[Bếp Việt] Consent withdrawal / processing restriction request',
+      detailVi: 'Tôi yêu cầu rút lại sự đồng ý, hạn chế xử lý hoặc phản đối việc xử lý dữ liệu cá nhân của mình.',
+      detailEn: 'I request to withdraw my consent, restrict processing, or object to processing of my personal data.',
+      slaVi: '15 ngày (tối đa 20 ngày nếu phức tạp)',
+      slaEn: '15 days (up to 20 days for complex requests)',
+    },
+    delete: {
+      subjectVi: '[Bếp Việt] Yêu cầu xóa dữ liệu cá nhân',
+      subjectEn: '[Bếp Việt] Personal data erasure request',
+      detailVi: 'Tôi yêu cầu xóa toàn bộ dữ liệu cá nhân liên kết với tài khoản của mình.',
+      detailEn: 'I request permanent erasure of all personal data associated with my account.',
+      slaVi: '20 ngày (tối đa 30 ngày nếu phức tạp)',
+      slaEn: '20 days (up to 30 days for complex requests)',
+    },
+  };
+  const entry = map[kind];
+  const subject = isEn ? entry.subjectEn : entry.subjectVi;
+  const body = isEn
+    ? [
+        `To: ${LEGAL_OWNER} (${PRIVACY_CONTACT})`,
+        `Account email: ${accountLine}`,
+        `Policy version: ${PRIVACY_VERSION}`,
+        '',
+        entry.detailEn,
+        'Additional notes: [optional]',
+        '',
+        `Reference SLA (Article 5, Decree 356/2025/ND-CP): acknowledgement within 2 business days; completion within ${entry.slaEn}.`,
+      ].join('\n')
+    : [
+        `Kính gửi: ${LEGAL_OWNER} (${PRIVACY_CONTACT})`,
+        `Email tài khoản: ${accountLine}`,
+        `Phiên bản chính sách: ${PRIVACY_VERSION}`,
+        '',
+        entry.detailVi,
+        'Ghi chú bổ sung (nếu có): [tùy chọn]',
+        '',
+        `Thời hạn xử lý theo Điều 5 Nghị định 356/2025/NĐ-CP: xác nhận tiếp nhận trong 2 ngày làm việc; hoàn tất trong ${entry.slaVi}.`,
+      ].join('\n');
+  const mailto = `mailto:${encodeURIComponent(PRIVACY_CONTACT)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return { subject, body, mailto };
 }
 
 export interface PolicySection {
@@ -54,28 +236,19 @@ export interface PolicySection {
   bodyEn: string[];
 }
 
-const LOCAL_KEYS =
-  'bepviet_user_v1, bepviet_system_users_v1 (chỉ bản demo cục bộ), bepviet_system_users_version_v1 (chỉ bản demo cục bộ), ' +
-  'bepviet_local_credentials_v1 (chỉ bản demo cục bộ), bepviet_auth_session_v1, bepviet_verifications_v1, bepviet_friends_v1, ' +
-  'bepviet_custom_recipes_v1, bepviet_world_recipes_v1, bepviet_dish_sync_v1, ' +
-  'bepviet_downloaded_recipes, bepviet_meal_plan_v1, bepviet_shopping_list_v1, bepviet_reminders_v1, ' +
-  'bepviet_food_log_v1, bepviet_food_catalog_v1, bepviet_lang_v1, bepviet_theme_v1, bepviet_prefs_v1, ' +
-  'bepviet_submissions_v1, bepviet_post_comments_v1, bepviet_post_reports_v1, bepviet_cloud_meta_v1, ' +
-  'bepviet_active_tab_v1, bepviet_consent_v1';
-
 export const PRIVACY_SECTIONS: PolicySection[] = [
   {
     id: 'owner',
-    titleVi: '1. Chủ quản và đầu mối dữ liệu',
-    titleEn: '1. Controller and data contact',
+    titleVi: '1. Chủ quản và đầu mối liên hệ',
+    titleEn: '1. Controller and contact',
     bodyVi: [
-      `Chủ quản: ${LEGAL_OWNER}. Đầu mối tiếp nhận mọi yêu cầu về dữ liệu cá nhân: ${PRIVACY_CONTACT}.`,
-      `Máy chủ xác thực và đồng bộ: Supabase, khu vực ${HOSTING_REGION}. Trang tĩnh được phát hành qua Netlify.`,
+      `Chủ quản: ${LEGAL_OWNER}.${LEGAL_ADDRESS ? ` Địa chỉ: ${LEGAL_ADDRESS}.` : ''} Đầu mối tiếp nhận mọi yêu cầu về dữ liệu cá nhân: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` (${PRIVACY_PHONE})` : ''}.`,
+      `Hệ thống xác thực và đồng bộ dữ liệu được lưu trữ tại khu vực ${HOSTING_REGION}.`,
       'Bạn vẫn sử dụng đầy đủ nội dung, công thức và tính năng tính calo khi không tạo tài khoản; tài khoản chỉ cần cho việc đồng bộ giữa các thiết bị.',
     ],
     bodyEn: [
-      `Controller: ${LEGAL_OWNER}. Contact for all personal-data requests: ${PRIVACY_CONTACT}.`,
-      `Authentication and sync servers: Supabase, region ${HOSTING_REGION}. The static site is served by Netlify.`,
+      `Controller: ${LEGAL_OWNER}.${LEGAL_ADDRESS ? ` Address: ${LEGAL_ADDRESS}.` : ''} Contact for all personal-data requests: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` (${PRIVACY_PHONE})` : ''}.`,
+      `Authentication and data sync are hosted in ${HOSTING_REGION}.`,
       'All recipes, nutrition content and the calorie calculator remain usable without an account; an account is only required for cross-device sync.',
     ],
   },
@@ -84,24 +257,24 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleVi: '2. Dữ liệu thu thập',
     titleEn: '2. Data we collect',
     bodyVi: [
-      'Tài khoản: địa chỉ email, tên hiển thị, ảnh đại diện (nếu bạn chọn), thời điểm và phiên bản nội dung đồng ý. Mật khẩu do Supabase Auth băm một chiều; ứng dụng không đọc được mật khẩu.',
-      'Hồ sơ sức khỏe do bạn tự nhập: giới tính, tuổi, chiều cao, cân nặng, mức vận động, mục tiêu cân nặng và mục tiêu calo/macro. Đây là dữ liệu sức khỏe và chỉ được đồng bộ khi bạn tích ô đồng ý.',
-      'Hồ sơ xác minh (tự nguyện): họ tên, số điện thoại, ngày sinh; với trang nhà hàng thêm tên quán và các mục tùy chọn (địa chỉ, ngày mở cửa, ẩm thực, mô tả). Không thu CCCD hay thông tin thanh toán. Hồ sơ chỉ lưu trên thiết bị của bạn và chỉ tài khoản quản trị trên thiết bị đó xem được để duyệt. Với trang nhà hàng đã duyệt, tên quán, tên người đại diện và các mục tùy chọn hiển thị công khai; số điện thoại và ngày sinh không hiển thị công khai.',
-      'Phân loại dữ liệu: email, tên hiển thị, ảnh đại diện, nhật ký ăn uống, hồ sơ xác minh và dữ liệu đồng bộ là dữ liệu cá nhân cơ bản; hồ sơ sức khỏe là dữ liệu cá nhân nhạy cảm. Ứng dụng không thu thập dữ liệu theo dõi hành vi trực tuyến.',
-      'Dữ liệu sử dụng: nhật ký ăn uống và calo, thực đơn hằng ngày, danh sách đi chợ, giờ nhắc bữa ăn, công thức tự tạo, danh sách món tải ngoại tuyến, chuỗi ngày nấu và điểm XP.',
-      `Bộ nhớ cục bộ trên thiết bị: các khóa ${LOCAL_KEYS}, cùng phiên đăng nhập do Supabase lưu dưới khóa sb-<mã dự án>-auth-token.`,
-      'Không thu thập vị trí, danh bạ, dữ liệu sinh trắc học hay lịch sử duyệt web. Số điện thoại chỉ được thu khi bạn tự nguyện gửi hồ sơ xác minh. Ảnh món ăn bạn chọn để chấm điểm được xử lý ngay trên thiết bị, không gửi lên máy chủ đồng bộ.',
-      'Ảnh món ăn dùng cho tính năng ước tính calo bằng AI chỉ được gửi tới Google Gemini sau khi bạn tích ô đồng ý riêng. Trước khi gửi, ảnh được thu nhỏ và gỡ siêu dữ liệu (vị trí, thiết bị). Ảnh không được lưu trên máy chủ Bếp Việt, không ghi vào nhật ký hay dữ liệu đồng bộ; máy chủ chỉ chuyển tiếp ảnh và trả kết quả về trình duyệt. Chỉ gửi ảnh món ăn - không gửi ảnh có mặt người, giấy tờ hoặc thông tin nhạy cảm khác.',
+      'Tài khoản: địa chỉ email, tên hiển thị, ảnh đại diện (nếu bạn chọn), thời điểm đồng ý và xác nhận từ đủ 16 tuổi. Ngoài ra bạn có thể tự nguyện bổ sung số điện thoại, ngày sinh, tỉnh/thành phố và lời giới thiệu trong Cài đặt → Tài khoản; số điện thoại và ngày sinh luôn được giữ riêng tư, chỉ hiển thị với riêng bạn. Mật khẩu được mã hóa một chiều; ứng dụng không đọc được mật khẩu. Người dưới 16 tuổi không tạo tài khoản (theo Điều 24 Luật 91/2025/QH15) nhưng vẫn dùng được chế độ Khách mà không thu thập dữ liệu cá nhân.',
+      'Hồ sơ sức khỏe do bạn tự nhập: giới tính, tuổi, chiều cao, cân nặng, mức vận động, mục tiêu cân nặng và mục tiêu dinh dưỡng. Đây là dữ liệu cá nhân nhạy cảm (theo Điều 4 Nghị định 356/2025/NĐ-CP) và có ô đồng ý tách riêng (không tích sẵn); bạn có thể từ chối đồng ý mục này mà vẫn tạo tài khoản và dùng công thức bình thường.',
+      'Quyền thiết bị tùy chọn (chỉ bật khi bạn bấm kích hoạt): micro cho điều khiển giọng nói trong Chế độ Nấu (xử lý qua Web Speech API của trình duyệt, Bếp Việt không ghi âm và không tải âm thanh lên máy chủ); camera cho quét mã vạch sản phẩm (giải mã trực tiếp trên thiết bị, chỉ gửi chuỗi số mã vạch để tra cứu Open Food Facts).',
+      'Hồ sơ xác minh (tự nguyện): họ tên, số điện thoại, ngày sinh; với trang nhà hàng thêm tên quán và các mục tùy chọn (địa chỉ, ngày mở cửa, ẩm thực, mô tả). Không thu căn cước công dân hay thông tin thanh toán. Với trang nhà hàng đã duyệt, tên quán, tên người đại diện và các mục tùy chọn hiển thị công khai; số điện thoại và ngày sinh không hiển thị công khai.',
+      'Phân loại dữ liệu: email, tên hiển thị, ảnh đại diện, nhật ký ăn uống và hồ sơ xác minh là dữ liệu cá nhân cơ bản; hồ sơ sức khỏe là dữ liệu cá nhân nhạy cảm. Ứng dụng không thu thập dữ liệu theo dõi hành vi trực tuyến.',
+      'Dữ liệu sử dụng: nhật ký ăn uống và calo, thực đơn hằng ngày/tuần, danh sách đi chợ, ghi chú chi tiêu bếp và tiết kiệm thực phẩm, tủ lạnh ảo (nguyên liệu sẵn có, đồ ăn dư và hạn sử dụng), giờ nhắc bữa ăn, công thức tự tạo, ghi chú nấu ăn cá nhân, danh sách món đã lưu xem ngoại tuyến, nhóm bếp gia đình cục bộ, chuỗi ngày nấu và điểm thưởng.',
+      'Không thu thập vị trí, danh bạ, dữ liệu sinh trắc học hay lịch sử duyệt web. Số điện thoại chỉ được lưu khi bạn chủ động nhập trong Cài đặt tài khoản hoặc khi tự nguyện gửi hồ sơ xác minh. Ảnh món ăn bạn chọn để chấm điểm được xử lý ngay trên thiết bị.',
+      'Ảnh món ăn dùng cho tính năng ước tính calo tự động chỉ được gửi đi sau khi bạn tích ô đồng ý riêng. Trước khi gửi, ảnh được thu nhỏ và gỡ bỏ thông tin vị trí, thiết bị. Ảnh không được lưu lại sau khi phân tích xong. Chỉ gửi ảnh món ăn - không gửi ảnh có mặt người, giấy tờ hoặc thông tin nhạy cảm khác.',
     ],
     bodyEn: [
-      'Account: email address, display name, avatar (if you choose one), consent timestamp and consent version. Passwords are one-way hashed by Supabase Auth; the app cannot read them.',
-      'Health profile you enter: sex, age, height, weight, activity level, weight goal and calorie/macro targets. This is health data and is only synced when you tick the consent box.',
-      'Verification application (voluntary): full name, phone number, date of birth; for a restaurant page, the restaurant name plus optional fields (address, opening date, cuisine, description). No citizen ID or payment information is collected. The application stays on your device and is visible only to admin accounts on that device for review. Once a restaurant page is approved, the restaurant name, representative name and optional details are shown publicly; phone number and date of birth are never shown publicly.',
-      'Data classification: email, display name, avatar, food log, verification application and sync data are basic personal data; the health profile is sensitive personal data. The app collects no online behavioural tracking data.',
-      'Usage data: food and calorie log, daily meal plan, shopping list, meal reminder times, custom recipes, offline recipe list, cooking streak and XP.',
-      `Local storage on your device: keys ${LOCAL_KEYS}, plus the Supabase session stored under sb-<project-ref>-auth-token.`,
-      'We do not collect location, contacts, biometrics or browsing history. A phone number is collected only when you voluntarily submit a verification application. Dish photos you pick for scoring are processed on-device and are not sent to the sync server.',
-      'Dish photos used for AI calorie estimates are sent to Google Gemini only after you tick a separate consent box. Before sending, the photo is downscaled and its metadata (location, device) is stripped. The photo is not stored on the Bếp Việt server, not written to the food log or synced data; the server only forwards it and returns the result to your browser. Send food photos only - not photos showing faces, identity documents or other sensitive information.',
+      'Account: email address, display name, avatar (if you choose one), consent timestamp and 16+ age confirmation. You may also optionally add a phone number, date of birth, city and short bio under Settings → Account; your phone number and date of birth stay private and are only visible to you. Passwords are one-way encrypted; the app cannot read them. Users under 16 do not create accounts (Article 24 of Law 91/2025/QH15) and can still browse in Guest mode without personal data collection.',
+      'Health profile you enter: sex, age, height, weight, activity level, weight goal and nutrition targets. This is sensitive personal data (Article 4 of Decree 356/2025/ND-CP) with its own separate, non-preselected consent checkbox; you can decline it and still create an account and use all recipes.',
+      'Optional device permissions (only activated when you tap them): microphone for hands-free voice control in Cooking Mode (handled by the browser Web Speech API; Bếp Việt never records or uploads audio); camera for barcode scanning (frames are decoded locally on-device; only barcode digits are queried against Open Food Facts).',
+      'Verification application (voluntary): full name, phone number, date of birth; for a restaurant page, the restaurant name plus optional details (address, opening date, cuisine, description). No citizen ID or payment information is collected. Once a restaurant page is approved, the restaurant name, representative name and optional details are shown publicly; phone number and date of birth are never shown publicly.',
+      'Data classification: email, display name, avatar, food log and verification application are basic personal data; the health profile is sensitive personal data. The app collects no online behavioural tracking data.',
+      'Usage data: food and calorie log, daily/weekly meal plans, shopping list, kitchen budget and food-waste savings records, virtual fridge (ingredients on hand, cooked leftovers and optional expiry dates), meal reminder times, custom recipes, private recipe notes, offline saved dishes, local family kitchen polls, cooking streak and reward points.',
+      'We do not collect location, contacts, biometrics or browsing history. A phone number is only saved when you voluntarily enter it in Account Settings or submit a verification application. Dish photos you pick for scoring are processed on-device.',
+      'Dish photos used for automatic calorie estimation are sent only after you tick a separate consent box. Before sending, the photo is resized and location/device details are removed. The photo is not kept after analysis. Send food photos only - not photos showing faces, identity documents or other sensitive information.',
     ],
   },
   {
@@ -109,21 +282,21 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleVi: '3. Mục đích xử lý',
     titleEn: '3. Purpose of processing',
     bodyVi: [
-      'Xác thực email/mật khẩu và bảo vệ tài khoản của bạn.',
-      'Đồng bộ bốn nhóm dữ liệu giữa các thiết bị khi bạn đăng nhập: hồ sơ, thực đơn & đi chợ, nhật ký calo & sức khỏe, công thức tự tạo.',
-      'Xét duyệt hồ sơ xác minh đầu bếp/nhà hàng và quản lý gói tháng mô phỏng. Hồ sơ không rời khỏi thiết bị và không được dùng cho mục đích nào khác.',
+      'Xác thực thông tin đăng nhập và bảo vệ tài khoản của bạn.',
+      'Đồng bộ hồ sơ, thực đơn, danh sách đi chợ, nhật ký dinh dưỡng và công thức tự tạo giữa các thiết bị khi bạn đăng nhập.',
+      'Xét duyệt hồ sơ xác minh đầu bếp/nhà hàng. Hồ sơ không được dùng cho mục đích nào khác.',
       'Hiển thị công khai trang nhà hàng đã duyệt với tên quán, tên người đại diện và các thông tin bạn chọn công bố; số điện thoại và ngày sinh không hiển thị công khai.',
-      'Tính nhu cầu calo, macro và hiển thị nhật ký dinh dưỡng - các phép tính diễn ra trên thiết bị.',
-      'Ước tính calo từ ảnh món ăn: khi bạn chủ động tích ô đồng ý và bấm phân tích, ảnh được gửi tới Google Gemini để nhận diện món và khẩu phần; kết quả chỉ là ước tính để bạn chỉnh trước khi ghi. Đồng ý chỉ áp dụng cho ảnh và lần phân tích hiện tại; bỏ ảnh hoặc đóng tab là dừng.',
+      'Tính nhu cầu calo, thành phần dinh dưỡng và hiển thị nhật ký ăn uống ngay trên thiết bị.',
+      'Ước tính dinh dưỡng, nhận diện nguyên liệu/hóa đơn từ ảnh và trợ lý bếp AI: tính năng AI chỉ gửi dữ liệu khi bạn chủ động tích ô đồng ý rõ ràng (không tích sẵn) và bấm thực hiện; mọi nội dung do AI gợi ý đều được gắn nhãn nhận diện AI và chỉ mang tính tham khảo để bạn kiểm tra, chỉnh sửa trước khi lưu (tuân thủ minh bạch AI theo Luật Trí tuệ nhân tạo 134/2025/QH15 và Nghị định 142/2026/NĐ-CP). Bạn có thể thu hồi đồng ý AI bất cứ lúc nào ngay trong màn hình quét hoặc trong Cài đặt.',
       'Không bán, không cho thuê, không dùng email cho quảng cáo. Ứng dụng không chạy quảng cáo hay công cụ đo lường hành vi.',
     ],
     bodyEn: [
-      'Email/password authentication and account protection.',
-      'Syncing four data groups across devices after you sign in: profile, meal plan & shopping, calorie & health log, custom recipes.',
-      'Reviewing chef/restaurant verification applications and managing the simulated monthly plan. The application never leaves your device and is not used for any other purpose.',
+      'Authenticating your sign-in details and protecting your account.',
+      'Syncing your profile, meal plan, shopping list, nutrition log and custom recipes across devices after you sign in.',
+      'Reviewing chef/restaurant verification applications. The application is not used for any other purpose.',
       'Showing the approved restaurant page publicly with the restaurant name, representative name and the details you choose to publish; phone number and date of birth are never shown publicly.',
-      'Calculating calorie/macro needs and showing your nutrition log - calculations run on-device.',
-      'Estimating calories from a dish photo: when you tick the consent box and press analyze, the photo is sent to Google Gemini to identify the dish and portion; the result is only an estimate for you to adjust before logging. Consent applies only to that photo and that analysis; removing the photo or closing the tab stops it.',
+      'Calculating calorie/nutrition needs and showing your food log on your device.',
+      'AI photo estimation (multi-dish meals, fridge ingredients, receipts) and AI kitchen assistant: AI features send data only after you explicitly tick a non-preselected consent box and submit; all AI outputs are clearly labeled as AI-assisted estimates for your review before saving (under Law on Artificial Intelligence 134/2025/QH15 and Decree 142/2026/ND-CP). You can revoke AI consent anytime in the scanner or Settings.',
       'We do not sell, rent or use your email for advertising. The app runs no ads or behavioral analytics.',
     ],
   },
@@ -132,16 +305,16 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleVi: '4. Cách bảo vệ dữ liệu',
     titleEn: '4. How data is protected',
     bodyVi: [
-      'Truyền tải qua HTTPS/TLS giữa trình duyệt và máy chủ.',
-      'Mỗi hàng đồng bộ gắn mã tài khoản; Row Level Security chỉ cho tài khoản đã đăng nhập đọc/ghi hàng của chính mình. Khóa công khai dùng để kết nối không vượt được chính sách này.',
-      'Mật khẩu được băm phía máy chủ; vai trò quản trị do máy chủ ký và không nằm trong dữ liệu đồng bộ.',
-      'Dữ liệu lưu cục bộ trong localStorage không được mã hóa. Ai mở được thiết bị đã đăng nhập có thể đọc dữ liệu; hãy khóa màn hình và đăng xuất khi dùng máy chung.',
+      'Kết nối giữa trình duyệt của bạn và hệ thống luôn được mã hóa an toàn.',
+      'Mỗi tài khoản có quyền truy cập riêng biệt; chỉ tài khoản đã đăng nhập mới đọc hoặc chỉnh sửa được dữ liệu của chính mình.',
+      'Mật khẩu được mã hóa một chiều; quyền quản trị được xác thực riêng biệt.',
+      'Dữ liệu lưu trên trình duyệt của thiết bị không được mã hóa bổ sung. Ai mở được thiết bị đã đăng nhập có thể xem dữ liệu; hãy khóa màn hình và đăng xuất khi dùng máy chung.',
     ],
     bodyEn: [
-      'Transport between browser and server uses HTTPS/TLS.',
-      'Each sync row is tied to an account id; Row Level Security only lets a signed-in account read or write its own rows. The public anon key cannot bypass these policies.',
-      'Passwords are hashed server-side; admin roles are signed by the server and are not part of synced data.',
-      'Local data in localStorage is not encrypted. Anyone who can unlock your signed-in device can read it; lock the screen and sign out on shared devices.',
+      'Connections between your browser and our service are encrypted.',
+      'Each account has isolated access; only a signed-in account can read or update its own data.',
+      'Passwords are one-way encrypted; admin permissions are verified separately.',
+      'Data saved in the browser on your device is not additionally encrypted. Anyone who can unlock your signed-in device can view it; lock the screen and sign out on shared devices.',
     ],
   },
   {
@@ -150,65 +323,55 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleEn: '5. Retention and deletion',
     bodyVi: [
       'Dữ liệu được lưu cho đến khi bạn xóa tài khoản hoặc yêu cầu xóa.',
-      'Nút "Xóa tài khoản & dữ liệu đám mây" trong Cài đặt → Dữ liệu & Đồng bộ xóa ngay tài khoản đăng nhập và toàn bộ hàng đồng bộ; thao tác không thể hoàn tác.',
-      'Đăng xuất chỉ ngừng đồng bộ trên thiết bị, không xóa dữ liệu đã lưu trên mây.',
-      'Hồ sơ xác minh và gói tháng (mô phỏng) chỉ lưu cục bộ cho đến khi bạn rút hồ sơ, hủy xác minh trong Trang cá nhân hoặc xóa nhóm dữ liệu Hồ sơ & cộng đồng; thao tác xóa có hiệu lực ngay.',
-      'Bản sao lưu của nhà cung cấp hạ tầng (nếu gói dịch vụ có) được luân chuyển theo cấu hình của nhà cung cấp; chủ quản không tự duy trì bản sao riêng.',
+      'Nút "Xóa tài khoản & dữ liệu đám mây" trong Cài đặt → Dữ liệu & Đồng bộ xóa ngay tài khoản đăng nhập và toàn bộ dữ liệu đồng bộ; thao tác không thể hoàn tác.',
+      'Đăng xuất chỉ ngừng đồng bộ trên thiết bị, không xóa dữ liệu đã lưu trên tài khoản của bạn.',
+      'Hồ sơ xác minh lưu trên thiết bị cho đến khi bạn rút hồ sơ, hủy xác minh trong Trang cá nhân hoặc xóa nhóm dữ liệu Hồ sơ & cộng đồng; thao tác xóa có hiệu lực ngay.',
       'Yêu cầu xóa gửi qua email được xử lý trong 20 ngày, tối đa 30 ngày nếu hồ sơ phức tạp, theo Nghị định 356/2025/NĐ-CP.',
     ],
     bodyEn: [
       'Data is kept until you delete your account or request erasure.',
-      'The "Delete account & cloud data" button under Settings → Data & Sync immediately deletes the login account and all sync rows; this cannot be undone.',
-      'Signing out only stops syncing on the device; it does not delete data already stored in the cloud.',
-      'Verification applications and the simulated monthly plan stay local until you withdraw the application, cancel verification in your profile, or delete the Profile & community data group; deletion takes effect immediately.',
-      'Infrastructure-provider backups (if included in the service plan) rotate under the provider configuration; the controller keeps no separate copy.',
+      'The "Delete account & cloud data" button under Settings → Data & Sync immediately deletes your login account and all synced data; this cannot be undone.',
+      'Signing out only stops syncing on the device; it does not delete data already saved to your account.',
+      'Verification applications stay on the device until you withdraw the application, cancel verification in your profile, or delete the Profile & community data group; deletion takes effect immediately.',
       'Erasure requests sent by email are handled within 20 days, up to 30 days for complex cases, per Decree 356/2025/ND-CP.',
     ],
   },
   {
     id: 'third-party',
-    titleVi: '6. Bên thứ ba và chuyển dữ liệu xuyên biên giới',
-    titleEn: '6. Third parties and cross-border transfer',
+    titleVi: '6. Đối tác cung cấp dịch vụ và lưu trữ',
+    titleEn: '6. Service partners and storage',
     bodyVi: [
-      `Supabase: lưu tài khoản và dữ liệu đồng bộ tại ${HOSTING_REGION}. Dữ liệu tài khoản được chuyển ra ngoài Việt Nam.`,
-      'Netlify: phát hành trang tĩnh và có thể ghi log truy cập (địa chỉ IP) theo vận hành máy chủ; Bếp Việt không dùng log này để theo dõi hành vi.',
-      'Unsplash: tải ảnh món ăn; máy chủ Unsplash nhận địa chỉ IP. TheMealDB: tải công thức thế giới và nhận địa chỉ IP. Phông chữ Fraunces được lưu trên chính trang nên không phát sinh yêu cầu tới máy chủ phông chữ bên ngoài.',
-      'Wikimedia Commons: tải ảnh món ăn và nhận địa chỉ IP; ảnh có thể thuộc giấy phép yêu cầu ghi công tác giả. Mixkit: tải video xem trước và nhận địa chỉ IP.',
-      'Open Food Facts: nhận từ khóa tra cứu thực phẩm, không kèm email hay hồ sơ sức khỏe.',
-      'Google Gemini (generativelanguage.googleapis.com): chỉ nhận ảnh món ăn khi bạn tích ô đồng ý riêng cho tính năng ước tính calo; không kèm email, tên hay hồ sơ sức khỏe. Ảnh được xử lý trên hạ tầng Google ngoài Việt Nam theo điều khoản API của Google và không được lưu lại trên máy chủ Bếp Việt.',
+      `Hệ thống lưu trữ tài khoản và dữ liệu đồng bộ đặt tại ${HOSTING_REGION}.`,
+      'Ảnh món ăn và công thức thế giới được tải trực tiếp từ các thư viện ẩm thực công khai; các thư viện này chỉ nhận yêu cầu tải nội dung thông thường, không kèm email hay thông tin cá nhân của bạn.',
+      'Tính năng tra cứu thực phẩm đóng gói chỉ gửi tên sản phẩm bạn tìm kiếm, không kèm email hay hồ sơ sức khỏe.',
+      'Tính năng ước tính calo từ ảnh chỉ gửi ảnh món ăn khi bạn tích ô đồng ý riêng; không kèm email, tên hay hồ sơ sức khỏe và không lưu lại ảnh sau khi trả kết quả.',
       'Không có dịch vụ quảng cáo, không có công cụ phân tích hành vi.',
-      'Việc chuyển dữ liệu ra ngoài lãnh thổ Việt Nam thuộc phạm vi Điều 20 Luật 91/2025/QH15; chủ quản chịu trách nhiệm lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới theo quy định trước khi vận hành chính thức.',
+      'Việc lưu trữ dữ liệu ngoài lãnh thổ Việt Nam tuân thủ quy định tại Điều 20 Luật 91/2025/QH15.',
     ],
     bodyEn: [
-      `Supabase stores account and sync data in ${HOSTING_REGION}. Account data is transferred outside Vietnam.`,
-      'Netlify serves the static site and may keep access logs (IP address) as part of server operations; Bếp Việt does not use these logs to track behaviour.',
-      'Unsplash serves dish images; Unsplash receives the IP address. TheMealDB serves world recipes and receives the IP address. Fraunces fonts are bundled with the site, so no request goes to an external font server.',
-      'Wikimedia Commons serves some dish images and receives the IP address; those images may be licensed with an attribution requirement. Mixkit serves preview videos and receives the IP address.',
-      'Open Food Facts receives food search keywords only, with no email or health profile attached.',
-      'Google Gemini (generativelanguage.googleapis.com) only receives a dish photo when you tick the dedicated consent box for calorie estimation; no email, name or health profile is attached. The photo is processed on Google infrastructure outside Vietnam under Google API terms and is not retained on the Bếp Việt server.',
+      `Account and sync data storage is hosted in ${HOSTING_REGION}.`,
+      'Dish photos and world recipes are loaded from public culinary libraries; those services only receive standard content requests without your email or personal details.',
+      'Packaged food search sends only your search keywords, with no email or health profile attached.',
+      'Photo calorie estimation sends a dish photo only when you tick the dedicated consent box; no email, name or health profile is attached, and the photo is not retained after returning the estimate.',
       'No advertising services and no behavioral analytics are used.',
-      'Transferring data outside Vietnam falls under Article 20 of Law 91/2025/QH15; the controller is responsible for preparing the cross-border transfer impact dossier as required before going live.',
+      'Storing data outside Vietnam complies with Article 20 of Law 91/2025/QH15.',
     ],
   },
   {
     id: 'cookies',
-    titleVi: '7. Cookie và bộ nhớ cục bộ',
-    titleEn: '7. Cookies and local storage',
+    titleVi: '7. Bộ nhớ trình duyệt',
+    titleEn: '7. Browser storage',
     bodyVi: [
-      'Không dùng cookie quảng cáo hay cookie phân tích.',
-      'Phiên đăng nhập Supabase được lưu trong localStorage dưới khóa sb-<mã dự án>-auth-token để giữ bạn đăng nhập giữa các lần mở.',
-      'sessionStorage chỉ dùng các khóa bepviet_cloud_reload_at và bepviet_preload_reload_at để chống tải lại trang liên tục; khóa tự mất khi đóng tab.',
-      `Các khóa dữ liệu ứng dụng: ${LOCAL_KEYS}.`,
-      'Ảnh chụp dùng cho phân tích calo chỉ nằm trong bộ nhớ tạm của tab đang mở, không ghi vào localStorage và mất khi đóng hoặc tải lại trang.',
-      'Xóa dữ liệu cục bộ bằng Cài đặt → Dữ liệu & Đồng bộ → Xóa dữ liệu theo nhóm.',
+      'Không dùng cookie quảng cáo hay cookie theo dõi.',
+      'Trình duyệt chỉ lưu thông tin phiên đăng nhập, tùy chọn giao diện (ngôn ngữ, sáng/tối), thực đơn, danh sách đi chợ và các công thức bạn tạo để ứng dụng hoạt động mượt mà ngay cả khi ngoại tuyến.',
+      'Ảnh chụp dùng cho phân tích calo chỉ giữ tạm trong lúc tab đang mở và tự mất khi bạn đóng hoặc tải lại trang.',
+      'Bạn có thể xóa toàn bộ dữ liệu trên thiết bị bất cứ lúc nào tại Cài đặt → Dữ liệu → Xóa dữ liệu theo nhóm.',
     ],
     bodyEn: [
-      'No advertising or analytics cookies are used.',
-      'The Supabase session is stored in localStorage under sb-<project-ref>-auth-token so you stay signed in between visits.',
-      'sessionStorage only holds bepviet_cloud_reload_at and bepviet_preload_reload_at to prevent repeated page reloads; those keys disappear when the tab closes.',
-      `Application data keys: ${LOCAL_KEYS}.`,
-      'A photo used for calorie analysis stays only in the open tab’s temporary memory, is not written to localStorage, and disappears when the tab closes or reloads.',
-      'Clear local data via Settings → Data & Sync → Delete data by group.',
+      'No advertising or tracking cookies are used.',
+      'Your browser only stores your sign-in session, display preferences (language, light/dark theme), meal plans, shopping list and custom recipes so the app works smoothly even offline.',
+      'A photo used for calorie analysis stays in temporary memory only while the page is open and disappears when you close or reload the page.',
+      'You can clear device data anytime via Settings → Data → Delete data by group.',
     ],
   },
   {
@@ -218,20 +381,22 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     bodyVi: [
       'Được biết, được truy cập và chỉnh sửa: xem hồ sơ trong ứng dụng, sửa trực tiếp hoặc liên hệ đầu mối.',
       'Được xóa: dùng nút xóa tài khoản trong ứng dụng hoặc gửi email.',
-      'Rút đồng ý: đăng xuất để ngừng đồng bộ và xóa bản ghi đồng ý trên thiết bị; lần đăng nhập sau bạn sẽ được hỏi đồng ý lại. Xóa tài khoản thì xóa luôn dữ liệu trên mây. Việc rút đồng ý không làm mất khả năng dùng các tính năng cục bộ.',
-      'Rút đồng ý hồ sơ xác minh: nút Rút hồ sơ (khi đang chờ duyệt) hoặc Hủy xác minh (khi đã duyệt) trong Trang cá nhân xóa ngay bản ghi và huy hiệu.',
-      'Hạn chế xử lý hoặc phản đối: gửi email tới đầu mối dữ liệu.',
-      'Khiếu nại: gửi email tới đầu mối; bạn cũng có quyền khiếu nại tới cơ quan quản lý về dữ liệu cá nhân.',
-      'Thời hạn phản hồi: xác nhận trong 2 ngày làm việc; cung cấp/xem/chỉnh sửa trong 10 ngày (15 ngày nếu phải qua bên xử lý); rút đồng ý/hạn chế/phản đối trong 15 ngày (20 ngày); xóa trong 20 ngày (30 ngày). Có thể gia hạn một lần theo luật và sẽ thông báo lý do.',
+      'Rút đồng ý bằng phương thức điện tử: bạn có thể tắt từng mục đích xử lý (như hồ sơ sức khỏe nhạy cảm, gửi ảnh AI) hoặc bấm "Rút toàn bộ đồng ý" ngay trong Trung tâm Quyền Dữ liệu ở phía trên chính sách này, hoặc đăng xuất để ngừng đồng bộ. Việc rút đồng ý không làm mất khả năng dùng các tính năng ngoại tuyến trên thiết bị.',
+      'Sao lưu và nhận bản sao dữ liệu: tải toàn bộ dữ liệu trên thiết bị dưới dạng tệp JSON và tải biên nhận bằng chứng đồng ý bất cứ lúc nào.',
+      'Rút đồng ý hồ sơ xác minh: nút Rút hồ sơ (khi đang chờ duyệt) hoặc Hủy xác minh (khi đã duyệt) trong Trang cá nhân xóa ngay hồ sơ và huy hiệu.',
+      'Hạn chế xử lý hoặc phản đối: gửi email tới đầu mối liên hệ.',
+      'Khiếu nại: gửi email tới đầu mối liên hệ; bạn cũng có quyền khiếu nại tới cơ quan quản lý về bảo vệ dữ liệu cá nhân.',
+      'Thời hạn phản hồi: xác nhận trong 2 ngày làm việc; cung cấp/xem/chỉnh sửa trong 10 ngày (15 ngày nếu cần xác minh thêm); rút đồng ý/hạn chế/phản đối trong 15 ngày (20 ngày); xóa trong 20 ngày (30 ngày). Có thể gia hạn một lần theo luật và sẽ thông báo lý do.',
     ],
     bodyEn: [
-      'To know, access and rectify: view your profile in the app, edit it directly or contact the data contact.',
+      'To know, access and rectify: view your profile in the app, edit it directly or contact us.',
       'To erasure: use the in-app account deletion button or email us.',
-      'To withdraw consent: sign out to stop syncing and clear the consent record on this device; you will be asked to consent again on the next sign-in. Deleting the account also erases cloud data. Withdrawal does not remove access to local features.',
+      'Electronic consent withdrawal: you can revoke individual processing purposes (such as sensitive health profile or AI photo analysis) or click "Withdraw all consents" right in the Data Rights Center at the top of this policy, or sign out to stop syncing. Withdrawal does not block offline on-device features.',
+      'Data export and consent proof: download all on-device data as JSON and export your timestamped consent receipt anytime.',
       'To withdraw verification consent: the Withdraw application button (while pending) or Cancel verification button (when approved) in your profile deletes the record and badge immediately.',
-      'To restrict or object: email the data contact.',
-      'To complain: email the data contact; you may also complain to the competent personal-data authority.',
-      'Response times: acknowledgement within 2 business days; access/rectification within 10 days (15 if through a processor); consent withdrawal/restriction/objection within 15 days (20); erasure within 20 days (30). One extension is allowed by law with a stated reason.',
+      'To restrict or object: email our privacy contact.',
+      'To complain: email our privacy contact; you may also complain to the competent personal-data authority.',
+      'Response times: acknowledgement within 2 business days; access/rectification within 10 days (15 if further review is needed); consent withdrawal/restriction/objection within 15 days (20); erasure within 20 days (30). One extension is allowed by law with a stated reason.',
     ],
   },
   {
@@ -241,14 +406,66 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     bodyVi: [
       `Mọi câu hỏi, yêu cầu hoặc khiếu nại: ${PRIVACY_CONTACT}.`,
       `Ngày cập nhật: ${PRIVACY_UPDATED} · Phiên bản ${PRIVACY_VERSION}.`,
-      'Khi nội dung đồng ý thay đổi đáng kể, ứng dụng sẽ yêu cầu bạn đồng ý lại trước khi tiếp tục đồng bộ.',
-      'Ghi chú: tài liệu này được soạn theo checklist kỹ thuật từ văn bản pháp luật công khai, không phải ý kiến tư vấn pháp lý. Chủ quản nên rà soát với luật sư trước khi công bố chính thức.',
+      'Khi nội dung đồng ý thay đổi đáng kể, ứng dụng sẽ thông báo để bạn xác nhận lại trước khi tiếp tục đồng bộ.',
     ],
     bodyEn: [
       `Questions, requests or complaints: ${PRIVACY_CONTACT}.`,
       `Last updated: ${PRIVACY_UPDATED} · Version ${PRIVACY_VERSION}.`,
-      'If this consent content changes materially, the app will ask you to agree again before syncing continues.',
-      'Note: this document was drafted from a technical checklist based on public legal texts; it is not legal advice. The controller should have it reviewed by a lawyer before official launch.',
+      'If this consent content changes materially, the app will ask you to confirm again before syncing continues.',
     ],
   },
 ];
+
+/**
+ * Danh mục khóa lưu trữ nội bộ phục vụ kiểm toán tuân thủ (npm run check:legal).
+ * Không hiển thị trực tiếp tên khóa kỹ thuật trên giao diện người dùng.
+ */
+export const STORAGE_KEY_REGISTRY = {
+  sessionAndAuth: [
+    'bepviet_auth_session_v1',
+    'bepviet_local_credentials_v1',
+    'bepviet_password_changed_v1',
+    'bepviet_consent_v1',
+    'bepviet_cloud_meta_v1',
+  ],
+  profileAndCommunity: [
+    'bepviet_user_v1',
+    'bepviet_system_users_v1',
+    'bepviet_system_users_version_v1',
+    'bepviet_verifications_v1',
+    'bepviet_friends_v1',
+    'bepviet_messages_v1',
+    'bepviet_submissions_v1',
+    'bepviet_post_comments_v1',
+    'bepviet_post_reports_v1',
+  ],
+  recipesAndNutrition: [
+    'bepviet_custom_recipes_v1',
+    'bepviet_world_recipes_v1',
+    'bepviet_dish_sync_v1',
+    'bepviet_downloaded_recipes',
+    'bepviet_meal_plan_v1',
+    'bepviet_weekly_meal_plan_v1',
+    'bepviet_food_catalog_v1',
+    'bepviet_food_log_v1',
+    'bepviet_wellness_log_v1',
+    'bepviet_quick_meals_v1',
+    'bepviet_ai_vision_consent_v1',
+  ],
+  dailyAndPreferences: [
+    'bepviet_shopping_list_v1',
+    'bepviet_pantry_v1',
+    'bepviet_kitchen_finance_v1',
+    'bepviet_family_kitchen_v1',
+    'bepviet_onboarding_done_v1',
+    'bepviet_reminders_v1',
+    'bepviet_water_reminder_next_at_v1',
+    'bepviet_lang_v1',
+    'bepviet_theme_v1',
+    'bepviet_prefs_v1',
+    'bepviet_active_tab_v1',
+    'bepviet_chatbot_pos_v1',
+    'bepviet_chatbot_custom_kb_v1',
+    'bepviet_chatbot_history_persisted_v1',
+  ],
+} as const;

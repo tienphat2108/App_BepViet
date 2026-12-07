@@ -1,0 +1,633 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ChefHat,
+  Globe,
+  ImagePlus,
+  Lock,
+  MapPin,
+  Megaphone,
+  Palette,
+  Smile,
+  UtensilsCrossed,
+  X,
+} from 'lucide-react';
+import type { Language, User } from '../types';
+import { useModalA11y } from '../hooks/useModalA11y';
+import { isAdminRole } from '../utils/roles';
+import {
+  ADMIN_ANNOUNCEMENT_TOPICS,
+  CULINARY_BG_STYLES,
+  CULINARY_EMOJIS,
+  CULINARY_FEELINGS,
+  CULINARY_TOPICS,
+  getCulinaryBgPreset,
+} from '../utils/communityPosts';
+import { UserAvatar } from './UserAvatar';
+
+export interface CommunityPostDraftPayload {
+  title?: string;
+  content: string;
+  image?: string;
+  feeling?: string;
+  location?: string;
+  topic?: string;
+  bgStyle?: string;
+  isPrivate?: boolean;
+}
+
+export type ComposerInitialPanel = 'none' | 'photo' | 'feeling' | 'location' | 'topic' | 'card-style';
+
+interface CreateCommunityPostModalProps {
+  user: User;
+  language: Language;
+  initialPanel?: ComposerInitialPanel;
+  onClose: () => void;
+  onSubmit: (payload: CommunityPostDraftPayload) => boolean;
+  onSwitchToCreateRecipe?: () => void;
+}
+
+type ActiveTray = 'none' | 'feeling' | 'location' | 'card-style' | 'emoji';
+
+async function readPostPhotoDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('not-image'));
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error('too-large'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read-failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('decode-failed'));
+      img.onload = () => {
+        const maxSide = 1080;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const QUICK_LOCATIONS = [
+  'Bếp nhà mình',
+  'TP. Hồ Chí Minh',
+  'Hà Nội',
+  'Đà Nẵng',
+  'Huế',
+  'Cần Thơ',
+];
+
+/**
+ * Hộp thoại soạn bài viết / thông báo chuẩn thẩm mỹ tạp chí ẩm thực Bếp Việt:
+ * giấy kem ấm / espresso trầm, tiêu đề serif Fraunces làm điểm nhấn chính,
+ * không lồng khung dư thừa, thanh công cụ tinh gọn đồng nhất nét vẽ.
+ */
+export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> = ({
+  user,
+  language,
+  initialPanel = 'none',
+  onClose,
+  onSubmit,
+  onSwitchToCreateRecipe,
+}) => {
+  const isEn = language === 'en';
+  const isAdmin = isAdminRole(user.role);
+
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [image, setImage] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [feeling, setFeeling] = useState('');
+  const [location, setLocation] = useState('');
+  const [topic, setTopic] = useState(isAdmin ? (isEn ? 'New update' : 'Cập nhật mới') : '');
+  const [bgStyle, setBgStyle] = useState('');
+  const [activeTray, setActiveTray] = useState<ActiveTray>(() => {
+    if (initialPanel === 'feeling') return 'feeling';
+    if (initialPanel === 'location') return 'location';
+    if (initialPanel === 'card-style') return 'card-style';
+    return 'none';
+  });
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useModalA11y(true, onClose);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (initialPanel === 'photo') {
+        fileInputRef.current?.click();
+      } else {
+        textareaRef.current?.focus();
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [initialPanel]);
+
+  const activeBg = !image && content.length <= 220 ? getCulinaryBgPreset(bgStyle) : undefined;
+  const topicOptions = isAdmin ? ADMIN_ANNOUNCEMENT_TOPICS : CULINARY_TOPICS;
+  const canPublish = Boolean(content.trim() || image);
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoError('');
+    try {
+      const dataUrl = await readPostPhotoDataUrl(file);
+      setImage(dataUrl);
+      setBgStyle('');
+      setActiveTray('none');
+    } catch {
+      setPhotoError(
+        isEn
+          ? 'Could not load image. Please select an image under 8 MB.'
+          : 'Không thể đọc ảnh này. Vui lòng chọn ảnh dưới 8 MB.'
+      );
+    }
+  };
+
+  const insertEmoji = (emoji: string) => {
+    setContent((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${emoji}`);
+    textareaRef.current?.focus();
+  };
+
+  const toggleTray = (tray: ActiveTray) => {
+    setActiveTray((prev) => (prev === tray ? 'none' : tray));
+  };
+
+  const handlePublish = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canPublish) return;
+    const ok = onSubmit({
+      title: !activeBg && title.trim() ? title.trim() : undefined,
+      content: content.trim() || (image ? (isEn ? 'Shared a culinary moment' : 'Chia sẻ khoảnh khắc bếp núc') : ''),
+      image: image || undefined,
+      feeling: feeling || undefined,
+      location: location.trim() || undefined,
+      topic: topic || undefined,
+      bgStyle: activeBg?.id || undefined,
+      isPrivate: isAdmin ? false : isPrivate,
+    });
+    if (ok) onClose();
+  };
+
+  const toolBtnClass = (active: boolean) =>
+    `inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-medium transition-colors ${
+      active
+        ? 'bg-amber-100/90 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200'
+        : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800/90 hover:text-stone-900 dark:hover:text-stone-100'
+    }`;
+
+  return (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[60] bg-stone-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 animate-in fade-in duration-150"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isAdmin ? (isEn ? 'Compose announcement' : 'Soạn thông báo') : isEn ? 'Compose post' : 'Soạn bài viết'}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-[640px] max-h-[92dvh] bg-[#FAF7F2] dark:bg-[#1B1815] rounded-t-[26px] sm:rounded-[26px] border border-stone-200/90 dark:border-stone-800 shadow-[0_28px_70px_-16px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+      >
+        {/* Minimal Editorial Top Strip: Identity + Visibility + Close */}
+        <div className="px-6 pt-5 pb-3.5 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <UserAvatar
+              name={user.name}
+              avatar={user.avatar}
+              seed={user.avatarSeed || user.id}
+              isAdmin={isAdmin}
+              className="w-9 h-9 rounded-xl shrink-0 ring-1 ring-stone-900/10 dark:ring-white/10"
+            />
+            <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
+              <span className="text-sm font-semibold text-stone-900 dark:text-stone-100 leading-none truncate">
+                {user.name}
+              </span>
+              {isAdmin ? (
+                <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-rose-100/80 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[11px] font-semibold leading-none">
+                  <Megaphone className="w-3 h-3 shrink-0" strokeWidth={1.85} />
+                  <span>{isEn ? 'Announcement' : 'Thông báo'}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsPrivate((prev) => !prev)}
+                  title={isEn ? 'Switch post visibility' : 'Đổi chế độ hiển thị'}
+                  className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-semibold leading-none transition-colors ${
+                    isPrivate
+                      ? 'bg-stone-200/90 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-300/80 dark:hover:bg-stone-700'
+                      : 'bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200/70 dark:hover:bg-emerald-900/70'
+                  }`}
+                >
+                  {isPrivate ? <Lock className="w-3 h-3 shrink-0" strokeWidth={1.85} /> : <Globe className="w-3 h-3 shrink-0" strokeWidth={1.85} />}
+                  <span>{isPrivate ? (isEn ? 'Private' : 'Riêng tư') : isEn ? 'Public' : 'Công khai'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? 'Close' : 'Đóng'}
+            className="w-8 h-8 -mr-1.5 rounded-full text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/70 dark:hover:bg-stone-800 flex items-center justify-center transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" strokeWidth={1.9} />
+          </button>
+        </div>
+
+        <form onSubmit={handlePublish} className="flex flex-col flex-1 min-h-0">
+          {/* Open, Uncluttered Writing Canvas (Zero nested boxes!) */}
+          <div className="flex-1 overflow-y-auto custom-scrollbar px-6 pt-1 pb-5 space-y-4">
+            {/* Hero Fraunces Serif Headline */}
+            {!activeBg && (
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={120}
+                placeholder={
+                  isAdmin
+                    ? isEn ? 'Announcement title...' : 'Tiêu đề thông báo...'
+                    : isEn ? 'Title (optional)...' : 'Tiêu đề bài viết (tùy chọn)...'
+                }
+                className="w-full bg-transparent font-heading text-2xl sm:text-[26px] font-semibold tracking-[-0.02em] leading-snug text-stone-900 dark:text-stone-50 placeholder:text-stone-400/80 dark:placeholder:text-stone-600 focus:outline-none caret-amber-600"
+              />
+            )}
+
+            {/* Understated 1-Tap Topic Pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {topicOptions.map((item) => {
+                const label = isEn ? item.en : item.vi;
+                const selected = topic === label;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTopic(selected ? '' : label)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                      selected
+                        ? isAdmin
+                          ? 'bg-rose-600 text-white shadow-xs'
+                          : 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-stone-200/55 dark:bg-stone-800/75 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Feeling / Location Inline Chips (only when selected) */}
+            {(feeling || location.trim()) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {feeling && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100/75 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-xs font-medium">
+                    <span>{feeling}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFeeling('')}
+                      aria-label={isEn ? 'Remove mood' : 'Gỡ trạng thái'}
+                      className="text-amber-700/70 dark:text-amber-300/70 hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+                {location.trim() && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-200/75 dark:bg-stone-800 text-stone-700 dark:text-stone-200 text-xs font-medium">
+                    <MapPin className="w-3 h-3 text-rose-500" strokeWidth={1.85} />
+                    <span>{location.trim()}</span>
+                    <button
+                      type="button"
+                      onClick={() => setLocation('')}
+                      aria-label={isEn ? 'Remove location' : 'Gỡ địa điểm'}
+                      className="text-stone-400 hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Main Writing Area OR Centered Fraunces Quote Card */}
+            {activeBg ? (
+              <div
+                className={`${activeBg.className} rounded-2xl px-7 py-10 min-h-[220px] flex items-center justify-center shadow-[0_14px_34px_-14px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-white/15 transition-all`}
+              >
+                <textarea
+                  ref={textareaRef}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  rows={3}
+                  maxLength={220}
+                  placeholder={
+                    isAdmin
+                      ? isEn ? 'Write your announcement...' : 'Viết thông báo nổi bật...'
+                      : isEn ? 'Write a short kitchen quote...' : 'Viết dòng chia sẻ nổi bật...'
+                  }
+                  className="w-full bg-transparent resize-none focus:outline-none text-center font-heading text-2xl sm:text-[28px] font-semibold tracking-[-0.015em] leading-[1.35] placeholder:text-current/60"
+                />
+              </div>
+            ) : (
+              <textarea
+                ref={textareaRef}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                rows={6}
+                maxLength={3000}
+                placeholder={
+                  isAdmin
+                    ? isEn
+                      ? 'Share the full details of your announcement with the Bếp Việt community...'
+                      : 'Nhập nội dung thông báo gửi tới cộng đồng Bếp Việt...'
+                    : isEn
+                      ? 'Share a cooking tip, kitchen moment, or favorite dish review...'
+                      : 'Viết câu chuyện bếp núc, mẹo nấu ăn hay cảm nhận món ngon của bạn...'
+                }
+                className="w-full min-h-[150px] bg-transparent resize-none text-[15px] sm:text-base leading-[1.7] text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none caret-amber-600"
+              />
+            )}
+
+            {/* Attached Photo Frame */}
+            {image && (
+              <div className="relative rounded-2xl overflow-hidden bg-stone-200/70 dark:bg-stone-900 shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10">
+                <img
+                  src={image}
+                  alt={isEn ? 'Attached preview' : 'Ảnh đính kèm'}
+                  className="w-full max-h-72 object-cover"
+                />
+                <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-full bg-stone-950/70 hover:bg-stone-950/90 text-white text-[11px] font-semibold backdrop-blur-md transition-colors"
+                  >
+                    {isEn ? 'Change photo' : 'Đổi ảnh'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImage('')}
+                    aria-label={isEn ? 'Remove photo' : 'Gỡ ảnh'}
+                    className="w-7 h-7 rounded-full bg-stone-950/70 hover:bg-rose-600 text-white backdrop-blur-md flex items-center justify-center transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {photoError && (
+              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{photoError}</p>
+            )}
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoChange}
+            className="hidden"
+          />
+
+          {/* Expandable Tool Drawer (Docked cleanly above bottom bar when opened) */}
+          {activeTray !== 'none' && (
+            <div className="px-6 py-3.5 border-t border-stone-200/80 dark:border-stone-800 bg-white/75 dark:bg-[#221E1A] animate-in fade-in slide-in-from-bottom-1 duration-150 shrink-0">
+              {activeTray === 'card-style' && !image && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-stone-700 dark:text-stone-200">
+                      {isEn ? 'Editorial card tone' : 'Phông thẻ chữ nổi'}
+                    </span>
+                    {bgStyle && (
+                      <button
+                        type="button"
+                        onClick={() => setBgStyle('')}
+                        className="text-[11px] font-semibold text-stone-500 hover:text-amber-700 dark:hover:text-amber-300"
+                      >
+                        {isEn ? 'Plain text' : 'Về chữ thường'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {CULINARY_BG_STYLES.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setBgStyle(bgStyle === preset.id ? '' : preset.id)}
+                        className={`h-11 rounded-xl transition-all flex items-end p-1.5 ring-2 ${preset.swatchClass} ${
+                          bgStyle === preset.id
+                            ? 'ring-stone-900 dark:ring-amber-300 scale-[1.03]'
+                            : 'ring-transparent opacity-90 hover:opacity-100'
+                        }`}
+                      >
+                        <span className="text-[10px] font-semibold text-white/95 truncate w-full text-left drop-shadow-xs">
+                          {isEn ? preset.labelEn : preset.labelVi}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTray === 'feeling' && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {CULINARY_FEELINGS.map((item) => {
+                    const value = `${item.emoji} ${isEn ? item.en : item.vi}`;
+                    const selected = feeling === value;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setFeeling(selected ? '' : value);
+                          setActiveTray('none');
+                        }}
+                        className={`px-2.5 py-2 rounded-xl text-left text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                          selected
+                            ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200'
+                            : 'bg-stone-100/80 dark:bg-stone-800/70 text-stone-700 dark:text-stone-200 hover:bg-stone-200/70 dark:hover:bg-stone-800'
+                        }`}
+                      >
+                        <span className="text-sm leading-none shrink-0">{item.emoji}</span>
+                        <span className="truncate">{isEn ? item.en : item.vi}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeTray === 'location' && (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    maxLength={60}
+                    placeholder={isEn ? 'Kitchen, eatery, or city...' : 'Nhập tên gian bếp, quán ăn hoặc khu vực...'}
+                    className="w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-2 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_LOCATIONS.map((loc) => (
+                      <button
+                        key={loc}
+                        type="button"
+                        onClick={() => {
+                          setLocation(loc);
+                          setActiveTray('none');
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-[11px] font-medium text-stone-700 dark:text-stone-200 transition-colors"
+                      >
+                        {loc}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTray === 'emoji' && (
+                <div className="grid grid-cols-6 sm:grid-cols-9 gap-1.5">
+                  {CULINARY_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => insertEmoji(em)}
+                      className="h-9 rounded-xl hover:bg-stone-200/70 dark:hover:bg-stone-800 flex items-center justify-center text-lg leading-none transition-transform hover:scale-115"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sculpted Unified Bottom Utility & Publish Bar */}
+          <div className="px-6 py-3.5 border-t border-stone-200/80 dark:border-stone-800 bg-white/60 dark:bg-[#171411] flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="-ml-2.5 flex items-center gap-0.5 sm:gap-1 flex-wrap">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title={isEn ? 'Attach photo' : 'Đính kèm ảnh'}
+                className={toolBtnClass(Boolean(image))}
+              >
+                <ImagePlus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span className="hidden sm:inline">{isEn ? 'Photo' : 'Ảnh'}</span>
+              </button>
+
+              {!image && (
+                <button
+                  type="button"
+                  onClick={() => toggleTray('card-style')}
+                  title={isEn ? 'Editorial card tone' : 'Thẻ màu'}
+                  className={toolBtnClass(activeTray === 'card-style' || Boolean(bgStyle))}
+                >
+                  <Palette className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span className="hidden sm:inline">{isEn ? 'Card' : 'Thẻ màu'}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => toggleTray('feeling')}
+                title={isEn ? 'Kitchen mood' : 'Trạng thái bếp'}
+                className={toolBtnClass(activeTray === 'feeling' || Boolean(feeling))}
+              >
+                <UtensilsCrossed className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span className="hidden sm:inline">{isEn ? 'Mood' : 'Trạng thái'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleTray('location')}
+                title={isEn ? 'Location' : 'Địa điểm'}
+                className={toolBtnClass(activeTray === 'location' || Boolean(location.trim()))}
+              >
+                <MapPin className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span className="hidden sm:inline">{isEn ? 'Place' : 'Địa điểm'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleTray('emoji')}
+                title={isEn ? 'Emoji' : 'Biểu tượng'}
+                aria-label={isEn ? 'Emoji' : 'Biểu tượng'}
+                className={`inline-flex items-center justify-center w-8 h-8 rounded-xl transition-colors ${
+                  activeTray === 'emoji'
+                    ? 'bg-amber-100/90 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200'
+                    : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800/90 hover:text-stone-900 dark:hover:text-stone-100'
+                }`}
+              >
+                <Smile className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              </button>
+
+              {!isAdmin && onSwitchToCreateRecipe && (
+                <>
+                  <span aria-hidden="true" className="mx-1 h-4 w-px bg-stone-200 dark:bg-stone-800" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onSwitchToCreateRecipe();
+                    }}
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/60 transition-colors"
+                  >
+                    <ChefHat className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>{isEn ? 'Recipe' : 'Công thức'}</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 ml-auto">
+              {content.length > 0 && (
+                <span className="text-[11px] font-medium tabular-nums text-stone-400 dark:text-stone-500">
+                  {content.length}/{activeBg ? 220 : 3000}
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={!canPublish}
+                className={`inline-flex items-center justify-center h-9 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                  canPublish
+                    ? isAdmin
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-[0_6px_18px_-6px_rgba(150,80,63,0.6)] active:scale-[0.98]'
+                      : 'bg-amber-600 hover:bg-amber-700 text-white shadow-[0_6px_18px_-6px_rgba(138,79,47,0.6)] active:scale-[0.98]'
+                    : 'bg-stone-200/90 dark:bg-stone-800 text-stone-400 dark:text-stone-500 cursor-not-allowed'
+                }`}
+              >
+                {isAdmin
+                  ? isEn ? 'Publish' : 'Đăng thông báo'
+                  : isEn ? 'Publish' : 'Đăng bài'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

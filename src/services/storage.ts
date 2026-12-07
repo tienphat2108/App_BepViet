@@ -2,6 +2,8 @@ import {
   User,
   Recipe,
   DailyMealPlan,
+  WeeklyMealPlan,
+  WeekdayKey,
   ReminderSettings,
   Language,
   ThemeMode,
@@ -9,10 +11,18 @@ import {
   SystemUserAccount,
 } from '../types';
 import { INITIAL_RECIPES } from '../data/recipes';
-import { DISH_IMAGES, resolveLocalImage } from '../assets/images';
+import { resolveLocalImage } from '../assets/images';
+import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
+import { isAdminRole, normalizeUserRole } from '../utils/roles';
 import { EMPTY_DISH_SYNC_STATE, DishSyncState } from './dishSync';
 import { DEFAULT_HEALTH_PROFILE, normalizeHealthProfile } from '../utils/nutrition';
-import { generateDailyMealPlan } from '../utils/mealRandomizer';
+import {
+  generateDailyMealPlan,
+  generateWeeklyMealPlan,
+  getMondayDateStr,
+  MEAL_PLANNER_VERSION,
+  WEEKDAY_ORDER,
+} from '../utils/mealRandomizer';
 
 const STORAGE_KEYS = {
   USER: 'bepviet_user_v1',
@@ -20,6 +30,7 @@ const STORAGE_KEYS = {
   SYSTEM_USERS_VERSION: 'bepviet_system_users_version_v1',
   CUSTOM_RECIPES: 'bepviet_custom_recipes_v1',
   MEAL_PLAN: 'bepviet_meal_plan_v1',
+  WEEKLY_MEAL_PLAN: 'bepviet_weekly_meal_plan_v1',
   REMINDERS: 'bepviet_reminders_v1',
   LANGUAGE: 'bepviet_lang_v1',
   THEME: 'bepviet_theme_v1',
@@ -47,6 +58,8 @@ export const INITIAL_USER: User = {
   hiddenPostIds: [],
   createdRecipeIds: [],
   unlockedBadgeIds: [],
+  claimedChallengeIds: [],
+  recipeCollections: [],
   healthProfile: DEFAULT_HEALTH_PROFILE,
   lastActiveDate: new Date().toISOString().split('T')[0],
   role: 'user',
@@ -89,11 +102,17 @@ export function loadUser(): User {
       if (parsed.name === LEGACY_ROOT_ADMIN_NAME && parsed.email.toLowerCase() === ROOT_ADMIN_EMAIL) {
         parsed.name = ROOT_ADMIN_NAME;
       }
+      const normalizedRole = normalizeUserRole(parsed.role);
       return {
         ...parsed,
+        role: normalizedRole,
+        avatar: isAdminRole(normalizedRole) ? SYSTEM_LOGO_AVATAR : parsed.avatar,
         likedRecipeIds: parsed.likedRecipeIds ?? [],
+        postReactions: parsed.postReactions && typeof parsed.postReactions === 'object' ? parsed.postReactions : {},
         sharedPosts: parsed.sharedPosts ?? [],
         hiddenPostIds: parsed.hiddenPostIds ?? [],
+        claimedChallengeIds: parsed.claimedChallengeIds ?? [],
+        recipeCollections: Array.isArray(parsed.recipeCollections) ? parsed.recipeCollections : [],
         healthProfile: normalizeHealthProfile(parsed.healthProfile),
       };
     }
@@ -129,158 +148,25 @@ export function saveAuthSession(active: boolean): void {
   }
 }
 
-export const INITIAL_CUSTOM_RECIPES: Recipe[] = [
-  {
-    id: 'custom-private-suon-nuong',
-    title: 'Sườn Nướng Mật Ong Gia Truyền',
-    titleEn: 'Secret Family Honey Glazed Grilled Pork Ribs',
-    description: 'Bí quyết ướp sườn mềm ngọt mọng nước với mật ong rừng và nước cốt tỏi ớt, giữ độc quyền trong sổ tay gia đình.',
-    descriptionEn: 'Tender and juicy pork ribs marinated with wild honey and garlic juice, kept private in the family cookbook.',
-    category: 'man',
-    mealTime: 'toi',
-    prepTimeMinutes: 20,
-    cookTimeMinutes: 35,
-    servings: 4,
-    calories: 420,
-    protein: 34,
-    carbs: 12,
-    fat: 22,
-    difficulty: 'medium',
-    region: 'nam',
-    country: 'Việt Nam',
-    countryCode: 'VN',
-    cuisineZone: 'vietnam',
-    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
-    ingredients: [
-      { name: 'Sườn non heo tươi', amount: '600', unit: 'g', aisle: 'meat' },
-      { name: 'Mật ong nguyên chất', amount: '3', unit: 'muỗng canh', aisle: 'spice' },
-      { name: 'Nước tương & dầu hào', amount: '2', unit: 'muỗng canh', aisle: 'spice' },
-      { name: 'Hành tím, tỏi băm nhuyễn', amount: '3', unit: 'củ', aisle: 'vegetable' },
-      { name: 'Dầu mè thơm', amount: '1', unit: 'muỗng cà phê', aisle: 'spice' },
-    ],
-    steps: [
-      {
-        stepNumber: 1,
-        instruction: 'Sườn rửa sạch với nước muối loãng, chặt dẻ vừa ăn rồi dùng khăn sạch thấm khô nước.',
-        instructionEn: 'Rinse pork ribs in salted water, chop into bite-sized pieces and pat dry.',
-        timerSeconds: 300,
-      },
-      {
-        stepNumber: 2,
-        instruction: 'Trộn đều mật ong, dầu hào, nước tương, tiêu, dầu mè và hành tỏi băm. Ướp sườn ít nhất 30 phút trong ngăn mát.',
-        instructionEn: 'Mix honey, oyster sauce, soy sauce, pepper, sesame oil, and minced garlic. Marinate ribs for at least 30 minutes in the fridge.',
-        timerSeconds: 1800,
-      },
-      {
-        stepNumber: 3,
-        instruction: 'Làm nóng nồi chiên không dầu hoặc lò nướng ở 180°C. Nướng sườn mỗi mặt 12-15 phút, phết sốt mật ong đều tay cho vàng óng.',
-        instructionEn: 'Preheat air fryer or oven to 180°C. Grill each side for 12-15 minutes, brushing honey glaze evenly until golden brown.',
-        timerSeconds: 900,
-      },
-    ],
-    author: {
-      id: 'user-member',
-      email: 'user@bepviet.vn',
-      name: 'Người Dùng',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-      isVerified: true,
-      badgeTitle: 'Bếp Trưởng Gia Đình',
-    },
-    likesCount: 1,
-    isCommunityShared: false,
-    isPrivate: true, // PRIVATE - Only for the user themselves
-    comments: [],
-    isCustom: true,
-    tags: ['Gia truyền', 'Món mặn', 'Bí quyết riêng', 'Riêng tư'],
-  },
-  {
-    id: 'custom-public-che-khuc-bach',
-    title: 'Chè Khúc Bạch Hạnh Nhân Sữa Tươi',
-    titleEn: 'Almond Panna Cotta Sweet Soup',
-    description: 'Món tráng miệng thanh mát thơm béo với từng viên khúc bạch mềm tan, hạnh nhân giòn rụm và nước nhãn ngọt dịu đã chia sẻ cho cộng đồng.',
-    descriptionEn: 'Refreshing dessert with soft milk cubes, crunchy toasted almonds, and sweet longan syrup shared with the community.',
-    category: 'chay',
-    mealTime: 'trua',
-    prepTimeMinutes: 25,
-    cookTimeMinutes: 15,
-    servings: 4,
-    calories: 220,
-    protein: 6,
-    carbs: 35,
-    fat: 7,
-    difficulty: 'easy',
-    region: 'all',
-    country: 'Việt Nam',
-    countryCode: 'VN',
-    cuisineZone: 'vietnam',
-    image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=800&q=80',
-    ingredients: [
-      { name: 'Sữa tươi không đường', amount: '250', unit: 'ml', aisle: 'pantry' },
-      { name: 'Kem tươi whipping cream', amount: '250', unit: 'ml', aisle: 'pantry' },
-      { name: 'Bột gelatin', amount: '20', unit: 'g', aisle: 'pantry' },
-      { name: 'Đường phèn', amount: '80', unit: 'g', aisle: 'spice' },
-      { name: 'Hạnh nhân lát rang vàng', amount: '30', unit: 'g', aisle: 'pantry' },
-      { name: 'Nhãn lồng tươi hoặc đóng hộp', amount: '1', unit: 'hộp', aisle: 'vegetable' },
-    ],
-    steps: [
-      {
-        stepNumber: 1,
-        instruction: 'Ngâm bột gelatin với 50ml nước lạnh khoảng 10 phút cho nở đều hoàn toàn.',
-        instructionEn: 'Soak gelatin powder in 50ml cold water for 10 minutes until bloomed.',
-        timerSeconds: 600,
-      },
-      {
-        stepNumber: 2,
-        instruction: 'Đun ấm sữa tươi, whipping cream và đường (không sôi bùng), tắt bếp rồi cho gelatin đã nở vào khuấy tan.',
-        instructionEn: 'Warm fresh milk, whipping cream, and sugar (do not boil), remove from heat and stir in bloomed gelatin.',
-        timerSeconds: 300,
-      },
-      {
-        stepNumber: 3,
-        instruction: 'Đổ hỗn hợp ra khuôn, để nguội rồi cho vào ngăn mát tủ lạnh 4-5 tiếng đến khi đông chắc. Cắt hình lượn sóng vừa ăn.',
-        instructionEn: 'Pour into mold, chill in refrigerator for 4-5 hours until firmly set. Slice into wavy bite-sized cubes.',
-        timerSeconds: 300,
-      },
-      {
-        stepNumber: 4,
-        instruction: 'Nấu nước đường phèn thanh mát. Múc khúc bạch ra bát, thêm cùi nhãn, chan nước đường phèn và rắc hạnh nhân thơm lừng.',
-        instructionEn: 'Boil rock sugar syrup. Place milk cubes and longan into bowls, ladle in syrup and sprinkle with toasted almonds.',
-        timerSeconds: 180,
-      },
-    ],
-    author: {
-      id: 'user-member',
-      email: 'user@bepviet.vn',
-      name: 'Người Dùng',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-      isVerified: true,
-      badgeTitle: 'Đầu Bếp Sáng Tạo',
-    },
-    likesCount: 14,
-    isCommunityShared: true,
-    isPrivate: false, // PUBLIC - Shared to community
-    comments: [],
-    isCustom: true,
-    tags: ['Tráng miệng', 'Cộng đồng', 'Thanh mát', 'Công khai'],
-  },
-];
+const LEGACY_SEEDED_CUSTOM_IDS = new Set([
+  'custom-private-suon-nuong',
+  'custom-public-che-khuc-bach',
+]);
+
+export const INITIAL_CUSTOM_RECIPES: Recipe[] = [];
 
 export function loadCustomRecipes(): Recipe[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_RECIPES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((r) => ({
-          ...r,
-          image: resolveLocalImage(r.image),
-          // Món mẫu đời cũ ghi tên tác giả giả lập: gán về tài khoản thành viên
-          // để sổ tay và trang cá nhân cùng nhận đúng một danh sách món.
-          author:
-            r.author?.name === 'Đầu Bếp Gia Đình'
-              ? { ...r.author, id: 'user-member', email: 'user@bepviet.vn', name: 'Người Dùng' }
-              : r.author,
-        }));
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((r) => r && typeof r.id === 'string' && !LEGACY_SEEDED_CUSTOM_IDS.has(r.id))
+          .map((r) => ({
+            ...r,
+            image: resolveLocalImage(r.image),
+          }));
       }
     }
   } catch (e) {
@@ -297,19 +183,43 @@ export function saveCustomRecipes(recipes: Recipe[]): void {
   }
 }
 
-export function loadDailyMealPlan(recipes: Recipe[]): DailyMealPlan {
+export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: number): DailyMealPlan {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.MEAL_PLAN);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.date === new Date().toISOString().split('T')[0]) {
-        return parsed;
+      if (
+        parsed.date === new Date().toISOString().split('T')[0] &&
+        parsed.plannerVersion === MEAL_PLANNER_VERSION
+      ) {
+        const byId = new Map(recipes.map((r) => [r.id, r]));
+        const refresh = (dish: Recipe | null | undefined): Recipe | null =>
+          dish ? byId.get(dish.id) ?? { ...dish, image: resolveLocalImage(dish.image) } : null;
+        return {
+          ...parsed,
+          cuisine: parsed.cuisine === 'all' ? 'all' : 'vietnam',
+          plannerVersion: MEAL_PLANNER_VERSION,
+          breakfast: refresh(parsed.breakfast),
+          lunch: {
+            man: refresh(parsed.lunch?.man),
+            canh: refresh(parsed.lunch?.canh),
+            xao: refresh(parsed.lunch?.xao),
+          },
+          dinner: {
+            man: refresh(parsed.dinner?.man),
+            canh: refresh(parsed.dinner?.canh),
+            xao: refresh(parsed.dinner?.xao),
+          },
+        };
       }
     }
   } catch (e) {
     console.warn('Failed reading meal plan', e);
   }
-  const newPlan = generateDailyMealPlan(recipes);
+  const newPlan = generateDailyMealPlan(recipes, {
+    targetCalories: targetDailyCalories,
+    cuisine: 'vietnam',
+  });
   saveDailyMealPlan(newPlan);
   return newPlan;
 }
@@ -319,6 +229,72 @@ export function saveDailyMealPlan(plan: DailyMealPlan): void {
     localStorage.setItem(STORAGE_KEYS.MEAL_PLAN, JSON.stringify(plan));
   } catch (e) {
     console.warn('Failed saving meal plan', e);
+  }
+}
+
+export function loadWeeklyMealPlan(
+  recipes: Recipe[],
+  targetDailyCalories?: number,
+  todayPlanOverride?: DailyMealPlan | null
+): WeeklyMealPlan {
+  const currentWeekStart = getMondayDateStr();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.WEEKLY_MEAL_PLAN);
+    if (raw) {
+      const parsed = JSON.parse(raw) as WeeklyMealPlan;
+      if (
+        parsed &&
+        parsed.weekStartDate === currentWeekStart &&
+        parsed.plannerVersion === MEAL_PLANNER_VERSION &&
+        parsed.days
+      ) {
+        const byId = new Map(recipes.map((r) => [r.id, r]));
+        const refresh = (dish: Recipe | null | undefined): Recipe | null =>
+          dish ? byId.get(dish.id) ?? { ...dish, image: resolveLocalImage(dish.image) } : null;
+        const refreshedDays = {} as Record<WeekdayKey, DailyMealPlan>;
+        for (const dayInfo of WEEKDAY_ORDER) {
+          const d = parsed.days[dayInfo.key];
+          if (!d) throw new Error('incomplete week');
+          refreshedDays[dayInfo.key] = {
+            ...d,
+            breakfast: refresh(d.breakfast),
+            lunch: {
+              man: refresh(d.lunch?.man),
+              canh: refresh(d.lunch?.canh),
+              xao: refresh(d.lunch?.xao),
+            },
+            dinner: {
+              man: refresh(d.dinner?.man),
+              canh: refresh(d.dinner?.canh),
+              xao: refresh(d.dinner?.xao),
+            },
+          };
+        }
+        return {
+          ...parsed,
+          days: refreshedDays,
+        };
+      }
+    }
+  } catch (e) {
+    console.warn('Failed reading weekly meal plan', e);
+  }
+  const freshWeek = generateWeeklyMealPlan(recipes, {
+    weekStartDate: currentWeekStart,
+    targetCalories: targetDailyCalories,
+    cuisine: todayPlanOverride?.cuisine ?? 'vietnam',
+    diet: todayPlanOverride?.diet ?? 'balanced',
+    todayPlanOverride,
+  });
+  saveWeeklyMealPlan(freshWeek);
+  return freshWeek;
+}
+
+export function saveWeeklyMealPlan(plan: WeeklyMealPlan): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.WEEKLY_MEAL_PLAN, JSON.stringify(plan));
+  } catch (e) {
+    console.warn('Failed saving weekly meal plan', e);
   }
 }
 
@@ -376,56 +352,9 @@ export function saveTheme(theme: ThemeMode): void {
   }
 }
 
-export const INITIAL_SUBMISSIONS: DishVerificationSubmission[] = [
-  {
-    id: 'sub-1',
-    recipeId: 'thit-kho-tau',
-    recipeTitle: 'Thịt Kho Tàu Nước Dừa',
-    recipeTitleEn: 'Caramelized Braised Pork with Eggs',
-    photoUrl: DISH_IMAGES.thitKhoTau,
-    note: 'Thịt ba chỉ kho màu cánh gián rất đẹp, nước dừa thơm lừng béo ngậy!',
-    submittedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-    status: 'approved',
-    score: 9.6,
-    chefFeedback: 'Thành phẩm xuất sắc! Thịt ba chỉ lên màu cánh gián tự nhiên, trứng thấm đều vị, nước sốt sánh bóng chuẩn phong cách Nam Bộ.',
-    xpAwarded: 75,
-    userId: 'user_default',
-    userName: 'Đầu Bếp Gia Đình',
-    userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-  },
-  {
-    id: 'sub-2',
-    recipeId: 'canh-chua-ca-loc',
-    recipeTitle: 'Canh Chua Cá Lóc Nam Bộ',
-    recipeTitleEn: 'Southern Sweet & Sour Fish Soup',
-    photoUrl: DISH_IMAGES.canhChuaCa,
-    note: 'Nước canh chua thanh của me, cá lóc ngọt thịt không bị nát!',
-    submittedAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
-    status: 'approved',
-    score: 9.4,
-    chefFeedback: 'Nước dùng trong vắt, cá giữ được độ dai ngọt tự nhiên, dọc mùng và đậu bắp giòn tươi. Rất đáng khen ngợi!',
-    xpAwarded: 75,
-    userId: 'user-mai',
-    userName: 'Cô Mai Hà Nội',
-    userAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
-  },
-  {
-    id: 'sub-3',
-    recipeId: 'pho-bo-ha-noi',
-    recipeTitle: 'Phở Bò Gia Truyền Hà Nội',
-    recipeTitleEn: 'Hanoi Traditional Beef Pho',
-    photoUrl: DISH_IMAGES.phoBo,
-    note: 'Nước dùng ninh xương thơm phức mùi hoa hồi thảo quả, bánh phở mềm.',
-    submittedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    status: 'approved',
-    score: 9.8,
-    chefFeedback: 'Đẳng cấp nước dùng chuẩn vị truyền thống! Hương hồi quế thanh nhẹ, thịt bò tái chín mềm tan. Đạt chuẩn điểm xếp hạng cao nhất!',
-    xpAwarded: 80,
-    userId: 'user-hoanganh',
-    userName: 'Bếp Nhà Hoàng Anh',
-    userAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
-  },
-];
+const LEGACY_SEEDED_SUBMISSION_IDS = new Set(['sub-1', 'sub-2', 'sub-3']);
+
+export const INITIAL_SUBMISSIONS: DishVerificationSubmission[] = [];
 
 export function loadSubmissions(): DishVerificationSubmission[] {
   try {
@@ -433,7 +362,9 @@ export function loadSubmissions(): DishVerificationSubmission[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed.map((s) => ({ ...s, photoUrl: resolveLocalImage(s.photoUrl) }));
+        return parsed
+          .filter((s) => s && typeof s.id === 'string' && !LEGACY_SEEDED_SUBMISSION_IDS.has(s.id))
+          .map((s) => ({ ...s, photoUrl: resolveLocalImage(s.photoUrl) }));
       }
     }
   } catch (e) {
@@ -497,17 +428,18 @@ export function saveSubmissions(submissions: DishVerificationSubmission[]): void
 // SYSTEM USERS & ROLE-BASED ACCESS CONTROL (RBAC) STORAGE
 // ============================================================
 
-const ROOT_ADMIN_EMAIL = 'admin@bepviet.vn';
-const ROOT_ADMIN_NAME = 'Bếp Việt';
+export const ROOT_ADMIN_ID = 'user-admin';
+export const ROOT_ADMIN_EMAIL = 'admin@bepviet.vn';
+export const ROOT_ADMIN_NAME = 'Bếp Việt';
 const LEGACY_ROOT_ADMIN_NAME = 'Quản Trị Viên';
 
 export const INITIAL_SYSTEM_USERS: SystemUserAccount[] = [
   {
-    id: 'user-admin',
+    id: ROOT_ADMIN_ID,
     name: ROOT_ADMIN_NAME,
     email: ROOT_ADMIN_EMAIL,
-    role: 'super_admin',
-    avatar: '',
+    role: 'admin',
+    avatar: SYSTEM_LOGO_AVATAR,
     joinedDate: '01/01/2026',
     status: 'active',
     dishesCooked: 0,
@@ -530,7 +462,7 @@ export const INITIAL_SYSTEM_USERS: SystemUserAccount[] = [
   },
 ];
 
-const SYSTEM_USERS_SEED_VERSION = '2';
+const SYSTEM_USERS_SEED_VERSION = '4';
 
 export function loadSystemUsers(): SystemUserAccount[] {
   try {
@@ -544,11 +476,19 @@ export function loadSystemUsers(): SystemUserAccount[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((account: SystemUserAccount) =>
-          account.id === 'user-admin' && account.name === LEGACY_ROOT_ADMIN_NAME
-            ? { ...account, name: ROOT_ADMIN_NAME }
-            : account
-        );
+        return parsed.map((account: SystemUserAccount) => {
+          const normalizedRole = normalizeUserRole(account.role);
+          const nextName =
+            account.id === ROOT_ADMIN_ID && account.name === LEGACY_ROOT_ADMIN_NAME
+              ? ROOT_ADMIN_NAME
+              : account.name;
+          return {
+            ...account,
+            name: nextName,
+            role: normalizedRole,
+            avatar: isAdminRole(normalizedRole) ? SYSTEM_LOGO_AVATAR : account.avatar,
+          };
+        });
       }
     }
   } catch (e) {
@@ -570,55 +510,24 @@ export function saveSystemUsers(users: SystemUserAccount[]): void {
 // BÌNH LUẬN CỘNG ĐỒNG (cho cả món dựng sẵn lẫn món tự tạo)
 // ============================================================
 
-const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-
-export const INITIAL_POST_COMMENTS: Record<string, import('../types').RecipeComment[]> = {
-  'thit-kho-tau': [
-    {
-      id: 'cmt-seed-1',
-      userName: 'Cô Mai Hà Nội',
-      userAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
-      content: 'Kho bằng nước dừa đúng chuẩn Nam Bộ, nhà mình tuần nào cũng nấu một nồi!',
-      createdAt: hoursAgo(5),
-      rating: 5,
-    },
-    {
-      id: 'cmt-seed-2',
-      userName: 'Bếp Nhà Hoàng Anh',
-      userAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
-      content: 'Bí quyết thắng nước hàng lửa nhỏ rất đáng học, màu cánh gián đẹp quá.',
-      createdAt: hoursAgo(2),
-      rating: 5,
-    },
-  ],
-  'pho-bo-ha-noi': [
-    {
-      id: 'cmt-seed-3',
-      userName: 'Minh Kwan Masterchef',
-      userAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80',
-      content: 'Ninh xương 6 tiếng với hồi quế nướng thơm đúng vị phố cổ Hà Nội.',
-      createdAt: hoursAgo(9),
-      rating: 5,
-    },
-  ],
-  'custom-public-che-khuc-bach': [
-    {
-      id: 'cmt-seed-4',
-      userName: 'Cô Mai Hà Nội',
-      userAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
-      content: 'Khúc bạch mềm tan, nước nhãn thanh mát, cả nhà mình ai cũng thích!',
-      createdAt: hoursAgo(20),
-      rating: 5,
-    },
-  ],
-};
+export const INITIAL_POST_COMMENTS: Record<string, import('../types').RecipeComment[]> = {};
 
 export function loadPostComments(): Record<string, import('../types').RecipeComment[]> {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.POST_COMMENTS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object') {
+        const cleaned: Record<string, import('../types').RecipeComment[]> = {};
+        for (const [recipeId, list] of Object.entries(parsed)) {
+          if (!Array.isArray(list)) continue;
+          const realComments = list.filter(
+            (c) => c && typeof c.id === 'string' && !c.id.startsWith('cmt-seed-')
+          );
+          if (realComments.length > 0) cleaned[recipeId] = realComments;
+        }
+        return cleaned;
+      }
     }
   } catch (e) {
     console.warn('Failed reading post comments', e);

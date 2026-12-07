@@ -17,6 +17,8 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Repeat,
+  ScanBarcode,
   Search,
   Sun,
   Sunset,
@@ -24,8 +26,10 @@ import {
   UtensilsCrossed,
   Wheat,
   X,
+  History,
 } from 'lucide-react';
 import type {
+  DailyMealPlan,
   FoodCategory,
   FoodItem,
   FoodLogByDate,
@@ -35,26 +39,43 @@ import type {
   MacroTargets,
   MealSlot,
   Recipe,
+  SavedQuickMeal,
   UserHealthProfile,
   PortionPreset,
 } from '../types';
 import { FOOD_CATEGORY_LABELS } from '../data/foods';
 import { portionGrams } from '../services/preferences';
 import { playSound } from '../services/sound';
+import { CATEGORY_ICON_META, resolveFoodIcon } from '../utils/foodIcons';
 import { FoodPhotoScanner } from './FoodPhotoScanner';
+import { WellnessTrendsPanel } from './WellnessTrendsPanel';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
+import {
+  addWaterIntake,
+  cloneMealEntriesForDay,
+  getFrequentFoods,
+  loadWellnessLog,
+  recordWeightEntry,
+  saveWellnessLog,
+  type DailyWellnessData,
+  type FrequentFoodItem,
+} from '../services/wellnessLog';
 import {
   createLogEntry,
   dateKey,
   defaultAmount,
   isLiveSearchMuted,
   loadFoodLog,
+  loadQuickMeals,
   recipeToFoodItem,
   resetLiveSearchMute,
   saveFoodLog,
+  saveQuickMeals,
   scaleNutrients,
   searchFoods,
   summarizeDay,
   syncFoodCatalog,
+  updateLogEntryAmount,
   type FoodSearchOutcome,
   type SyncProgress,
 } from '../services/foodApi';
@@ -64,9 +85,13 @@ interface CalorieTrackerProps {
   targetCalories: number;
   macroTargets: MacroTargets;
   waterTargetMl: number;
+  currentWeightKg?: number;
   tdee: number;
   goal: UserHealthProfile['goal'];
   recipes: Recipe[];
+  mealPlan?: DailyMealPlan;
+  onWeightUpdated?: (weightKg: number) => void;
+  onKitchenActivity?: () => void;
   onAddXP?: (xp: number, reason: string) => void;
   portionPreset?: PortionPreset;
   calorieWarnPercent?: number;
@@ -83,29 +108,23 @@ const MEALS: { id: MealSlot; vi: string; en: string; shortVi: string; shortEn: s
 const SOURCES: { id: FoodSource | 'all'; vi: string; en: string }[] = [
   { id: 'all', vi: 'Tất cả', en: 'All' },
   { id: 'local', vi: 'Món Việt', en: 'Vietnamese' },
-  { id: 'openfoodfacts', vi: 'Sản phẩm API', en: 'API products' },
+  { id: 'openfoodfacts', vi: 'Thực phẩm đóng gói', en: 'Packaged foods' },
   { id: 'recipe', vi: 'Món trong app', en: 'App recipes' },
 ];
 
-const CATEGORY_EMOJI: Record<FoodCategory, string> = {
-  'tinh-bot': '🍚',
-  dam: '🍗',
-  'rau-cu': '🥬',
-  'trai-cay': '🍎',
-  'sua-trung': '🥛',
-  'do-uong': '🥤',
-  'an-vat': '🍪',
-  'gia-vi': '🧂',
-};
-
 function FoodThumb({ food, large = false }: { food: FoodItem; large?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const box = large ? 'w-16 h-16 rounded-xl text-2xl' : 'w-12 h-12 rounded-lg text-xl';
-  const frame = 'shrink-0 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900';
+  const box = large ? 'w-16 h-16 rounded-xl' : 'w-12 h-12 rounded-lg';
+  const iconSize = large ? 'w-7 h-7' : 'w-5 h-5';
   if (!food.image || failed) {
+    const spec = resolveFoodIcon(food);
+    const Icon = spec.icon;
     return (
-      <span className={`${box} ${frame} flex items-center justify-center`} aria-hidden="true">
-        {CATEGORY_EMOJI[food.category]}
+      <span
+        className={`${box} shrink-0 border ${spec.bg} flex items-center justify-center`}
+        aria-hidden="true"
+      >
+        <Icon className={`${iconSize} ${spec.tint}`} strokeWidth={1.9} />
       </span>
     );
   }
@@ -116,7 +135,7 @@ function FoodThumb({ food, large = false }: { food: FoodItem; large?: boolean })
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
-      className={`${box} ${frame} object-cover`}
+      className={`${box} shrink-0 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 object-cover`}
     />
   );
 }
@@ -155,9 +174,13 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   targetCalories,
   macroTargets,
   waterTargetMl,
+  currentWeightKg = 60,
   tdee,
   goal,
   recipes,
+  mealPlan,
+  onWeightUpdated,
+  onKitchenActivity,
   onAddXP,
   portionPreset = 'auto',
   calorieWarnPercent = 100,
@@ -169,6 +192,8 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
 
   const [day, setDay] = useState(today);
   const [log, setLog] = useState<FoodLogByDate>(() => loadFoodLog());
+  const [wellness, setWellness] = useState<DailyWellnessData>(() => loadWellnessLog());
+  const [barcodeModalOpen, setBarcodeModalOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<FoodSource | 'all'>('all');
   const [category, setCategory] = useState<FoodCategory | 'all'>('all');
@@ -193,6 +218,10 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   useEffect(() => {
     saveFoodLog(log);
   }, [log]);
+
+  useEffect(() => {
+    saveWellnessLog(wellness);
+  }, [wellness]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -237,6 +266,91 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
 
   const entries = log[day] || [];
   const summary = useMemo(() => summarizeDay(entries), [entries]);
+  const prevDayKey = shiftDay(day, -1);
+  const yesterdayEntries = log[prevDayKey] || [];
+  const yesterdayCalories = useMemo(
+    () => yesterdayEntries.reduce((sum, item) => sum + item.calories, 0),
+    [yesterdayEntries]
+  );
+  const [quickMeals, setQuickMeals] = useState<SavedQuickMeal[]>(() => loadQuickMeals());
+  const frequentFoods = useMemo(() => getFrequentFoods(log, 5), [log]);
+
+  const handleLogFromTodayMealPlan = (slot: 'sang' | 'trua' | 'toi') => {
+    if (!mealPlan) return;
+    const dishes =
+      slot === 'sang'
+        ? [mealPlan.breakfast].filter(Boolean) as Recipe[]
+        : slot === 'trua'
+          ? [mealPlan.lunch.man, mealPlan.lunch.canh, mealPlan.lunch.xao].filter(Boolean) as Recipe[]
+          : [mealPlan.dinner.man, mealPlan.dinner.canh, mealPlan.dinner.xao].filter(Boolean) as Recipe[];
+    if (dishes.length === 0) return;
+    const newEntries = dishes.map((dish) => createLogEntry(recipeToFoodItem(dish), 1, slot));
+    setLog((prev) => ({ ...prev, [day]: [...newEntries, ...(prev[day] || [])] }));
+    playSound('success');
+    onKitchenActivity?.();
+    const totalKcal = newEntries.reduce((sum, e) => sum + e.calories, 0);
+    showFlash(
+      isEn
+        ? `Logged ${dishes.length} planned dish(es) (+${totalKcal} kcal)`
+        : `Đã ghi ${dishes.length} món từ Thực đơn (+${totalKcal} kcal)`
+    );
+  };
+
+  const handleSaveMealAsQuickCombo = (slot: MealSlot, mealEntries: FoodLogEntry[]) => {
+    if (mealEntries.length === 0) return;
+    const slotLabel = MEALS.find((m) => m.id === slot);
+    const comboName =
+      mealEntries.length === 1
+        ? mealEntries[0].name
+        : `${isEn ? slotLabel?.shortEn : slotLabel?.shortVi}: ${mealEntries.map((e) => e.name).slice(0, 2).join(' + ')}`;
+    const nextCombo: SavedQuickMeal = {
+      id: `qmeal-${Date.now()}`,
+      name: comboName,
+      meal: slot,
+      items: mealEntries.map((e) => ({
+        foodId: e.foodId,
+        name: e.name,
+        nameEn: e.nameEn,
+        amount: e.amount,
+        unit: e.unit,
+        calories: e.calories,
+        protein: e.protein,
+        carbs: e.carbs,
+        fat: e.fat,
+        fiber: e.fiber,
+        source: e.source,
+      })),
+      createdAt: new Date().toISOString(),
+    };
+    const nextList = [nextCombo, ...quickMeals].slice(0, 12);
+    setQuickMeals(nextList);
+    saveQuickMeals(nextList);
+    showFlash(isEn ? `Saved quick meal "${comboName}"` : `Đã lưu bữa quen "${comboName}"`);
+  };
+
+  const handleApplyQuickMeal = (combo: SavedQuickMeal) => {
+    const nowIso = new Date().toISOString();
+    const cloned: FoodLogEntry[] = combo.items.map((item, idx) => ({
+      ...item,
+      id: `log-qm-${Date.now()}-${idx}`,
+      meal: combo.meal,
+      loggedAt: nowIso,
+    }));
+    setLog((prev) => ({ ...prev, [day]: [...cloned, ...(prev[day] || [])] }));
+    playSound('success');
+    onKitchenActivity?.();
+    showFlash(isEn ? `Logged "${combo.name}"` : `Đã ghi nhanh "${combo.name}"`);
+  };
+
+  const handleAdjustEntryAmount = (entry: FoodLogEntry, delta: number) => {
+    const step = entry.unit === 'g' ? 50 : 0.5;
+    const nextAmount = Math.max(entry.unit === 'g' ? 25 : 0.5, entry.amount + delta * step);
+    const updated = updateLogEntryAmount(entry, nextAmount, entry.meal);
+    setLog((prev) => ({
+      ...prev,
+      [day]: (prev[day] || []).map((item) => (item.id === entry.id ? updated : item)),
+    }));
+  };
   const remaining = targetCalories - summary.calories;
   const isOver = remaining < 0;
   const consumedPercent = targetCalories > 0 ? Math.min(100, (summary.calories / targetCalories) * 100) : 0;
@@ -260,6 +374,70 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
     setSelected(food);
     setAmount(food.basis === '100g' ? portionGrams(portionPreset, food.servingGrams) : defaultAmount(food));
     setMeal(guessMealSlot());
+  };
+
+  const handleAddWater = (deltaMl: number) => {
+    const before = wellness.waterByDate[day] || 0;
+    const next = addWaterIntake(wellness, day, deltaMl, today);
+    const after = next.waterByDate[day] || 0;
+    setWellness(next);
+    playSound('tap');
+    if (deltaMl > 0 && before < waterTargetMl && after >= waterTargetMl) {
+      onAddXP?.(10, isEn ? 'Reached daily water goal' : 'Hoàn thành mục tiêu uống nước');
+      showFlash(
+        isEn
+          ? `Water goal reached (${after} ml)! +10 XP`
+          : `Đạt mục tiêu uống nước hôm nay (${after.toLocaleString('vi-VN')} ml)! +10 XP`
+      );
+    }
+  };
+
+  const handleLogWeight = (weightKg: number) => {
+    setWellness((prev) => recordWeightEntry(prev, day, weightKg));
+    onWeightUpdated?.(weightKg);
+    onKitchenActivity?.();
+    playSound('tap');
+    showFlash(isEn ? `Recorded weight: ${weightKg} kg` : `Đã ghi cân nặng: ${weightKg} kg`);
+  };
+
+  const handleRepeatYesterday = () => {
+    if (yesterdayEntries.length === 0) return;
+    const cloned = cloneMealEntriesForDay(yesterdayEntries);
+    setLog((prev) => ({ ...prev, [day]: [...(prev[day] || []), ...cloned] }));
+    playSound('tap');
+    onAddXP?.(5, isEn ? 'Repeated previous day meals' : 'Lặp lại bữa hôm trước');
+    showFlash(
+      isEn
+        ? `Copied ${cloned.length} items (${yesterdayCalories} kcal) from ${formatDayLabel(prevDayKey, true)}`
+        : `Đã chép ${cloned.length} món (${yesterdayCalories} kcal) từ ${formatDayLabel(prevDayKey, false)}`
+    );
+  };
+
+  const handleQuickLogFrequent = (item: FrequentFoodItem) => {
+    const newEntry: FoodLogEntry = {
+      id: `log-fav-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      foodId: item.foodId,
+      name: item.name,
+      nameEn: item.nameEn,
+      amount: item.amount,
+      unit: item.unit,
+      meal: guessMealSlot(),
+      calories: item.calories,
+      protein: item.protein,
+      carbs: item.carbs,
+      fat: item.fat,
+      fiber: item.fiber,
+      source: item.source,
+      loggedAt: new Date().toISOString(),
+    };
+    setLog((prev) => ({ ...prev, [day]: [...(prev[day] || []), newEntry] }));
+    playSound('tap');
+    onAddXP?.(5, isEn ? 'Quick-logged favorite food' : 'Ghi nhanh món quen thuộc');
+    showFlash(
+      isEn
+        ? `Quick-logged ${foodName(item)} · +${item.calories} kcal`
+        : `Đã ghi nhanh ${item.name} · +${item.calories} kcal`
+    );
   };
 
   const handleAdd = () => {
@@ -416,7 +594,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
             {MEALS.map((item) => {
               const value = summary.byMeal[item.id].calories;
               const width = targetCalories > 0 ? Math.min(100, (value / targetCalories) * 100) : 0;
-              return width > 0 ? <div key={item.id} className={`${item.bar} h-full transition-all duration-500`} style={{ width: `${width}%` }} /> : null;
+              return width > 0 ? <div key={item.id} className={`${item.bar} h-full transition-[color,background-color,border-color,box-shadow,transform] duration-500`} style={{ width: `${width}%` }} /> : null;
             })}
           </div>
           <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -468,17 +646,26 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 <span className="text-[11px] text-stone-400 tabular-nums">/ {row.target} g</span>
               </div>
               <div className="mt-2 h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
-                <div className={`h-full ${row.bar} transition-all duration-500`} style={{ width: `${percent}%` }} />
+                <div className={`h-full ${row.bar} transition-[color,background-color,border-color,box-shadow,transform] duration-500`} style={{ width: `${percent}%` }} />
               </div>
             </div>
           );
         })}
       </section>
 
-      <p className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center gap-1.5 -mt-1">
-        <Droplets className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-        {isEn ? `Water target: ${waterTargetMl} ml/day (35 ml per kg body weight).` : `Nước mỗi ngày: ${waterTargetMl} ml (35 ml/kg cân nặng).`}
-      </p>
+      <WellnessTrendsPanel
+        language={language}
+        day={day}
+        today={today}
+        waterTargetMl={waterTargetMl}
+        targetCalories={targetCalories}
+        tdee={tdee}
+        currentWeightKg={currentWeightKg}
+        foodLog={log}
+        wellness={wellness}
+        onAddWater={handleAddWater}
+        onLogWeight={handleLogWeight}
+      />
 
       {!selected && (
         <FoodPhotoScanner
@@ -512,7 +699,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                   {selected.brand ? `${selected.brand} · ` : ''}
                   {selected.source === 'ai'
-                    ? isEn ? 'AI estimate from your photo' : 'AI ước tính từ ảnh của bạn'
+                    ? isEn ? 'Estimated from your photo' : 'Ước tính từ ảnh của bạn'
                     : selected.source === 'openfoodfacts'
                       ? isEn ? 'Open Food Facts' : 'Open Food Facts'
                       : selected.source === 'recipe'
@@ -670,7 +857,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                     aria-pressed={source === item.id}
                     className={`px-2.5 min-h-9 rounded-lg text-[11px] font-bold border transition-colors ${
                       source === item.id
-                        ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                        ? 'bg-stone-800 dark:bg-amber-600/20 border-stone-800 dark:border-amber-500/60 text-white dark:text-amber-200'
                         : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-stone-400'
                     }`}
                   >
@@ -680,54 +867,172 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
               </div>
             </div>
 
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-              <input
-                ref={searchRef}
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={isEn ? 'Search "cơm gà", "sữa chua", "Hảo Hảo"...' : 'Thử "cơm gà", "sữa chua", "Hảo Hảo"...'}
-                aria-label={isEn ? 'Search food' : 'Tìm thực phẩm'}
-                className="w-full min-h-12 pl-10 pr-10 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-rose-500 focus:bg-white dark:focus:bg-stone-900 transition-colors"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => { setQuery(''); searchRef.current?.focus(); }}
-                  aria-label={isEn ? 'Clear search' : 'Xóa từ khóa'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-rose-600 hover:bg-stone-100 dark:hover:bg-stone-700"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+            {/* 1-Tap Log from Today's Meal Plan + Saved Quick Meals */}
+            {(mealPlan || quickMeals.length > 0) && (
+              <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/25 p-3 space-y-2">
+                {mealPlan && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 mr-1">
+                      {isEn ? '1-tap log from menu:' : 'Ghi 1 chạm từ Thực đơn:'}
+                    </span>
+                    {mealPlan.breakfast && (
+                      <button
+                        type="button"
+                        onClick={() => handleLogFromTodayMealPlan('sang')}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold text-stone-700 dark:text-stone-200 hover:border-emerald-500 transition-colors"
+                      >
+                        + {isEn ? 'Breakfast' : 'Bữa sáng'}
+                      </button>
+                    )}
+                    {(mealPlan.lunch.man || mealPlan.lunch.canh || mealPlan.lunch.xao) && (
+                      <button
+                        type="button"
+                        onClick={() => handleLogFromTodayMealPlan('trua')}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold text-stone-700 dark:text-stone-200 hover:border-emerald-500 transition-colors"
+                      >
+                        + {isEn ? 'Lunch (3 dishes)' : 'Bữa trưa (cả mâm)'}
+                      </button>
+                    )}
+                    {(mealPlan.dinner.man || mealPlan.dinner.canh || mealPlan.dinner.xao) && (
+                      <button
+                        type="button"
+                        onClick={() => handleLogFromTodayMealPlan('toi')}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold text-stone-700 dark:text-stone-200 hover:border-emerald-500 transition-colors"
+                      >
+                        + {isEn ? 'Dinner (3 dishes)' : 'Bữa tối (cả mâm)'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {quickMeals.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-emerald-200/60 dark:border-emerald-900/50">
+                    <span className="text-[11px] font-semibold text-stone-600 dark:text-stone-300 mr-1">
+                      {isEn ? 'Saved meals:' : 'Bữa quen đã lưu:'}
+                    </span>
+                    {quickMeals.map((qm) => (
+                      <button
+                        key={qm.id}
+                        type="button"
+                        onClick={() => handleApplyQuickMeal(qm)}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-stone-700 dark:text-stone-200 hover:border-amber-400 transition-colors"
+                      >
+                        + {qm.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(yesterdayEntries.length > 0 || frequentFoods.length > 0) && (
+              <div className="rounded-xl border border-stone-200/80 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/40 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>{isEn ? '1-Tap Quick Log' : 'Ghi nhanh 1 chạm'}</span>
+                  </span>
+                  {yesterdayEntries.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleRepeatYesterday}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Repeat className="w-3 h-3" />
+                      <span>
+                        {isEn
+                          ? `Repeat ${formatDayLabel(prevDayKey, true)} (${yesterdayEntries.length} · ${yesterdayCalories} kcal)`
+                          : `Lặp lại ${formatDayLabel(prevDayKey, false)} (${yesterdayEntries.length} món · ${yesterdayCalories} kcal)`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+                {frequentFoods.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {frequentFoods.map((item) => (
+                      <button
+                        key={`${item.foodId}-${item.amount}-${item.unit}`}
+                        type="button"
+                        onClick={() => handleQuickLogFrequent(item)}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:border-amber-400 text-[11px] font-medium text-stone-700 dark:text-stone-200 inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Plus className="w-3 h-3 text-rose-500 shrink-0" />
+                        <span className="truncate max-w-[160px]">{foodName(item)}</span>
+                        <span className="text-[10px] font-bold text-stone-400 tabular-nums">
+                          {item.calories} kcal
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={isEn ? 'Search "cơm gà", "sữa chua", "Hảo Hảo"...' : 'Thử "cơm gà", "sữa chua", "Hảo Hảo"...'}
+                  aria-label={isEn ? 'Search food' : 'Tìm thực phẩm'}
+                  className="w-full min-h-12 pl-10 pr-10 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-rose-500 focus:bg-white dark:focus:bg-stone-900 transition-colors"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => { setQuery(''); searchRef.current?.focus(); }}
+                    aria-label={isEn ? 'Clear search' : 'Xóa từ khóa'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-rose-600 hover:bg-stone-100 dark:hover:bg-stone-700"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setBarcodeModalOpen(true)}
+                title={isEn ? 'Scan or lookup barcode' : 'Quét hoặc nhập mã vạch sản phẩm đóng gói'}
+                className="min-h-12 px-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <ScanBarcode className="w-4 h-4" />
+                <span className="hidden sm:inline">{isEn ? 'Barcode' : 'Mã vạch'}</span>
+              </button>
             </div>
 
-            <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 custom-scrollbar">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setCategory('all')}
                 aria-pressed={category === 'all'}
-                className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors ${
+                className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors flex items-center gap-1.5 ${
                   category === 'all' ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-rose-300'
                 }`}
               >
+                <UtensilsCrossed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 {isEn ? 'All groups' : 'Tất cả nhóm'}
               </button>
-              {(Object.keys(FOOD_CATEGORY_LABELS) as FoodCategory[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setCategory(key)}
-                  aria-pressed={category === key}
-                  className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors flex items-center gap-1.5 ${
-                    category === key ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-rose-300'
-                  }`}
-                >
-                  <span aria-hidden="true">{CATEGORY_EMOJI[key]}</span>
-                  {isEn ? FOOD_CATEGORY_LABELS[key].en : FOOD_CATEGORY_LABELS[key].vi}
-                </button>
-              ))}
+              {(Object.keys(FOOD_CATEGORY_LABELS) as FoodCategory[]).map((key) => {
+                const meta = CATEGORY_ICON_META[key];
+                const Icon = meta.icon;
+                const active = category === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setCategory(key)}
+                    aria-pressed={active}
+                    className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors flex items-center gap-1.5 ${
+                      active ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-rose-300'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-white' : meta.tint}`} aria-hidden="true" />
+                    {isEn ? FOOD_CATEGORY_LABELS[key].en : FOOD_CATEGORY_LABELS[key].vi}
+                  </button>
+                );
+              })}
             </div>
 
             {outcome?.notice && (
@@ -740,7 +1045,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 <span className="flex-1">{isEn ? outcome.notice.en : outcome.notice.vi}</span>
                 {isLiveSearchMuted() && (
                   <button type="button" onClick={retryLive} className="shrink-0 font-bold underline underline-offset-2 hover:no-underline">
-                    {isEn ? 'Retry API' : 'Thử lại API'}
+                    {isEn ? 'Retry' : 'Thử lại'}
                   </button>
                 )}
               </div>
@@ -758,7 +1063,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                     <button
                       type="button"
                       onClick={() => openFood(food)}
-                      className="w-full text-left rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/40 hover:bg-white dark:hover:bg-stone-800 hover:border-rose-400 dark:hover:border-rose-600 p-3 transition-all flex items-start gap-3 group min-h-[76px]"
+                      className="w-full text-left rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/40 hover:bg-white dark:hover:bg-stone-800 hover:border-rose-400 dark:hover:border-rose-600 p-3 transition-[color,background-color,border-color,box-shadow,transform] flex items-start gap-3 group min-h-[76px]"
                     >
                       <FoodThumb key={food.id} food={food} />
                       <span className="min-w-0 flex-1">
@@ -823,7 +1128,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                 {syncing
                   ? isEn ? `Syncing ${syncProgress?.page ?? 0}/${syncProgress?.pages ?? 1} · ${syncProgress?.count ?? 0}` : `Đang tải ${syncProgress?.page ?? 0}/${syncProgress?.pages ?? 1} · ${syncProgress?.count ?? 0}`
-                  : isEn ? 'Sync from API' : 'Đồng bộ từ API'}
+                  : isEn ? 'Load more foods' : 'Cập nhật thêm món'}
               </button>
               {syncing && (
                 <button
@@ -881,6 +1186,16 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                     <Icon className={`w-3.5 h-3.5 ${item.text}`} />
                     <span className="text-xs font-bold text-stone-700 dark:text-stone-200">{isEn ? item.en : item.vi}</span>
                     <span className="ml-auto text-[11px] font-black tabular-nums text-stone-500 dark:text-stone-400">{mealCalories} kcal</span>
+                    {mealEntries.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleSaveMealAsQuickCombo(item.id, mealEntries)}
+                        title={isEn ? 'Save as reusable quick meal' : 'Lưu thành bữa quen để ghi 1 chạm lần sau'}
+                        className="px-2 py-1 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[10px] font-semibold text-stone-600 dark:text-stone-300 hover:border-amber-400 transition-colors"
+                      >
+                        {isEn ? 'Save combo' : 'Lưu bữa quen'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => { setMeal(item.id); searchRef.current?.focus(); }}
@@ -894,25 +1209,53 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                     <p className="px-3 py-2.5 text-[11px] text-stone-400">{isEn ? 'Not logged yet' : 'Chưa ghi'}</p>
                   ) : (
                     <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-                      {mealEntries.map((entry) => (
-                        <li key={entry.id} className="px-3 py-2.5 flex items-center gap-3">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-stone-800 dark:text-stone-100 truncate">{foodName(entry)}</p>
-                            <p className="text-[10px] text-stone-400 tabular-nums mt-0.5">
-                              {entry.amount} {entry.unit === 'g' ? 'g' : isEn ? 'servings' : 'phần'} · P {entry.protein}g · C {entry.carbs}g · F {entry.fat}g
-                            </p>
-                          </div>
-                          <span className="text-xs font-black tabular-nums text-stone-700 dark:text-stone-200 shrink-0">{entry.calories} kcal</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemove(entry)}
-                            aria-label={isEn ? `Remove ${foodName(entry)}` : `Xóa ${entry.name}`}
-                            className="w-9 h-9 rounded-lg flex items-center justify-center text-stone-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </li>
-                      ))}
+                      {mealEntries.map((entry) => {
+                        const spec = resolveFoodIcon(entry);
+                        const EntryIcon = spec.icon;
+                        return (
+                          <li key={entry.id} className="px-3 py-2.5 flex items-center gap-3">
+                            <span
+                              className={`w-8 h-8 rounded-lg border ${spec.bg} flex items-center justify-center shrink-0`}
+                              aria-hidden="true"
+                            >
+                              <EntryIcon className={`w-4 h-4 ${spec.tint}`} strokeWidth={1.9} />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-stone-800 dark:text-stone-100 truncate">{foodName(entry)}</p>
+                              <p className="text-[10px] text-stone-400 tabular-nums mt-0.5">
+                                {entry.amount} {entry.unit === 'g' ? 'g' : isEn ? 'servings' : 'phần'} · P {entry.protein}g · C {entry.carbs}g · F {entry.fat}g
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleAdjustEntryAmount(entry, -1)}
+                                aria-label={isEn ? 'Decrease portion' : 'Giảm khẩu phần'}
+                                className="w-6 h-6 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-bold hover:bg-stone-200"
+                              >
+                                -
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAdjustEntryAmount(entry, 1)}
+                                aria-label={isEn ? 'Increase portion' : 'Tăng khẩu phần'}
+                                className="w-6 h-6 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-bold hover:bg-stone-200"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <span className="text-xs font-black tabular-nums text-stone-700 dark:text-stone-200 shrink-0">{entry.calories} kcal</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemove(entry)}
+                              aria-label={isEn ? `Remove ${foodName(entry)}` : `Xóa ${entry.name}`}
+                              className="w-9 h-9 rounded-lg flex items-center justify-center text-stone-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -940,6 +1283,20 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {barcodeModalOpen && (
+        <BarcodeScannerModal
+          language={language}
+          onClose={() => setBarcodeModalOpen(false)}
+          onFound={(food) => {
+            setBarcodeModalOpen(false);
+            openFood(food);
+            showFlash(
+              isEn ? `Found ${foodName(food)}` : `Đã tìm thấy: ${food.name}`
+            );
+          }}
+        />
       )}
     </div>
   );

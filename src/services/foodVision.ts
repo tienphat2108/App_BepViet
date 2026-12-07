@@ -158,9 +158,9 @@ export async function analyzeFoodPhoto(dataUrl: string, consent: boolean): Promi
     });
   } catch (error) {
     if ((error as Error)?.name === 'TimeoutError') {
-      throw new FoodVisionError('timeout', 'AI phân tích quá lâu. Kiểm tra mạng rồi thử lại.');
+      throw new FoodVisionError('timeout', 'Phân tích ảnh quá lâu. Kiểm tra mạng rồi thử lại.');
     }
-    throw new FoodVisionError('network', 'Không kết nối được máy chủ phân tích ảnh.');
+    throw new FoodVisionError('network', 'Không kết nối được dịch vụ phân tích ảnh.');
   }
 
   const payload = (await response.json().catch(() => null)) as
@@ -171,7 +171,7 @@ export async function analyzeFoodPhoto(dataUrl: string, consent: boolean): Promi
     const code = (payload?.code as FoodVisionErrorCode | undefined) || 'server';
     const fallback =
       response.status === 503
-        ? 'Máy chủ chưa có khóa AI. Bạn vẫn có thể chọn món để tính calo.'
+        ? 'Tính năng nhận diện ảnh tự động hiện chưa bật. Bạn vẫn có thể chọn món để tính calo.'
         : 'Không phân tích được ảnh này. Thử ảnh rõ hơn hoặc chọn món thủ công.';
     throw new FoodVisionError(code, payload?.error || fallback);
   }

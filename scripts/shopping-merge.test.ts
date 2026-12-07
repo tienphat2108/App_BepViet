@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { mergeShoppingItems, normalizeIngredientName } from '../src/utils/shopping';
+import {
+  classifyIngredientAisle,
+  estimateIngredientPriceVnd,
+  mergeShoppingItems,
+  normalizeIngredientName,
+  normalizeShoppingItem,
+} from '../src/utils/shopping';
 import type { ShoppingItem } from '../src/types';
 
 const item = (overrides: Partial<ShoppingItem> & Pick<ShoppingItem, 'id' | 'name' | 'quantity'>): ShoppingItem => ({
@@ -101,4 +107,74 @@ test('non-numeric amounts are kept and only chained when the text differs', () =
   );
   assert.equal(gem.length, 1);
   assert.equal(gem[0].quantity, 'vừa đủ + 1 gói');
+});
+
+test('tự phân loại đúng quầy cho thịt, hải sản, rau củ, gia vị và đồ khô', () => {
+  assert.equal(classifyIngredientAisle('Thịt ba chỉ'), 'meat');
+  assert.equal(classifyIngredientAisle('Trứng vịt'), 'meat');
+  assert.equal(classifyIngredientAisle('Cá lóc đồng'), 'seafood');
+  assert.equal(classifyIngredientAisle('Tôm sú tươi'), 'seafood');
+  assert.equal(classifyIngredientAisle('Mắm tôm Bắc'), 'spice');
+  assert.equal(classifyIngredientAisle('Dầu hào'), 'spice');
+  assert.equal(classifyIngredientAisle('Đậu phụ non'), 'pantry');
+  assert.equal(classifyIngredientAisle('Bánh phở tươi'), 'pantry');
+  assert.equal(classifyIngredientAisle('Rau muống'), 'vegetable');
+  assert.equal(classifyIngredientAisle('Cà chua bi'), 'vegetable');
+  assert.equal(classifyIngredientAisle('Cà rốt'), 'vegetable');
+  assert.equal(classifyIngredientAisle('Cà tím'), 'vegetable');
+  assert.equal(classifyIngredientAisle('Mì tôm'), 'pantry');
+});
+
+test('ước tính giá VND sát thực tế theo nhóm thực phẩm và khối lượng', () => {
+  const porkHalfKg = estimateIngredientPriceVnd('Thịt ba chỉ', '500g', 'meat');
+  assert.equal(porkHalfKg, 80000);
+
+  const beef300g = estimateIngredientPriceVnd('Thịt bò thăn', '300 g', 'meat');
+  assert.ok(beef300g >= 80000 && beef300g <= 110000);
+
+  const eggs = estimateIngredientPriceVnd('Trứng gà', '4 quả', 'meat');
+  assert.equal(eggs, 16000);
+
+  const fishSauce = estimateIngredientPriceVnd('Nước mắm', '2 muỗng canh', 'spice');
+  assert.equal(fishSauce, 4000);
+
+  // Khi gộp số lượng, giá ước tính tự cập nhật theo tổng mới
+  const merged = mergeShoppingItems(
+    [item({ id: 'p1', name: 'Thịt ba chỉ', quantity: '300 g', estimatedPriceVnd: 48000 })],
+    [item({ id: 'p2', name: 'Thịt ba chỉ', quantity: '200 g', estimatedPriceVnd: 32000 })],
+  );
+  assert.equal(merged[0].quantity, '500 g');
+  assert.equal(merged[0].estimatedPriceVnd, 80000);
+
+  // Gia vị chứa từ khóa hải sản/thịt (mắm tôm, hạt nêm gà) và mì tôm phải tính giá đúng nhóm
+  const mamTom = estimateIngredientPriceVnd('Mắm tôm', '1 phần', 'spice');
+  assert.equal(mamTom, 25000);
+  const hatNemGa = estimateIngredientPriceVnd('Hạt nêm gà', '1 gói', 'spice');
+  assert.equal(hatNemGa, 15000);
+  const miTom = estimateIngredientPriceVnd('Mì tôm', '1 gói', 'pantry');
+  assert.equal(miTom, 5000);
+});
+
+test('tự sửa mục đi chợ cũ bị lưu nhầm quầy rau củ và làm mới giá VND', () => {
+  const legacyPork = item({
+    id: 'old-1',
+    name: 'Thịt ba chỉ',
+    quantity: '500 g',
+    aisle: 'vegetable',
+    estimatedPriceVnd: 15000,
+  });
+  const fixed = normalizeShoppingItem(legacyPork);
+  assert.equal(fixed.aisle, 'meat');
+  assert.equal(fixed.estimatedPriceVnd, 80000);
+
+  const legacyMamTom = item({
+    id: 'old-2',
+    name: 'Mắm tôm',
+    quantity: '1 phần',
+    aisle: 'spice',
+    estimatedPriceVnd: 90000,
+  });
+  const fixedMamTom = normalizeShoppingItem(legacyMamTom);
+  assert.equal(fixedMamTom.aisle, 'spice');
+  assert.equal(fixedMamTom.estimatedPriceVnd, 25000);
 });

@@ -6,9 +6,24 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import analyzeFood from './netlify/functions/analyze-food.mjs';
 
+function isLoopbackRequest(req: any): boolean {
+  const remote = String(req.socket?.remoteAddress || '').trim();
+  const isLoopbackIp = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+  if (!isLoopbackIp) return false;
+  const host = String(req.headers?.host || '').toLowerCase();
+  return (
+    host === 'localhost' ||
+    host.startsWith('localhost:') ||
+    host === '127.0.0.1' ||
+    host.startsWith('127.0.0.1:') ||
+    host === '[::1]' ||
+    host.startsWith('[::1]:')
+  );
+}
+
 // Tài khoản demo nằm trong .secrets/demo-accounts.json (đã gitignore).
-// Chỉ máy chủ dev đọc file và trả qua endpoint nội bộ; bản build production
-// không chứa mật khẩu demo nào.
+// Chỉ máy chủ dev đọc file và trả qua endpoint nội bộ (giới hạn chặt loopback);
+// bản build production không chứa mật khẩu demo nào.
 function devDemoAccounts(): Plugin {
   const filePath = path.resolve(__dirname, '.secrets/demo-accounts.json');
   let warned = false;
@@ -22,6 +37,11 @@ function devDemoAccounts(): Plugin {
         }
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
+        if (!isLoopbackRequest(req)) {
+          res.statusCode = 403;
+          res.end(JSON.stringify({ error: 'Forbidden' }));
+          return;
+        }
         try {
           const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
           res.end(JSON.stringify(Array.isArray(parsed) ? parsed : []));
@@ -50,15 +70,27 @@ function foodVisionApi(): Plugin {
         return;
       }
       try {
+        const MAX_BODY_BYTES = 9_000_000;
         const declared = Number(req.headers['content-length'] || 0);
-        if (declared > 9_000_000) {
+        if (declared > MAX_BODY_BYTES) {
           res.statusCode = 413;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, code: 'invalid', error: 'Ảnh quá lớn.' }));
           return;
         }
         const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        let totalBytes = 0;
+        for await (const chunk of req) {
+          const buf = Buffer.from(chunk);
+          totalBytes += buf.length;
+          if (totalBytes > MAX_BODY_BYTES) {
+            res.statusCode = 413;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, code: 'invalid', error: 'Ảnh quá lớn.' }));
+            return;
+          }
+          chunks.push(buf);
+        }
         const body = chunks.length ? Buffer.concat(chunks) : undefined;
         const request = new Request(`http://localhost${req.originalUrl || req.url}`, {
           method: req.method,

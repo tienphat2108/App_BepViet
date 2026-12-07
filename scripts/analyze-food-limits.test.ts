@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createRateLimiter } from '../netlify/functions/lib/rate-limit.mjs';
+import { resolveRateKey } from '../netlify/functions/analyze-food.mjs';
 
 function fakeClock(start = 0) {
   let current = start;
@@ -66,4 +67,37 @@ test('snapshot prunes expired day buckets', () => {
   assert.equal(limiter.snapshot().tracked, 2);
   clock.advance(86_400_001);
   assert.equal(limiter.snapshot().tracked, 0);
+});
+
+test('rate limiter bounds tracked buckets at maxBuckets', () => {
+  const clock = fakeClock();
+  const limiter = createRateLimiter({ maxBuckets: 3, now: clock.now });
+
+  limiter.check('ip:1');
+  limiter.check('ip:2');
+  limiter.check('ip:3');
+  limiter.check('ip:4');
+  assert.equal(limiter.snapshot().tracked, 3);
+});
+
+test('resolveRateKey rejects missing Authorization header when auth is enabled', async () => {
+  const noAuthReq = new Request('http://localhost/api/analyze-food', { method: 'POST' });
+  const denied = await resolveRateKey(noAuthReq, undefined, {
+    authEnabled: true,
+    verifyToken: async () => ({ id: 'u1' }),
+  });
+  assert.deepEqual(denied, { error: 'unauthorized' });
+
+  const validReq = new Request('http://localhost/api/analyze-food', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer good-token' },
+  });
+  const allowed = await resolveRateKey(validReq, undefined, {
+    authEnabled: true,
+    verifyToken: async (token: string) => (token === 'good-token' ? { id: 'u1' } : null),
+  });
+  assert.deepEqual(allowed, { key: 'user:u1' });
+
+  const localFallback = await resolveRateKey(noAuthReq, { ip: '127.0.0.1' }, { authEnabled: false });
+  assert.ok('key' in localFallback && typeof localFallback.key === 'string' && localFallback.key.startsWith('ip:'));
 });

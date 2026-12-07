@@ -50,11 +50,9 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
 
   const lastSync = useMemo(() => formatTime(status.lastSyncAt, isEn), [status.lastSyncAt, isEn]);
   const roleLabel =
-    status.role === 'super_admin'
-      ? isEn ? 'Super Admin' : 'Super Admin'
-      : status.role === 'admin'
-        ? isEn ? 'Admin' : 'Admin nhỏ'
-        : isEn ? 'Member' : 'Người dùng';
+    status.role === 'admin'
+      ? 'Admin'
+      : isEn ? 'Member' : 'Người dùng';
 
   const handleSync = async () => {
     setBusy(true);
@@ -68,8 +66,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
         setNeedReload(true);
         setResult(
           isEn
-            ? `Pulled ${dataKeys.length} data groups from the server. Reload to apply everywhere.`
-            : `Đã nhận ${dataKeys.length} nhóm dữ liệu từ máy chủ. Tải lại để áp dụng toàn app.`,
+            ? `Synced ${dataKeys.length} data groups. Reload to apply everywhere.`
+            : `Đã đồng bộ ${dataKeys.length} nhóm dữ liệu. Tải lại để áp dụng toàn app.`,
         );
       } else if (outcome.applied.length) {
         setResult(isEn ? 'Profile synced.' : 'Đã cập nhật hồ sơ từ máy chủ.');
@@ -117,8 +115,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
             <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">
               {!status.configured
                 ? isEn
-                  ? 'This build has no sync server. Data stays on this device and every feature still works.'
-                  : 'Bản này chưa kết nối máy chủ đồng bộ. Dữ liệu chỉ lưu trên thiết bị và mọi tính năng vẫn dùng được.'
+                  ? 'Data is saved directly on this device and every feature works normally.'
+                  : 'Dữ liệu được lưu trực tiếp trên thiết bị và mọi tính năng đều hoạt động bình thường.'
                 : status.signedIn
                   ? isEn
                     ? `Signed in as ${status.email ?? ''} · ${roleLabel} · Last sync: ${lastSync}`
@@ -173,8 +171,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
             onClick={onOpenPrivacy}
             className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center gap-1.5 hover:border-emerald-500 transition-colors"
           >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            {isEn ? 'Privacy policy' : 'Chính sách riêng tư'}
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            {isEn ? 'Privacy & Data Rights' : 'Chính sách & Quyền dữ liệu'}
           </button>
         </div>
       )}
@@ -185,8 +183,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
           onClick={onOpenPrivacy}
           className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center gap-1.5 hover:border-emerald-500 transition-colors"
         >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          {isEn ? 'Privacy policy' : 'Chính sách riêng tư'}
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+          {isEn ? 'Privacy & Data Rights' : 'Chính sách & Quyền dữ liệu'}
         </button>
       )}
 

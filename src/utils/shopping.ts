@@ -1,4 +1,4 @@
-import type { ShoppingItem } from '../types';
+import type { AisleType, ShoppingItem } from '../types';
 
 const COMBINED_SEPARATOR = ' + ';
 const PART_SPLITTER = /\s\+\s/;
@@ -34,7 +34,7 @@ function normalizeUnit(unit: string): string {
   return unit.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-function parseQuantityPart(raw: string): QuantityPart | null {
+export function parseQuantityPart(raw: string): QuantityPart | null {
   const text = raw.trim();
   if (!text) return null;
   const match = text.match(/^(\d+(?:\s+\d+\s*\/\s*\d+|\s*\/\s*\d+|[.,]\d+)?)\s*(.*)$/);
@@ -44,7 +44,7 @@ function parseQuantityPart(raw: string): QuantityPart | null {
   return { value, unit: match[2].trim() };
 }
 
-function formatQuantityValue(value: number): string {
+export function formatQuantityValue(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   if (Math.abs(rounded - 0.5) < 0.011) return '1/2';
   if (Math.abs(rounded - 0.25) < 0.011) return '1/4';
@@ -52,7 +52,7 @@ function formatQuantityValue(value: number): string {
   return Number.isInteger(rounded) ? String(rounded) : String(Number(rounded.toFixed(1)));
 }
 
-function formatQuantityPart(part: QuantityPart): string {
+export function formatQuantityPart(part: QuantityPart): string {
   return `${formatQuantityValue(part.value)}${part.unit ? ` ${part.unit}` : ''}`;
 }
 
@@ -60,7 +60,7 @@ function formatQuantityPart(part: QuantityPart): string {
  * Cộng dồn số lượng cùng đơn vị; khác đơn vị thì nối bằng " + ".
  * Chuỗi không phải số ("vừa đủ") giữ nguyên, chỉ nối khi nội dung khác nhau.
  */
-function mergeQuantities(previous: string, next: string): string {
+export function mergeQuantities(previous: string, next: string): string {
   const previousText = previous.trim();
   const nextText = next.trim();
   if (!nextText) return previousText;
@@ -129,8 +129,564 @@ function mergeOrigins(previous?: string, next?: string): string | undefined {
 }
 
 /**
+ * Tự động phân loại nguyên liệu vào đúng quầy hàng siêu thị/chợ Việt.
+ * Ưu tiên kiểm tra gia vị tổng hợp trước (vd: "mắm tôm", "dầu hào", "hạt nêm gà")
+ * để không bị nhận nhầm sang quầy hải sản hoặc thịt.
+ */
+export function classifyIngredientAisle(name: string, fallback: AisleType = 'vegetable'): AisleType {
+  const raw = name.toLowerCase().trim();
+  const n = normalizeIngredientName(name);
+  if (!n) return fallback;
+
+  const hasAny = (keywords: string[]): boolean => keywords.some((kw) => n.includes(kw));
+
+  // 1. Gia vị & nước chấm (kiểm tra trước để tránh "mắm tôm", "hạt nêm gà", "dầu hào" nhảy nhầm quầy)
+  if (
+    hasAny([
+      'nuoc mam',
+      'mam tom',
+      'mam ruoc',
+      'mam nem',
+      'nuoc tuong',
+      'xi dau',
+      'dau hao',
+      'tuong ot',
+      'tuong ca',
+      'tuong den',
+      'tuong ban',
+      'sa te',
+      'hat nem',
+      'bot ngot',
+      'mi chinh',
+      'ngu vi huong',
+      'hoa hoi',
+      'thao qua',
+      'que chi',
+      'nuoc mau',
+      'gia vi',
+      'mat ong',
+      'duong ',
+      'duong phen',
+      'duong trang',
+      'duong nau',
+      'muoi',
+      'tieu ',
+      'hat tieu',
+      'tieu xay',
+      'bot nghe',
+      'bot ot',
+      'bot toi',
+      'bot hanh',
+      'giam',
+      'me chua',
+      'cot me',
+      'dau an',
+      'dau me',
+      'dau oliu',
+      'dau o liu',
+      'sot ',
+      'xot ',
+      'mayonnaise',
+      'hanh phi',
+      'toi phi',
+      'bo lat',
+      'bo man',
+      'bo thuc vat',
+      'ca ri',
+      'fish sauce',
+      'soy sauce',
+      'oyster sauce',
+      'vinegar',
+      'sugar',
+      'salt',
+      'pepper',
+      'honey',
+      'spice',
+      'oil',
+    ]) ||
+    n === 'duong' ||
+    n === 'tieu' ||
+    n === 'bo'
+  ) {
+    return 'spice';
+  }
+
+  // 1b. Tách rõ một số món dễ trùng âm khi bỏ dấu trước khi kiểm tra hải sản/thịt
+  if (hasAny(['ca chua', 'ca tim', 'ca rot', 'ca phao'])) {
+    return 'vegetable';
+  }
+  if (hasAny(['mi tom', 'banh phong tom', 'ca phe'])) {
+    return 'pantry';
+  }
+
+  // 2. Cá & thủy hải sản
+  if (
+    raw.startsWith('cá ') ||
+    raw === 'cá' ||
+    hasAny([
+      'ca loc',
+      'ca thu',
+      'ca hoi',
+      'ca basa',
+      'ca chep',
+      'ca ro',
+      'ca dieu hong',
+      'ca tuyet',
+      'ca phi le',
+      'ca bong',
+      'ca ngu',
+      'ca moi',
+      'ca trac',
+      'ca chim',
+      'ca mu',
+      'ca nuc',
+      'tom',
+      'muc',
+      'cua',
+      'ghe',
+      'ngao',
+      'ngheu',
+      'so huyet',
+      'so diep',
+      'oc ',
+      'hen',
+      'bach tuoc',
+      'cha ca',
+      'hai san',
+      'luon',
+      'salmon',
+      'shrimp',
+      'prawn',
+      'squid',
+      'fish',
+      'clam',
+      'crab',
+      'seafood',
+      'cod',
+    ]) ||
+    n === 'ca' ||
+    n === 'oc'
+  ) {
+    return 'seafood';
+  }
+
+  // 3. Thịt & trứng
+  if (
+    hasAny([
+      'thit',
+      'ba chi',
+      'ba roi',
+      'suon',
+      'nac vai',
+      'nac dam',
+      'chan gio',
+      'mong gio',
+      'xuong ong',
+      'xuong heo',
+      'xuong bo',
+      'xuong ga',
+      'bap bo',
+      'than bo',
+      'bit tet',
+      'ribeye',
+      'bo ham',
+      'bo bam',
+      'bo xay',
+      'thit bo',
+      'thit heo',
+      'thit lon',
+      'uc ga',
+      'dui ga',
+      'canh ga',
+      'chan ga',
+      'ga ta',
+      'thit ga',
+      'vit ',
+      'thit vit',
+      'ngan',
+      'trung',
+      'xuc xich',
+      'gio lua',
+      'cha lua',
+      'gio song',
+      'pate',
+      'lap xuong',
+      'pork',
+      'beef',
+      'chicken',
+      'duck',
+      'egg',
+      'rib',
+      'steak',
+      'sausage',
+      'bacon',
+      'meat',
+    ]) ||
+    n === 'ga' ||
+    n === 'vit'
+  ) {
+    return 'meat';
+  }
+
+  // 4. Đồ khô, đậu phụ, bún phở, sữa & lương thực
+  if (
+    hasAny([
+      'gao',
+      'nep',
+      'bun',
+      'pho',
+      'mien',
+      'mi tom',
+      'mi y',
+      'mi soi',
+      'mi trung',
+      'hu tieu',
+      'banh da',
+      'banh trang',
+      'banh mi',
+      'bot mi',
+      'bot nang',
+      'bot gao',
+      'bot bap',
+      'bot chien',
+      'dau phu',
+      'dau hu',
+      'tau hu',
+      'nuoc dua',
+      'nuoc cot dua',
+      'sua tuoi',
+      'sua dac',
+      'sua chua',
+      'whipping',
+      'cream',
+      'pho mai',
+      'cheese',
+      'gelatin',
+      'hanh nhan',
+      'hat dieu',
+      'dau phong',
+      'lac rang',
+      'vung',
+      'hat me',
+      'nam huong kho',
+      'moc nhi',
+      'nam meo',
+      'yen mach',
+      'nui',
+      'pasta',
+      'spaghetti',
+      'rice',
+      'noodle',
+      'tofu',
+      'flour',
+      'milk',
+      'coconut',
+    ])
+  ) {
+    return 'pantry';
+  }
+
+  // 5. Rau củ quả tươi sống
+  if (
+    hasAny([
+      'rau',
+      'cai',
+      'muong',
+      'mong toi',
+      'xa lach',
+      'sup lo',
+      'bong cai',
+      'bi dao',
+      'bi do',
+      'muop',
+      'bau',
+      'kho qua',
+      'ca chua',
+      'ca tim',
+      'ca rot',
+      'khoai',
+      'cu cai',
+      'dua leo',
+      'dua chuot',
+      'dua ',
+      'thom',
+      'khom',
+      'dau bap',
+      'dau que',
+      'dau dua',
+      'gia do',
+      'doc mung',
+      'bac ha',
+      'hanh la',
+      'hanh tay',
+      'hanh tim',
+      'cu hanh',
+      'toi',
+      'gung',
+      'sa ',
+      'cu sa',
+      'ot ',
+      'chanh',
+      'tac',
+      'quat',
+      'ngo',
+      'thi la',
+      'hung',
+      'la lot',
+      'tia to',
+      'nam ',
+      'mang',
+      'can tay',
+      'xoai',
+      'buoi',
+      'nhan',
+      'tao',
+      'chuoi',
+      'cam',
+      'tomato',
+      'onion',
+      'garlic',
+      'ginger',
+      'carrot',
+      'potato',
+      'lettuce',
+      'spinach',
+      'mushroom',
+      'lemon',
+      'lime',
+    ]) ||
+    n === 'hanh' ||
+    n === 'ot' ||
+    n === 'sa' ||
+    n === 'nam'
+  ) {
+    return 'vegetable';
+  }
+
+  return fallback;
+}
+
+interface PriceProfile {
+  perKg: number;
+  perUnit: number;
+  perPack: number;
+  perLiter?: number;
+}
+
+function getIngredientPriceProfile(name: string, aisle: AisleType): PriceProfile {
+  const n = normalizeIngredientName(name);
+
+  // Ưu tiên nhóm gia vị/nước chấm trước để "mắm tôm", "hạt nêm gà", "bơ lạt" không bị tính theo giá hải sản hay thịt
+  if (aisle === 'spice') {
+    if (
+      n.includes('mam') ||
+      n.includes('dau hao') ||
+      n.includes('nuoc tuong') ||
+      n.includes('xi dau') ||
+      n.includes('dau an') ||
+      n.includes('dau oliu') ||
+      n.includes('dau o liu') ||
+      n.includes('dau me') ||
+      n.includes('mat ong') ||
+      n.includes('mayonnaise') ||
+      n.includes('tuong ') ||
+      n.includes('sa te') ||
+      n.includes('giam') ||
+      n.includes('sot ') ||
+      n.includes('xot ')
+    ) {
+      return { perKg: 95000, perUnit: 18000, perPack: 25000, perLiter: 85000 };
+    }
+    return { perKg: 85000, perUnit: 4000, perPack: 15000, perLiter: 75000 };
+  }
+
+  // Mì gói/mì tôm nằm ở nhóm đồ khô
+  if (aisle === 'pantry' && (n.includes('mi tom') || n.includes('mi goi'))) {
+    return { perKg: 45000, perUnit: 5000, perPack: 5000 };
+  }
+
+  // Thịt cao cấp & phổ thông (chỉ áp cho nhóm thịt)
+  if (aisle === 'meat') {
+    if (n.includes('bit tet') || n.includes('ribeye') || n.includes('than bo')) {
+      return { perKg: 340000, perUnit: 95000, perPack: 140000 };
+    }
+    if (n.includes('bo ') || n.includes('thit bo') || n.includes('bap bo') || n.includes('beef')) {
+      return { perKg: 270000, perUnit: 75000, perPack: 110000 };
+    }
+    if (n.includes('suon') || n.includes('ba chi') || n.includes('ba roi') || n.includes('thit heo') || n.includes('thit lon') || n.includes('thit nac') || n.includes('pork')) {
+      return { perKg: 160000, perUnit: 55000, perPack: 75000 };
+    }
+    if (n.includes('xuong')) {
+      return { perKg: 100000, perUnit: 40000, perPack: 50000 };
+    }
+    if (n.includes('trung cut')) {
+      return { perKg: 70000, perUnit: 1200, perPack: 15000 };
+    }
+    if (n.includes('trung') || n.includes('egg')) {
+      return { perKg: 65000, perUnit: 4000, perPack: 38000 };
+    }
+    if (n.includes('ga') || n.includes('vit') || n.includes('chicken') || n.includes('duck')) {
+      return { perKg: 115000, perUnit: 45000, perPack: 55000 };
+    }
+    return { perKg: 155000, perUnit: 45000, perPack: 65000 };
+  }
+
+  // Thủy hải sản (chỉ áp cho nhóm hải sản)
+  if (aisle === 'seafood') {
+    if (n.includes('ca hoi') || n.includes('salmon')) {
+      return { perKg: 380000, perUnit: 95000, perPack: 130000 };
+    }
+    if (n.includes('tom') || n.includes('muc') || n.includes('cua') || n.includes('ghe') || n.includes('shrimp') || n.includes('squid')) {
+      return { perKg: 240000, perUnit: 65000, perPack: 90000 };
+    }
+    if (n.includes('ngao') || n.includes('ngheu') || n.includes('so') || n.includes('hen') || n.includes('clam')) {
+      return { perKg: 45000, perUnit: 20000, perPack: 25000 };
+    }
+    return { perKg: 150000, perUnit: 55000, perPack: 65000 };
+  }
+
+  // Đồ khô, sữa, đậu phụ
+  if (n.includes('dau phu') || n.includes('dau hu') || n.includes('tofu')) {
+    return { perKg: 35000, perUnit: 6000, perPack: 15000 };
+  }
+  if (n.includes('nuoc dua')) {
+    return { perKg: 30000, perUnit: 18000, perPack: 22000, perLiter: 30000 };
+  }
+  if (n.includes('pho mai') || n.includes('cheese') || n.includes('whipping') || n.includes('hanh nhan')) {
+    return { perKg: 280000, perUnit: 35000, perPack: 55000, perLiter: 180000 };
+  }
+  if (n.includes('sua') || n.includes('milk')) {
+    return { perKg: 40000, perUnit: 12000, perPack: 32000, perLiter: 38000 };
+  }
+
+  // Gia vị tươi (hành, tỏi, gừng, ớt, chanh, sả)
+  if (n.includes('hanh') || n.includes('toi') || n.includes('gung') || n.includes('sa') || n.includes('ot') || n.includes('chanh')) {
+    return { perKg: 60000, perUnit: 4000, perPack: 10000 };
+  }
+
+  if (aisle === 'pantry') {
+    return { perKg: 42000, perUnit: 12000, perPack: 22000, perLiter: 36000 };
+  }
+  return { perKg: 35000, perUnit: 6000, perPack: 15000 };
+}
+
+function estimateSegmentVnd(segment: string, profile: PriceProfile, aisle: AisleType): number {
+  const parsed = parseQuantityPart(segment);
+  if (!parsed) {
+    return aisle === 'spice' ? 3000 : profile.perPack;
+  }
+
+  const unit = normalizeIngredientName(parsed.unit);
+  const value = Math.max(0.05, parsed.value);
+
+  // Đơn vị khối lượng
+  if (unit === 'kg' || unit === 'ky' || unit === 'ki' || unit === 'kilogram') {
+    return value * profile.perKg;
+  }
+  if (unit === 'g' || unit === 'gr' || unit === 'gram') {
+    return (value / 1000) * profile.perKg;
+  }
+  if (unit === 'lang') {
+    return (value / 10) * profile.perKg;
+  }
+
+  // Đơn vị thể tích
+  if (unit === 'l' || unit === 'lit' || unit === 'liter') {
+    return value * (profile.perLiter ?? profile.perKg);
+  }
+  if (unit === 'ml') {
+    return (value / 1000) * (profile.perLiter ?? profile.perKg);
+  }
+
+  // Đơn vị gia vị nhỏ (muỗng / thìa)
+  if (unit.includes('muong canh') || unit.includes('thia canh') || unit === 'tbsp') {
+    return value * (aisle === 'spice' ? 2000 : 3500);
+  }
+  if (unit.includes('muong ca phe') || unit.includes('thia ca phe') || unit.includes('muong') || unit.includes('thia') || unit === 'tsp') {
+    return value * (aisle === 'spice' ? 1000 : 2000);
+  }
+
+  // Bó / mớ / gói / hộp / chai / lon / túi
+  if (unit.includes('chai') || unit.includes('lo')) {
+    return value * (aisle === 'spice' ? 35000 : profile.perPack);
+  }
+  if (unit.includes('bo') || unit.includes('mo')) {
+    return value * 12000;
+  }
+  if (unit.includes('goi') || unit.includes('hop') || unit.includes('lon') || unit.includes('tui') || unit.includes('vi')) {
+    return value * profile.perPack;
+  }
+
+  // Quả / trái / củ / miếng / bìa / cây / nhánh / con / lát / tép
+  if (unit.includes('tep') || unit.includes('nhanh') || unit.includes('lat') || unit.includes('la')) {
+    return value * 2000;
+  }
+  if (unit.includes('cay') || unit.includes('cu') || unit.includes('qua') || unit.includes('trai') || unit.includes('bia') || unit.includes('mieng')) {
+    return value * profile.perUnit;
+  }
+  if (unit.includes('con')) {
+    return value * Math.max(profile.perUnit, aisle === 'meat' ? 140000 : 75000);
+  }
+  if (unit.includes('bat') || unit.includes('chen') || unit.includes('cup')) {
+    return value * Math.round(profile.perPack * 0.6);
+  }
+  if (unit.includes('phan') || unit === '') {
+    return value * (aisle === 'meat' || aisle === 'seafood' ? Math.round(profile.perKg * 0.3) : profile.perPack);
+  }
+
+  return value * profile.perUnit;
+}
+
+/**
+ * Ước tính chi phí tham khảo (VND) dựa trên tên nguyên liệu, định lượng và quầy hàng.
+ * Làm tròn về bội số 1.000đ để dễ nhìn khi đi chợ.
+ */
+export function estimateIngredientPriceVnd(
+  name: string,
+  quantity: string,
+  aisle?: AisleType
+): number {
+  const resolvedAisle = aisle ?? classifyIngredientAisle(name);
+  const profile = getIngredientPriceProfile(name, resolvedAisle);
+  const parts = quantity
+    .split(PART_SPLITTER)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const rawTotal =
+    parts.length > 0
+      ? parts.reduce((sum, part) => sum + estimateSegmentVnd(part, profile, resolvedAisle), 0)
+      : resolvedAisle === 'spice'
+        ? 3000
+        : profile.perPack;
+
+  const rounded = Math.round(rawTotal / 1000) * 1000;
+  return Math.max(2000, rounded);
+}
+
+/**
+ * Chuẩn hóa một mục đi chợ đã lưu: tự sửa nhóm quầy nếu mục cũ từng bị gắn mặc định
+ * "vegetable" (vd: "Thịt ba chỉ" nằm ở Rau củ) và cập nhật lại giá ước tính VND chuẩn xác.
+ */
+export function normalizeShoppingItem(item: ShoppingItem): ShoppingItem {
+  const repairedAisle =
+    item.aisle === 'vegetable'
+      ? classifyIngredientAisle(item.name, 'vegetable')
+      : item.aisle;
+  const estimatedPriceVnd = estimateIngredientPriceVnd(item.name, item.quantity, repairedAisle);
+  if (repairedAisle === item.aisle && estimatedPriceVnd === item.estimatedPriceVnd) {
+    return item;
+  }
+  return {
+    ...item,
+    aisle: repairedAisle,
+    estimatedPriceVnd,
+  };
+}
+
+/**
  * Gộp nguyên liệu mới vào danh sách đi chợ: cùng tên (bỏ dấu, không phân biệt hoa thường)
- * và cùng quầy thì cộng dồn số lượng, gộp nguồn công thức, bỏ trạng thái đã mua.
+ * và cùng quầy thì cộng dồn số lượng, gộp nguồn công thức, cập nhật giá ước tính và bỏ trạng thái đã mua.
  */
 export function mergeShoppingItems(existing: ShoppingItem[], incoming: ShoppingItem[]): ShoppingItem[] {
   const result = existing.map((item) => ({ ...item }));
@@ -144,7 +700,11 @@ export function mergeShoppingItems(existing: ShoppingItem[], incoming: ShoppingI
     );
 
     if (index === -1) {
-      result.splice(insertAt, 0, { ...item });
+      const estimatedPriceVnd =
+        item.estimatedPriceVnd && item.estimatedPriceVnd > 0
+          ? item.estimatedPriceVnd
+          : estimateIngredientPriceVnd(item.name, item.quantity, item.aisle);
+      result.splice(insertAt, 0, { ...item, estimatedPriceVnd });
       insertAt += 1;
       continue;
     }
@@ -157,6 +717,7 @@ export function mergeShoppingItems(existing: ShoppingItem[], incoming: ShoppingI
       quantity,
       checked: quantity === previous.quantity ? previous.checked : false,
       recipeOrigin: mergeOrigins(previous.recipeOrigin, item.recipeOrigin),
+      estimatedPriceVnd: estimateIngredientPriceVnd(previous.name, quantity, previous.aisle),
     };
   }
 

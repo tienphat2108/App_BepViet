@@ -52,9 +52,10 @@ grant select, insert, update, delete on public.user_sync to authenticated;
 create or replace function public.user_sync_touch()
 returns trigger
 language plpgsql
+set search_path = pg_catalog
 as $$
 begin
-  new.updated_at := now();
+  new.updated_at := pg_catalog.now();
   return new;
 end;
 $$;
@@ -64,19 +65,23 @@ create trigger user_sync_touch
   before insert or update on public.user_sync
   for each row execute function public.user_sync_touch();
 
--- 4) Máy chủ tự kiểm ô đồng ý khi tạo tài khoản.
---    Ứng dụng gửi kèm consent_version + consent_at trong user_metadata lúc đăng ký.
+-- 4) Máy chủ tự kiểm ô đồng ý và xác nhận từ đủ 16 tuổi khi tạo tài khoản.
+--    Ứng dụng gửi kèm consent_version + consent_at + age_confirmed_16_plus trong user_metadata lúc đăng ký
+--    (không lưu ngày sinh thô vào cơ sở dữ liệu).
 --    Nếu sau này bật đăng nhập Google/Facebook, cần thêm metadata cho luồng OAuth
 --    hoặc nới điều kiện dưới đây, nếu không việc tạo tài khoản OAuth sẽ bị chặn.
 create or replace function public.require_consent_on_signup()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog
 as $$
 begin
   if coalesce(new.raw_user_meta_data ->> 'consent_version', '') = '' then
     raise exception 'CONSENT_REQUIRED: thiếu consent_version khi đăng ký';
+  end if;
+  if coalesce(new.raw_user_meta_data ->> 'age_confirmed_16_plus', '') <> 'true' then
+    raise exception 'AGE_REQUIRED: cần xác nhận đủ 16 tuổi khi đăng ký';
   end if;
   return new;
 end;
@@ -93,7 +98,7 @@ create or replace function public.delete_own_account()
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog
 as $$
 declare
   current_uid uuid := auth.uid();

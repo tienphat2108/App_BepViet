@@ -29,13 +29,23 @@ import {
   FileJson,
   Send,
   ShieldCheck,
+  KeyRound,
+  UserRound,
+  ChevronRight,
 } from 'lucide-react';
-import type { AppPreferences, FontScale, Language, NotificationCategory, Recipe, ReminderSettings, ThemeMode } from '../types';
+import type { AppPreferences, FontScale, Language, NotificationCategory, Recipe, ReminderSettings, ThemeMode, User } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { DEFAULT_PREFERENCES, FONT_SCALE_PX } from '../services/preferences';
 import { playSound, setSoundEnabled } from '../services/sound';
 import { notify, notificationPermission, requestNotificationPermission } from '../services/notifications';
+import {
+  clearWaterReminderSchedule,
+  ensureWaterReminderSchedule,
+  formatNextWaterReminder,
+  getNextWaterReminderAt,
+  scheduleNextWaterReminder,
+} from '../services/waterReminder';
 import {
   applyBackup,
   downloadBackup,
@@ -50,11 +60,18 @@ import {
   type ResetScope,
   type Snapshot,
 } from '../services/dataManager';
+import { AccountSettingsSection } from './AccountSettingsSection';
 import { CloudSyncCard } from './CloudSyncCard';
 import { clearOfflineRecipeImages, measureOfflineRecipeImages, requestOfflineStoragePersistence } from '../services/offlineDownloads';
 
+export type SettingsSectionId = 'account' | 'display' | 'cooking' | 'notifications' | 'data';
+
 interface SettingsModalProps {
   onClose: () => void;
+  user: User;
+  authed: boolean;
+  onUpdateUser: (next: User) => void;
+  initialSection?: SettingsSectionId;
   reminders: ReminderSettings;
   onUpdateReminders: (updated: ReminderSettings) => void;
   language: Language;
@@ -73,13 +90,12 @@ interface SettingsModalProps {
   onOpenPrivacy: () => void;
 }
 
-type SectionId = 'display' | 'cooking' | 'notifications' | 'data';
-
-const SECTIONS: { id: SectionId; vi: string; en: string; icon: React.ElementType }[] = [
+const SECTIONS: { id: SettingsSectionId; vi: string; en: string; icon: React.ElementType }[] = [
+  { id: 'account', vi: 'Tài khoản', en: 'Account', icon: UserRound },
   { id: 'display', vi: 'Hiển thị', en: 'Display', icon: Sun },
-  { id: 'cooking', vi: 'Nấu ăn & Dinh dưỡng', en: 'Cooking & Nutrition', icon: UtensilsCrossed },
+  { id: 'cooking', vi: 'Nấu ăn', en: 'Cooking', icon: UtensilsCrossed },
   { id: 'notifications', vi: 'Thông báo', en: 'Notifications', icon: Bell },
-  { id: 'data', vi: 'Dữ liệu & Đồng bộ', en: 'Data & Sync', icon: Database },
+  { id: 'data', vi: 'Dữ liệu', en: 'Data', icon: Database },
 ];
 
 const FONT_OPTIONS: { id: FontScale; vi: string; en: string }[] = [
@@ -94,10 +110,19 @@ const CATEGORY_META: { id: NotificationCategory; vi: string; en: string; descVi:
     id: 'cooking',
     vi: 'Nấu Ăn & Dinh Dưỡng',
     en: 'Cooking & Nutrition',
-    descVi: 'Nhắc giờ nấu ba bữa và nhắc uống nước trong ngày.',
-    descEn: 'Meal-time reminders and daily water nudges.',
+    descVi: 'Nhắc giờ nấu ba bữa sáng, trưa, tối trong ngày.',
+    descEn: 'Meal-time reminders for breakfast, lunch, and dinner.',
     icon: UtensilsCrossed,
     tint: 'bg-amber-500',
+  },
+  {
+    id: 'water',
+    vi: 'Nhắc uống nước mỗi 2 giờ',
+    en: 'Water reminder every 2 hours',
+    descVi: 'Hoạt động độc lập: cứ đúng 2 tiếng gửi một thông báo nhắc bạn uống nước.',
+    descEn: 'Runs independently: sends a hydration reminder every 2 hours.',
+    icon: Droplets,
+    tint: 'bg-sky-600',
   },
   {
     id: 'community',
@@ -125,6 +150,12 @@ const SAMPLE_NOTICES: Record<NotificationCategory, { titleVi: string; titleEn: s
     titleEn: 'Time to cook!',
     bodyVi: 'Đây là thông báo thử nhóm Nấu Ăn & Dinh Dưỡng.',
     bodyEn: 'This is a test notice for Cooking & Nutrition.',
+  },
+  water: {
+    titleVi: 'Đến giờ uống nước rồi!',
+    titleEn: 'Time to drink water!',
+    bodyVi: 'Uống khoảng 250 ml nước để giữ cơ thể tỉnh táo và đủ nước nhé.',
+    bodyEn: 'Have about 250 ml of water to stay hydrated and refreshed.',
   },
   community: {
     titleVi: 'Món của bạn đã được duyệt',
@@ -236,6 +267,10 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
+  user,
+  authed,
+  onUpdateUser,
+  initialSection,
   reminders,
   onUpdateReminders,
   language,
@@ -255,9 +290,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
-  const [section, setSection] = useState<SectionId>('display');
+  const [section, setSection] = useState<SettingsSectionId>(initialSection ?? (authed ? 'account' : 'display'));
   const [permission, setPermission] = useState(notificationPermission());
   const [testResult, setTestResult] = useState<Record<string, boolean>>({});
+  const [nextWaterAt, setNextWaterAt] = useState<number | null>(() =>
+    prefs.notifications.water ? ensureWaterReminderSchedule() : getNextWaterReminderAt(),
+  );
+  const [clockTick, setClockTick] = useState(0);
   const [usageTick, setUsageTick] = useState(0);
   const [imageCacheTick, setImageCacheTick] = useState(0);
   const [imageUsage, setImageUsage] = useState({ entries: 0, bytes: 0 });
@@ -287,11 +326,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => { active = false; };
   }, [imageCacheTick]);
 
+  useEffect(() => {
+    if (!prefs.notifications.water) {
+      setNextWaterAt(null);
+      return;
+    }
+    setNextWaterAt(ensureWaterReminderSchedule());
+    const id = window.setInterval(() => {
+      setNextWaterAt(getNextWaterReminderAt());
+      setClockTick((tick) => tick + 1);
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [prefs.notifications.water]);
+
   const patch = (partial: Partial<AppPreferences>) => onUpdatePrefs((prev) => ({ ...prev, ...partial }));
 
   const setCategory = (category: NotificationCategory, value: boolean) => {
     onUpdatePrefs((prev) => ({ ...prev, notifications: { ...prev.notifications, [category]: value } }));
     if (category === 'cooking') onUpdateReminders({ ...reminders, enabled: value });
+    if (category === 'water') {
+      if (value) {
+        setNextWaterAt(scheduleNextWaterReminder());
+        playSound('success');
+      } else {
+        clearWaterReminderSchedule();
+        setNextWaterAt(null);
+      }
+    }
   };
 
   const sendTest = (category: NotificationCategory) => {
@@ -328,8 +389,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const code = error instanceof Error ? error.message : 'invalid';
       setImportError(
         isEn
-          ? `Cannot read this file (${code}). Choose a JSON backup exported from Bếp Việt.`
-          : `Không đọc được tệp (${code}). Hãy chọn tệp JSON sao lưu từ Bếp Việt.`,
+          ? `Cannot read this file (${code}). Choose a backup file exported from Bếp Việt.`
+          : `Không đọc được tệp (${code}). Hãy chọn tệp sao lưu được xuất từ Bếp Việt.`,
       );
     }
   };
@@ -424,7 +485,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       >
         <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-extrabold text-lg text-stone-900 dark:text-stone-100 truncate">{t.settings}</h2>
+            <h2 className="font-heading font-semibold text-lg text-stone-900 dark:text-stone-100 truncate">{t.settings}</h2>
             <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
               {isEn ? 'Changes apply instantly and stay on this device.' : 'Thay đổi áp dụng ngay và lưu trên thiết bị này.'}
             </p>
@@ -439,6 +500,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 if (next) playSound('success');
               }}
               aria-pressed={prefs.sound}
+              aria-label={isEn ? (prefs.sound ? 'Mute all sounds' : 'Unmute sounds') : prefs.sound ? 'Tắt toàn bộ âm thanh' : 'Bật âm thanh'}
               title={isEn ? (prefs.sound ? 'Mute all sounds' : 'Unmute sounds') : prefs.sound ? 'Tắt toàn bộ âm thanh' : 'Bật âm thanh'}
               className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${
                 prefs.sound
@@ -459,7 +521,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="px-4 sm:px-5 pt-3 border-b border-stone-200 dark:border-stone-800">
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-3" role="tablist" aria-label={isEn ? 'Settings sections' : 'Các nhóm cài đặt'}>
+          <div className="flex flex-wrap gap-1.5 pb-3" role="tablist" aria-label={isEn ? 'Settings sections' : 'Các nhóm cài đặt'}>
             {SECTIONS.map((item) => {
               const Icon = item.icon;
               const active = section === item.id;
@@ -469,9 +531,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(item.id)}
-                  className={`shrink-0 min-h-10 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                  className={`shrink-0 min-h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
                     active
-                      ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                      ? 'bg-amber-600 text-white shadow-xs'
                       : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
                   }`}
                 >
@@ -484,6 +546,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-4 custom-scrollbar">
+          {section === 'account' && (
+            <AccountSettingsSection
+              user={user}
+              authed={authed}
+              language={language}
+              prefs={prefs}
+              onUpdateUser={onUpdateUser}
+              onUpdatePrefs={onUpdatePrefs}
+              onOpenAuth={onOpenAuth}
+            />
+          )}
+
           {section === 'display' && (
             <>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -518,7 +592,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     id: option.id,
                     title: `${FONT_SCALE_PX[option.id]}px`,
                     label: (
-                      <span className="flex flex-col items-center leading-none gap-0.5">
+                      <span className="flex flex-col items-center leading-tight gap-0.5">
                         <Type style={{ width: 10 + FONT_OPTIONS.indexOf(option) * 2, height: 10 + FONT_OPTIONS.indexOf(option) * 2 }} />
                         <span>{isEn ? option.en : option.vi}</span>
                       </span>
@@ -721,39 +795,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   >
                     <div className="space-y-3">
                       {meta.id === 'cooking' && (
-                        <>
-                          <div className="grid grid-cols-3 gap-2">
-                            {([
-                              ['breakfastTime', t.breakfastReminder],
-                              ['lunchTime', t.lunchReminder],
-                              ['dinnerTime', t.dinnerReminder],
-                            ] as const).map(([key, label]) => (
-                              <div key={key}>
-                                <label className="text-[11px] text-stone-500 dark:text-stone-400 block mb-1">{label}</label>
-                                <input
-                                  type="time"
-                                  aria-label={label}
-                                  value={reminders[key]}
-                                  onChange={(event) => onUpdateReminders({ ...reminders, [key]: event.target.value })}
-                                  className="w-full min-h-10 px-2 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <Droplets className="w-4 h-4 text-sky-500 shrink-0" />
-                              <p className="text-xs font-semibold text-stone-700 dark:text-stone-200 truncate">
-                                {isEn ? 'Water reminder every 2 hours' : 'Nhắc uống nước mỗi 2 giờ'}
-                              </p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {([
+                            ['breakfastTime', t.breakfastReminder],
+                            ['lunchTime', t.lunchReminder],
+                            ['dinnerTime', t.dinnerReminder],
+                          ] as const).map(([key, label]) => (
+                            <div key={key}>
+                              <label className="text-[11px] text-stone-500 dark:text-stone-400 block mb-1">{label}</label>
+                              <input
+                                type="time"
+                                aria-label={label}
+                                value={reminders[key]}
+                                onChange={(event) => onUpdateReminders({ ...reminders, [key]: event.target.value })}
+                                className="w-full min-h-10 px-2 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
+                              />
                             </div>
-                            <Switch
-                              checked={prefs.notifications.water}
-                              onChange={(water) => patch({ notifications: { ...prefs.notifications, water } })}
-                              label={isEn ? 'Water reminder' : 'Nhắc uống nước'}
-                            />
-                          </div>
-                        </>
+                          ))}
+                        </div>
+                      )}
+                      {meta.id === 'water' && nextWaterAt && (
+                        <div
+                          key={clockTick}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-900/70"
+                        >
+                          <p className="text-[11px] font-semibold text-sky-900 dark:text-sky-200 tabular-nums">
+                            {formatNextWaterReminder(nextWaterAt, isEn)}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNextWaterAt(scheduleNextWaterReminder());
+                              playSound('tap');
+                            }}
+                            className="text-[11px] font-bold text-sky-700 dark:text-sky-300 hover:underline underline-offset-2 shrink-0"
+                          >
+                            {isEn ? 'Reset 2h timer' : 'Đếm lại 2 giờ'}
+                          </button>
+                        </div>
                       )}
                       <div className="flex items-center gap-2">
                         <button
@@ -775,6 +854,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </Row>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => setSection('account')}
+                className="w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 hover:border-amber-400 dark:hover:border-amber-700 p-4 flex items-center justify-between gap-3 text-left transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                    <KeyRound className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                      {isEn ? 'Password change reminder' : 'Nhắc đổi mật khẩu định kỳ'}
+                    </p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      {isEn
+                        ? `Active every ${prefs.passwordReminderMonths} month${prefs.passwordReminderMonths === 2 ? 's' : ''} · Manage in Account`
+                        : `Đang bật mỗi ${prefs.passwordReminderMonths} tháng · Chỉnh trong mục Tài khoản`}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+              </button>
 
               <Row
                 icon={MoonStar}
@@ -855,8 +957,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Offline recipe images' : 'Ảnh món ăn ngoại tuyến'}</p>
                     <p className="text-[11px] text-stone-500 dark:text-stone-400">
                       {isEn
-                        ? `${downloadedCount}/${recipes.length} recipes marked offline. ${missingImageCount} have no saved photo. Cache: ${imageUsage.entries} images, about ${formatBytes(imageUsage.bytes, language)}.`
-                        : `${downloadedCount}/${recipes.length} món đã đánh dấu offline. ${missingImageCount} món chưa lưu ảnh. Cache thực có ${imageUsage.entries} ảnh, khoảng ${formatBytes(imageUsage.bytes, language)}.`}
+                        ? `${downloadedCount}/${recipes.length} recipes saved for offline reading. ${missingImageCount} have no saved photo (${imageUsage.entries} photos stored, about ${formatBytes(imageUsage.bytes, language)}).`
+                        : `${downloadedCount}/${recipes.length} món đã lưu xem ngoại tuyến. ${missingImageCount} món chưa lưu ảnh (đã lưu ${imageUsage.entries} ảnh, khoảng ${formatBytes(imageUsage.bytes, language)}).`}
                     </p>
                   </div>
                   {prefetch ? (
@@ -881,7 +983,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {prefetch && (
                   <div>
                     <div className="h-2 rounded-full bg-stone-100 dark:bg-stone-700 overflow-hidden">
-                      <span className="block h-full bg-amber-500 transition-all" style={{ width: `${(prefetch.done / Math.max(1, prefetch.total)) * 100}%` }} />
+                      <span className="block h-full bg-amber-500 transition-[color,background-color,border-color,box-shadow,transform]" style={{ width: `${(prefetch.done / Math.max(1, prefetch.total)) * 100}%` }} />
                     </div>
                     <p className="mt-1.5 text-[11px] font-bold tabular-nums text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -914,7 +1016,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="min-h-12 px-4 rounded-2xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
                 >
                   <FileJson className="w-4 h-4" />
-                  {isEn ? 'Download all data (JSON)' : 'Tải xuống toàn bộ dữ liệu (JSON)'}
+                  {isEn ? 'Download backup file' : 'Tải xuống tệp sao lưu'}
                 </button>
                 <button
                   type="button"
@@ -922,7 +1024,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="min-h-12 px-4 rounded-2xl border border-stone-300 dark:border-stone-600 hover:border-amber-500 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
                 >
                   <Upload className="w-4 h-4" />
-                  {isEn ? 'Restore from a JSON file' : 'Khôi phục từ tệp JSON'}
+                  {isEn ? 'Restore from backup file' : 'Khôi phục từ tệp sao lưu'}
                 </button>
                 <input
                   ref={fileRef}

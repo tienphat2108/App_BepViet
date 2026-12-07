@@ -7,7 +7,6 @@ import {
   Clock, 
   Zap, 
   Medal, 
-  Sparkles,
   ChevronRight,
   Camera,
   ShieldCheck,
@@ -18,6 +17,7 @@ import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
 import { User, Challenge, Badge, LeaderboardUser, DishVerificationSubmission, Language } from '../types';
 import { getTranslation } from '../utils/i18n';
+import { getUserBadgeTitle, isSubmissionOwnedByUser } from '../utils/gamificationSync';
 import { UserAvatar } from './UserAvatar';
 
 interface GamificationViewProps {
@@ -43,6 +43,14 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
+  const [submissionScope, setSubmissionScope] = useState<'all' | 'mine'>('all');
+
+  const userTitle = getUserBadgeTitle(user, badges, language);
+  const mySubmissions = submissions.filter((sub) => isSubmissionOwnedByUser(sub, user));
+  const myApprovedSubmissions = mySubmissions.filter((sub) => sub.status === 'approved');
+  const myApprovedXP = myApprovedSubmissions.reduce((sum, sub) => sum + sub.xpAwarded, 0);
+  const communityApprovedCount = submissions.filter((sub) => sub.status === 'approved').length;
+  const visibleSubmissions = submissionScope === 'mine' ? mySubmissions : submissions;
 
   const handleClaim = (ch: Challenge) => {
     if (!prefersReducedMotion()) {
@@ -66,56 +74,62 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
               name={user.name}
               avatar={user.avatar}
               seed={user.avatarSeed || user.id}
+              isAdmin={user.role === 'admin'}
               className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl ring-4 ring-white/30 shadow-md"
             />
             <div>
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wider backdrop-blur-md">
-                  Cấp Độ {user.level}
+                <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-bold backdrop-blur-md tabular-nums">
+                  {isEn ? `Level ${user.level}` : `Cấp Độ ${user.level}`}
                 </span>
-                <span className="text-xs text-amber-200">
-                  {user.dishesCookedCount} món đã nấu
+                <span className="text-xs text-amber-200 tabular-nums">
+                  {isEn ? `${user.dishesCookedCount} dishes cooked` : `${user.dishesCookedCount} món đã nấu`}
                 </span>
+                {(user.streakFreezeAvailable ?? 1) > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/30 text-[11px] font-medium text-emerald-100">
+                    {isEn ? '1 Streak Freeze ready' : 'Còn 1 Bảo vệ chuỗi tuần này'}
+                  </span>
+                )}
               </div>
-              <h2 className="text-xl sm:text-3xl font-black mt-1">
+              <h2 className="text-xl sm:text-3xl font-heading font-semibold mt-1">
                 {user.name}
               </h2>
               <p className="text-xs sm:text-sm text-amber-100 mt-0.5">
-                Đầu Bếp Gia Đình Xuất Sắc
+                {userTitle}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-4 sm:gap-6 bg-black/20 backdrop-blur-md p-4 rounded-2xl border border-white/10">
             <div className="text-center px-2">
-              <span className="text-xs text-amber-200 block">Chuỗi Bếp</span>
+              <span className="text-xs text-amber-200 block">{isEn ? 'Kitchen Streak' : 'Chuỗi Bếp'}</span>
               <div className="flex items-center justify-center gap-1 mt-1 text-2xl sm:text-3xl font-black text-amber-300">
                 <Flame className="w-6 h-6 fill-current text-orange-400" />
                 <span className="tabular-nums">{user.streakDays}</span>
               </div>
-              <span className="text-[10px] text-amber-200">ngày liên tiếp</span>
+              <span className="text-[10px] text-amber-200">{isEn ? 'days in a row' : 'ngày liên tiếp'}</span>
             </div>
 
             <div className="h-10 w-px bg-white/20" />
 
             <div className="text-center px-2">
-              <span className="text-xs text-amber-200 block">Kinh Nghiệm</span>
+              <span className="text-xs text-amber-200 block">{isEn ? 'Experience' : 'Kinh Nghiệm'}</span>
               <div className="flex items-center justify-center gap-1 mt-1 text-2xl sm:text-3xl font-black text-white">
                 <Zap className="w-6 h-6 fill-current text-yellow-300" />
-                <span className="tabular-nums">{user.xpPoints}</span>
+                <span className="tabular-nums">{user.xpPoints.toLocaleString()}</span>
               </div>
-              <span className="text-[10px] text-amber-200">điểm XP</span>
+              <span className="text-[10px] text-amber-200">{isEn ? 'XP points' : 'điểm XP'}</span>
             </div>
 
             <div className="h-10 w-px bg-white/20" />
 
             <div className="text-center px-2">
-              <span className="text-xs text-amber-200 block">Huy Hiệu</span>
+              <span className="text-xs text-amber-200 block">{isEn ? 'Badges' : 'Huy Hiệu'}</span>
               <div className="flex items-center justify-center gap-1 mt-1 text-2xl sm:text-3xl font-black text-amber-300">
                 <Award className="w-6 h-6" />
                 <span className="tabular-nums">{user.unlockedBadgeIds.length}</span>
               </div>
-              <span className="text-[10px] text-amber-200">đã mở khóa</span>
+              <span className="text-[10px] text-amber-200">{isEn ? 'unlocked' : 'đã mở khóa'}</span>
             </div>
           </div>
         </div>
@@ -133,7 +147,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
               </h3>
             </div>
             <span className="text-xs text-stone-400">
-              Làm mới mỗi thứ Hai
+              {isEn ? 'Auto-rotates every Monday' : 'Tự xoay vòng mỗi thứ Hai'}
             </span>
           </div>
 
@@ -164,12 +178,15 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
                   {/* Progress bar */}
                   <div>
-                    <div className="flex items-center justify-between text-xs text-stone-500 mb-1">
-                      <span>
-                        Tiến độ: <strong className="text-stone-800 dark:text-stone-200 tabular-nums">{ch.currentCount}/{ch.targetCount}</strong>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-stone-500 mb-1.5">
+                      <span className="shrink-0">
+                        {isEn ? 'Progress:' : 'Tiến độ:'}{' '}
+                        <strong className="text-stone-800 dark:text-stone-200 tabular-nums">
+                          {ch.currentCount}/{ch.targetCount}
+                        </strong>
                       </span>
-                      <span className="flex items-center gap-1 text-[11px]">
-                        <Clock className="w-3 h-3 text-stone-400" />
+                      <span className="inline-flex items-center gap-1 text-[11px] shrink-0 whitespace-nowrap">
+                        <Clock className="w-3 h-3 text-stone-400 shrink-0" />
                         <span>{ch.daysRemaining} {t.daysLeft}</span>
                       </span>
                     </div>
@@ -177,7 +194,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                     <div className="w-full bg-stone-200 dark:bg-stone-700 h-2 rounded-full overflow-hidden">
                       <div
                         style={{ width: `${progressPct}%` }}
-                        className={`h-full transition-all duration-500 ${
+                        className={`h-full transition-[color,background-color,border-color,box-shadow,transform] duration-500 ${
                           ch.isCompleted ? 'bg-emerald-500' : 'bg-amber-500'
                         }`}
                       />
@@ -193,9 +210,9 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                     ) : canClaim ? (
                       <button
                         onClick={() => handleClaim(ch)}
-                        className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 animate-pulse"
+                        className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm ring-2 ring-amber-400/50 transition-colors flex items-center gap-1.5"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Award className="w-3.5 h-3.5" />
                         <span>{t.claimBadge}</span>
                       </button>
                     ) : (
@@ -225,7 +242,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
               return (
                 <div
                   key={b.id}
-                  className={`p-3.5 rounded-2xl border text-center transition-all ${
+                  className={`p-3.5 rounded-2xl border text-center transition-[color,background-color,border-color,box-shadow,transform] ${
                     isUnlocked
                       ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60'
                       : 'bg-stone-50 dark:bg-stone-800/40 border-stone-200/50 dark:border-stone-800 opacity-50 grayscale'
@@ -253,7 +270,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <Camera className="w-5 h-5 text-amber-500" />
-              <h3 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100">
+              <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
                 Nhật Ký Món Nấu & Ảnh Đã Duyệt Nhận Điểm
               </h3>
             </div>
@@ -262,15 +279,63 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold self-start sm:self-auto">
-            <ShieldCheck className="w-4 h-4" />
-            <span>{submissions.filter((sub) => sub.status === 'approved').length} món đã duyệt thành công</span>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold">
+              <Zap className="w-3.5 h-3.5" />
+              <span className="tabular-nums">
+                {isEn
+                  ? `Yours: ${myApprovedSubmissions.length} (+${myApprovedXP} XP)`
+                  : `Của bạn: ${myApprovedSubmissions.length} món (+${myApprovedXP} XP)`}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+              <ShieldCheck className="w-4 h-4" />
+              <span className="tabular-nums">
+                {isEn
+                  ? `Community: ${communityApprovedCount} approved`
+                  : `Cộng đồng: ${communityApprovedCount} ảnh đã duyệt`}
+              </span>
+            </div>
           </div>
         </div>
 
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSubmissionScope('all')}
+            aria-pressed={submissionScope === 'all'}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+              submissionScope === 'all'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+            }`}
+          >
+            {isEn ? `Community (${submissions.length})` : `Cộng đồng (${submissions.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubmissionScope('mine')}
+            aria-pressed={submissionScope === 'mine'}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+              submissionScope === 'mine'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+            }`}
+          >
+            {isEn ? `My photos (${mySubmissions.length})` : `Ảnh của bạn (${mySubmissions.length})`}
+          </button>
+        </div>
+
         {/* Submissions Grid */}
+        {visibleSubmissions.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/80 dark:bg-stone-800/40 p-6 text-center text-xs text-stone-500 dark:text-stone-400">
+            {isEn
+              ? 'You have not submitted any dish verification photos yet. Cook a recipe and send a photo to earn verified XP.'
+              : 'Bạn chưa gửi ảnh xác nhận món nấu nào. Hãy nấu một công thức và gửi ảnh thành phẩm để nhận điểm XP xếp hạng.'}
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {submissions.map((sub) => (
+          {visibleSubmissions.map((sub) => (
             <div
               key={sub.id}
               className="bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow"
@@ -366,13 +431,14 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* Daily Leaderboard Section */}
       <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="font-extrabold text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <h3 className="font-heading font-semibold text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
               <Medal className="w-5 h-5 text-amber-500" />
               <span>{t.leaderboardTitle}</span>
             </h3>
@@ -386,10 +452,17 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
           </div>
         </div>
 
+        {leaderboard.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/80 dark:bg-stone-800/40 p-6 text-center text-xs text-stone-500 dark:text-stone-400">
+            {isEn
+              ? 'No active chefs on the leaderboard yet. Sign in, cook a recipe and earn XP to take #1!'
+              : 'Chưa có thành viên nào trên bảng xếp hạng. Đăng nhập, nấu ăn và tích lũy XP để chiếm vị trí dẫn đầu nhé!'}
+          </div>
+        ) : (
         <div className="divide-y divide-stone-100 dark:divide-stone-800 overflow-x-auto">
           {leaderboard.map((item) => (
             <div
-              key={item.rank}
+              key={item.isCurrentUser ? 'current-user' : `${item.name}-${item.rank}`}
               className={`py-3.5 px-3 flex items-center justify-between gap-4 rounded-xl transition-colors ${
                 item.isCurrentUser
                   ? 'bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60'
@@ -425,11 +498,12 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                   {item.rank}
                 </span>
 
-                <img loading="lazy" decoding="async"
-                  src={item.avatar}
-                  alt={item.name}
-                  referrerPolicy="no-referrer"
-                  className="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-stone-200 dark:ring-stone-700"
+                <UserAvatar
+                  name={item.name}
+                  avatar={item.avatar}
+                  seed={item.isCurrentUser ? user.avatarSeed || user.id : item.name}
+                  isAdmin={Boolean(item.isCurrentUser && user.role === 'admin')}
+                  className="w-10 h-10 rounded-full shrink-0 ring-2 ring-stone-200 dark:ring-stone-700"
                 />
 
                 <span className="min-w-0 block">
@@ -463,6 +537,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
             </div>
           ))}
         </div>
+        )}
       </div>
     </div>
   );

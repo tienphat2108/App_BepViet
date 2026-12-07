@@ -4,7 +4,7 @@ import {
   Upload,
   X,
   RotateCcw,
-  Sparkles,
+  Send,
   ShieldCheck,
   AlertCircle,
   FileText,
@@ -191,10 +191,10 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
               <Camera className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
-                {isEn ? 'Proof of Cooking Verification' : 'Kiểm Duyệt Thành Phẩm Nhận Điểm'}
+              <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 block">
+                {isEn ? 'Proof of Cooking Verification' : 'Kiểm duyệt thành phẩm nhận điểm'}
               </span>
-              <h2 className="text-base sm:text-lg font-black text-stone-900 dark:text-stone-100 truncate">
+              <h2 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 truncate">
                 Chụp Ảnh Món: {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
               </h2>
             </div>
@@ -227,12 +227,12 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
             <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
               <div className="relative">
                 <div className="w-16 h-16 rounded-full border-4 border-amber-200 border-t-amber-500 animate-spin" />
-                <Sparkles className="w-6 h-6 text-amber-500 absolute inset-0 m-auto" />
+                <Camera className="w-6 h-6 text-amber-500 absolute inset-0 m-auto" />
               </div>
-              <h3 className="text-base sm:text-lg font-extrabold text-stone-900 dark:text-stone-100">
+              <h3 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100">
                 Đang Xét Duyệt Thành Phẩm...
               </h3>
-              <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-sm animate-pulse">
+              <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-sm">
                 {analysisStep}
               </p>
             </div>
@@ -244,10 +244,10 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                   <Clock className="w-7 h-7" />
                 </div>
                 <div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200 text-[11px] font-black uppercase">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200 text-[11px] font-semibold">
                     Đã gửi ảnh - đang chờ duyệt
                   </span>
-                  <h3 className="text-lg font-black text-stone-900 dark:text-stone-100 mt-1">
+                  <h3 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 mt-1">
                     Ảnh Đã Vào Hàng Chờ Kiểm Duyệt
                   </h3>
                   <span className="text-xs text-stone-500">
@@ -381,9 +381,9 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                     {/* Option 1: Open Camera */}
                     <button
                       onClick={startCamera}
-                      className="p-5 bg-stone-50 dark:bg-stone-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-stone-200 dark:border-stone-700 hover:border-amber-400 rounded-2xl flex flex-col items-center justify-center text-center gap-2.5 transition-all group"
+                      className="p-5 bg-stone-50 dark:bg-stone-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-stone-200 dark:border-stone-700 hover:border-amber-400 rounded-2xl flex flex-col items-center justify-center text-center gap-2.5 transition-[color,background-color,border-color,box-shadow,transform] group"
                     >
-                      <div className="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <div className="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center group-hover:scale-105 transition-transform">
                         <Camera className="w-6 h-6" />
                       </div>
                       <span className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100">
@@ -397,9 +397,9 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                     {/* Option 2: Upload from Device */}
                     <button
                       onClick={() => fileInputRef.current?.click()}
-                      className="p-5 bg-stone-50 dark:bg-stone-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-stone-200 dark:border-stone-700 hover:border-amber-400 rounded-2xl flex flex-col items-center justify-center text-center gap-2.5 transition-all group"
+                      className="p-5 bg-stone-50 dark:bg-stone-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-stone-200 dark:border-stone-700 hover:border-amber-400 rounded-2xl flex flex-col items-center justify-center text-center gap-2.5 transition-[color,background-color,border-color,box-shadow,transform] group"
                     >
-                      <div className="w-12 h-12 rounded-xl bg-orange-500 text-white flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <div className="w-12 h-12 rounded-xl bg-orange-500 text-white flex items-center justify-center group-hover:scale-105 transition-transform">
                         <Upload className="w-6 h-6" />
                       </div>
                       <span className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100">
@@ -413,9 +413,9 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                     {/* Option 3: Quick Preset Sample */}
                     <button
                       onClick={handleUsePreset}
-                      className="p-5 bg-stone-50 dark:bg-stone-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-stone-200 dark:border-stone-700 hover:border-amber-400 rounded-2xl flex flex-col items-center justify-center text-center gap-2.5 transition-all group"
+                      className="p-5 bg-stone-50 dark:bg-stone-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-stone-200 dark:border-stone-700 hover:border-amber-400 rounded-2xl flex flex-col items-center justify-center text-center gap-2.5 transition-[color,background-color,border-color,box-shadow,transform] group"
                     >
-                      <div className="w-12 h-12 rounded-xl bg-stone-700 text-white flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <div className="w-12 h-12 rounded-xl bg-stone-700 text-white flex items-center justify-center group-hover:scale-105 transition-transform">
                         <ImageIcon className="w-6 h-6" />
                       </div>
                       <span className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100">
@@ -465,9 +465,9 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                   type="button"
                   disabled={!photoUrl}
                   onClick={handleStartVerification}
-                  className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center gap-2"
+                  className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Send className="w-4 h-4" />
                   <span>Gửi Ảnh Để Xét Duyệt Nhận Điểm</span>
                 </button>
               </div>

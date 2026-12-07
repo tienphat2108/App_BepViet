@@ -3,7 +3,7 @@ import type { User } from '../types';
 // Giữ nguyên khóa cũ để phần đồng bộ mây vẫn nhận ra danh sách tải ngoại tuyến.
 const STORAGE_KEY = 'bepviet_downloaded_recipes';
 const LEGACY_BUCKET = '__legacy__';
-const DEFAULT_OFFLINE_IDS = ['thit-kho-tau', 'canh-chua-ca-loc', 'spaghetti-bolognese-italy'];
+const DEFAULT_OFFLINE_IDS: string[] = [];
 // Phải trùng cacheName của runtimeCaching trong vite.config.ts để service worker
 // tìm lại được ảnh khi mất mạng.
 export const IMAGE_CACHE_NAME = 'bepviet-recipe-images';

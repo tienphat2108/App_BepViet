@@ -4,21 +4,20 @@ import {
   ShieldCheck,
   User as UserIcon,
   Crown,
-  ArrowRight,
   Flame,
   Award,
   LogOut,
   RefreshCw,
   Cloud,
   Loader2,
-  PencilLine,
-  KeyRound,
-  ChevronDown,
+  Settings2,
+  Phone,
+  MapPin,
+  ChevronRight,
 } from 'lucide-react';
 import { User, Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
-import { cloudSignOut, cloudUpdatePassword, cloudUpdateDisplayName, isCloudConfigured } from '../services/cloudSync';
-import { changeLocalPassword } from '../services/localCredentials';
+import { cloudSignOut, isCloudConfigured } from '../services/cloudSync';
 import { EditableAvatar } from './UserAvatar';
 
 interface AuthModalProps {
@@ -27,18 +26,20 @@ interface AuthModalProps {
   onUpdateUser: (user: User) => void;
   onNavigateToAdmin?: () => void;
   onOpenProfile?: () => void;
+  onOpenAccountSettings?: () => void;
   onSwitchAccount: () => void;
   onSignOut: () => void;
   language: Language;
 }
 
-/** Modal quản lý phiên: đăng nhập / đăng ký đầy đủ nằm ở trang đăng nhập riêng. */
+/** Modal quản lý phiên: lối tắt nhanh sang Trang cá nhân, Cài đặt tài khoản và Đăng xuất. */
 export const AuthModal: React.FC<AuthModalProps> = ({
   user,
   onClose,
   onUpdateUser,
   onNavigateToAdmin,
   onOpenProfile,
+  onOpenAccountSettings,
   onSwitchAccount,
   onSignOut,
   language,
@@ -46,89 +47,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const isEn = language === 'en';
   const cloud = isCloudConfigured;
   const [busy, setBusy] = useState(false);
-  const [openPanel, setOpenPanel] = useState<'name' | 'password' | null>(null);
-  const [nameDraft, setNameDraft] = useState(user.name);
-  const [nameBusy, setNameBusy] = useState(false);
-  const [nameMsg, setNameMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [curPass, setCurPass] = useState('');
-  const [newPass, setNewPass] = useState('');
-  const [confirmPass, setConfirmPass] = useState('');
-  const [passBusy, setPassBusy] = useState(false);
-  const [passMsg, setPassMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const isGuestSession = user.provider === 'guest';
 
   useModalA11y(true, onClose);
 
-  const isSuperAdmin = user.role === 'super_admin';
   const isAdmin = user.role === 'admin';
-
-  const togglePanel = (panel: 'name' | 'password') => {
-    setOpenPanel((prev) => {
-      const next = prev === panel ? null : panel;
-      if (next === 'name') {
-        setNameDraft(user.name);
-        setNameMsg(null);
-      }
-      if (next === 'password') setPassMsg(null);
-      return next;
-    });
-  };
-
-  const saveName = async () => {
-    const clean = nameDraft.trim().replace(/\s+/g, ' ');
-    if (clean.length < 2 || clean.length > 40) {
-      setNameMsg({ ok: false, text: isEn ? 'Name must be 2-40 characters.' : 'Tên cần từ 2 đến 40 ký tự.' });
-      return;
-    }
-    setNameBusy(true);
-    try {
-      if (cloud && user.provider === 'email') await cloudUpdateDisplayName(clean);
-      onUpdateUser({ ...user, name: clean });
-      setNameMsg({ ok: true, text: isEn ? 'Display name updated.' : 'Đã đổi tên hiển thị.' });
-    } catch {
-      setNameMsg({ ok: false, text: isEn ? 'Could not update the name on the server.' : 'Không đổi được tên trên máy chủ.' });
-    } finally {
-      setNameBusy(false);
-    }
-  };
-
-  const savePassword = async () => {
-    if (!cloud && !curPass) {
-      setPassMsg({ ok: false, text: isEn ? 'Enter your current password.' : 'Vui lòng nhập mật khẩu hiện tại.' });
-      return;
-    }
-    if (newPass.length < 6) {
-      setPassMsg({ ok: false, text: isEn ? 'New password must be at least 6 characters.' : 'Mật khẩu mới phải có ít nhất 6 ký tự.' });
-      return;
-    }
-    if (newPass !== confirmPass) {
-      setPassMsg({ ok: false, text: isEn ? 'Password confirmation does not match.' : 'Mật khẩu xác nhận không khớp.' });
-      return;
-    }
-    setPassBusy(true);
-    try {
-      if (cloud) {
-        await cloudUpdatePassword(newPass);
-      } else {
-        const ok = await changeLocalPassword(user.email, curPass, newPass);
-        if (!ok) {
-          setPassMsg({ ok: false, text: isEn ? 'Current password is incorrect.' : 'Mật khẩu hiện tại không đúng.' });
-          return;
-        }
-      }
-      setCurPass('');
-      setNewPass('');
-      setConfirmPass('');
-      setPassMsg({
-        ok: true,
-        text: isEn ? 'Password changed. Use it on your next sign-in.' : 'Đã đổi mật khẩu. Dùng mật khẩu mới cho lần đăng nhập sau.',
-      });
-    } catch {
-      setPassMsg({ ok: false, text: isEn ? 'Could not change the password on the server.' : 'Không đổi được mật khẩu trên máy chủ.' });
-    } finally {
-      setPassBusy(false);
-    }
-  };
 
   const handleSignOut = () => {
     if (cloud) {
@@ -163,11 +86,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <UserIcon className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-extrabold text-base sm:text-lg text-stone-900 dark:text-stone-100 leading-tight truncate">
+              <h2 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 leading-tight truncate">
                 {isEn ? 'Your account' : 'Tài khoản của bạn'}
               </h2>
               <span className="text-xs text-stone-500 block truncate">
-                {isEn ? 'Session, role & quick shortcuts' : 'Phiên đăng nhập, phân quyền & lối tắt'}
+                {isEn ? 'Session, profile & quick shortcuts' : 'Phiên đăng nhập, hồ sơ & lối tắt'}
               </span>
             </div>
           </div>
@@ -182,7 +105,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-5 flex-1 overflow-y-auto custom-scrollbar space-y-4">
-          {/* Active account card - stacks cleanly on narrow screens */}
+          {/* Active account card */}
           <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200 dark:border-stone-700/80">
             <div className="flex items-start gap-3.5">
               <EditableAvatar
@@ -197,23 +120,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <span className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100 break-words min-w-0">
                     {user.name}
                   </span>
-                  {isSuperAdmin ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-xs shrink-0 whitespace-nowrap">
-                      <Crown className="w-3 h-3" />
-                      <span>Super Admin</span>
-                    </span>
-                  ) : isAdmin ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-xs shrink-0 whitespace-nowrap">
+                  {isAdmin ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-xs shrink-0 whitespace-nowrap">
                       <ShieldCheck className="w-3 h-3" />
-                      <span>Admin Nhỏ</span>
+                      <span>Admin</span>
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold uppercase shrink-0 whitespace-nowrap">
-                      {isEn ? 'Member' : 'Người Dùng'}
+                      {isEn ? 'Member' : 'Thành viên'}
                     </span>
                   )}
                 </div>
                 <span className="text-xs text-stone-500 block break-all mt-0.5">{user.email}</span>
+                {(user.phone || user.city) && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-stone-500 dark:text-stone-400">
+                    {user.phone && (
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Phone className="w-3 h-3 text-stone-400" />
+                        {user.phone}
+                      </span>
+                    )}
+                    {user.city && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-stone-400" />
+                        {user.city}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-stone-600 dark:text-stone-400">
                   <span className="flex items-center gap-1 whitespace-nowrap">
                     <Flame className="w-3.5 h-3.5 text-orange-500 fill-current" />
@@ -235,19 +169,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onClose();
                     onOpenProfile();
                   }}
-                  className="w-full px-3.5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-md"
+                  className="w-full px-3.5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-md"
                 >
                   <UserIcon className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Open my page' : 'Xem Trang Cá Nhân'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}
-              {(isSuperAdmin || isAdmin) && onNavigateToAdmin && (
+              {isAdmin && onNavigateToAdmin && (
                 <>
                   <p className="text-[11px] text-stone-600 dark:text-stone-300 font-medium">
-                    {isSuperAdmin
-                      ? isEn ? 'This account has full system permissions.' : 'Tài khoản có toàn quyền hệ thống.'
-                      : isEn ? 'This account can approve photos & recipes.' : 'Tài khoản có quyền duyệt ảnh & công thức.'}
+                    {isEn ? 'This account has full admin permissions.' : 'Tài khoản có toàn quyền quản trị hệ thống.'}
                   </p>
                   <button
                     type="button"
@@ -255,121 +186,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       onClose();
                       onNavigateToAdmin();
                     }}
-                    className="w-full px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-md"
+                    className="w-full px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-md"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Open Admin Dashboard' : 'Vào Trang Admin'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </>
               )}
             </div>
           </div>
 
-          {/* Đổi tên hiển thị & đổi mật khẩu */}
-          {!isGuestSession && (
-            <div className="space-y-2">
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-700/80 bg-stone-50 dark:bg-stone-800/60 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => togglePanel('name')}
-                  aria-expanded={openPanel === 'name'}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-700/50 transition-colors"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <PencilLine className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    {isEn ? 'Change display name' : 'Đổi tên hiển thị'}
-                  </span>
-                  <ChevronDown className={`w-4 h-4 transition-transform ${openPanel === 'name' ? 'rotate-180' : ''}`} />
-                </button>
-                {openPanel === 'name' && (
-                  <div className="px-3.5 pb-3.5 pt-1 space-y-2 border-t border-stone-200/80 dark:border-stone-700/80">
-                    <label className="text-[11px] font-medium text-stone-500 dark:text-stone-400 block">
-                      {isEn ? 'Shown on your page, posts and comments' : 'Hiện ở trang cá nhân, bài đăng và bình luận'}
-                    </label>
-                    <input
-                      value={nameDraft}
-                      onChange={(e) => setNameDraft(e.target.value)}
-                      maxLength={40}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-semibold text-stone-800 dark:text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
-                    />
-                    {nameMsg && (
-                      <p className={`text-[11px] font-medium ${nameMsg.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                        {nameMsg.text}
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void saveName()}
-                      disabled={nameBusy}
-                      className="w-full px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
-                    >
-                      {nameBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>{nameBusy ? (isEn ? 'Saving…' : 'Đang lưu…') : (isEn ? 'Save name' : 'Lưu tên')}</span>
-                    </button>
-                  </div>
-                )}
+          {/* Dedicated Account & Security Settings shortcut */}
+          {!isGuestSession && onOpenAccountSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAccountSettings();
+              }}
+              className="w-full p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700/80 bg-stone-50 dark:bg-stone-800/60 hover:border-amber-400 dark:hover:border-amber-700 hover:bg-amber-50/40 dark:hover:bg-stone-800 flex items-center justify-between gap-3 text-left transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Settings2 className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-stone-900 dark:text-stone-100">
+                    {isEn ? 'Account & security settings' : 'Cài đặt tài khoản & bảo mật'}
+                  </p>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">
+                    {isEn
+                      ? 'Name, phone, personal details & password'
+                      : 'Đổi tên, số điện thoại, thông tin cá nhân, mật khẩu'}
+                  </p>
+                </div>
               </div>
-
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-700/80 bg-stone-50 dark:bg-stone-800/60 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => togglePanel('password')}
-                  aria-expanded={openPanel === 'password'}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-700/50 transition-colors"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    {isEn ? 'Change password' : 'Đổi mật khẩu'}
-                  </span>
-                  <ChevronDown className={`w-4 h-4 transition-transform ${openPanel === 'password' ? 'rotate-180' : ''}`} />
-                </button>
-                {openPanel === 'password' && (
-                  <div className="px-3.5 pb-3.5 pt-2 space-y-2 border-t border-stone-200/80 dark:border-stone-700/80">
-                    {!cloud && (
-                      <input
-                        type="password"
-                        value={curPass}
-                        onChange={(e) => setCurPass(e.target.value)}
-                        placeholder={isEn ? 'Current password' : 'Mật khẩu hiện tại'}
-                        autoComplete="current-password"
-                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
-                      />
-                    )}
-                    <input
-                      type="password"
-                      value={newPass}
-                      onChange={(e) => setNewPass(e.target.value)}
-                      placeholder={isEn ? 'New password (6+ characters)' : 'Mật khẩu mới (từ 6 ký tự)'}
-                      autoComplete="new-password"
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
-                    />
-                    <input
-                      type="password"
-                      value={confirmPass}
-                      onChange={(e) => setConfirmPass(e.target.value)}
-                      placeholder={isEn ? 'Confirm new password' : 'Nhập lại mật khẩu mới'}
-                      autoComplete="new-password"
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
-                    />
-                    {passMsg && (
-                      <p className={`text-[11px] font-medium ${passMsg.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                        {passMsg.text}
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void savePassword()}
-                      disabled={passBusy}
-                      className="w-full px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
-                    >
-                      {passBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>{passBusy ? (isEn ? 'Changing…' : 'Đang đổi…') : (isEn ? 'Change password' : 'Đổi mật khẩu')}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+              <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+            </button>
           )}
 
           {cloud && (
@@ -377,8 +230,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <Cloud className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 {isEn
-                  ? 'Signed in via Supabase. Signing out clears this device session; your data stays on the server.'
-                  : 'Đang đăng nhập qua Supabase. Đăng xuất xóa phiên trên thiết bị; dữ liệu vẫn giữ trên máy chủ.'}
+                  ? 'Your account is synced. Signing out only clears this device; your data remains saved.'
+                  : 'Tài khoản của bạn đang được đồng bộ. Đăng xuất chỉ thoát trên thiết bị này, dữ liệu vẫn được lưu an toàn.'}
               </span>
             </div>
           )}
@@ -406,12 +259,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <span>{isEn ? 'Sign out' : 'Đăng xuất'}</span>
             </button>
           </div>
-
-          <p className="text-[11px] text-center text-stone-400 dark:text-stone-500">
-            {isEn
-              ? 'Full sign-in / register lives on the dedicated login page.'
-              : 'Đăng nhập / đăng ký đầy đủ nằm ở trang đăng nhập riêng.'}
-          </p>
         </div>
       </div>
     </div>

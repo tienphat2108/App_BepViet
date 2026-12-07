@@ -35,14 +35,11 @@
    Optimized for High-Legibility Kitchen Recipe Reading & Gastronomy UX
    ============================================================ */
 @theme {
-  /* Typography System */
+  /* Typography System (self-hosted Fraunces + clean Vietnamese-friendly system UI sans) */
+  --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-heading: "Fraunces", Georgia, serif;
-  --font-body: "Nunito", system-ui, -apple-system, sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
-
-  /* Line Heights for Kitchen Glancing */
-  --leading-recipe-step: 1.75;
-  --leading-recipe-snug: 1.35;
+  --font-body: var(--font-sans);
+  --font-display: var(--font-heading);
 
   /* Color Palette: Canvas & Surfaces */
   --color-canvas-cream: #FAF7F2;
@@ -179,29 +176,47 @@
   --color-stone-300: #D6CCC0;
 }
 
-/* Base Reading Setup */
+/* Base Reading Setup & Hallmark / Impeccable Craft Floor */
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   font-family: var(--font-body);
   background-color: var(--color-canvas-cream);
   color: var(--color-ink-primary);
+  caret-color: var(--color-cta-orange);
+}
+
+.dark body {
+  background-color: var(--color-canvas-dark);
+  color: var(--color-ink-dark-primary);
+  caret-color: var(--color-amber-400);
 }
 
 h1, h2, h3, .font-heading {
   font-family: var(--font-heading);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
-/* Dedicated Typography Utility for Kitchen Instruction Reading */
-.recipe-step-text {
-  font-family: var(--font-body);
-  font-size: 1.0625rem; /* 17px base for comfortable scanning at distance */
-  line-height: var(--leading-recipe-step);
-  letter-spacing: 0.012em;
+a,
+button {
+  text-underline-offset: 0.2em;
 }
 
-.recipe-ingredient-text {
-  font-family: var(--font-body);
-  font-size: 0.95rem;
-  line-height: 1.6;
+/* Tactile card interaction: subtle 2px lift, no transition-all */
+.card-interactive {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
 }
 
 /* ============================================================
@@ -352,10 +367,10 @@ h1, h2, h3, .font-heading {
   scrollbar-width: none !important;
 }
 
-/* Thanh nav ngang: thanh cuộn mảnh màu hổ phách của bếp, hiện rõ khi rê chuột */
+/* Thanh nav ngang: thanh cuộn mảnh tông đất nung, hiện rõ khi rê chuột */
 .nav-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(217, 119, 6, 0.45) transparent;
+  scrollbar-color: rgba(164, 99, 58, 0.4) transparent;
 }
 
 .nav-scroll::-webkit-scrollbar {
@@ -367,24 +382,24 @@ h1, h2, h3, .font-heading {
 }
 
 .nav-scroll::-webkit-scrollbar-thumb {
-  background: rgba(217, 119, 6, 0.4);
+  background: rgba(164, 99, 58, 0.38);
   border-radius: 999px;
 }
 
 .nav-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(217, 119, 6, 0.75);
+  background: rgba(164, 99, 58, 0.7);
 }
 
 .dark .nav-scroll {
-  scrollbar-color: rgba(251, 191, 36, 0.4) transparent;
+  scrollbar-color: rgba(198, 139, 92, 0.4) transparent;
 }
 
 .dark .nav-scroll::-webkit-scrollbar-thumb {
-  background: rgba(251, 191, 36, 0.35);
+  background: rgba(198, 139, 92, 0.35);
 }
 
 .dark .nav-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(251, 191, 36, 0.7);
+  background: rgba(198, 139, 92, 0.7);
 }
 
 /* Keeps the mobile tab bar clear of the iOS notch / Android gesture strip */
@@ -397,25 +412,24 @@ h1, h2, h3, .font-heading {
   padding-top: env(safe-area-inset-top);
 }
 
-/* Bottom-sheet entrances. The `animate-in / slide-in-from-*` utilities used
-   elsewhere in this app have no backing CSS (tailwindcss-animate is not
-   configured), so the sheet gets real keyframes instead. */
+/* Bottom-sheet & toast entrance keyframes. */
 @keyframes sheet-up {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
-}
-
-@keyframes scrim-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 .sheet-in {
   animation: sheet-up 0.22s ease-out both;
 }
 
-.scrim-in {
-  animation: scrim-in 0.15s ease-out both;
+/* Subtle opacity cadence for chatbot typing indicator (replaces jumpy bounce). */
+@keyframes typing-dot {
+  0%, 80%, 100% { opacity: 0.3; }
+  40% { opacity: 1; }
+}
+
+.typing-dot {
+  animation: typing-dot 1.2s ease-in-out infinite;
 }
 
 /* ============================================================
@@ -617,17 +631,49 @@ html[data-contrast="high"] body {
   100% { opacity: 0; }
 }
 
-/* Trang đăng nhập: trôi nhẹ cho họa tiết nền panel thương hiệu. */
-@keyframes login-float {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  50% { transform: translate3d(0, -14px, 0) rotate(3deg); }
+/* Khay cảm xúc bài viết: bật mượt theo từng biểu tượng. */
+@keyframes reaction-dock-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
-@keyframes login-drift {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(24px, -18px, 0) scale(1.08); }
+
+@keyframes reaction-item-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.65);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
-.login-float { animation: login-float 7s ease-in-out infinite; }
-.login-drift { animation: login-drift 12s ease-in-out infinite; }
+
+.reaction-dock {
+  animation: reaction-dock-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reaction-item {
+  animation: reaction-item-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .login-float, .login-drift { animation: none; }
+  .reaction-dock,
+  .reaction-item {
+    animation: none !important;
+  }
+}
+
+html[data-motion="reduced"] .reaction-dock,
+html[data-motion="reduced"] .reaction-item {
+  animation: none !important;
 }

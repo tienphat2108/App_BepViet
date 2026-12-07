@@ -1,4 +1,5 @@
 import type { ShoppingItem, User } from '../types';
+import { normalizeShoppingItem } from '../utils/shopping';
 
 // Giữ nguyên khóa cũ để phần đồng bộ mây vẫn nhận ra danh sách đi chợ.
 const STORAGE_KEY = 'bepviet_shopping_list_v1';
@@ -16,10 +17,12 @@ function accountKey(user: User): string {
 
 function cleanItems(value: unknown): ShoppingItem[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(
-    (item): item is ShoppingItem =>
-      Boolean(item) && typeof item === 'object' && typeof (item as ShoppingItem).id === 'string',
-  );
+  return value
+    .filter(
+      (item): item is ShoppingItem =>
+        Boolean(item) && typeof item === 'object' && typeof (item as ShoppingItem).id === 'string',
+    )
+    .map(normalizeShoppingItem);
 }
 
 function readStore(): ShoppingStore {

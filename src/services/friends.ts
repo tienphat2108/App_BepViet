@@ -3,8 +3,19 @@ import { nameKey } from '../utils/people';
 
 const STORAGE_KEY = 'bepviet_friends_v1';
 
-const SEED_FRIEND_NAMES = ['Cô Ba Sài Gòn'];
-const SEED_INCOMING_NAMES = ['Bếp Mẹ Bông', 'Bếp Trưởng Lâm'];
+const LEGACY_VIRTUAL_KEYS = new Set([
+  nameKey('Cô Ba Sài Gòn'),
+  nameKey('Bếp Mẹ Bông'),
+  nameKey('Bếp Trưởng Lâm'),
+]);
+
+function stripLegacyVirtualFriends(state: FriendState): FriendState {
+  return {
+    friends: (state.friends ?? []).filter((f) => !LEGACY_VIRTUAL_KEYS.has(f.key)),
+    incoming: (state.incoming ?? []).filter((r) => !LEGACY_VIRTUAL_KEYS.has(r.key)),
+    outgoing: (state.outgoing ?? []).filter((r) => !LEGACY_VIRTUAL_KEYS.has(r.key)),
+  };
+}
 
 type FriendStore = Record<string, FriendState>;
 
@@ -33,28 +44,28 @@ function saveStore(store: FriendStore): void {
 
 const requestId = (): string => `fr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** Lần đầu mở của mỗi tài khoản: vài lời mời chờ sẵn để luồng chấp nhận dùng được ngay. */
-export function loadFriendState(email: string, people: Map<string, PublicPerson>): FriendState {
+/** Tải danh sách bạn bè thật của tài khoản (không tự tạo bạn bè ảo). */
+export function loadFriendState(email: string, _people?: Map<string, PublicPerson>): FriendState {
   const account = email.trim().toLowerCase();
   const store = loadStore();
   const existing = store[account];
-  if (existing) return existing;
-
-  const seeded = emptyFriendState();
-  const now = new Date().toISOString();
-  SEED_FRIEND_NAMES.forEach((name) => {
-    const person = people.get(nameKey(name));
-    if (person) seeded.friends.push({ key: person.key, name: person.name, avatar: person.avatar, since: now });
-  });
-  SEED_INCOMING_NAMES.forEach((name) => {
-    const person = people.get(nameKey(name));
-    if (person) {
-      seeded.incoming.push({ id: requestId(), key: person.key, name: person.name, avatar: person.avatar, sentAt: now });
+  if (existing) {
+    const cleaned = stripLegacyVirtualFriends(existing);
+    if (
+      cleaned.friends.length !== existing.friends.length ||
+      cleaned.incoming.length !== existing.incoming.length ||
+      cleaned.outgoing.length !== existing.outgoing.length
+    ) {
+      store[account] = cleaned;
+      saveStore(store);
     }
-  });
-  store[account] = seeded;
+    return cleaned;
+  }
+
+  const empty = emptyFriendState();
+  store[account] = empty;
   saveStore(store);
-  return seeded;
+  return empty;
 }
 
 export function saveFriendState(email: string, state: FriendState): void {

@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  addDaysToIsoDate,
+  countExpiringPantryItems,
+  deductPantryAfterCooking,
+  evaluateRecipePantryMatch,
+  findExpiringItemsWithinDays,
+  getExpiryStatus,
+  getRescueRecipesForExpiringItems,
+  isBasicStaple,
+  mergePantryItems,
+  pantryItemMatchesIngredient,
+  shoppingItemsToPantryItems,
+  sortRecipesByPantryMatch,
+  subtractQuantity,
+} from '../src/utils/pantry';
+import type { PantryItem, Recipe, ShoppingItem } from '../src/types';
+
+const now = new Date(2026, 11, 2); // 2026-12-02
+
+const makePantry = (overrides: Partial<PantryItem> & Pick<PantryItem, 'id' | 'name'>): PantryItem => ({
+  quantity: '500 g',
+  aisle: 'meat',
+  zone: 'fridge',
+  addedAt: now.toISOString(),
+  ...overrides,
+});
+
+const makeRecipe = (id: string, ingredients: Recipe['ingredients']): Recipe => ({
+  id,
+  title: `Món ${id}`,
+  titleEn: `Dish ${id}`,
+  description: 'Mô tả',
+  descriptionEn: 'Desc',
+  category: 'man',
+  mealTime: 'trua',
+  prepTimeMinutes: 10,
+  cookTimeMinutes: 20,
+  servings: 2,
+  calories: 350,
+  protein: 20,
+  carbs: 20,
+  fat: 15,
+  difficulty: 'easy',
+  region: 'nam',
+  image: '/images/dishes/thit-kho-tau.jpg',
+  ingredients,
+  steps: [{ stepNumber: 1, instruction: 'Nấu', instructionEn: 'Cook' }],
+  author: { name: 'Chef', avatar: '' },
+  likesCount: 0,
+  comments: [],
+  tags: [],
+});
+
+test('smart Vietnamese matching handles partial phrases, synonyms and blocks false positives', () => {
+  assert.equal(
+    pantryItemMatchesIngredient({ name: 'Thịt ba chỉ' }, { name: 'Thịt ba chỉ rút sườn' }),
+    true,
+  );
+  assert.equal(
+    pantryItemMatchesIngredient({ name: 'Trứng gà' }, { name: 'Trứng vịt (hoặc trứng cút)' }),
+    true,
+  );
+  assert.equal(
+    pantryItemMatchesIngredient({ name: 'Đậu phụ' }, { name: 'Đậu hũ non' }),
+    true,
+  );
+  assert.equal(
+    pantryItemMatchesIngredient({ name: 'Thịt heo' }, { name: 'Sườn non heo' }),
+    true,
+  );
+  // Khong khop nham "Ca" voi "Ca chua" hoac "Ca rot".
+  assert.equal(
+    pantryItemMatchesIngredient({ name: 'Cá' }, { name: 'Cà chua chín' }),
+    false,
+  );
+  assert.equal(
+    pantryItemMatchesIngredient({ name: 'Cá' }, { name: 'Cà rốt' }),
+    false,
+  );
+  assert.equal(
+    pantryItemMatchesIngredient({ name: 'Cá' }, { name: 'Cá lóc đồng' }),
+    true,
+  );
+});
+
+test('basic kitchen staples detection avoids main ingredients', () => {
+  assert.equal(isBasicStaple({ name: 'Nước mắm cá cơm', aisle: 'spice' }), true);
+  assert.equal(isBasicStaple({ name: 'Đường phèn', aisle: 'spice' }), true);
+  assert.equal(isBasicStaple({ name: 'Tỏi băm', aisle: 'spice' }), true);
+  assert.equal(isBasicStaple({ name: 'Hành tím', aisle: 'vegetable' }), true);
+  assert.equal(isBasicStaple({ name: 'Thịt ba chỉ', aisle: 'meat' }), false);
+  assert.equal(isBasicStaple({ name: 'Trứng muối', aisle: 'meat' }), false);
+  assert.equal(isBasicStaple({ name: 'Ớt chuông đỏ', aisle: 'vegetable' }), false);
+  assert.equal(isBasicStaple({ name: 'Nước dừa tươi', aisle: 'pantry' }), false);
+});
+
+test('expiry status classifies expired, soon (<= 2 days), fresh and none accurately', () => {
+  assert.equal(getExpiryStatus(undefined, now).state, 'none');
+  assert.equal(getExpiryStatus('2026-12-01', now).state, 'expired');
+  assert.equal(getExpiryStatus('2026-12-02', now).state, 'soon');
+  assert.equal(getExpiryStatus('2026-12-04', now).state, 'soon');
+  assert.equal(getExpiryStatus('2026-12-05', now).state, 'fresh');
+
+  const counts = countExpiringPantryItems(
+    [
+      makePantry({ id: '1', name: 'A', expiresAt: '2026-12-01' }),
+      makePantry({ id: '2', name: 'B', expiresAt: '2026-12-03' }),
+      makePantry({ id: '3', name: 'C', expiresAt: '2026-12-10' }),
+    ],
+    now,
+  );
+  assert.deepEqual(counts, { expired: 1, soon: 1, totalAlert: 2 });
+});
+
+test('evaluateRecipePantryMatch respects assumeBasicStaples toggle and prioritizes expiring recipes', () => {
+  const pantry: PantryItem[] = [
+    makePantry({ id: 'p-pork', name: 'Thịt ba chỉ', expiresAt: addDaysToIsoDate(1, now) }),
+    makePantry({ id: 'p-egg', name: 'Trứng gà', expiresAt: addDaysToIsoDate(10, now) }),
+  ];
+
+  const braisedPork = makeRecipe('braised', [
+    { name: 'Thịt ba chỉ rút sườn', amount: '500', unit: 'g', aisle: 'meat' },
+    { name: 'Trứng vịt', amount: '4', unit: 'quả', aisle: 'meat' },
+    { name: 'Nước dừa tươi', amount: '400', unit: 'ml', aisle: 'pantry' },
+    { name: 'Nước mắm ngon', amount: '2', unit: 'muỗng', aisle: 'spice' },
+  ]);
+
+  const omelet = makeRecipe('omelet', [
+    { name: 'Trứng gà', amount: '3', unit: 'quả', aisle: 'meat' },
+    { name: 'Nước mắm', amount: '1', unit: 'muỗng', aisle: 'spice' },
+  ]);
+
+  const withStaples = evaluateRecipePantryMatch(braisedPork, pantry, { assumeBasicStaples: true, now });
+  assert.equal(withStaples.matchedCount, 3);
+  assert.equal(withStaples.pantryMatchedCount, 2);
+  assert.equal(withStaples.stapleCount, 1);
+  assert.equal(withStaples.missingIngredients.length, 1);
+  assert.equal(withStaples.missingIngredients[0].name, 'Nước dừa tươi');
+  assert.equal(withStaples.usesExpiringItems, true);
+
+  const withoutStaples = evaluateRecipePantryMatch(braisedPork, pantry, { assumeBasicStaples: false, now });
+  assert.equal(withoutStaples.matchedCount, 2);
+  assert.equal(withoutStaples.missingIngredients.length, 2);
+
+  const omeletMatch = evaluateRecipePantryMatch(omelet, pantry, { assumeBasicStaples: true, now });
+  assert.equal(omeletMatch.matchPercent, 100);
+  assert.equal(omeletMatch.usesExpiringItems, false);
+
+  const map = new Map([
+    [braisedPork.id, withStaples],
+    [omelet.id, omeletMatch],
+  ]);
+  const sorted = sortRecipesByPantryMatch([omelet, braisedPork], map);
+  // Mon dung do sap het han (Thit ba chi con 1 ngay) duoc day len dau.
+  assert.equal(sorted[0].id, braisedPork.id);
+});
+
+test('shopping items convert to pantry items and merge with existing stock', () => {
+  const bought: ShoppingItem[] = [
+    { id: 's1', name: 'Thịt ba chỉ', quantity: '300 g', aisle: 'meat', checked: true },
+    { id: 's2', name: 'Rau muống', quantity: '1 bó', aisle: 'vegetable', checked: true },
+  ];
+  const converted = shoppingItemsToPantryItems(bought, now);
+  assert.equal(converted.length, 2);
+  assert.equal(converted[0].zone, 'fridge');
+  assert.equal(converted[0].expiresAt, '2026-12-05'); // meat: +3 days
+  assert.equal(converted[1].expiresAt, '2026-12-07'); // vegetable: +5 days
+
+  const merged = mergePantryItems(
+    [makePantry({ id: 'p1', name: 'Thịt ba chỉ', quantity: '200 g', expiresAt: '2026-12-04' })],
+    converted,
+  );
+  assert.equal(merged.length, 2);
+  const pork = merged.find((i) => i.name === 'Thịt ba chỉ');
+  assert.ok(pork);
+  assert.equal(pork.quantity, '500 g');
+  assert.equal(pork.expiresAt, '2026-12-04'); // giu han som hon
+});
+
+test('deductPantryAfterCooking subtracts matching units and removes depleted items', () => {
+  assert.deepEqual(subtractQuantity('500 g', '200 g'), { remaining: '300 g', depleted: false });
+  assert.deepEqual(subtractQuantity('1 kg', '400 g'), { remaining: '600 g', depleted: false });
+  assert.deepEqual(subtractQuantity('300 g', '300 g'), { remaining: null, depleted: true });
+  assert.deepEqual(subtractQuantity('1 bó', '200 g'), { remaining: null, depleted: true });
+
+  const initial: PantryItem[] = [
+    makePantry({ id: 'p1', name: 'Thịt ba chỉ', quantity: '500 g' }),
+    makePantry({ id: 'p2', name: 'Trứng gà', quantity: '4 quả' }),
+    makePantry({ id: 'p3', name: 'Cà chua', quantity: '5 quả', aisle: 'vegetable' }),
+  ];
+
+  const after = deductPantryAfterCooking(initial, [
+    { pantryItemId: 'p1', usedQuantity: '300 g' },
+    { pantryItemId: 'p2', usedQuantity: '4 quả' },
+  ]);
+
+  assert.equal(after.length, 2);
+  assert.equal(after.find((i) => i.id === 'p1')?.quantity, '200 g');
+  assert.equal(after.find((i) => i.id === 'p2'), undefined);
+  assert.equal(after.find((i) => i.id === 'p3')?.quantity, '5 quả');
+});
+
+test('getRescueRecipesForExpiringItems finds <=3-day items and ranks recipes rescuing the most expiring items first', () => {
+  const pantry: PantryItem[] = [
+    makePantry({ id: 'p-pork', name: 'Thịt ba chỉ', expiresAt: addDaysToIsoDate(1, now) }),
+    makePantry({ id: 'p-egg', name: 'Trứng vịt', expiresAt: addDaysToIsoDate(3, now) }),
+    makePantry({ id: 'p-fresh', name: 'Cà rốt', aisle: 'vegetable', expiresAt: addDaysToIsoDate(7, now) }),
+    makePantry({ id: 'p-old', name: 'Sữa cũ', aisle: 'pantry', expiresAt: addDaysToIsoDate(-1, now) }),
+  ];
+
+  const expiring3d = findExpiringItemsWithinDays(pantry, 3, now);
+  assert.deepEqual(
+    expiring3d.map((e) => e.item.id),
+    ['p-pork', 'p-egg'],
+  );
+
+  const rescueBoth = makeRecipe('rescue-both', [
+    { name: 'Thịt ba chỉ', amount: '500', unit: 'g', aisle: 'meat' },
+    { name: 'Trứng vịt', amount: '4', unit: 'quả', aisle: 'meat' },
+  ]);
+  const rescueOne = makeRecipe('rescue-one', [
+    { name: 'Trứng vịt', amount: '2', unit: 'quả', aisle: 'meat' },
+    { name: 'Cà rốt', amount: '1', unit: 'củ', aisle: 'vegetable' },
+  ]);
+
+  const matchMap = new Map([
+    [rescueBoth.id, evaluateRecipePantryMatch(rescueBoth, pantry, { assumeBasicStaples: true, now })],
+    [rescueOne.id, evaluateRecipePantryMatch(rescueOne, pantry, { assumeBasicStaples: true, now })],
+  ]);
+
+  const { suggestions } = getRescueRecipesForExpiringItems([rescueOne, rescueBoth], pantry, matchMap, {
+    maxDays: 3,
+    limit: 3,
+    now,
+  });
+  assert.equal(suggestions.length, 2);
+  assert.equal(suggestions[0].recipe.id, 'rescue-both');
+  assert.equal(suggestions[0].rescuedItems.length, 2);
+  assert.equal(suggestions[0].earliestDaysLeft, 1);
+});

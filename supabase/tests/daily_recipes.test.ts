@@ -35,6 +35,29 @@ test('local PostgreSQL: repeatable migration, review/RLS assertions, quotas, sta
   }
 });
 
+test('local PostgreSQL: every function in schema public locks search_path to pg_catalog', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(bootstrap);
+    await db.exec(schema);
+    await db.exec(migration);
+    const functions = await db.query<{ proname: string; proconfig: string[] | null }>(`
+      select p.proname, p.proconfig
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+      order by p.proname
+    `);
+    assert.ok(functions.rows.length >= 8);
+    const unsafe = functions.rows.filter(
+      (row) => !row.proconfig || !row.proconfig.includes('search_path=pg_catalog'),
+    );
+    assert.deepEqual(unsafe, []);
+  } finally {
+    await db.close();
+  }
+});
+
 test('local PostgreSQL: reapplying migration preserves reviewed dishes and account-sync behavior', async () => {
   const db = new PGlite();
   try {

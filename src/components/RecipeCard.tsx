@@ -1,6 +1,6 @@
 import React from 'react';
-import { Heart, ChefHat, Download, Check } from 'lucide-react';
-import { Recipe, Language } from '../types';
+import { Heart, ChefHat, Download, Check, Refrigerator, Clock } from 'lucide-react';
+import { Recipe, Language, RecipePantryMatch } from '../types';
 import { localImageSrcSet } from '../assets/images';
 import { defaultAvatarDataUrl } from '../utils/avatar';
 
@@ -9,6 +9,8 @@ interface RecipeCardProps {
   isFavorite: boolean;
   isDownloaded?: boolean;
   isOfflineMarked?: boolean;
+  pantryMatch?: RecipePantryMatch;
+  hasPantryItems?: boolean;
   onToggleFavorite: (recipeId: string) => void;
   onToggleDownload?: (recipe: Recipe) => void;
   onSelectRecipe: (recipe: Recipe) => void;
@@ -21,6 +23,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   isFavorite,
   isDownloaded,
   isOfflineMarked,
+  pantryMatch,
+  hasPantryItems = false,
   onToggleFavorite,
   onToggleDownload,
   onSelectRecipe,
@@ -47,7 +51,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   };
 
   return (
-    <div className="group bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col">
+    <article className="group card-interactive bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
       {/* Visual Image Slot */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 dark:bg-stone-800 cursor-pointer" onClick={() => onSelectRecipe(recipe)}>
         <img loading="lazy" decoding="async"
@@ -56,7 +60,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           sizes="(min-width: 1280px) 290px, (min-width: 1024px) 400px, (min-width: 640px) 340px, 92vw"
           alt={title}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
           onError={(e) => {
             // Elegant fallback container
             const target = e.currentTarget;
@@ -80,17 +84,17 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
               onToggleDownload(recipe);
             }}
             aria-label={
-              isOfflineMarked && !isDownloaded
-                ? isEn ? 'Photo not saved; retry offline download' : 'Chưa lưu ảnh; nhấn để tải lại'
-                : isDownloaded
-                  ? isEn ? 'Saved for offline use' : 'Đã lưu ngoại tuyến'
+              isDownloaded
+                ? isEn ? 'Saved for offline use' : 'Đã lưu ngoại tuyến'
+                : isOfflineMarked
+                  ? isEn ? 'Retry offline save' : 'Lưu lại bản ngoại tuyến'
                   : isEn ? 'Download for offline use' : 'Tải xuống ngoại tuyến'
             }
             title={
-              isOfflineMarked && !isDownloaded
-                ? isEn ? 'Photo not saved. Click to retry.' : 'Chưa lưu ảnh. Nhấn để thử lại.'
-                : isDownloaded
-                  ? isEn ? 'Saved for offline use' : 'Đã lưu xem ngoại tuyến (Không cần mạng)'
+              isDownloaded
+                ? isEn ? 'Saved for offline use' : 'Đã lưu xem ngoại tuyến (Không cần mạng)'
+                : isOfflineMarked
+                  ? isEn ? 'Click to finish saving offline copy' : 'Nhấn để hoàn tất lưu xem ngoại tuyến'
                   : isEn ? 'Download to view offline' : 'Tải xuống để xem khi không có internet'
             }
             className={`absolute top-3 right-12 p-2 rounded-full backdrop-blur-md transition-colors ${
@@ -101,11 +105,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           >
             {isDownloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
           </button>
-        )}
-        {isOfflineMarked && !isDownloaded && (
-          <span className="absolute bottom-3 right-3 rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm">
-            {isEn ? 'Photo not saved' : 'Chưa lưu ảnh'}
-          </span>
         )}
 
         {/* Favorite Heart Button */}
@@ -131,12 +130,9 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           </div>
         )}
 
-        {/* Country & Category indicators */}
-        <div className="absolute top-3 left-3 flex items-center gap-1.5">
-          <span className="px-2 py-0.5 rounded bg-stone-900/80 backdrop-blur-sm text-amber-300 text-[11px] font-bold tracking-wide">
-            {recipe.country || 'Việt Nam'}
-          </span>
-          <span className="px-2 py-0.5 rounded bg-black/50 backdrop-blur-sm text-white/90 text-[11px] font-medium tracking-wide">
+        {/* Single clean category chip on image (country shown in metadata below) */}
+        <div className="absolute top-3 left-3">
+          <span className="px-2.5 py-0.5 rounded-md bg-stone-900/75 backdrop-blur-sm text-white/95 text-[11px] font-medium">
             {categoryLabels[recipe.category] || recipe.category}
           </span>
         </div>
@@ -145,29 +141,54 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
       {/* Content Area */}
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
         <div>
-          {/* Metadata: Unboxed text with subtle typographic separators */}
-          <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400 mb-2">
-            <span className="font-bold text-amber-600 dark:text-amber-400">
-              {recipe.country || 'Việt Nam'}
+          {/* Single-line metadata row so sibling card titles always align */}
+          <div className="flex items-center gap-x-2 text-xs text-stone-500 dark:text-stone-400 mb-2 overflow-hidden whitespace-nowrap">
+            <span className="font-semibold text-amber-700 dark:text-amber-400 truncate">
+              {(recipe.country || 'Việt Nam').replace(/\s*\([^)]*\)$/, '')}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'mins' : 'phút'}</span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">{recipe.calories} kcal</span>
-            <span aria-hidden="true">·</span>
-            <span>{difficultyLabels[recipe.difficulty]}</span>
+            <span className="tabular-nums shrink-0">{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'm' : 'phút'}</span>
+            <span className="tabular-nums shrink-0">{recipe.calories} kcal</span>
+            <span className="shrink-0">{difficultyLabels[recipe.difficulty]}</span>
           </div>
 
           <h3 
             onClick={() => onSelectRecipe(recipe)}
-            className="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100 line-clamp-1 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+            className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 min-h-[2.75rem] hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
           >
             {title}
           </h3>
 
-          <p className="mt-1 text-xs sm:text-sm text-stone-600 dark:text-stone-300 line-clamp-2 leading-relaxed">
+          <p className="mt-1.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300 line-clamp-2 leading-relaxed">
             {description}
           </p>
+
+          {hasPantryItems && pantryMatch && pantryMatch.totalCount > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
+                  pantryMatch.matchPercent >= 80
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                    : pantryMatch.pantryMatchedCount > 0
+                      ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                      : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'
+                }`}
+              >
+                <Refrigerator className="w-3 h-3" />
+                {isEn
+                  ? `${pantryMatch.matchedCount}/${pantryMatch.totalCount} ready`
+                  : `Đủ ${pantryMatch.matchedCount}/${pantryMatch.totalCount}`}
+              </span>
+              {pantryMatch.usesExpiringItems && (
+                <span
+                  title={pantryMatch.expiringItemNames.join(', ')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300"
+                >
+                  <Clock className="w-3 h-3" />
+                  {isEn ? 'Uses expiring' : 'Dùng đồ sắp hết hạn'}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer Actions */}
@@ -192,6 +213,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 };

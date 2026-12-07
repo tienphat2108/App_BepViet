@@ -1,4 +1,5 @@
 import { Recipe, User } from '../types';
+import { isAdminRole } from './roles';
 
 export const ADMIN_AUTHOR_NAME = 'Ban Quản Trị Bếp Việt';
 
@@ -8,7 +9,7 @@ export function isRecipeOwnedBy(recipe: Recipe, user: User): boolean {
   const author = recipe.author;
   if (!author) return false;
   if (author.name === ADMIN_AUTHOR_NAME) {
-    return user.role === 'super_admin' || user.role === 'admin';
+    return isAdminRole(user.role);
   }
   if (author.email && user.email) {
     return author.email.toLowerCase() === user.email.toLowerCase();

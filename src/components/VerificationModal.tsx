@@ -172,11 +172,11 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
       >
         <div className="sticky top-0 z-10 px-5 py-4 bg-white/95 dark:bg-stone-900/95 backdrop-blur border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-sm font-extrabold text-stone-900 dark:text-stone-100 truncate">
+            <h2 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-100 truncate">
               {isEn ? 'Verification & monthly plan' : 'Xác minh & gói tháng'}
             </h2>
             <p className="text-[10px] text-stone-500 dark:text-stone-400">
-              {isEn ? 'Simulated locally, no real payment' : 'Mô phỏng cục bộ, chưa thu tiền thật'}
+              {isEn ? 'Preview mode, no real payment' : 'Bản trải nghiệm, chưa thu phí'}
             </p>
           </div>
           <button
@@ -268,8 +268,8 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
               </div>
               <p className={noteClass}>
                 {isEn
-                  ? 'Engagement income shown on your profile is an estimate for the simulation. No money is transferred in this version. You can cancel verification at any time and the record is deleted immediately.'
-                  : 'Thu nhập theo tương tác hiển thị ở trang cá nhân là ước tính mô phỏng. Bản này chưa chuyển tiền thật. Bạn có thể hủy xác minh bất cứ lúc nào, hồ sơ bị xóa ngay.'}
+                  ? 'Engagement income shown on your profile is an estimate for preview. No money is transferred in this version. You can cancel verification at any time and the record is deleted immediately.'
+                  : 'Số liệu thu nhập hiển thị ở trang cá nhân chỉ mang tính ước tính trải nghiệm, chưa phát sinh giao dịch thật. Bạn có thể hủy xác minh bất cứ lúc nào.'}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button

@@ -1,5 +1,6 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { User, UserRole } from '../types';
+import { normalizeUserRole } from '../utils/roles';
 import { loadUser } from './storage';
 import { PRIVACY_VERSION, clearConsent, readConsent, saveConsent } from '../data/privacy';
 
@@ -14,9 +15,16 @@ export const SYNC_KEYS = {
   customRecipes: 'bepviet_custom_recipes_v1',
   downloadedRecipes: 'bepviet_downloaded_recipes',
   mealPlan: 'bepviet_meal_plan_v1',
+  weeklyMealPlan: 'bepviet_weekly_meal_plan_v1',
   shoppingList: 'bepviet_shopping_list_v1',
+  pantry: 'bepviet_pantry_v1',
   reminders: 'bepviet_reminders_v1',
   foodLog: 'bepviet_food_log_v1',
+  wellnessLog: 'bepviet_wellness_log_v1',
+  prefs: 'bepviet_prefs_v1',
+  kitchenFinance: 'bepviet_kitchen_finance_v1',
+  familyKitchen: 'bepviet_family_kitchen_v1',
+  quickMeals: 'bepviet_quick_meals_v1',
 } as const;
 
 export type SyncKey = (typeof SYNC_KEYS)[keyof typeof SYNC_KEYS];
@@ -180,7 +188,7 @@ export async function getCloudClient(): Promise<SupabaseClient> {
 }
 
 function normalizeRole(value: unknown): UserRole {
-  return value === 'super_admin' || value === 'admin' || value === 'user' ? value : 'user';
+  return normalizeUserRole(value);
 }
 
 function isSyncKey(key: string): key is SyncKey {
@@ -482,7 +490,11 @@ async function recordConsentOnServer(supabase: SupabaseClient, session: Session)
   if (current.consent_version === PRIVACY_VERSION) return;
   const record = readConsent()!;
   const { error } = await supabase.auth.updateUser({
-    data: { consent_version: record.version, consent_at: record.at },
+    data: {
+      consent_version: record.version,
+      consent_at: record.at,
+      consent_health_data: record.purposes?.sensitiveHealthData === true,
+    },
   });
   if (error) throw toCloudError(error.message);
 }
@@ -615,9 +627,19 @@ export interface SignUpResult {
   applied: SyncKey[];
 }
 
-export async function cloudSignUp(name: string, email: string, password: string): Promise<SignUpResult> {
+export async function cloudSignUp(
+  name: string,
+  email: string,
+  password: string,
+  options?: { ageConfirmed16Plus?: boolean; sensitiveHealthData?: boolean },
+): Promise<SignUpResult> {
   const supabase = await getCloudClient();
-  const consent = saveConsent();
+  const ageConfirmed16Plus = options?.ageConfirmed16Plus === true;
+  const sensitiveHealthData = options?.sensitiveHealthData === true;
+  const consent = saveConsent({
+    ageConfirmed16Plus,
+    purposes: { accountAndUsage: true, sensitiveHealthData },
+  });
   authFlowActive = true;
   status.syncing = true;
   status.error = null;
@@ -631,6 +653,8 @@ export async function cloudSignUp(name: string, email: string, password: string)
           display_name: name,
           consent_version: consent.version,
           consent_at: consent.at,
+          age_confirmed_16_plus: ageConfirmed16Plus,
+          consent_health_data: sensitiveHealthData,
         },
         emailRedirectTo: window.location.origin,
       },
