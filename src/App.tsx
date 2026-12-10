@@ -146,19 +146,13 @@ import {
   sendDirectMessage,
   sendGroupMessage,
 } from './services/messages';
-import { loadPreferences, savePreferences, applyPreferences, prefersReducedMotion } from './services/preferences';
-import { getPasswordChangedAt } from './services/localCredentials';
-import { isPasswordRotationDue } from './utils/password';
-import { setSoundEnabled, playSound } from './services/sound';
-import { configureNotifications, subscribeNotices, notify } from './services/notifications';
-import {
-  clearWaterReminderSchedule,
-  ensureWaterReminderSchedule,
-  scheduleNextWaterReminder,
-  WATER_SCHEDULE_EVENT,
-} from './services/waterReminder';
+import { loadPreferences, prefersReducedMotion } from './services/preferences';
+import { playSound } from './services/sound';
+import { notify } from './services/notifications';
 import { loadVerificationStore, toRestaurantPageInfo, withdrawVerification } from './services/verification';
 import { useScrollReveal } from './hooks/useScrollReveal';
+import { useBackgroundTimers } from './hooks/useBackgroundTimers';
+import { useKitchenReminders } from './hooks/useKitchenReminders';
 
 // Components needed for the first paint stay static; everything behind a tab
 // or a modal is code-split so the entry chunk only carries the catalogue.
@@ -166,16 +160,14 @@ import { Header } from './components/Header';
 import { GuestBanner } from './components/GuestBanner';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
-import { RecipeCard } from './components/RecipeCard';
-import { SmartSearch } from './components/SmartSearch';
-import { PaginationBar } from './components/PaginationBar';
-import { SeasonalContextBanner } from './components/SeasonalContextBanner';
+import { DiscoverTabView } from './components/DiscoverTabView';
+import { AppFooter } from './components/AppFooter';
+import { InAppNoticeStack } from './components/InAppNoticeStack';
 import { FloatingTimersBar } from './components/FloatingTimersBar';
 import { KitchenOnboardingModal } from './components/KitchenOnboardingModal';
 import { cacheOfflineRecipeImage, loadOfflineDownloads, removeOfflineRecipeImage, requestOfflineStoragePersistence, saveOfflineDownloads } from './services/offlineDownloads';
 import { loadShoppingForUser, saveShoppingForUser } from './services/shoppingList';
 import { loadPantryForUser, savePantryForUser } from './services/pantry';
-import { HERO_FEAST } from './assets/images';
 import { AppMotionProvider } from './components/ui/MotionPrimitives';
 import type { SettingsSectionId } from './components/SettingsModal';
 import type { ChatbotAction } from './data/chatbotKnowledge';
@@ -428,7 +420,14 @@ export default function App() {
   }>({ mode: 'create', recipe: null });
   const [isOpenOnboarding, setIsOpenOnboarding] = useState(false);
   const [weatherMood, setWeatherMood] = useState<WeatherMood>('auto');
-  const [kitchenTimers, setKitchenTimers] = useState<KitchenTimer[]>([]);
+  const {
+    kitchenTimers,
+    pinTimer: handlePinBackgroundTimer,
+    toggleTimer: handleToggleBackgroundTimer,
+    adjustTimer: handleAdjustBackgroundTimer,
+    resetTimer: handleResetBackgroundTimer,
+    removeTimer: handleRemoveBackgroundTimer,
+  } = useBackgroundTimers();
   const [kitchenFinance, setKitchenFinance] = useState<KitchenFinanceStore>(() => loadKitchenFinance(user));
   const [familyKitchen, setFamilyKitchen] = useState<FamilyKitchenState>(() => loadFamilyKitchen(user));
   const [isOpenAuth, setIsOpenAuth] = useState(false);
@@ -624,48 +623,6 @@ export default function App() {
     saveFamilyKitchen(user, familyKitchen);
   }, [familyKitchen, shoppingIdentity]);
 
-  // Persistent background multi-timer tick
-  useEffect(() => {
-    const hasRunning = kitchenTimers.some((t) => t.isRunning && !t.completed);
-    if (!hasRunning) return;
-    const interval = window.setInterval(() => {
-      setKitchenTimers((prev) =>
-        prev.map((timer) => {
-          if (!timer.isRunning || timer.completed) return timer;
-          if (timer.remainingSeconds <= 1) {
-            playSound('warn');
-            notify('cooking', {
-              titleVi: `Hết giờ: ${timer.label}`,
-              titleEn: `Timer done: ${timer.label}`,
-              bodyVi: 'Kiểm tra nồi trên bếp ngay nhé.',
-              bodyEn: 'Check your pot on the stove now.',
-              tone: 'warning',
-            });
-            return { ...timer, remainingSeconds: 0, isRunning: false, completed: true };
-          }
-          return { ...timer, remainingSeconds: timer.remainingSeconds - 1 };
-        })
-      );
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [kitchenTimers]);
-
-  const handlePinBackgroundTimer = useCallback((label: string, seconds: number, recipeTitle?: string) => {
-    const safeSecs = Math.max(30, Math.round(seconds));
-    setKitchenTimers((prev) => [
-      ...prev.slice(-4),
-      {
-        id: `ktimer-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        label,
-        recipeTitle,
-        totalSeconds: safeSecs,
-        remainingSeconds: safeSecs,
-        isRunning: true,
-        completed: false,
-      },
-    ]);
-  }, []);
-
   const handleKitchenActivity = useCallback(() => {
     if (!authed) return;
     setUser((prev) => {
@@ -723,153 +680,20 @@ export default function App() {
     saveLanguage(language);
   }, [language]);
 
-  // Preferences drive the root element, sound and notification routing at once.
-  useEffect(() => {
-    applyPreferences(prefs);
-    savePreferences(prefs);
-    setSoundEnabled(prefs.sound);
-    configureNotifications(prefs.notifications, prefs.quietHours, language);
-  }, [prefs, language]);
-
-  useEffect(() => {
-    const timers: number[] = [];
-    const unsubscribe = subscribeNotices((notice) => {
-      setNotices((prev) => [...prev.slice(-2), notice]);
-      playSound(notice.tone === 'warning' ? 'warn' : 'success');
-      // Undo-bearing notices stay longer so a destructive action can be reversed.
-      timers.push(window.setTimeout(() => {
-        setNotices((prev) => prev.filter((item) => item.id !== notice.id));
-      }, notice.action ? 10000 : 6500));
-    });
-    return () => {
-      unsubscribe();
-      timers.forEach((timer) => window.clearTimeout(timer));
-    };
-  }, []);
-
   useEffect(() => {
     saveSubmissions(submissions);
   }, [submissions]);
 
-  // Nhắc đổi mật khẩu định kỳ 1-2 tháng cho tài khoản đăng nhập bằng email/mật khẩu.
-  const passwordReminderShownRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!authed || user.provider !== 'email' || !user.email) return;
-    if (passwordReminderShownRef.current === user.email) return;
-    const status = isPasswordRotationDue(
-      getPasswordChangedAt(user.email),
-      prefs.passwordReminderMonths
-    );
-    if (!status.due) return;
-    passwordReminderShownRef.current = user.email;
-    const id = `pw-rotate-${Date.now()}`;
-    setNotices((prev) => [
-      {
-        id,
-        category: 'news',
-        title: language === 'en' ? 'Time to update your password' : 'Đã đến lúc đổi mật khẩu',
-        body:
-          language === 'en'
-            ? `It has been ${status.daysSince} days since your last password change (every ${prefs.passwordReminderMonths} month${prefs.passwordReminderMonths === 2 ? 's' : ''}).`
-            : `Đã ${status.daysSince} ngày từ lần đổi mật khẩu gần nhất (chu kỳ ${prefs.passwordReminderMonths} tháng).`,
-        tone: 'warning',
-        action: {
-          label: language === 'en' ? 'Change password' : 'Đổi mật khẩu',
-          onClick: () => openSettings('account'),
-        },
-      },
-      ...prev.slice(0, 2),
-    ]);
-  }, [authed, user.provider, user.email, prefs.passwordReminderMonths, language]);
-
-  // Periodic Reminder Checker
-  useEffect(() => {
-    if (!reminders.enabled || !prefs.notifications.cooking) return;
-    const interval = setInterval(() => {
-      const now = new Date();
-      const currentHoursMin = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-      const slot =
-        currentHoursMin === reminders.breakfastTime ? 'breakfast' :
-        currentHoursMin === reminders.lunchTime ? 'lunch' :
-        currentHoursMin === reminders.dinnerTime ? 'dinner' : null;
-      if (!slot) return;
-      const names = {
-        breakfast: { vi: 'Bữa sáng', en: 'Breakfast' },
-        lunch: { vi: 'Bữa trưa', en: 'Lunch' },
-        dinner: { vi: 'Bữa tối', en: 'Dinner' },
-      } as const;
-      notify('cooking', {
-        titleVi: `Đến giờ nấu ${names[slot].vi.toLowerCase()} rồi!`,
-        titleEn: `Time to cook ${names[slot].en.toLowerCase()}!`,
-        bodyVi: 'Mở thực đơn hôm nay và cùng chuẩn bị mâm cơm gia đình nhé!',
-        bodyEn: "Open today's menu and get the family meal started.",
-      });
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [reminders, prefs.notifications.cooking]);
-
-  // Nhắc uống nước độc lập: khi bật sẽ tự động gửi thông báo cứ đúng mỗi 2 tiếng.
-  useEffect(() => {
-    if (!prefs.notifications.water) {
-      clearWaterReminderSchedule();
-      return;
-    }
-
-    let timer: number | undefined;
-    const arm = () => {
-      if (timer !== undefined) {
-        window.clearTimeout(timer);
-        timer = undefined;
-      }
-      const now = Date.now();
-      const target = ensureWaterReminderSchedule(now);
-      const delay = target - now;
-      if (delay <= 0) {
-        const sent = notify('water', {
-          titleVi: 'Đến giờ uống nước rồi!',
-          titleEn: 'Time to drink water!',
-          bodyVi: 'Uống khoảng 250 ml nước để giữ cơ thể tỉnh táo và đủ nước nhé.',
-          bodyEn: 'Have about 250 ml of water to stay hydrated and refreshed.',
-          tone: 'info',
-          action: {
-            labelVi: '+250 ml ngay',
-            labelEn: 'Log +250 ml',
-            onClick: () => {
-              const today = dateKey();
-              const next = addWaterIntake(loadWellnessLog(), today, 250, today);
-              saveWellnessLog(next);
-              handleKitchenActivity();
-            },
-          },
-        });
-        if (sent) playSound('tap');
-        // Dời lịch sang đúng 2 tiếng tiếp theo (nếu đang trong giờ yên lặng sẽ kiểm tra lại sau 5 phút).
-        if (sent) {
-          scheduleNextWaterReminder(Date.now());
-        } else {
-          timer = window.setTimeout(arm, 5 * 60 * 1000);
-        }
-        return;
-      }
-      // Giới hạn tối đa 30 phút mỗi nhịp chờ để tránh lệch đồng hồ khi máy nghỉ hoặc tab nền.
-      timer = window.setTimeout(arm, Math.min(delay, 30 * 60 * 1000));
-    };
-
-    const handleWake = () => {
-      if (document.visibilityState === 'visible') arm();
-    };
-
-    arm();
-    window.addEventListener(WATER_SCHEDULE_EVENT, arm);
-    window.addEventListener('focus', arm);
-    document.addEventListener('visibilitychange', handleWake);
-    return () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-      window.removeEventListener(WATER_SCHEDULE_EVENT, arm);
-      window.removeEventListener('focus', arm);
-      document.removeEventListener('visibilitychange', handleWake);
-    };
-  }, [prefs.notifications.water]);
+  useKitchenReminders({
+    prefs,
+    language,
+    authed,
+    user,
+    reminders,
+    setNotices,
+    openSettings,
+    onKitchenActivity: handleKitchenActivity,
+  });
 
   // Community group: report verdicts on this user's submitted dishes.
   const submissionStatusRef = useRef<Map<string, string>>(new Map(loadSubmissions().map((item) => [item.id, item.status])));
@@ -2266,162 +2090,46 @@ export default function App() {
       >
         {/* TAB 1: DISCOVER & RECIPE CATALOG */}
         {currentTab === 'discover' && (
-          <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-300">
-            {/* Visual Editorial Hero */}
-            <section className="relative rounded-3xl overflow-hidden bg-stone-900 shadow-lg border border-stone-800/80">
-              <div className="relative min-h-[280px] sm:min-h-0 sm:aspect-[21/9] md:aspect-[24/9] w-full flex items-end">
-                <img
-                  src={HERO_FEAST.src}
-                  srcSet={HERO_FEAST.srcSet}
-                  sizes="(min-width: 1536px) 1536px, (min-width: 1280px) 1216px, 100vw"
-                  alt={language === 'en' ? 'Vietnamese family dinner table' : 'Mâm cơm gia đình Việt Nam'}
-                  referrerPolicy="no-referrer"
-                  fetchPriority="high"
-                  decoding="async"
-                  className="absolute inset-0 w-full h-full object-cover object-center hero-settle"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-stone-950/85 via-stone-950/45 to-stone-950/10" />
-                <div className="absolute inset-0 bg-gradient-to-t from-stone-950/75 via-transparent to-transparent" />
-
-                <div className="relative z-10 p-6 sm:p-10 flex flex-col justify-end max-w-3xl text-white">
-                  <h1 className="text-2xl sm:text-4xl md:text-5xl font-heading font-semibold tracking-[-0.025em] leading-[1.12]">
-                    {language === 'en'
-                      ? 'Home cooking, balanced every day'
-                      : 'Nấu cơm nhà, đậm đà tình thân'}
-                  </h1>
-
-                  <p className="mt-2.5 text-stone-200 text-xs sm:text-base leading-relaxed line-clamp-2 sm:line-clamp-none max-w-xl">
-                    {language === 'en'
-                      ? 'Explore Vietnamese and world recipes with automatic calorie tracking and one-tap grocery lists.'
-                      : 'Khám phá công thức món mặn, canh, xào từ 3 miền và thế giới, tính calo tự động và gom danh sách đi chợ trong một chạm.'}
-                  </p>
-
-                  <div className="mt-5 flex flex-wrap items-center gap-3">
-                    <button
-                      onClick={openCase}
-                      className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl border border-transparent text-xs sm:text-sm font-semibold shadow-sm transition-colors inline-flex items-center justify-center"
-                    >
-                      <span>{t.dailyMenuTitle}</span>
-                    </button>
-
-                    <button
-                      onClick={() => setIsOpenOnboarding(true)}
-                      className="px-4 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs sm:text-sm font-semibold backdrop-blur-sm transition-colors border border-white/25 inline-flex items-center justify-center gap-2"
-                    >
-                      <span>{language === 'vi' ? 'Thiết lập bếp (60s)' : 'Kitchen Setup (60s)'}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {catalogUnavailable && (
-              <p role="status" className="text-xs text-stone-600 dark:text-stone-300">
-                {language === 'en'
-                  ? 'New dishes are temporarily unavailable. Existing recipes still work.'
-                  : 'Tạm chưa tải được món mới từ máy chủ. Các công thức hiện có vẫn dùng được.'}
-                <button type="button" className="ml-2 min-h-10 underline underline-offset-2" onClick={() => void refreshPublishedRecipes().catch(() => {})}>
-                  {language === 'en' ? 'Retry' : 'Thử lại'}
-                </button>
-              </p>
-            )}
-
-            {/* Seasonal, Weather & Vietnamese Lunar Calendar Banner */}
-            <SeasonalContextBanner
-              activeMood={weatherMood}
-              onSelectMood={setWeatherMood}
-              onApplyVegetarianMenu={() => {
-                setMealPlan(
-                  generateDailyMealPlan(catalogRecipes, {
-                    targetCalories: user.healthProfile.targetDailyCalories,
-                    cuisine: 'vietnam',
-                    diet: 'vegetarian',
-                  })
-                );
-                setCurrentTab('daily-menu');
-              }}
-              language={language}
-            />
-
-            {/* Smart Search & Fridge Ingredients Engine (Public recipes only) */}
-            <div data-reveal>
-              <SmartSearch
-                recipes={publicRecipes}
-                onFilteredResults={setFilteredRecipes}
-                language={language}
-                canDownloadOffline={authed}
-                pantryItems={pantryItems}
-                pantryMatchMap={pantryMatchMap}
-                cookFromPantryOnly={cookFromPantryOnly}
-                onToggleCookFromPantry={setCookFromPantryOnly}
-                onOpenPantry={handleOpenPantryTab}
-                initialAllergens={effectiveExcludedAllergens}
-                initialDislikes={user.dietaryProfile?.dislikedIngredients ?? []}
-                initialRegion={user.dietaryProfile?.regionPreference}
-                weatherMood={weatherMood}
-              />
-            </div>
-
-            {/* Recipe Grid + Responsive Pagination (PC & Mobile) */}
-            <div ref={discoverPagination.topAnchorRef} className="scroll-mt-24" />
-            {filteredRecipes.length > 0 ? (
-              <div className="space-y-6">
-                <div data-reveal-group className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
-                  {discoverPagination.pagedRecipes.map((recipe) => (
-                    <RecipeCard
-                      key={recipe.id}
-                      recipe={recipe}
-                      isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
-                      isDownloaded={cachedOfflineRecipeIds.has(recipe.id)}
-                      isOfflineMarked={downloadedRecipeIds.includes(recipe.id)}
-                      pantryMatch={pantryMatchMap.get(recipe.id)}
-                      hasPantryItems={pantryItems.length > 0}
-                      onToggleFavorite={toggleFavorite}
-                      onToggleDownload={toggleDownload}
-                      onSelectRecipe={openRecipeDetail}
-                      onStartCooking={startCooking}
-                      language={language}
-                    />
-                  ))}
-                </div>
-                <PaginationBar
-                  currentPage={discoverPagination.currentPage}
-                  totalPages={discoverPagination.totalPages}
-                  totalItems={filteredRecipes.length}
-                  pageSize={discoverPagination.pageSize}
-                  onPageChange={discoverPagination.goToPage}
-                  language={language}
-                />
-                {hasMorePublished && (
-                  <div className="flex justify-center pt-1">
-                    <button
-                      type="button"
-                      disabled={loadingMorePublished}
-                      onClick={() => void loadMorePublishedRecipes()}
-                      className="h-9 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-semibold transition-colors disabled:opacity-60"
-                    >
-                      {loadingMorePublished
-                        ? language === 'en'
-                          ? 'Loading more dishes...'
-                          : 'Đang tải thêm món...'
-                        : language === 'en'
-                          ? 'Load more from cloud catalog'
-                          : 'Tải thêm món từ kho trực tuyến'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center">
-                <h3 className="text-base font-bold text-stone-700 dark:text-stone-300">
-                  {t.noResults}
-                </h3>
-                <p className="text-xs text-stone-400 mt-1 max-w-md mx-auto">
-                  Hãy thử gõ nguyên liệu khác hoặc nhấn "Đặt Lại Bộ Lọc" để khám phá thêm món ngon.
-                </p>
-              </div>
-            )}
-          </div>
+          <DiscoverTabView
+            language={language}
+            authed={authed}
+            user={user}
+            publicRecipes={publicRecipes}
+            filteredRecipes={filteredRecipes}
+            onFilteredResults={setFilteredRecipes}
+            pantryItems={pantryItems}
+            pantryMatchMap={pantryMatchMap}
+            cookFromPantryOnly={cookFromPantryOnly}
+            onToggleCookFromPantry={setCookFromPantryOnly}
+            onOpenPantry={handleOpenPantryTab}
+            effectiveExcludedAllergens={effectiveExcludedAllergens}
+            weatherMood={weatherMood}
+            onSelectWeatherMood={setWeatherMood}
+            onApplyVegetarianMenu={() => {
+              setMealPlan(
+                generateDailyMealPlan(catalogRecipes, {
+                  targetCalories: user.healthProfile.targetDailyCalories,
+                  cuisine: 'vietnam',
+                  diet: 'vegetarian',
+                }),
+              );
+              setCurrentTab('daily-menu');
+            }}
+            catalogUnavailable={catalogUnavailable}
+            onRetryCatalog={() => void refreshPublishedRecipes().catch(() => {})}
+            hasMorePublished={hasMorePublished}
+            loadingMorePublished={loadingMorePublished}
+            onLoadMorePublished={() => void loadMorePublishedRecipes()}
+            cachedOfflineRecipeIds={cachedOfflineRecipeIds}
+            downloadedRecipeIds={downloadedRecipeIds}
+            discoverPagination={discoverPagination}
+            onOpenCase={openCase}
+            onOpenOnboarding={() => setIsOpenOnboarding(true)}
+            onToggleFavorite={toggleFavorite}
+            onToggleDownload={toggleDownload}
+            onSelectRecipe={openRecipeDetail}
+            onStartCooking={startCooking}
+          />
         )}
 
         <React.Suspense fallback={<ViewFallback />}>
@@ -2719,60 +2427,12 @@ export default function App() {
       </main>
 
       {/* Chừa chỗ cho thanh tab dưới bằng padding của chính footer để nền footer liền một mạch. */}
-      <footer className="mt-16 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 pt-8 pb-24 lg:pb-8 text-xs text-stone-500 dark:text-stone-400">
-        <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1 text-center sm:text-left">
-            <div className="w-6 h-6 rounded-lg bg-amber-600 text-white flex items-center justify-center font-semibold text-xs shrink-0">
-              BV
-            </div>
-            <span className="font-semibold text-stone-800 dark:text-stone-200 whitespace-nowrap">
-              {t.appName} &copy; 2026
-            </span>
-            <span className="text-stone-500 dark:text-stone-400">
-              {language === 'en' ? 'Home cooking & family nutrition' : 'Cẩm nang ẩm thực & dinh dưỡng gia đình'}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-2">
-            <button onClick={() => selectTab('discover')} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
-              {t.navDiscover}
-            </button>
-            <button onClick={() => selectTab('daily-menu')} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
-              {t.navDailyMenu}
-            </button>
-            <button onClick={() => selectTab('nutrition')} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
-              {t.navNutrition}
-            </button>
-            <button onClick={() => selectTab('shopping')} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
-              {t.navShopping}
-            </button>
-            <button
-              onClick={() => setIsOpenPolicy(true)}
-              className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
-            >
-              {language === 'vi' ? 'Chính sách riêng tư' : 'Privacy policy'}
-            </button>
-            {hasAdminAccess && (
-              <button
-                onClick={() => selectTab('admin')}
-                className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors font-medium"
-                title="Bảng Quản Trị Hệ Thống"
-              >
-                Admin
-              </button>
-            )}
-          </div>
-        </div>
-        <p className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 mt-4 text-[11px] text-stone-400 dark:text-stone-500">
-          {language === 'vi' ? 'Chủ quản: ' : 'Controller: '}
-          <span className="font-semibold text-stone-600 dark:text-stone-300">{LEGAL_OWNER}</span>
-          <span className="mx-1.5" aria-hidden="true">·</span>
-          {language === 'vi' ? 'Đầu mối dữ liệu: ' : 'Data contact: '}
-          <a href={`mailto:${PRIVACY_CONTACT}`} className="underline underline-offset-2 hover:text-emerald-700 dark:hover:text-emerald-400">
-            {PRIVACY_CONTACT}
-          </a>
-        </p>
-      </footer>
+      <AppFooter
+        language={language}
+        hasAdminAccess={hasAdminAccess}
+        onSelectTab={selectTab}
+        onOpenPolicy={() => setIsOpenPolicy(true)}
+      />
 
       {/* MODALS */}
       <React.Suspense fallback={<ModalFallback />}>
@@ -3089,67 +2749,11 @@ export default function App() {
       </React.Suspense>
 
       {/* In-app notification stack: visible even without browser permission. */}
-      <div
-        aria-live="polite"
-        className="fixed bottom-24 lg:bottom-6 right-3 sm:right-6 z-[70] flex flex-col items-end gap-2 pointer-events-none max-w-[calc(100vw-1.5rem)]"
-      >
-        {notices.map((notice) => {
-          const handleNoticeClick = () => {
-            if (!notice.action) return;
-            notice.action.onClick();
-            setNotices((prev) => prev.filter((item) => item.id !== notice.id));
-          };
-          return (
-            <div
-              key={notice.id}
-              onClick={notice.action ? handleNoticeClick : undefined}
-              role={notice.action ? 'button' : undefined}
-              tabIndex={notice.action ? 0 : undefined}
-              onKeyDown={
-                notice.action
-                  ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleNoticeClick();
-                      }
-                    }
-                  : undefined
-              }
-              className={`pointer-events-auto w-80 max-w-full rounded-2xl bg-stone-900/95 dark:bg-stone-100/95 backdrop-blur-md text-white dark:text-stone-900 shadow-2xl border border-white/10 dark:border-stone-900/10 p-3.5 flex items-start gap-2.5 sheet-in ${
-                notice.action ? 'cursor-pointer hover:bg-stone-800 dark:hover:bg-white transition-colors' : ''
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-extrabold leading-snug">{notice.title}</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-stone-300 dark:text-stone-600">{notice.body}</p>
-                {notice.action && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleNoticeClick();
-                    }}
-                    className="mt-2 px-3 py-1 rounded-lg bg-white dark:bg-stone-900 text-stone-900 dark:text-white text-[11px] font-bold transition-colors"
-                  >
-                    {notice.action.label}
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setNotices((prev) => prev.filter((item) => item.id !== notice.id));
-                }}
-                aria-label={language === 'en' ? 'Dismiss notification' : 'Tắt thông báo'}
-                className="w-8 h-8 -m-1 rounded-lg flex items-center justify-center text-stone-400 hover:text-white dark:hover:text-stone-900 transition-colors shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      <InAppNoticeStack
+        notices={notices}
+        language={language}
+        onDismiss={(id) => setNotices((prev) => prev.filter((item) => item.id !== id))}
+      />
 
       <KitchenOnboardingModal
         open={isOpenOnboarding}
@@ -3162,35 +2766,10 @@ export default function App() {
       <FloatingTimersBar
         timers={kitchenTimers}
         language={language}
-        onToggleTimer={(id) =>
-          setKitchenTimers((prev) =>
-            prev.map((t) => (t.id === id ? { ...t, isRunning: !t.isRunning } : t))
-          )
-        }
-        onAdjustTimer={(id, delta) =>
-          setKitchenTimers((prev) =>
-            prev.map((t) =>
-              t.id === id
-                ? {
-                    ...t,
-                    remainingSeconds: Math.max(10, t.remainingSeconds + delta),
-                    totalSeconds: Math.max(t.totalSeconds, t.remainingSeconds + delta),
-                    completed: false,
-                  }
-                : t
-            )
-          )
-        }
-        onResetTimer={(id) =>
-          setKitchenTimers((prev) =>
-            prev.map((t) =>
-              t.id === id
-                ? { ...t, remainingSeconds: t.totalSeconds, isRunning: false, completed: false }
-                : t
-            )
-          )
-        }
-        onRemoveTimer={(id) => setKitchenTimers((prev) => prev.filter((t) => t.id !== id))}
+        onToggleTimer={handleToggleBackgroundTimer}
+        onAdjustTimer={handleAdjustBackgroundTimer}
+        onResetTimer={handleResetBackgroundTimer}
+        onRemoveTimer={handleRemoveBackgroundTimer}
         onAddCustomTimer={(label, minutes) => handlePinBackgroundTimer(label, minutes * 60)}
       />
 
