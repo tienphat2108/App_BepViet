@@ -9,14 +9,11 @@ import {
   Volume2,
   VolumeX,
   RotateCcw,
-  Lightbulb,
-  Timer,
   Sun,
   Check,
   Mic,
   MicOff,
   ArrowLeftRight,
-  StickyNote,
 } from 'lucide-react';
 import { Recipe, Language, RecipePantryMatch } from '../types';
 import { getTranslation } from '../utils/i18n';
@@ -70,7 +67,11 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [autoRead, setAutoRead] = useState(false);
+  const [largeText, setLargeText] = useState(false);
   const [stayAwake, setStayAwake] = useState(false);
+  const [userDisabledWakeLock, setUserDisabledWakeLock] = useState(false);
+  const [timerFinishedNotice, setTimerFinishedNotice] = useState<string | null>(null);
   const [deductedDone, setDeductedDone] = useState(false);
   const [showIngredientsPanel, setShowIngredientsPanel] = useState(false);
   const [checkedIngredientIndices, setCheckedIngredientIndices] = useState<number[]>([]);
@@ -83,6 +84,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const [saveLeftoverOnFinish, setSaveLeftoverOnFinish] = useState(false);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const timerRef = useRef<any>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const recognitionRef = useRef<{ stop: () => void; start?: () => void } | null>(null);
   const voiceWantedRef = useRef(false);
   const voiceActionRef = useRef<(transcript: string) => void>(() => {});
@@ -141,18 +143,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     setDeductedDone(true);
   };
 
-  // Mob Kitchen pattern: keep phone screen awake while hands are busy cooking
-  const toggleStayAwake = async () => {
-    if (stayAwake) {
-      try {
-        await wakeLockRef.current?.release();
-      } catch {
-        // ignore release errors
-      }
-      wakeLockRef.current = null;
-      setStayAwake(false);
-      return;
-    }
+  const acquireWakeLock = async () => {
     try {
       const nav = navigator as Navigator & {
         wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
@@ -166,12 +157,42 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     }
   };
 
+  // Tự giữ sáng màn hình khi bước vào nấu và tự khôi phục nếu người dùng chuyển tab rồi quay lại
+  const toggleStayAwake = async () => {
+    if (stayAwake) {
+      setUserDisabledWakeLock(true);
+      try {
+        await wakeLockRef.current?.release();
+      } catch {
+        // ignore release errors
+      }
+      wakeLockRef.current = null;
+      setStayAwake(false);
+      return;
+    }
+    setUserDisabledWakeLock(false);
+    await acquireWakeLock();
+  };
+
   useEffect(() => {
+    if (phase === 'cook' && !stayAwake && !userDisabledWakeLock) {
+      void acquireWakeLock();
+    }
+  }, [phase, stayAwake, userDisabledWakeLock]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && stayAwake && !wakeLockRef.current) {
+        void acquireWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       void wakeLockRef.current?.release().catch(() => {});
       wakeLockRef.current = null;
     };
-  }, []);
+  }, [stayAwake]);
 
   const steps = recipe.steps;
   const currentStep = steps[currentStepIndex];
@@ -201,8 +222,21 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     );
   };
 
-  // Set default timer on step change
+  const speakText = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = isEn ? 'en-US' : 'vi-VN';
+    utterance.rate = 0.95;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+    setIsSpeaking(true);
+  };
+
+  // Set default timer on step change & auto-read when enabled
   useEffect(() => {
+    setTimerFinishedNotice(null);
     if (currentStep?.timerSeconds) {
       setSecondsRemaining(currentStep.timerSeconds);
       setIsTimerRunning(false);
@@ -210,14 +244,16 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
       setSecondsRemaining(0);
       setIsTimerRunning(false);
     }
-    // Stop ongoing speech
-    if (window.speechSynthesis) {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
     }
-  }, [currentStepIndex, currentStep]);
+    if (phase === 'cook' && autoRead && scaledInstruction) {
+      speakText(scaledInstruction);
+    }
+  }, [currentStepIndex, currentStep, phase, autoRead]);
 
-  // Timer interval
+  // Timer interval with spoken completion notice
   useEffect(() => {
     if (isTimerRunning && secondsRemaining > 0) {
       timerRef.current = setInterval(() => {
@@ -226,6 +262,11 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
             clearInterval(timerRef.current);
             setIsTimerRunning(false);
             playSound('complete');
+            const doneText = isEn
+              ? `Timer finished for step ${currentStep?.stepNumber ?? currentStepIndex + 1}`
+              : `Đã hết giờ cho bước ${currentStep?.stepNumber ?? currentStepIndex + 1}`;
+            setTimerFinishedNotice(doneText);
+            speakText(doneText);
             return 0;
           }
           return prev - 1;
@@ -246,13 +287,70 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
     } else {
-      const utterance = new SpeechSynthesisUtterance(scaledInstruction);
-      utterance.lang = isEn ? 'en-US' : 'vi-VN';
-      utterance.rate = 0.95;
-      utterance.onend = () => setIsSpeaking(false);
-      utterance.onerror = () => setIsSpeaking(false);
-      window.speechSynthesis.speak(utterance);
-      setIsSpeaking(true);
+      speakText(scaledInstruction);
+    }
+  };
+
+  // Hands-free keyboard shortcuts (ArrowLeft, ArrowRight, Space, R, I)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        if (phase === 'prep') {
+          setPhase('cook');
+          setCurrentStepIndex(0);
+        } else if (currentStepIndex < steps.length - 1) {
+          setCurrentStepIndex((prev) => prev + 1);
+        }
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        if (phase === 'cook') {
+          if (currentStepIndex > 0) setCurrentStepIndex((prev) => prev - 1);
+          else setPhase('prep');
+        }
+      } else if (event.key === ' ' && phase === 'cook') {
+        event.preventDefault();
+        if (secondsRemaining > 0) {
+          setIsTimerRunning((prev) => !prev);
+        } else {
+          toggleSpeech();
+        }
+      } else if ((event.key === 'r' || event.key === 'R') && phase === 'cook') {
+        event.preventDefault();
+        toggleSpeech();
+      } else if ((event.key === 'i' || event.key === 'I') && phase === 'cook') {
+        event.preventDefault();
+        setShowIngredientsPanel((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [phase, currentStepIndex, steps.length, secondsRemaining, isSpeaking, scaledInstruction]);
+
+  const handleStepTouchStart = (event: React.TouchEvent) => {
+    const touch = event.touches[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleStepTouchEnd = (event: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || phase !== 'cook') return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+    if (dx < 0 && currentStepIndex < steps.length - 1) {
+      setCurrentStepIndex((prev) => prev + 1);
+    } else if (dx > 0) {
+      if (currentStepIndex > 0) setCurrentStepIndex((prev) => prev - 1);
+      else setPhase('prep');
     }
   };
 
@@ -406,18 +504,33 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               {isEn ? 'Prep' : 'Chuẩn bị'}
             </button>
             {phase === 'cook' && (
-              <button
-                type="button"
-                onClick={() => setShowIngredientsPanel((prev) => !prev)}
-                aria-pressed={showIngredientsPanel}
-                className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
-                  showIngredientsPanel
-                    ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
-                    : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
-                }`}
-              >
-                {isEn ? 'Ingredients' : 'Nguyên liệu'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setLargeText((prev) => !prev)}
+                  aria-pressed={largeText}
+                  title={isEn ? 'Enlarge step text for reading from counter' : 'Phóng to chữ để đọc từ xa trên bàn bếp'}
+                  className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    largeText
+                      ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                      : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  {isEn ? 'Large' : 'Chữ lớn'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowIngredientsPanel((prev) => !prev)}
+                  aria-pressed={showIngredientsPanel}
+                  className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    showIngredientsPanel
+                      ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                      : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  {isEn ? 'Ingredients' : 'Nguyên liệu'}
+                </button>
+              </>
             )}
             {supportsVoice && (
               <button
@@ -719,11 +832,26 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                   </div>
                 )}
 
-                <div className="space-y-3">
-                  <span className="inline-block px-2.5 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold text-xs tabular-nums">
-                    {isEn ? `Step ${currentStep.stepNumber}` : `Bước ${currentStep.stepNumber}`}
-                  </span>
-                  <p className="text-xl sm:text-2xl font-semibold text-stone-900 dark:text-stone-50 leading-relaxed font-sans">
+                <div
+                  className="space-y-3"
+                  onTouchStart={handleStepTouchStart}
+                  onTouchEnd={handleStepTouchEnd}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-block px-2.5 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold text-xs tabular-nums">
+                      {isEn ? `Step ${currentStep.stepNumber}` : `Bước ${currentStep.stepNumber}`}
+                    </span>
+                    <span className="hidden sm:inline text-[11px] text-stone-400 dark:text-stone-500">
+                      {isEn
+                        ? 'Shortcuts: ←/→ step · Space timer/read · R read · I ingredients'
+                        : 'Phím tắt: ←/→ chuyển bước · Space hẹn giờ/đọc · R đọc · I nguyên liệu'}
+                    </span>
+                  </div>
+                  <p
+                    className={`${
+                      largeText ? 'text-2xl sm:text-4xl leading-snug' : 'text-xl sm:text-2xl leading-relaxed'
+                    } font-semibold text-stone-900 dark:text-stone-50 font-sans transition-[font-size]`}
+                  >
                     {scaledInstruction}
                   </p>
                 </div>
@@ -777,8 +905,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
 
                 {/* Chef Tip if available */}
                 {currentStep.tip && (
-                  <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200 dark:border-stone-700 flex items-start gap-3">
-                    <Lightbulb className="w-4 h-4 text-stone-700 dark:text-stone-300 shrink-0 mt-0.5" />
+                  <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200 dark:border-stone-700">
                     <div className="text-xs sm:text-sm text-stone-700 dark:text-stone-300">
                       <strong className="text-stone-900 dark:text-stone-100 block mb-0.5">{t.cookingTip}</strong>
                       <span>{currentStep.tip}</span>
@@ -786,57 +913,97 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                   </div>
                 )}
 
-                {/* Interactive Step Timer */}
-                {currentStep.timerSeconds ? (
-                  <div className="bg-stone-100 dark:bg-stone-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-900 dark:text-stone-100 flex items-center justify-center">
-                        <Timer className="w-5 h-5" />
-                      </div>
+                {/* Interactive Step Timer (works for both preset and ad-hoc timers) */}
+                {currentStep.timerSeconds || secondsRemaining > 0 ? (
+                  <div className="bg-stone-100 dark:bg-stone-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                       <div>
                         <span className="text-xs text-stone-500 block">
-                          {isEn ? 'Step timer' : 'Thời gian hẹn giờ cho bước này'}
+                          {isEn ? 'Step timer' : 'Hẹn giờ cho bước này'}
                         </span>
                         <span className="text-3xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                           {formatTimer(secondsRemaining)}
                         </span>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setIsTimerRunning(!isTimerRunning)}
-                        className="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-colors"
-                      >
-                        {isTimerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                        <span>
-                          {isTimerRunning
-                            ? isEn
-                              ? 'Pause'
-                              : 'Tạm dừng'
-                            : isEn
-                              ? 'Start timer'
-                              : 'Bắt đầu đếm'}
-                        </span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTimerFinishedNotice(null);
+                            setIsTimerRunning(!isTimerRunning);
+                          }}
+                          className="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-colors"
+                        >
+                          {isTimerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          <span>
+                            {isTimerRunning
+                              ? isEn
+                                ? 'Pause'
+                                : 'Tạm dừng'
+                              : isEn
+                                ? 'Start timer'
+                                : 'Bắt đầu đếm'}
+                          </span>
+                        </button>
 
-                      <button
-                        onClick={() => {
-                          setIsTimerRunning(false);
-                          setSecondsRemaining(currentStep.timerSeconds || 0);
-                        }}
-                        className="p-2 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 rounded-xl transition-colors"
-                        title={isEn ? 'Reset timer' : 'Đặt lại hẹn giờ'}
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTimerFinishedNotice(null);
+                            setSecondsRemaining((prev) => prev + 60);
+                          }}
+                          className="px-3 py-2 rounded-xl text-xs font-semibold border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors tabular-nums"
+                        >
+                          +1 {isEn ? 'min' : 'phút'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsTimerRunning(false);
+                            setTimerFinishedNotice(null);
+                            setSecondsRemaining(currentStep.timerSeconds || 0);
+                          }}
+                          className="p-2 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 rounded-xl transition-colors"
+                          title={isEn ? 'Reset timer' : 'Đặt lại hẹn giờ'}
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
+                    {timerFinishedNotice && (
+                      <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        {timerFinishedNotice}
+                      </p>
+                    )}
                   </div>
-                ) : null}
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-stone-500 dark:text-stone-400 font-medium">
+                      {isEn ? 'Quick timer:' : 'Hẹn giờ nhanh:'}
+                    </span>
+                    {[3, 5, 10].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => {
+                          setTimerFinishedNotice(null);
+                          setSecondsRemaining(mins * 60);
+                          setIsTimerRunning(true);
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors tabular-nums"
+                      >
+                        +{mins} {isEn ? 'min' : 'phút'}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-                {/* Voice Read Aloud Button */}
-                <div className="flex items-center gap-3">
+                {/* Voice Read Aloud + Auto-Read Toggle */}
+                <div className="flex flex-wrap items-center gap-2">
                   <button
+                    type="button"
                     onClick={toggleSpeech}
                     className={`px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition-colors ${
                       isSpeaking
@@ -846,6 +1013,19 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                   >
                     {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                     <span>{isSpeaking ? t.stopVoice : t.voiceRead}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAutoRead((prev) => !prev)}
+                    aria-pressed={autoRead}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                      autoRead
+                        ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                        : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                    }`}
+                  >
+                    {isEn ? 'Auto-read each step' : 'Tự đọc khi chuyển bước'}
                   </button>
                 </div>
 
@@ -962,9 +1142,8 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         </div>
 
         {personalNote && (
-          <div className="px-4 sm:px-6 py-2 bg-stone-50 dark:bg-stone-800/60 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 flex items-center gap-2">
-            <StickyNote className="w-3.5 h-3.5 shrink-0 text-stone-500" />
-            <span className="truncate">
+          <div className="px-4 sm:px-6 py-2 bg-stone-50 dark:bg-stone-800/60 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300">
+            <span className="truncate block">
               <strong>{isEn ? 'Your note: ' : 'Ghi chú của bạn: '}</strong>
               {personalNote}
             </span>

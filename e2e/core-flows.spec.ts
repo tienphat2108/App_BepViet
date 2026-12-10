@@ -54,6 +54,20 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.getByText(/Chuẩn bị trước khi nấu/i)).toBeVisible();
     await page.getByRole('button', { name: /Bắt đầu Bước 1/i }).click();
     await expect(page.getByText(/Bước 1/i).first()).toBeVisible();
+
+    // Kiểm tra các điều khiển rảnh tay mới: Chữ lớn, Tự đọc khi chuyển bước và phím tắt ArrowRight chuyển sang Bước 2
+    const largeTextBtn = page.getByRole('button', { name: /Chữ lớn/i });
+    await expect(largeTextBtn).toBeVisible();
+    await largeTextBtn.click();
+    await expect(largeTextBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const autoReadBtn = page.getByRole('button', { name: /Tự đọc khi chuyển bước/i });
+    await expect(autoReadBtn).toBeVisible();
+    await autoReadBtn.click();
+    await expect(autoReadBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText(/Bước 2/i).first()).toBeVisible();
   });
 
   test('3. Daily menu planner renders meals without raw code tokens and supports carry-over dinner to lunch', async ({ page }) => {
