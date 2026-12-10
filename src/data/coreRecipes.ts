@@ -685,7 +685,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 4,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1604908176997-125f25cc6f3d-344263a1-960w.webp',
     tags: ['giảm cân', 'eat clean', 'ức gà', 'ít calo', 'món mặn'],
     author: {
       name: 'HLV Dinh Dưỡng An',
@@ -846,7 +846,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 5,
     difficulty: 'easy',
     region: 'all',
-    image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1540420773420-3366772f4999-5eb56e65-960w.webp',
     tags: ['giảm cân', 'rau luộc', 'eat clean', 'no lâu', 'món xào'],
     author: {
       name: 'HLV Dinh Dưỡng An',

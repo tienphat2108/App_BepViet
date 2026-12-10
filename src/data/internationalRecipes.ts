@@ -299,7 +299,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Mỹ (USA)',
     countryCode: 'US',
     cuisineZone: 'americas',
-    image: 'https://images.unsplash.com/photo-1558030006-450675393462?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1558030006-450675393462-367f6a7c-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-person-cooking-food-in-a-pan-43405-large.mp4',
     tags: ['phương tây', 'ẩm thực mỹ', 'bít tết', 'steak', 'bò mỹ'],
     author: {
@@ -369,7 +369,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Mỹ (USA)',
     countryCode: 'US',
     cuisineZone: 'americas',
-    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1544025162-d76694265947-7452c62d-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-person-cooking-food-in-a-pan-43405-large.mp4',
     tags: ['phương tây', 'ẩm thực mỹ', 'sườn nướng', 'bbq', 'tiệc nướng'],
     author: {
@@ -430,7 +430,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Nhật Bản (Japan)',
     countryCode: 'JP',
     cuisineZone: 'asia_east',
-    image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1569718212165-3a8278d5f624-1ee695ca-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['ẩm thực nhật', 'ramen', 'tonkotsu', 'mì nhật', 'chashu'],
     author: {
@@ -568,7 +568,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Hàn Quốc (Korea)',
     countryCode: 'KR',
     cuisineZone: 'asia_east',
-    image: 'https://images.unsplash.com/photo-1590301157890-4810ed352733?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1590301157890-4810ed352733-fc83935d-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-person-cooking-food-in-a-pan-43405-large.mp4',
     tags: ['ẩm thực hàn quốc', 'bibimbap', 'cơm trộn', 'thố đá', 'gochujang'],
     author: {
@@ -845,7 +845,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Ấn Độ (India)',
     countryCode: 'IN',
     cuisineZone: 'south_asia',
-    image: 'https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1588166524941-3bf61a9c41db-fdaec8c0-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['ẩm thực ấn độ', 'butter chicken', 'gà sốt bơ', 'nam á', 'masala'],
     author: {
@@ -915,7 +915,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Mexico',
     countryCode: 'MX',
     cuisineZone: 'americas',
-    image: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1565299585323-38d6b0865b47-e2ee2f97-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-person-cooking-food-in-a-pan-43405-large.mp4',
     tags: ['ẩm thực mexico', 'tacos', 'bánh ngô', 'thịt bò', 'mỹ latinh'],
     author: {
@@ -984,7 +984,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     country: 'Tây Ban Nha (Spain)',
     countryCode: 'ES',
     cuisineZone: 'western',
-    image: 'https://images.unsplash.com/photo-1534080564583-6be75777b70a?auto=format&fit=crop&w=800&q=80',
+    image: '/images/dishes/dish-photo-1534080564583-6be75777b70a-0d7955d0-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-in-a-boiling-pot-of-soup-43398-large.mp4',
     tags: ['phương tây', 'tây ban nha', 'paella', 'hải sản', 'cơm chảo'],
     author: {

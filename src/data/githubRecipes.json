@@ -19,7 +19,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/1.webp",
+    "image": "/images/dishes/dish-3-ffdf685d-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -144,7 +144,7 @@
     "country": "Trung Quốc (China)",
     "countryCode": "CN",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/2.webp",
+    "image": "/images/dishes/dish-4-00596157-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -291,7 +291,7 @@
     "country": "Mỹ (USA)",
     "countryCode": "US",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/3.webp",
+    "image": "/images/dishes/dish-5-e1c1416e-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -448,7 +448,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/4.webp",
+    "image": "/images/dishes/dish-6-c2d7387a-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -592,7 +592,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/5.webp",
+    "image": "/images/dishes/dish-7-f4de8a46-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -726,7 +726,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/6.webp",
+    "image": "/images/dishes/dish-8-7f388512-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -855,7 +855,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/7.webp",
+    "image": "/images/dishes/dish-9-6afbd956-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -987,7 +987,7 @@
     "country": "Trung Quốc (China)",
     "countryCode": "CN",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/8.webp",
+    "image": "/images/dishes/dish-10-0935e787-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -1134,7 +1134,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/9.webp",
+    "image": "/images/dishes/dish-11-6e2b16c3-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -1254,7 +1254,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/10.webp",
+    "image": "/images/dishes/dish-12-f7902f83-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -1398,7 +1398,7 @@
     "country": "Pakistan",
     "countryCode": "PK",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/11.webp",
+    "image": "/images/dishes/dish-13-8165010b-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -1566,7 +1566,7 @@
     "country": "Pakistan",
     "countryCode": "PK",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/12.webp",
+    "image": "/images/dishes/dish-14-6453c323-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -1729,7 +1729,7 @@
     "country": "Pakistan",
     "countryCode": "PK",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/13.webp",
+    "image": "/images/dishes/dish-15-d1daefb8-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -1897,7 +1897,7 @@
     "country": "Pakistan",
     "countryCode": "PK",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/14.webp",
+    "image": "/images/dishes/dish-16-621ef8a4-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -2067,7 +2067,7 @@
     "country": "Pakistan",
     "countryCode": "PK",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/15.webp",
+    "image": "/images/dishes/dish-17-b0d444f1-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -2207,7 +2207,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/16.webp",
+    "image": "/images/dishes/dish-18-43b0d11a-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -2368,7 +2368,7 @@
     "country": "Maroc",
     "countryCode": "MA",
     "cuisineZone": "all",
-    "image": "https://cdn.dummyjson.com/recipe-images/17.webp",
+    "image": "/images/dishes/dish-19-d0964d03-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -2536,7 +2536,7 @@
     "country": "Hàn Quốc (Korea)",
     "countryCode": "KR",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/18.webp",
+    "image": "/images/dishes/dish-20-98057f13-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -2690,7 +2690,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/19.webp",
+    "image": "/images/dishes/dish-21-4c3fdece-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -2886,7 +2886,7 @@
     "country": "Pakistan",
     "countryCode": "PK",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/20.webp",
+    "image": "/images/dishes/dish-22-4527fbf0-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3042,7 +3042,7 @@
     "country": "Thái Lan (Thailand)",
     "countryCode": "TH",
     "cuisineZone": "asia_southeast",
-    "image": "https://cdn.dummyjson.com/recipe-images/21.webp",
+    "image": "/images/dishes/dish-23-55eb6c0e-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3183,7 +3183,7 @@
     "country": "Ấn Độ (India)",
     "countryCode": "IN",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/22.webp",
+    "image": "/images/dishes/dish-24-1d1a32d4-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3304,7 +3304,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/23.webp",
+    "image": "/images/dishes/dish-25-a22d3bf0-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3439,7 +3439,7 @@
     "country": "Thổ Nhĩ Kỳ",
     "countryCode": "TR",
     "cuisineZone": "all",
-    "image": "https://cdn.dummyjson.com/recipe-images/24.webp",
+    "image": "/images/dishes/dish-26-b6bee2ea-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3583,7 +3583,7 @@
     "country": "Mỹ (USA)",
     "countryCode": "US",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/25.webp",
+    "image": "/images/dishes/dish-27-4c31aaae-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3699,7 +3699,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/26.webp",
+    "image": "/images/dishes/dish-28-bd06f2b2-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3808,7 +3808,7 @@
     "country": "Nga",
     "countryCode": "RU",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/27.webp",
+    "image": "/images/dishes/dish-29-322a4731-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -3957,7 +3957,7 @@
     "country": "Ấn Độ (India)",
     "countryCode": "IN",
     "cuisineZone": "south_asia",
-    "image": "https://cdn.dummyjson.com/recipe-images/28.webp",
+    "image": "/images/dishes/dish-30-81696142-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4111,7 +4111,7 @@
     "country": "Thổ Nhĩ Kỳ",
     "countryCode": "TR",
     "cuisineZone": "all",
-    "image": "https://cdn.dummyjson.com/recipe-images/29.webp",
+    "image": "/images/dishes/dish-31-f03613bc-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4246,7 +4246,7 @@
     "country": "Brazil",
     "countryCode": "BR",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/30.webp",
+    "image": "/images/dishes/dish-32-3b9cbb2f-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4353,7 +4353,7 @@
     "country": "Tây Ban Nha (Spain)",
     "countryCode": "ES",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/31.webp",
+    "image": "/images/dishes/dish-33-b7b58be3-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4487,7 +4487,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://cdn.dummyjson.com/recipe-images/32.webp",
+    "image": "/images/dishes/dish-34-e99ed3ad-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4621,7 +4621,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/33.webp",
+    "image": "/images/dishes/dish-35-6dc9e814-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4745,7 +4745,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/34.webp",
+    "image": "/images/dishes/dish-36-d4ca3ede-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4863,7 +4863,7 @@
     "country": "Brazil",
     "countryCode": "BR",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/35.webp",
+    "image": "/images/dishes/dish-37-ffb6445e-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -4969,7 +4969,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/36.webp",
+    "image": "/images/dishes/dish-38-c9f0a186-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -5109,7 +5109,7 @@
     "country": "Thái Lan (Thailand)",
     "countryCode": "TH",
     "cuisineZone": "asia_southeast",
-    "image": "https://cdn.dummyjson.com/recipe-images/37.webp",
+    "image": "/images/dishes/dish-39-384ecf19-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -5251,7 +5251,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/38.webp",
+    "image": "/images/dishes/dish-40-b8a8bca1-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -5390,7 +5390,7 @@
     "country": "Maroc",
     "countryCode": "MA",
     "cuisineZone": "all",
-    "image": "https://cdn.dummyjson.com/recipe-images/39.webp",
+    "image": "/images/dishes/dish-41-7be920eb-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -5513,7 +5513,7 @@
     "region": "all",
     "country": "Cocktail",
     "cuisineZone": "all",
-    "image": "https://cdn.dummyjson.com/recipe-images/40.webp",
+    "image": "/images/dishes/dish-42-23db6451-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -5633,7 +5633,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/41.webp",
+    "image": "/images/dishes/dish-43-d74ca142-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -5772,7 +5772,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/42.webp",
+    "image": "/images/dishes/dish-44-19732f4d-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -5921,7 +5921,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/43.webp",
+    "image": "/images/dishes/dish-45-9afd0e8e-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -6038,7 +6038,7 @@
     "country": "Trung Quốc (China)",
     "countryCode": "CN",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/44.webp",
+    "image": "/images/dishes/dish-46-99b07c41-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -6180,7 +6180,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/45.webp",
+    "image": "/images/dishes/dish-47-0b552f4d-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -6313,7 +6313,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/46.webp",
+    "image": "/images/dishes/dish-48-cfc6b5ab-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -6427,7 +6427,7 @@
     "country": "Mỹ (USA)",
     "countryCode": "US",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/47.webp",
+    "image": "/images/dishes/dish-49-2b65e97e-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -6576,7 +6576,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://cdn.dummyjson.com/recipe-images/48.webp",
+    "image": "/images/dishes/dish-50-efbab0d1-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -6697,7 +6697,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://cdn.dummyjson.com/recipe-images/49.webp",
+    "image": "/images/dishes/dish-51-9afa5f78-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -6841,7 +6841,7 @@
     "country": "Mỹ (USA)",
     "countryCode": "US",
     "cuisineZone": "americas",
-    "image": "https://cdn.dummyjson.com/recipe-images/50.webp",
+    "image": "/images/dishes/dish-52-90e34fac-960w.webp",
     "ingredients": [
       {
         "amount": "1",
@@ -8240,7 +8240,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/4xcfai1763765676.jpg",
+    "image": "/images/dishes/dish-4xcfai1763765676-ac2befb4-960w.webp",
     "ingredients": [
       {
         "name": "Bún/phở gạo",
@@ -8357,7 +8357,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/tzsy461763769901.jpg",
+    "image": "/images/dishes/dish-tzsy461763769901-65d54325-960w.webp",
     "ingredients": [
       {
         "name": "Đường",
@@ -8538,7 +8538,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/z0ageb1583189517.jpg",
+    "image": "/images/dishes/dish-z0ageb1583189517-b40860e8-960w.webp",
     "ingredients": [
       {
         "name": "Gạo/cơm",
@@ -8725,7 +8725,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/pbzcrx1763765096.jpg",
+    "image": "/images/dishes/dish-pbzcrx1763765096-4ba2f74e-960w.webp",
     "ingredients": [
       {
         "name": "Nước dùng bò",
@@ -8950,7 +8950,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/zry07j1763779321.jpg",
+    "image": "/images/dishes/dish-zry07j1763779321-bd94ab2e-960w.webp",
     "ingredients": [
       {
         "name": "Bún/phở gạo",
@@ -9102,7 +9102,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/0iryz91763778419.jpg",
+    "image": "/images/dishes/dish-0iryz91763778419-6f857530-960w.webp",
     "ingredients": [
       {
         "name": "Bún/phở gạo",
@@ -9313,7 +9313,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/xnv4wf1763756529.jpg",
+    "image": "/images/dishes/dish-xnv4wf1763756529-23ea80d3-960w.webp",
     "ingredients": [
       {
         "name": "Bột bắp",
@@ -9449,7 +9449,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/sfahy01763752319.jpg",
+    "image": "/images/dishes/dish-sfahy01763752319-ca1a3acf-960w.webp",
     "ingredients": [
       {
         "name": "Bắp cải trắng",
@@ -9670,7 +9670,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/ikizdm1763760862.jpg",
+    "image": "/images/dishes/dish-ikizdm1763760862-56ce87e1-960w.webp",
     "ingredients": [
       {
         "name": "Nước dùng gà",
@@ -9801,7 +9801,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/prrirc1763781360.jpg",
+    "image": "/images/dishes/dish-prrirc1763781360-0e01f524-960w.webp",
     "ingredients": [
       {
         "name": "Bún/phở gạo",
@@ -9951,7 +9951,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/yxiilf1763759428.jpg",
+    "image": "/images/dishes/dish-yxiilf1763759428-062ec787-960w.webp",
     "ingredients": [
       {
         "name": "Bột bắp",
@@ -10130,7 +10130,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/tqd7s21763780609.jpg",
+    "image": "/images/dishes/dish-tqd7s21763780609-2897f4f8-960w.webp",
     "ingredients": [
       {
         "name": "Cá chẽm (cá vược) Fillets",
@@ -10260,7 +10260,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/st9shl1763755808.jpg",
+    "image": "/images/dishes/dish-st9shl1763755808-2441b4da-960w.webp",
     "ingredients": [
       {
         "name": "Gạo lứt mì/bún",
@@ -10417,7 +10417,7 @@
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
-    "image": "https://www.themealdb.com/images/media/meals/dbazbg1763779999.jpg",
+    "image": "/images/dishes/dish-dbazbg1763779999-4e610701-960w.webp",
     "ingredients": [
       {
         "name": "Cà rốt",
@@ -10543,7 +10543,7 @@
     "country": "Thái Lan (Thailand)",
     "countryCode": "TH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/2wx8cm1763373419.jpg",
+    "image": "/images/dishes/dish-2wx8cm1763373419-a96c464b-960w.webp",
     "ingredients": [
       {
         "name": "Flat bún/phở gạo",
@@ -10701,7 +10701,7 @@
     "country": "Thái Lan (Thailand)",
     "countryCode": "TH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/ntafxw1763586291.jpg",
+    "image": "/images/dishes/dish-ntafxw1763586291-f1ca95c1-960w.webp",
     "ingredients": [
       {
         "name": "Gừng",
@@ -10878,7 +10878,7 @@
     "country": "Thái Lan (Thailand)",
     "countryCode": "TH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/tvttqv1504640475.jpg",
+    "image": "/images/dishes/dish-tvttqv1504640475-0be1ea06-960w.webp",
     "ingredients": [
       {
         "name": "Đậu phộng",
@@ -11051,7 +11051,7 @@
     "country": "Thái Lan (Thailand)",
     "countryCode": "TH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/uuuspp1468263334.jpg",
+    "image": "/images/dishes/dish-uuuspp1468263334-984fbb52-960w.webp",
     "ingredients": [
       {
         "name": "Gạo/cơm stick mì/bún",
@@ -11207,7 +11207,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/tyywsw1505930373.jpg",
+    "image": "/images/dishes/dish-tyywsw1505930373-a74c7bdc-960w.webp",
     "ingredients": [
       {
         "name": "Thịt gà",
@@ -11356,7 +11356,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/xxyupu1468262513.jpg",
+    "image": "/images/dishes/dish-xxyupu1468262513-892666dc-960w.webp",
     "ingredients": [
       {
         "name": "Cá hồi",
@@ -11460,7 +11460,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/kw92t41604181871.jpg",
+    "image": "/images/dishes/dish-kw92t41604181871-095971c7-960w.webp",
     "ingredients": [
       {
         "name": "Gạo dẻo Nhật",
@@ -11564,7 +11564,7 @@
     "country": "Nhật Bản (Japan)",
     "countryCode": "JP",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/d8f6qx1604182128.jpg",
+    "image": "/images/dishes/dish-d8f6qx1604182128-addcc45e-960w.webp",
     "ingredients": [
       {
         "name": "Dầu thực vật",
@@ -11705,7 +11705,7 @@
     "country": "Trung Quốc (China)",
     "countryCode": "CN",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/grhn401765687086.jpg",
+    "image": "/images/dishes/dish-grhn401765687086-c8a5b555-960w.webp",
     "ingredients": [
       {
         "name": "Dầu ô liu",
@@ -11929,7 +11929,7 @@
     "country": "Trung Quốc (China)",
     "countryCode": "CN",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/1529444830.jpg",
+    "image": "/images/dishes/dish-1529444830-4caa0841-960w.webp",
     "ingredients": [
       {
         "name": "Thịt bò",
@@ -12154,7 +12154,7 @@
     "country": "Trung Quốc (China)",
     "countryCode": "CN",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/1529446352.jpg",
+    "image": "/images/dishes/dish-1529446352-a6f72520-960w.webp",
     "ingredients": [
       {
         "name": "Thịt gà",
@@ -12328,7 +12328,7 @@
     "country": "Trung Quốc (China)",
     "countryCode": "CN",
     "cuisineZone": "asia_east",
-    "image": "https://www.themealdb.com/images/media/meals/wuyd2h1765655837.jpg",
+    "image": "/images/dishes/dish-wuyd2h1765655837-f62ba15c-960w.webp",
     "ingredients": [
       {
         "name": "Má đùi gà",
@@ -12602,7 +12602,7 @@
     "country": "Malaysia",
     "countryCode": "MY",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/adxcbq1619787919.jpg",
+    "image": "/images/dishes/dish-adxcbq1619787919-0b92d85e-960w.webp",
     "ingredients": [
       {
         "name": "Sữa tươi",
@@ -12736,7 +12736,7 @@
     "country": "Malaysia",
     "countryCode": "MY",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/020z181619788503.jpg",
+    "image": "/images/dishes/dish-020z181619788503-8671ec74-960w.webp",
     "ingredients": [
       {
         "name": "Má đùi gà",
@@ -12963,7 +12963,7 @@
     "country": "Malaysia",
     "countryCode": "MY",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/bc8v651619789840.jpg",
+    "image": "/images/dishes/dish-bc8v651619789840-baf82716-960w.webp",
     "ingredients": [
       {
         "name": "Thịt bò",
@@ -13128,7 +13128,7 @@
     "country": "Malaysia",
     "countryCode": "MY",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/rvypwy1503069308.jpg",
+    "image": "/images/dishes/dish-rvypwy1503069308-ffd9cd1c-960w.webp",
     "ingredients": [
       {
         "name": "Dầu ô liu",
@@ -13266,7 +13266,7 @@
     "country": "Philippines",
     "countryCode": "PH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/pkopc31683207947.jpg",
+    "image": "/images/dishes/dish-pkopc31683207947-e8b51b82-960w.webp",
     "ingredients": [
       {
         "name": "Thịt bò",
@@ -13455,7 +13455,7 @@
     "country": "Philippines",
     "countryCode": "PH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/41cxjh1683207682.jpg",
+    "image": "/images/dishes/dish-41cxjh1683207682-ba08edba-960w.webp",
     "ingredients": [
       {
         "name": "Thịt bò",
@@ -13644,7 +13644,7 @@
     "country": "Philippines",
     "countryCode": "PH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/cgl60b1683206581.jpg",
+    "image": "/images/dishes/dish-cgl60b1683206581-18fc57d9-960w.webp",
     "ingredients": [
       {
         "name": "Tỏi",
@@ -13811,7 +13811,7 @@
     "country": "Philippines",
     "countryCode": "PH",
     "cuisineZone": "asia_southeast",
-    "image": "https://www.themealdb.com/images/media/meals/4pqimk1683207418.jpg",
+    "image": "/images/dishes/dish-4pqimk1683207418-b9cff83b-960w.webp",
     "ingredients": [
       {
         "name": "Thịt bò",
@@ -13958,7 +13958,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/1549542877.jpg",
+    "image": "/images/dishes/dish-1549542877-7b88ef47-960w.webp",
     "ingredients": [
       {
         "name": "Phô mai ricotta",
@@ -14096,7 +14096,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/syqypv1486981727.jpg",
+    "image": "/images/dishes/dish-syqypv1486981727-4ba4b2b3-960w.webp",
     "ingredients": [
       {
         "name": "Bơ",
@@ -14383,7 +14383,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/usywpp1511189717.jpg",
+    "image": "/images/dishes/dish-usywpp1511189717-920b8c66-960w.webp",
     "ingredients": [
       {
         "name": "Mì Ý dẹt mì Ý",
@@ -14550,7 +14550,7 @@
     "country": "Ý (Italy)",
     "countryCode": "IT",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/0jv5gx1661040802.jpg",
+    "image": "/images/dishes/dish-0jv5gx1661040802-c8d895cc-960w.webp",
     "ingredients": [
       {
         "name": "Mì Ý bản dẹt",
@@ -14668,7 +14668,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://www.themealdb.com/images/media/meals/uuqvwu1504629254.jpg",
+    "image": "/images/dishes/dish-uuqvwu1504629254-844572b4-960w.webp",
     "ingredients": [
       {
         "name": "Thịt bò",
@@ -14863,7 +14863,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://www.themealdb.com/images/media/meals/uvuyxu1503067369.jpg",
+    "image": "/images/dishes/dish-uvuyxu1503067369-2b9de36b-960w.webp",
     "ingredients": [
       {
         "name": "Gia vị Cajun",
@@ -15025,7 +15025,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://www.themealdb.com/images/media/meals/qtuwxu1468233098.jpg",
+    "image": "/images/dishes/dish-qtuwxu1468233098-b5698293-960w.webp",
     "ingredients": [
       {
         "name": "Enchilada nước sốt",
@@ -15177,7 +15177,7 @@
     "country": "Mexico",
     "countryCode": "MX",
     "cuisineZone": "americas",
-    "image": "https://www.themealdb.com/images/media/meals/tvtxpq1511464705.jpg",
+    "image": "/images/dishes/dish-tvtxpq1511464705-16fd54ae-960w.webp",
     "ingredients": [
       {
         "name": "Đậu gà",
@@ -15340,7 +15340,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/k29viq1585565980.jpg",
+    "image": "/images/dishes/dish-k29viq1585565980-ae146b21-960w.webp",
     "ingredients": [
       {
         "name": "Hạt diêm mạch",
@@ -15483,7 +15483,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/wuvryu1468232995.jpg",
+    "image": "/images/dishes/dish-wuvryu1468232995-15f4e3fb-960w.webp",
     "ingredients": [
       {
         "name": "Tươi sống tôm sú lớn",
@@ -15617,7 +15617,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/b79r6f1585566277.jpg",
+    "image": "/images/dishes/dish-b79r6f1585566277-eae5764d-960w.webp",
     "ingredients": [
       {
         "name": "Bơ đậu",
@@ -15778,7 +15778,7 @@
     "country": "Hy Lạp (Greece)",
     "countryCode": "GR",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/y2irzl1585563479.jpg",
+    "image": "/images/dishes/dish-y2irzl1585563479-8a7c16ea-960w.webp",
     "ingredients": [
       {
         "name": "Bánh quy yến mạch",
@@ -15940,7 +15940,7 @@
     "country": "Tây Ban Nha (Spain)",
     "countryCode": "ES",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/3m8yae1763257951.jpg",
+    "image": "/images/dishes/dish-3m8yae1763257951-4bb68f4d-960w.webp",
     "ingredients": [
       {
         "name": "Khoai tây",
@@ -16092,7 +16092,7 @@
     "country": "Tây Ban Nha (Spain)",
     "countryCode": "ES",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/5jdtie1763289302.jpg",
+    "image": "/images/dishes/dish-5jdtie1763289302-c2b86ac8-960w.webp",
     "ingredients": [
       {
         "name": "White bánh mì",
@@ -16193,7 +16193,7 @@
     "country": "Tây Ban Nha (Spain)",
     "countryCode": "ES",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/qt4i0n1763256454.jpg",
+    "image": "/images/dishes/dish-qt4i0n1763256454-d46b29aa-960w.webp",
     "ingredients": [
       {
         "name": "Dầu ô liu nguyên chất",
@@ -16424,7 +16424,7 @@
     "country": "Tây Ban Nha (Spain)",
     "countryCode": "ES",
     "cuisineZone": "western",
-    "image": "https://www.themealdb.com/images/media/meals/jc6oub1763196663.jpg",
+    "image": "/images/dishes/dish-jc6oub1763196663-9a352773-960w.webp",
     "ingredients": [
       {
         "name": "Tươi sống tôm sú lớn",
@@ -16570,7 +16570,7 @@
     "country": "Thổ Nhĩ Kỳ",
     "countryCode": "TR",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/04axct1763793018.jpg",
+    "image": "/images/dishes/dish-04axct1763793018-122f63c2-960w.webp",
     "ingredients": [
       {
         "name": "Romano tiêu",
@@ -16731,7 +16731,7 @@
     "country": "Thổ Nhĩ Kỳ",
     "countryCode": "TR",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/p277uc1764109195.jpg",
+    "image": "/images/dishes/dish-p277uc1764109195-3b7c3011-960w.webp",
     "ingredients": [
       {
         "name": "Phô mai mascarpone",
@@ -16850,7 +16850,7 @@
     "country": "Thổ Nhĩ Kỳ",
     "countryCode": "TR",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/zub3s91764110535.jpg",
+    "image": "/images/dishes/dish-zub3s91764110535-7b03e243-960w.webp",
     "ingredients": [
       {
         "name": "Cà tím",
@@ -16979,7 +16979,7 @@
     "country": "Thổ Nhĩ Kỳ",
     "countryCode": "TR",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/02s6gc1763799560.jpg",
+    "image": "/images/dishes/dish-02s6gc1763799560-584ffb6b-960w.webp",
     "ingredients": [
       {
         "name": "Cà tím",
@@ -17096,7 +17096,7 @@
     "country": "Maroc",
     "countryCode": "MA",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/qxytrx1511304021.jpg",
+    "image": "/images/dishes/dish-qxytrx1511304021-10423e36-960w.webp",
     "ingredients": [
       {
         "name": "Dầu ô liu",
@@ -17242,7 +17242,7 @@
     "country": "Maroc",
     "countryCode": "MA",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/yuwtuu1511295751.jpg",
+    "image": "/images/dishes/dish-yuwtuu1511295751-15a380de-960w.webp",
     "ingredients": [
       {
         "name": "Dầu ô liu",
@@ -17418,7 +17418,7 @@
     "country": "Maroc",
     "countryCode": "MA",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/qtwtss1468572261.jpg",
+    "image": "/images/dishes/dish-qtwtss1468572261-f15d4207-960w.webp",
     "ingredients": [
       {
         "name": "Dầu ô liu",
@@ -17728,7 +17728,7 @@
     "country": "Maroc",
     "countryCode": "MA",
     "cuisineZone": "all",
-    "image": "https://www.themealdb.com/images/media/meals/jcr46d1614763831.jpg",
+    "image": "/images/dishes/dish-jcr46d1614763831-695db87a-960w.webp",
     "ingredients": [
       {
         "name": "Cà rốt",
