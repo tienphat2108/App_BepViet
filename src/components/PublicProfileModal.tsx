@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { FriendStatus, Language, PublicPerson, Recipe } from '../types';
-import { localImageSrcSet } from '../assets/images';
+import { localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { defaultAvatarDataUrl } from '../utils/avatar';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -336,7 +336,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       <img
                         loading="lazy"
                         decoding="async"
-                        src={recipe.image}
+                        src={resolveLocalImage(recipe.image)}
                         srcSet={localImageSrcSet(recipe.image)}
                         sizes="(min-width: 640px) 300px, 92vw"
                         alt={isEn && recipe.titleEn ? recipe.titleEn : recipe.title}

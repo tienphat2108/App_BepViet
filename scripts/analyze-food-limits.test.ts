@@ -100,4 +100,16 @@ test('resolveRateKey rejects missing Authorization header when auth is enabled',
 
   const localFallback = await resolveRateKey(noAuthReq, { ip: '127.0.0.1' }, { authEnabled: false });
   assert.ok('key' in localFallback && typeof localFallback.key === 'string' && localFallback.key.startsWith('ip:'));
+
+  const spoofA = new Request('http://localhost/api/analyze-food', {
+    method: 'POST',
+    headers: { 'x-forwarded-for': '203.0.113.10', 'x-real-ip': '203.0.113.11' },
+  });
+  const spoofB = new Request('http://localhost/api/analyze-food', {
+    method: 'POST',
+    headers: { 'x-forwarded-for': '198.51.100.99', 'x-real-ip': '198.51.100.88' },
+  });
+  const keyA = await resolveRateKey(spoofA, undefined, { authEnabled: false });
+  const keyB = await resolveRateKey(spoofB, undefined, { authEnabled: false });
+  assert.deepEqual(keyA, keyB);
 });

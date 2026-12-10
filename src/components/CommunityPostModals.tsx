@@ -598,9 +598,9 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                   onClick={submitComment}
                   disabled={!draft.trim()}
                   aria-label={isEn ? 'Post comment' : 'Đăng bình luận'}
-                  className="p-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md transition-colors"
+                  className="px-3.5 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed text-white dark:text-stone-900 text-xs font-bold shadow-sm transition-colors shrink-0"
                 >
-                  <Send className="w-4 h-4" />
+                  {isEn ? 'Post' : 'Gửi'}
                 </button>
               </div>
             </div>

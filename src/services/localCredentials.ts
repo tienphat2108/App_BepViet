@@ -150,6 +150,11 @@ export async function saveLocalPassword(
   }
 }
 
+export function hasLocalPassword(email: string): boolean {
+  if (!email) return false;
+  return Boolean(loadAll()[email.trim().toLowerCase()]);
+}
+
 export async function verifyLocalPassword(email: string, password: string): Promise<boolean> {
   const key = email.toLowerCase();
   const stored = loadAll()[key];

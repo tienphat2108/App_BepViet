@@ -395,7 +395,7 @@ export const WorldDishQueue: React.FC<WorldDishQueueProps> = ({ language, onPubl
                   <article key={row.source_id} className="border-b border-stone-100 p-4 last:border-b-0 dark:border-stone-800 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="flex min-w-0 flex-1 items-center gap-4">
-                        {row.meal.strMealThumb ? <img src={row.meal.strMealThumb} alt={row.meal.strMeal} referrerPolicy="no-referrer" loading="lazy" className="h-20 w-20 shrink-0 rounded-2xl object-cover ring-1 ring-stone-200 dark:ring-stone-700" /> : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-stone-100 p-2 text-center text-xs dark:bg-stone-800">{isEn ? 'No image' : 'Không có ảnh'}</span>}
+                        {row.meal.strMealThumb ? <img src={row.meal.strMealThumb} alt={row.meal.strMeal} referrerPolicy="no-referrer" loading="lazy" decoding="async" className="h-20 w-20 shrink-0 rounded-2xl object-cover ring-1 ring-stone-200 dark:ring-stone-700" /> : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-stone-100 p-2 text-center text-xs dark:bg-stone-800">{isEn ? 'No image' : 'Không có ảnh'}</span>}
                         <div className="min-w-0 space-y-1">
                           <h4 className="break-words text-sm font-bold text-stone-900 dark:text-stone-100">{row.meal.strMeal}</h4>
                           <p className="text-xs text-amber-800 dark:text-amber-300">{statusLabels[row.status]}</p>
@@ -415,7 +415,7 @@ export const WorldDishQueue: React.FC<WorldDishQueueProps> = ({ language, onPubl
                       </div>
                     </div>
                     {expanded && <div id={panelId} className="mt-5 space-y-5 border-t border-stone-200 pt-5 dark:border-stone-700">
-                      {row.meal.strMealThumb && <img src={row.meal.strMealThumb} alt={row.meal.strMeal} referrerPolicy="no-referrer" loading="lazy" className="max-h-96 w-full rounded-xl bg-stone-50 object-contain dark:bg-stone-800" />}
+                      {row.meal.strMealThumb && <img src={row.meal.strMealThumb} alt={row.meal.strMeal} referrerPolicy="no-referrer" loading="lazy" decoding="async" className="max-h-96 w-full rounded-xl bg-stone-50 object-contain dark:bg-stone-800" />}
                       <div>
                         <h5 className="mb-2 text-sm font-bold">{isEn ? 'Original ingredients and measures' : 'Nguyên liệu và định lượng gốc'}</h5>
                         {ingredients.length ? <ul className="space-y-2 text-sm">

@@ -130,19 +130,13 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
         className="bg-white dark:bg-stone-900 w-full max-w-3xl max-h-[92dvh] rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
       >
         <div className="p-4 sm:p-5 border-b border-stone-200 dark:border-stone-800 flex items-start justify-between gap-3 bg-stone-50/70 dark:bg-stone-800/40">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 id="privacy-policy-title" className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 leading-tight">
-                {isEn ? 'Privacy Policy & Data Rights' : 'Chính sách riêng tư & Quyền dữ liệu'}
-              </h2>
-              <span className="text-xs text-stone-500 dark:text-stone-400 flex items-center gap-1">
-                <CalendarClock className="w-3.5 h-3.5" />
-                {isEn ? `Updated ${PRIVACY_UPDATED}` : `Cập nhật ${PRIVACY_UPDATED}`} · v{PRIVACY_VERSION}
-              </span>
-            </div>
+          <div className="min-w-0">
+            <h2 id="privacy-policy-title" className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 leading-tight">
+              {isEn ? 'Privacy Policy & Data Rights' : 'Chính sách riêng tư & Quyền dữ liệu'}
+            </h2>
+            <span className="text-xs text-stone-500 dark:text-stone-400">
+              {isEn ? `Updated ${PRIVACY_UPDATED}` : `Cập nhật ${PRIVACY_UPDATED}`} · v{PRIVACY_VERSION}
+            </span>
           </div>
           <button
             type="button"
@@ -155,7 +149,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
         </div>
 
         <div className="p-5 sm:p-7 flex-1 overflow-y-auto space-y-6 text-sm leading-relaxed text-stone-700 dark:text-stone-300 custom-scrollbar">
-          <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-900 dark:text-emerald-200">
+          <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-200">
             <p className="font-bold">
               {isEn
                 ? `Controller: ${LEGAL_OWNER} · Contact: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` · ${PRIVACY_PHONE}` : ''}`
@@ -212,9 +206,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
               <button
                 type="button"
                 onClick={handleExportProof}
-                className="min-h-9 px-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:border-emerald-500 text-[11px] font-bold text-stone-800 dark:text-stone-100 inline-flex items-center gap-1.5 transition-colors"
+                className="min-h-9 px-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:border-stone-900 dark:hover:border-stone-200 text-[11px] font-bold text-stone-900 dark:text-stone-100 transition-colors"
               >
-                <Download className="w-3.5 h-3.5 text-emerald-600" />
                 {isEn ? 'Download consent receipt' : 'Tải biên nhận đồng ý'}
               </button>
             </div>
@@ -318,9 +311,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
                       <div className="flex items-center gap-1.5">
                         <a
                           href={tpl.mailto}
-                          className="flex-1 min-h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors"
+                          className="flex-1 min-h-8 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[10px] font-bold inline-flex items-center justify-center transition-colors"
                         >
-                          <Mail className="w-3 h-3" />
                           {isEn ? 'Email' : 'Gửi email'}
                         </a>
                         <button
@@ -328,9 +320,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
                           onClick={() => void handleCopyRequest(btn.kind)}
                           title={isEn ? 'Copy request template' : 'Sao chép mẫu yêu cầu'}
                           aria-label={isEn ? 'Copy request template' : 'Sao chép mẫu yêu cầu'}
-                          className="min-h-8 px-2 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
+                          className="min-h-8 px-2.5 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-[10px] font-bold transition-colors"
                         >
-                          {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                           {copied ? (isEn ? 'Copied' : 'Đã chép') : isEn ? 'Copy' : 'Mẫu'}
                         </button>
                       </div>
@@ -356,7 +347,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
               <ul className="space-y-2">
                 {(isEn ? section.bodyEn : section.bodyVi).map((paragraph) => (
                   <li key={paragraph} className="pl-4 relative">
-                    <span aria-hidden="true" className="absolute left-0 top-2 w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span aria-hidden="true" className="absolute left-0 top-2 w-1.5 h-1.5 rounded-full bg-stone-400 dark:bg-stone-500" />
                     {paragraph}
                   </li>
                 ))}

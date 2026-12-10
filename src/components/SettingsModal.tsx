@@ -302,6 +302,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [imageUsage, setImageUsage] = useState({ entries: 0, bytes: 0 });
   const [prefetch, setPrefetch] = useState<PrefetchProgress | null>(null);
   const [prefetchDone, setPrefetchDone] = useState<{ ok: number; failed: number } | null>(null);
+  const [confirmClearImages, setConfirmClearImages] = useState(false);
+  const [clearImagesStatus, setClearImagesStatus] = useState<'ok' | 'error' | null>(null);
   const [confirmReset, setConfirmReset] = useState<ResetScope | null>(null);
   const [resetDone, setResetDone] = useState<{ scope: ResetScope; keys: number; snapshot: Snapshot } | null>(null);
   const [pendingImport, setPendingImport] = useState<{ name: string; keys: number; bundle: Awaited<ReturnType<typeof readBackup>> } | null>(null);
@@ -452,16 +454,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleClearOfflineImages = async () => {
-    const confirmed = window.confirm(
-      isEn
-        ? 'Delete saved recipe images? Your offline recipe list will stay unchanged.'
-        : 'Xóa ảnh món ăn đã lưu? Danh sách món đã đánh dấu ngoại tuyến sẽ được giữ nguyên.'
-    );
-    if (!confirmed) return;
     const deleted = await clearOfflineRecipeImages();
-    if (!deleted) {
-      window.alert(isEn ? 'Could not clear saved images.' : 'Không thể xóa ảnh đã lưu.');
-    }
+    setConfirmClearImages(false);
+    setClearImagesStatus(deleted ? 'ok' : 'error');
     setImageCacheTick((tick) => tick + 1);
     setUsageTick((tick) => tick + 1);
     onOfflineImagesChanged();
@@ -757,17 +752,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {section === 'notifications' && (
             <>
               <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700">
-                <p className="text-[11px] text-stone-600 dark:text-stone-300 flex items-center gap-1.5 min-w-0">
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
-                  <span className="truncate">
-                    {permission === 'granted'
-                      ? isEn ? 'Browser notifications: allowed' : 'Thông báo trình duyệt: đã cho phép'
-                      : permission === 'denied'
-                        ? isEn ? 'Browser blocked - in-app notices still show' : 'Trình duyệt đã chặn - vẫn hiện thông báo trong app'
-                        : permission === 'unsupported'
-                          ? isEn ? 'This browser has no system notifications' : 'Trình duyệt không có thông báo hệ thống'
-                          : isEn ? 'Browser permission not granted yet' : 'Chưa cấp quyền thông báo trình duyệt'}
-                  </span>
+                <p className="text-[11px] text-stone-600 dark:text-stone-300 min-w-0 truncate">
+                  {permission === 'granted'
+                    ? isEn ? 'Browser notifications: allowed' : 'Thông báo trình duyệt: đã cho phép'
+                    : permission === 'denied'
+                      ? isEn ? 'Browser blocked - in-app notices still show' : 'Trình duyệt đã chặn - vẫn hiện thông báo trong app'
+                      : permission === 'unsupported'
+                        ? isEn ? 'This browser has no system notifications' : 'Trình duyệt không có thông báo hệ thống'
+                        : isEn ? 'Browser permission not granted yet' : 'Chưa cấp quyền thông báo trình duyệt'}
                 </p>
                 {permission === 'default' && (
                   <button
@@ -838,9 +830,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => sendTest(meta.id)}
-                          className="min-h-9 px-3 rounded-lg bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-[11px] font-bold text-stone-700 dark:text-stone-100 flex items-center gap-1.5 transition-colors"
+                          className="min-h-9 px-3 rounded-lg bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-[11px] font-bold text-stone-700 dark:text-stone-100 transition-colors"
                         >
-                          <Send className="w-3 h-3" />
                           {isEn ? 'Send a test' : 'Gửi thử'}
                         </button>
                         {testResult[meta.id] && (
@@ -999,13 +990,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : `Đã lưu ${prefetchDone.ok} ảnh${prefetchDone.failed ? `, ${prefetchDone.failed} ảnh lỗi` : ''}.`}
                   </p>
                 )}
-                <button
-                  type="button"
-                  onClick={handleClearOfflineImages}
-                  className="min-h-10 px-3 rounded-xl border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-700 dark:text-stone-200 hover:border-amber-500"
-                >
-                  <span className="inline-flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" />{isEn ? 'Delete saved images' : 'Xóa ảnh đã lưu'}</span>
-                </button>
+                {clearImagesStatus && (
+                  <p className={`text-[11px] font-semibold ${clearImagesStatus === 'ok' ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-400'}`}>
+                    {clearImagesStatus === 'ok'
+                      ? isEn
+                        ? 'Cleared cached recipe images. Your offline recipe list stays intact.'
+                        : 'Đã xóa ảnh lưu đệm. Danh sách món ngoại tuyến vẫn được giữ nguyên.'
+                      : isEn
+                        ? 'Could not clear saved images on this browser.'
+                        : 'Không thể xóa ảnh đã lưu trên trình duyệt này.'}
+                  </p>
+                )}
+                {confirmClearImages ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="text-[11px] text-stone-600 dark:text-stone-300">
+                      {isEn
+                        ? 'Delete cached images? Offline list stays unchanged.'
+                        : 'Xóa ảnh đã lưu? Danh sách món ngoại tuyến vẫn giữ nguyên.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearOfflineImages}
+                      className="min-h-9 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+                    >
+                      {isEn ? 'Confirm delete' : 'Xác nhận xóa'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearImages(false)}
+                      className="min-h-9 px-3 rounded-xl border border-stone-300 dark:border-stone-600 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                    >
+                      {isEn ? 'Cancel' : 'Hủy'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClearImagesStatus(null);
+                      setConfirmClearImages(true);
+                    }}
+                    className="min-h-10 px-3 rounded-xl border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" />{isEn ? 'Delete saved images' : 'Xóa ảnh đã lưu'}</span>
+                  </button>
+                )}
               </div>
               )}
 

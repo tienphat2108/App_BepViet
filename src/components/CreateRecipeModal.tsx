@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { 
   X, 
   Plus, 
@@ -18,6 +19,12 @@ import { isAdminRole } from '../utils/roles';
 import { classifyIngredientAisle } from '../utils/shopping';
 import { parseRawRecipeText } from '../utils/recipeImporter';
 import { compressCooksnapImage } from '../utils/collections';
+import {
+  applyTastePresetsToRecipe,
+  TASTE_CUSTOMIZATION_PRESETS,
+  type TastePresetId,
+} from '../utils/recipeCustomization';
+import { MOTION_SPRING } from './ui/MotionPrimitives';
 
 interface CreateRecipeModalProps {
   user: User;
@@ -76,6 +83,21 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   const [showImportBox, setShowImportBox] = useState(false);
   const [rawImportText, setRawImportText] = useState('');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [selectedTastePresets, setSelectedTastePresets] = useState<TastePresetId[]>([]);
+
+  const baselineForkIngredients = useMemo(
+    () =>
+      initialRecipe && initialRecipe.ingredients.length > 0
+        ? initialRecipe.ingredients.map((i) => ({
+            name: i.name,
+            amount: i.amount,
+            unit: i.unit,
+            aisle: i.aisle,
+          }))
+        : [],
+    [initialRecipe]
+  );
+  const baselineForkCalories = initialRecipe?.calories ?? 320;
 
   // Dynamic ingredients
   const [ingredients, setIngredients] = useState<Array<{ name: string; amount: string; unit: string; aisle: AisleType }>>(() =>
@@ -164,6 +186,23 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
 
   const [honeypot, setHoneypot] = useState('');
 
+  const toggleTastePreset = (presetId: TastePresetId) => {
+    const nextPresets = selectedTastePresets.includes(presetId)
+      ? selectedTastePresets.filter((id) => id !== presetId)
+      : [...selectedTastePresets, presetId];
+    setSelectedTastePresets(nextPresets);
+    if (baselineForkIngredients.length > 0) {
+      const customized = applyTastePresetsToRecipe(
+        baselineForkIngredients,
+        baselineForkCalories,
+        nextPresets,
+        language
+      );
+      setIngredients(customized.ingredients);
+      setCalories(customized.calories);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     // Item 13: Chặn bot bằng honeypot
@@ -171,7 +210,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
 
     if (!title.trim()) return;
 
-    const finalIsPrivate = isAdministrator ? false : isPrivate;
+    const finalIsPrivate = isAdministrator && mode !== 'fork' ? false : isPrivate;
 
     // Item 7 & 15: Kiểm tra input, sanitize và cắt giảm độ dài tối đa chống payload bất thường
     const cleanTitle = title.trim().slice(0, 120);
@@ -211,16 +250,19 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       description: cleanDesc,
       descriptionEn: cleanDesc,
       category,
-      mealTime: 'trua',
+      mealTime: initialRecipe?.mealTime ?? 'trua',
       prepTimeMinutes: Math.min(Math.max(Number(prepTime) || 15, 1), 300),
       cookTimeMinutes: Math.min(Math.max(Number(cookTime) || 20, 1), 480),
       servings: Math.min(Math.max(Number(servings) || 4, 1), 50),
       calories: Math.min(Math.max(Number(calories) || 300, 10), 3000),
-      protein: 20,
-      carbs: 15,
-      fat: 10,
+      protein: initialRecipe?.protein ?? 20,
+      carbs: initialRecipe?.carbs ?? 15,
+      fat: initialRecipe?.fat ?? 10,
       difficulty,
       region,
+      country: initialRecipe?.country,
+      countryCode: initialRecipe?.countryCode,
+      cuisineZone: initialRecipe?.cuisineZone,
       image,
       ingredients: safeIngredients,
       steps: safeSteps,
@@ -241,8 +283,23 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       isCommunityShared: !isAdministrator && !finalIsPrivate,
       comments: [],
       isCustom: true,
+      ...(mode === 'fork' && initialRecipe
+        ? {
+            forkedFromId: initialRecipe.forkedFromId || initialRecipe.id,
+            forkedFromTitle: initialRecipe.forkedFromTitle || initialRecipe.title,
+            customAdjustments: TASTE_CUSTOMIZATION_PRESETS.filter((p) =>
+              selectedTastePresets.includes(p.id)
+            ).map((p) => (isEn ? p.labelEn : p.labelVi)),
+          }
+        : isEditing && initialRecipe?.forkedFromId
+          ? {
+              forkedFromId: initialRecipe.forkedFromId,
+              forkedFromTitle: initialRecipe.forkedFromTitle,
+              customAdjustments: initialRecipe.customAdjustments,
+            }
+          : {}),
       tags: finalIsPrivate
-        ? ['tự nấu', category, 'riêng tư']
+        ? ['tự nấu', category, 'riêng tư', ...(mode === 'fork' ? ['tùy chỉnh'] : [])]
         : isAdministrator
           ? ['công khai', category, 'khám phá']
           : ['tự nấu', category, 'cộng đồng', 'công khai'],
@@ -293,8 +350,49 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             aria-hidden="true"
             className="hidden"
           />
+          {/* Quick Taste Presets when Customizing (Fork Mode) */}
+          {mode === 'fork' && initialRecipe && (
+            <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 space-y-2.5">
+              <div>
+                <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block">
+                  {isEn
+                    ? `Quick taste adjustments (from "${initialRecipe.titleEn || initialRecipe.title}")`
+                    : `Điều chỉnh nhanh theo vị nhà mình (từ "${initialRecipe.title}")`}
+                </span>
+                <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                  {isEn
+                    ? 'Tap one or more presets to auto-adjust ingredients and calories; original recipe stays untouched.'
+                    : 'Chọn nhanh 1 hoặc nhiều kiểu để tự chỉnh nguyên liệu và calo; công thức gốc không bị thay đổi.'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {TASTE_CUSTOMIZATION_PRESETS.map((preset) => {
+                  const active = selectedTastePresets.includes(preset.id);
+                  return (
+                    <motion.button
+                      key={preset.id}
+                      type="button"
+                      whileTap={{ scale: 0.98 }}
+                      transition={MOTION_SPRING}
+                      aria-pressed={active}
+                      title={isEn ? preset.descEn : preset.descVi}
+                      onClick={() => toggleTastePreset(preset.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                        active
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:border-stone-500'
+                      }`}
+                    >
+                      {isEn ? preset.labelEn : preset.labelVi}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Privacy & Visibility Settings */}
-          {isAdministrator ? (
+          {isAdministrator && mode !== 'fork' ? (
             /* Admin Mode: Always Public Status Banner - No Private Option Needed */
             <div className="p-4 bg-emerald-50/90 dark:bg-emerald-950/40 rounded-2xl border border-emerald-300 dark:border-emerald-800/80 flex items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-3.5">
@@ -381,14 +479,18 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowImportBox((v) => !v)}
-                className="h-9 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-amber-100 transition-colors"
+                className={`h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                  showImportBox
+                    ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 hover:bg-stone-800 dark:hover:bg-white'
+                    : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'
+                }`}
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
                 <span>{isEn ? 'Import from pasted text (FB/Zalo/Blog)' : 'Nhập nhanh từ văn bản (Facebook, Zalo, Blog)'}</span>
               </button>
 
-              <label className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-amber-400 inline-flex items-center gap-1.5 cursor-pointer transition-colors">
-                <ImageIcon className="w-3.5 h-3.5 text-amber-600" />
+              <label className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                <ImageIcon className="w-3.5 h-3.5 text-stone-600 dark:text-stone-300" />
                 <span>{isEn ? 'Upload cover photo' : 'Tải ảnh món lên'}</span>
                 <input type="file" accept="image/*" onChange={handleCoverUpload} className="sr-only" />
               </label>
@@ -679,16 +781,25 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
+              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
             >
-              Hủy
+              {isEn ? 'Cancel' : 'Hủy'}
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
+              className="px-6 py-2.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs sm:text-sm font-semibold transition-colors"
             >
-              <Check className="w-4 h-4" />
-              <span>Đăng Công Thức</span>
+              {mode === 'fork'
+                ? isEn
+                  ? 'Save my version to Vault'
+                  : 'Lưu bản tùy chỉnh vào Sổ tay'
+                : mode === 'edit'
+                  ? isEn
+                    ? 'Save changes'
+                    : 'Lưu thay đổi'
+                  : isEn
+                    ? 'Publish recipe'
+                    : 'Lưu công thức'}
             </button>
           </div>
         </form>

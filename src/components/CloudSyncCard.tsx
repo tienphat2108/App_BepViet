@@ -128,7 +128,7 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
           </div>
         </div>
         {status.signedIn && (
-          <span className="shrink-0 px-2 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wide">
+          <span className="shrink-0 px-2 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[10px] font-bold uppercase tracking-wide">
             {isEn ? 'On' : 'Bật'}
           </span>
         )}
@@ -169,9 +169,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
           <button
             type="button"
             onClick={onOpenPrivacy}
-            className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center gap-1.5 hover:border-emerald-500 transition-colors"
+            className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-800 dark:text-stone-200 text-xs font-bold hover:border-stone-900 dark:hover:border-stone-200 transition-colors"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             {isEn ? 'Privacy & Data Rights' : 'Chính sách & Quyền dữ liệu'}
           </button>
         </div>
@@ -181,9 +180,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
         <button
           type="button"
           onClick={onOpenPrivacy}
-          className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center gap-1.5 hover:border-emerald-500 transition-colors"
+          className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-800 dark:text-stone-200 text-xs font-bold hover:border-stone-900 dark:hover:border-stone-200 transition-colors"
         >
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
           {isEn ? 'Privacy & Data Rights' : 'Chính sách & Quyền dữ liệu'}
         </button>
       )}

@@ -280,21 +280,15 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold">
-              <Zap className="w-3.5 h-3.5" />
-              <span className="tabular-nums">
-                {isEn
-                  ? `Yours: ${myApprovedSubmissions.length} (+${myApprovedXP} XP)`
-                  : `Của bạn: ${myApprovedSubmissions.length} món (+${myApprovedXP} XP)`}
-              </span>
+            <div className="px-3 py-1 rounded-full bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-xs font-bold tabular-nums">
+              {isEn
+                ? `Yours: ${myApprovedSubmissions.length} (+${myApprovedXP} XP)`
+                : `Của bạn: ${myApprovedSubmissions.length} món (+${myApprovedXP} XP)`}
             </div>
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-              <ShieldCheck className="w-4 h-4" />
-              <span className="tabular-nums">
-                {isEn
-                  ? `Community: ${communityApprovedCount} approved`
-                  : `Cộng đồng: ${communityApprovedCount} ảnh đã duyệt`}
-              </span>
+            <div className="px-3 py-1 rounded-full bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 text-xs font-bold tabular-nums">
+              {isEn
+                ? `Community: ${communityApprovedCount} approved`
+                : `Cộng đồng: ${communityApprovedCount} ảnh đã duyệt`}
             </div>
           </div>
         </div>

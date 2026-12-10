@@ -465,10 +465,9 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
                   type="button"
                   disabled={!photoUrl}
                   onClick={handleStartVerification}
-                  className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
+                  className="px-6 py-2.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-40 text-white dark:text-stone-900 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-[color,background-color,border-color,box-shadow,transform]"
                 >
-                  <Send className="w-4 h-4" />
-                  <span>Gửi Ảnh Để Xét Duyệt Nhận Điểm</span>
+                  Gửi Ảnh Để Xét Duyệt Nhận Điểm
                 </button>
               </div>
             </div>

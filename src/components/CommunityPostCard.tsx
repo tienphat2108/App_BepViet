@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChefHat, Download, Flag, Globe, Heart, Lock, Megaphone, MessageCircle, MessageSquareText, MoreHorizontal, Share2, Trash2, X } from 'lucide-react';
 import { Language, ReactionType, Recipe, SharedPost } from '../types';
-import { localImageSrcSet } from '../assets/images';
+import { localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { defaultAvatarDataUrl, SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { getCulinaryBgPreset, isAdminRecipeAuthor, isNonRecipeCommunityPost } from '../utils/communityPosts';
 import { formatCompactTimeAgo, formatExactDateTime, resolveRecipeTimestamp } from '../utils/time';
@@ -474,7 +474,7 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
       {hasImage && (
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-stone-100 dark:bg-stone-800">
           <img
-            src={recipe.image}
+            src={resolveLocalImage(recipe.image)}
             srcSet={localImageSrcSet(recipe.image)}
             sizes="(min-width: 640px) 640px, 94vw"
             alt={title || description.slice(0, 60)}

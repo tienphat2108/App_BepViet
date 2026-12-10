@@ -22,7 +22,8 @@ import {
 } from 'lucide-react';
 import { User, Language, SystemUserAccount, ThemeMode } from '../types';
 import { loadSystemUsers, saveSystemUsers, loadUser, GUEST_USER } from '../services/storage';
-import { saveLocalPassword, verifyLocalPassword } from '../services/localCredentials';
+import { hasLocalPassword, saveLocalPassword, verifyLocalPassword } from '../services/localCredentials';
+import { isAdminRole } from '../utils/roles';
 import { checkPasswordRules, passwordRuleError } from '../utils/password';
 import { computeUserLevel } from '../utils/gamificationSync';
 import { loadDemoAccounts } from '../services/demoAccounts';
@@ -501,6 +502,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
       );
       return;
     }
+    if (existing?.status === 'suspended') {
+      setErrorMessage(isEn ? 'This account has been suspended.' : 'Tài khoản này đã bị tạm khóa.');
+      return;
+    }
     setActiveAction('login');
     setBusy(true);
     const passwordOk = await verifyLocalPassword(cleanEmail, cleanPass);
@@ -516,7 +521,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     const sameAccount = saved.email.toLowerCase() === cleanEmail;
     const updatedUser: User = {
       ...(sameAccount ? saved : baseUser),
-      id: `user-${cleanEmail.replace(/[^a-z0-9]/g, '-')}`,
+      id: existing?.id ?? `user-${cleanEmail.replace(/[^a-z0-9]/g, '-')}`,
       name: existing?.name ?? demoAccount?.name ?? cleanEmail.split('@')[0],
       email: cleanEmail,
       role: demoAccount?.role ?? existing?.role ?? 'user',
@@ -526,9 +531,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
     finishLocal(withAccountProgress(updatedUser), 'login');
   };
 
-  const handleSocialSubmit = (e: React.FormEvent) => {
+  const handleSocialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSocial) return;
+    if (cloud || !selectedSocial) return;
     setErrorMessage('');
     const meta = SOCIAL_PROVIDERS.find((p) => p.id === selectedSocial)!;
     const rawId = socialIdentifier.trim();
@@ -549,6 +554,22 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
     const systemUsers = loadSystemUsers();
     let existing = systemUsers.find((u) => u.email.toLowerCase() === cleanEmail);
+    const isDemoProtected = (await loadDemoAccounts()).some((acc) => acc.email.toLowerCase() === cleanEmail);
+    const isExistingSocialAccount = Boolean(
+      existing && /^user-(google|facebook|zalo|x|instagram)-/.test(existing.id)
+    );
+    if (
+      isDemoProtected ||
+      hasLocalPassword(cleanEmail) ||
+      (existing && (isAdminRole(existing.role) || !isExistingSocialAccount))
+    ) {
+      setErrorMessage(
+        isEn
+          ? 'This account is protected by a password. Please sign in with email and password.'
+          : 'Tài khoản này được bảo vệ bằng mật khẩu. Vui lòng đăng nhập bằng Email và Mật khẩu.'
+      );
+      return;
+    }
     if (existing && existing.status === 'suspended') {
       setErrorMessage(isEn ? 'This account has been suspended.' : 'Tài khoản này đã bị tạm khóa.');
       return;
@@ -599,7 +620,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       name: existing.name || displayName,
       email: cleanEmail,
       phone: existing.phone || socialPhone || (sameAccount ? saved.phone : undefined),
-      role: existing.role,
+      role: 'user',
       avatar: existing.avatar || (sameAccount ? saved.avatar : ''),
       provider: selectedSocial,
     };
@@ -1038,7 +1059,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     </form>
                   )}
 
-                  {/* Social Login Providers: Zalo, Facebook, X, Instagram, Gmail */}
+                  {/* Social Login Providers (chỉ dùng ở chế độ cục bộ chưa bật Supabase Auth) */}
+                  {!cloud && (
                   <div className="mt-5 space-y-3">
                     <div className="relative flex items-center">
                       <div className="flex-1 border-t border-stone-200 dark:border-stone-800" />
@@ -1197,6 +1219,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       );
                     })()}
                   </div>
+                  )}
 
                   <div className="mt-4 pt-4 border-t border-stone-200 dark:border-stone-800 space-y-2.5">
                     <p className="text-[11px] text-center text-stone-400 dark:text-stone-500">

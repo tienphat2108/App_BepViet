@@ -17,8 +17,7 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  Info,
-  Dices
+  Info
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -47,10 +46,12 @@ import {
   FriendState,
   PublicPerson,
   ConversationMap,
+  ChatGroup,
+  ChatGroupMember,
   KitchenTimer,
   UserDietaryProfile
 } from './types';
-import { INITIAL_RECIPES } from './data/recipes';
+import { CORE_VIETNAMESE_RECIPES } from './data/coreRecipes';
 import { LEGAL_OWNER, PRIVACY_CONTACT } from './data/legal';
 import { INITIAL_BADGES, INITIAL_CHALLENGES, WEEKLY_CHALLENGE_POOL, INITIAL_LEADERBOARD } from './data/gamification';
 import {
@@ -141,12 +142,18 @@ import {
   sendFriendRequest,
 } from './services/friends';
 import {
+  addMembersToChatGroup,
   canMessageFriend,
   countTotalUnreadMessages,
+  createChatGroup,
+  deleteChatGroup,
+  loadChatGroups,
   loadConversations,
   markConversationRead,
+  saveChatGroups,
   saveConversations,
   sendDirectMessage,
+  sendGroupMessage,
 } from './services/messages';
 import { loadPreferences, savePreferences, applyPreferences, prefersReducedMotion } from './services/preferences';
 import { getPasswordChangedAt } from './services/localCredentials';
@@ -357,14 +364,18 @@ export default function App() {
     customRecipes,
     setCustomRecipes,
     allRecipes,
+    extendedCatalogReady,
     catalogRecipes,
     publicRecipes,
     dishSyncState,
     syncingDishes,
+    hasMorePublished,
+    loadingMorePublished,
     catalogUnavailable,
     cachedOfflineRecipeIds,
     handleSyncDailyDishes,
     refreshPublishedRecipes,
+    loadMorePublishedRecipes,
     handleDeleteRecipe: removeRecipeFromCatalog,
   } = useRecipeCatalog({
     systemUsers,
@@ -382,7 +393,7 @@ export default function App() {
   );
 
   const [mealPlan, setMealPlan] = useState<DailyMealPlan>(() =>
-    loadDailyMealPlan(INITIAL_RECIPES, user.healthProfile.targetDailyCalories)
+    loadDailyMealPlan(CORE_VIETNAMESE_RECIPES, user.healthProfile.targetDailyCalories)
   );
   const [filteredRecipes, setFilteredRecipes] = useState<Recipe[]>(publicRecipes);
   const discoverPagination = useDiscoverPagination(filteredRecipes);
@@ -448,6 +459,8 @@ export default function App() {
   const [friendState, setFriendState] = useState<FriendState>(emptyFriendState);
   const [conversations, setConversations] = useState<ConversationMap>({});
   const [activeChatFriendKey, setActiveChatFriendKey] = useState<string | null>(null);
+  const [chatGroups, setChatGroups] = useState<ChatGroup[]>([]);
+  const [activeChatGroupId, setActiveChatGroupId] = useState<string | null>(null);
   const [publicPersonKey, setPublicPersonKey] = useState<string | null>(null);
 
   // Nội dung trượt lên khi cuộn xuống và trượt xuống khi cuộn ngược lên.
@@ -565,16 +578,25 @@ export default function App() {
       const matched = allRecipes.find((r) => r.id === postId);
       if (matched) {
         deepLinkHandledRef.current = true;
-        setCurrentTab('community');
-        setCommunityPost(matched);
         url.searchParams.delete('post');
         url.searchParams.delete('recipe');
         window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        const canView = !matched.isPrivate || (authed && isRecipeOwnedBy(matched, user));
+        if (!canView) return;
+        if (!authed) {
+          setGatePrompt({
+            vi: 'Đăng nhập để mở bài viết và công thức được chia sẻ.',
+            en: 'Sign in to view this shared post and recipe.',
+          });
+          return;
+        }
+        setCurrentTab('community');
+        setCommunityPost(matched);
       }
     } catch {
       deepLinkHandledRef.current = true;
     }
-  }, [allRecipes]);
+  }, [allRecipes, authed, user]);
 
   // Danh sách đi chợ và tủ lạnh đi theo tài khoản; khách luôn bắt đầu trống và thao tác chỉ sống trong phiên.
   const shoppingIdentity = `${authed ? 'auth' : 'guest'}|${user.email.toLowerCase()}|${user.provider}`;
@@ -929,6 +951,7 @@ export default function App() {
 
   // RBAC Role Assignment Handlers (Chỉ gồm 2 vai trò: Admin & Người dùng)
   const handleUpdateUserRole = (userId: string, newRole: UserRole) => {
+    if (!isAdminRole(user.role) || userId === ROOT_ADMIN_ID) return;
     const normalized = normalizeUserRole(newRole);
     const isNowAdmin = isAdminRole(normalized);
     setSystemUsers((prev) =>
@@ -951,6 +974,7 @@ export default function App() {
   };
 
   const handleToggleUserStatus = (userId: string) => {
+    if (!isAdminRole(user.role) || userId === ROOT_ADMIN_ID) return;
     setSystemUsers((prev) =>
       prev.map((u) =>
         u.id === userId ? { ...u, status: u.status === 'active' ? 'suspended' : 'active' } : u
@@ -1066,6 +1090,27 @@ export default function App() {
         level: computeUserLevel(nextXP),
       };
     });
+    if (newRecipe.forkedFromId || newRecipe.isPrivate) {
+      notify(
+        'community',
+        {
+          titleVi: `Đã lưu "${newRecipe.title}" vào Sổ tay`,
+          titleEn: `Saved "${newRecipe.title}" to your Vault`,
+          bodyVi: 'Công thức gốc vẫn được giữ nguyên. Bấm để mở Kho công thức của bạn.',
+          bodyEn: 'The original recipe remains untouched. Click to open My Recipe Vault.',
+          tone: 'success',
+          action: {
+            labelVi: 'Mở Sổ tay',
+            labelEn: 'Open Vault',
+            onClick: () => {
+              setCurrentTab('vault');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+          },
+        },
+        true
+      );
+    }
     if (!prefersReducedMotion()) {
       confetti({
         disableForReducedMotion: true,
@@ -1167,18 +1212,39 @@ export default function App() {
     setPrefs((prev) => ({ ...prev, defaultServings: profile.householdSize }));
     setKitchenFinance((prev) => ({ ...prev, monthlyBudgetVnd: profile.monthlyBudgetVnd }));
     setUser((prev) => ({ ...prev, dietaryProfile: profile }));
+    // Tự tạo lại thực đơn hôm nay phù hợp mục tiêu & số người ăn vừa thiết lập
+    setMealPlan((prev) => ({
+      ...generateDailyMealPlan(catalogRecipes, {
+        dateStr: prev.date,
+        targetCalories: user.healthProfile.targetDailyCalories,
+        cuisine: 'vietnam',
+        diet: profile.dietGoal,
+        previousPlan: prev,
+      }),
+      householdSize: profile.householdSize,
+      plannerVersion: MEAL_PLANNER_VERSION,
+    }));
     try {
       localStorage.setItem('bepviet_onboarding_done_v1', '1');
     } catch {
       // ignore
     }
     setIsOpenOnboarding(false);
+    const goToKitchenMenu = () => {
+      setCurrentTab('daily-menu');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
     notify('news', {
       titleVi: 'Đã lưu hồ sơ bếp gia đình',
       titleEn: 'Kitchen profile saved',
-      bodyVi: `Đã đồng bộ khẩu phần ${profile.householdSize} người, ngân sách và bộ lọc dị ứng của nhà bạn.`,
-      bodyEn: `Synced ${profile.householdSize}-person servings, budget, and allergen filters.`,
+      bodyVi: `Thực đơn hôm nay đã được cá nhân hóa cho ${profile.householdSize} người. Bấm vào thông báo để xem hồ sơ và nấu ngay.`,
+      bodyEn: `Today's menu is now personalized for ${profile.householdSize} people. Click here to view your profile and start cooking.`,
       tone: 'success',
+      action: {
+        labelVi: 'Mở thực đơn nhà bạn',
+        labelEn: 'Open my menu',
+        onClick: goToKitchenMenu,
+      },
     });
   };
 
@@ -1454,6 +1520,7 @@ export default function App() {
     user,
     setUser,
     allRecipes,
+    catalogReady: extendedCatalogReady,
     setPostComments,
     setPostReports,
     selectedRecipeForDetail,
@@ -1816,6 +1883,9 @@ export default function App() {
   const selfKey = userKey(user);
 
   useEffect(() => {
+    const groupOwner = authed && user.provider !== 'guest' ? user.email : 'guest';
+    setChatGroups(loadChatGroups(groupOwner));
+    setActiveChatGroupId(null);
     if (!authed || user.provider === 'guest') {
       setFriendState(emptyFriendState());
       setConversations({});
@@ -1826,6 +1896,11 @@ export default function App() {
     setFriendState(loadedFriends);
     setConversations(loadConversations(user.email, userKey(user), loadedFriends));
   }, [authed, user.email, user.provider, people]);
+
+  useEffect(() => {
+    const groupOwner = authed && user.provider !== 'guest' ? user.email : 'guest';
+    saveChatGroups(groupOwner, chatGroups);
+  }, [chatGroups, authed, user.email, user.provider]);
 
   useEffect(() => {
     if (authed && user.provider !== 'guest') saveFriendState(user.email, friendState);
@@ -1988,6 +2063,144 @@ export default function App() {
     [selfKey]
   );
 
+  const handleCreateChatGroup = (name: string, extraMembers: ChatGroupMember[]) => {
+    const result = createChatGroup(
+      chatGroups,
+      name,
+      { key: selfKey, name: user.name || 'Bạn', avatar: user.avatar },
+      extraMembers
+    );
+    if (!result.ok || !result.group) return;
+    setChatGroups(result.groups);
+    setActiveChatFriendKey(null);
+    setActiveChatGroupId(result.group.id);
+    notify(
+      'community',
+      {
+        titleVi: `Đã tạo nhóm "${result.group.name}"`,
+        titleEn: `Created group "${result.group.name}"`,
+        bodyVi: 'Bạn có thể nhắn tin và gửi món ăn từ Bếp Gia Đình vào nhóm này.',
+        bodyEn: 'You can now chat and share dishes from Family Kitchen to this group.',
+        tone: 'success',
+      },
+      true
+    );
+  };
+
+  const handleAddChatGroupMembers = (groupId: string, newMembers: ChatGroupMember[]) => {
+    setChatGroups((prev) => addMembersToChatGroup(prev, groupId, newMembers));
+  };
+
+  const handleSendGroupText = (groupId: string, text: string) => {
+    setChatGroups((prev) => {
+      const result = sendGroupMessage(
+        prev,
+        groupId,
+        { key: selfKey, name: user.name || 'Bạn' },
+        text
+      );
+      return result.ok ? result.groups : prev;
+    });
+  };
+
+  const handleDeleteChatGroup = (groupId: string) => {
+    setChatGroups((prev) => deleteChatGroup(prev, groupId));
+    setActiveChatGroupId((prev) => (prev === groupId ? null : prev));
+  };
+
+  const openGroupInMessages = (groupId: string) => {
+    setActiveChatFriendKey(null);
+    setActiveChatGroupId(groupId);
+    setCurrentTab('messages');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSendDishToGroup = (groupId: string, recipe: Recipe) => {
+    const targetGroup = chatGroups.find((g) => g.id === groupId);
+    if (!targetGroup) return;
+    const dishTitle = language === 'en' ? recipe.titleEn || recipe.title : recipe.title;
+    const result = sendGroupMessage(
+      chatGroups,
+      groupId,
+      { key: selfKey, name: user.name || 'Bạn' },
+      language === 'en'
+        ? `How about cooking "${dishTitle}" tonight?`
+        : `Cả nhà thấy tối nay nấu món "${dishTitle}" thế nào?`,
+      {
+        recipeId: recipe.id,
+        title: recipe.title,
+        titleEn: recipe.titleEn,
+        image: recipe.image,
+        calories: recipe.calories,
+        cookTimeMinutes: recipe.cookTimeMinutes + recipe.prepTimeMinutes,
+      }
+    );
+    if (!result.ok) return;
+    setChatGroups(result.groups);
+    notify(
+      'community',
+      {
+        titleVi: `Đã gửi món lên nhóm "${targetGroup.name}"`,
+        titleEn: `Sent dish to "${targetGroup.name}"`,
+        bodyVi: `Món "${recipe.title}" đã được gửi vào nhóm. Bấm để mở Tin nhắn.`,
+        bodyEn: `"${recipe.titleEn || recipe.title}" was posted to the group. Click to open Messages.`,
+        tone: 'success',
+        action: {
+          labelVi: 'Mở nhóm ngay',
+          labelEn: 'Open group',
+          onClick: () => openGroupInMessages(groupId),
+        },
+      },
+      true
+    );
+  };
+
+  const handleCreateGroupAndSendDish = (groupName: string, recipe: Recipe) => {
+    const created = createChatGroup(
+      chatGroups,
+      groupName,
+      { key: selfKey, name: user.name || 'Bạn', avatar: user.avatar },
+      []
+    );
+    if (!created.ok || !created.group) return;
+    const dishTitle = language === 'en' ? recipe.titleEn || recipe.title : recipe.title;
+    const posted = sendGroupMessage(
+      created.groups,
+      created.group.id,
+      { key: selfKey, name: user.name || 'Bạn' },
+      language === 'en'
+        ? `How about cooking "${dishTitle}" tonight?`
+        : `Cả nhà thấy tối nay nấu món "${dishTitle}" thế nào?`,
+      {
+        recipeId: recipe.id,
+        title: recipe.title,
+        titleEn: recipe.titleEn,
+        image: recipe.image,
+        calories: recipe.calories,
+        cookTimeMinutes: recipe.cookTimeMinutes + recipe.prepTimeMinutes,
+      }
+    );
+    setChatGroups(posted.ok ? posted.groups : created.groups);
+    const createdGroupId = created.group.id;
+    const createdGroupName = created.group.name;
+    notify(
+      'community',
+      {
+        titleVi: `Đã tạo nhóm "${createdGroupName}" & gửi món`,
+        titleEn: `Created "${createdGroupName}" & sent dish`,
+        bodyVi: `Món "${recipe.title}" đã có trong nhóm. Bấm để mở Tin nhắn.`,
+        bodyEn: `"${recipe.titleEn || recipe.title}" is now in the group. Click to open Messages.`,
+        tone: 'success',
+        action: {
+          labelVi: 'Mở nhóm ngay',
+          labelEn: 'Open group',
+          onClick: () => openGroupInMessages(createdGroupId),
+        },
+      },
+      true
+    );
+  };
+
   // Trang đăng nhập / đăng ký riêng: chỉ mở khi người dùng bấm nút, không chặn lúc mới vào.
   if (authScreen !== null) {
     return (
@@ -2095,9 +2308,8 @@ export default function App() {
                   <div className="mt-5 flex flex-wrap items-center gap-3">
                     <button
                       onClick={openCase}
-                      className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl border border-transparent text-xs sm:text-sm font-semibold shadow-sm transition-colors inline-flex items-center justify-center gap-2"
+                      className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl border border-transparent text-xs sm:text-sm font-semibold shadow-sm transition-colors inline-flex items-center justify-center"
                     >
-                      <Dices className="w-4 h-4 shrink-0" />
                       <span>{t.dailyMenuTitle}</span>
                     </button>
 
@@ -2153,6 +2365,7 @@ export default function App() {
                 onToggleCookFromPantry={setCookFromPantryOnly}
                 onOpenPantry={handleOpenPantryTab}
                 initialAllergens={effectiveExcludedAllergens}
+                initialDislikes={user.dietaryProfile?.dislikedIngredients ?? []}
                 initialRegion={user.dietaryProfile?.regionPreference}
                 weatherMood={weatherMood}
               />
@@ -2188,6 +2401,24 @@ export default function App() {
                   onPageChange={discoverPagination.goToPage}
                   language={language}
                 />
+                {hasMorePublished && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      disabled={loadingMorePublished}
+                      onClick={() => void loadMorePublishedRecipes()}
+                      className="h-9 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-semibold transition-colors disabled:opacity-60"
+                    >
+                      {loadingMorePublished
+                        ? language === 'en'
+                          ? 'Loading more dishes...'
+                          : 'Đang tải thêm món...'
+                        : language === 'en'
+                          ? 'Load more from cloud catalog'
+                          : 'Tải thêm món từ kho trực tuyến'}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-12 text-center">
@@ -2249,7 +2480,16 @@ export default function App() {
                 defaultHouseholdSize={user.dietaryProfile?.householdSize ?? prefs.defaultServings}
                 familyKitchen={familyKitchen}
                 onUpdateFamilyKitchen={setFamilyKitchen}
+                chatGroups={chatGroups}
+                onSendDishToGroup={handleSendDishToGroup}
+                onCreateGroupAndSendDish={handleCreateGroupAndSendDish}
                 onStartBackgroundTimer={handlePinBackgroundTimer}
+                dietaryProfile={user.dietaryProfile}
+                onEditKitchenProfile={() => setIsOpenOnboarding(true)}
+                onBrowseMatchingRecipes={() => {
+                  setCurrentTab('discover');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 language={language}
               />
             </div>
@@ -2348,16 +2588,32 @@ export default function App() {
               <MessagesView
                 authed={authed}
                 selfKey={selfKey}
+                selfName={user.name || 'Bạn'}
                 friends={friendState}
                 conversations={conversations}
                 activeFriendKey={activeChatFriendKey}
+                chatGroups={chatGroups}
+                activeGroupId={activeChatGroupId}
                 language={language}
                 onSelectFriend={(key) => {
+                  if (key) setActiveChatGroupId(null);
                   setActiveChatFriendKey(key);
                   if (key) handleMarkConversationRead(key);
                 }}
                 onSendMessage={handleSendDirectMessage}
                 onMarkRead={handleMarkConversationRead}
+                onSelectGroup={(groupId) => {
+                  if (groupId) setActiveChatFriendKey(null);
+                  setActiveChatGroupId(groupId);
+                }}
+                onCreateGroup={handleCreateChatGroup}
+                onAddGroupMembers={handleAddChatGroupMembers}
+                onSendGroupMessage={handleSendGroupText}
+                onDeleteGroup={handleDeleteChatGroup}
+                onOpenRecipe={(recipeId) => {
+                  const found = allRecipes.find((r) => r.id === recipeId);
+                  if (found) openRecipeDetail(found);
+                }}
                 onOpenPerson={openPublicProfile}
                 onGoCommunity={() => setCurrentTab('community')}
                 onOpenLogin={openLogin}
@@ -2577,6 +2833,12 @@ export default function App() {
               handleQuickFinishCook(r, scaledServings, logCal, false);
             }}
             onForkRecipe={openForkRecipe}
+            existingCustomFork={customRecipes.find(
+              (r) =>
+                r.forkedFromId === selectedRecipeForDetail.id &&
+                (r.author.email === user.email || r.author.id === user.id)
+            )}
+            onOpenCustomFork={(fork) => setSelectedRecipeForDetail(fork)}
             onAddToMealPlan={(r, slot) => handleAssignDishToTodayMenu(r, slot)}
             personalNote={user.recipeNotes?.[selectedRecipeForDetail.id] ?? ''}
             onSavePersonalNote={authed ? handleSavePersonalNote : undefined}
@@ -2590,6 +2852,7 @@ export default function App() {
             onAddAllIngredientsToShopping={handleAddAllIngredientsToShopping}
             onAddComment={handleAddComment}
             currentUser={user}
+            healthProfile={user.healthProfile}
             collections={user.recipeCollections ?? []}
             onCreateCollection={handleCreateCollection}
             onToggleRecipeInCollection={handleToggleRecipeInCollection}
@@ -2841,30 +3104,42 @@ export default function App() {
         className="fixed bottom-24 lg:bottom-6 right-3 sm:right-6 z-[70] flex flex-col items-end gap-2 pointer-events-none max-w-[calc(100vw-1.5rem)]"
       >
         {notices.map((notice) => {
-          const Icon = notice.tone === 'success' ? CheckCircle2 : notice.tone === 'warning' ? AlertTriangle : Info;
-          const tint =
-            notice.tone === 'success'
-              ? 'text-emerald-500'
-              : notice.tone === 'warning'
-                ? 'text-amber-500'
-                : 'text-sky-500';
+          const handleNoticeClick = () => {
+            if (!notice.action) return;
+            notice.action.onClick();
+            setNotices((prev) => prev.filter((item) => item.id !== notice.id));
+          };
           return (
             <div
               key={notice.id}
-              className="pointer-events-auto w-80 max-w-full rounded-2xl bg-stone-900/95 dark:bg-stone-100/95 backdrop-blur-md text-white dark:text-stone-900 shadow-2xl border border-white/10 dark:border-stone-900/10 p-3.5 flex items-start gap-2.5 sheet-in"
+              onClick={notice.action ? handleNoticeClick : undefined}
+              role={notice.action ? 'button' : undefined}
+              tabIndex={notice.action ? 0 : undefined}
+              onKeyDown={
+                notice.action
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleNoticeClick();
+                      }
+                    }
+                  : undefined
+              }
+              className={`pointer-events-auto w-80 max-w-full rounded-2xl bg-stone-900/95 dark:bg-stone-100/95 backdrop-blur-md text-white dark:text-stone-900 shadow-2xl border border-white/10 dark:border-stone-900/10 p-3.5 flex items-start gap-2.5 sheet-in ${
+                notice.action ? 'cursor-pointer hover:bg-stone-800 dark:hover:bg-white transition-colors' : ''
+              }`}
             >
-              <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${tint}`} />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold leading-snug">{notice.title}</p>
                 <p className="mt-0.5 text-[11px] leading-snug text-stone-300 dark:text-stone-600">{notice.body}</p>
                 {notice.action && (
                   <button
                     type="button"
-                    onClick={() => {
-                      notice.action?.onClick();
-                      setNotices((prev) => prev.filter((item) => item.id !== notice.id));
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNoticeClick();
                     }}
-                    className="mt-2 px-3 py-1 rounded-lg bg-white/15 dark:bg-stone-900/15 hover:bg-white/25 dark:hover:bg-stone-900/25 text-[11px] font-extrabold uppercase tracking-wide transition-colors"
+                    className="mt-2 px-3 py-1 rounded-lg bg-white dark:bg-stone-900 text-stone-900 dark:text-white text-[11px] font-bold transition-colors"
                   >
                     {notice.action.label}
                   </button>
@@ -2872,7 +3147,10 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => setNotices((prev) => prev.filter((item) => item.id !== notice.id))}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setNotices((prev) => prev.filter((item) => item.id !== notice.id));
+                }}
                 aria-label={language === 'en' ? 'Dismiss notification' : 'Tắt thông báo'}
                 className="w-8 h-8 -m-1 rounded-lg flex items-center justify-center text-stone-400 hover:text-white dark:hover:text-stone-900 transition-colors shrink-0"
               >

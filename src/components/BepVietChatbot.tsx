@@ -138,6 +138,12 @@ function loadSavedButtonPoint(): Point {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Point>;
       if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+        const { w } = getViewport();
+        // Nếu người dùng mở lại trên màn hình nhỏ với tọa độ cũ lưu từ desktop,
+        // đặt gọn về góc dưới phải để không chắn tiêu đề trang.
+        if (w < 1024 && (parsed.x > w - BTN_SIZE || parsed.y < 180)) {
+          return defaultButtonPoint();
+        }
         return clampPoint({ x: parsed.x, y: parsed.y }, BTN_SIZE, BTN_SIZE);
       }
     }
@@ -228,6 +234,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastIsMobileRef = useRef<boolean>(getViewport().w < 1024);
   const dragStateRef = useRef<{
     target: 'button' | 'panel';
     pointerId: number;
@@ -258,11 +265,20 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
     }
   }, [open]);
 
-  // Luôn giữ nút nổi và khung chat nằm gọn trong vùng an toàn (né thanh đầu trang và thanh điều hướng đáy)
+  // Luôn giữ nút nổi và khung chat nằm gọn trong vùng an toàn (né thanh đầu trang và thanh điều hướng đáy).
+  // Khi chuyển qua lại giữa giao diện máy tính và điện thoại, tự động hạ nút về góc dưới phải để tránh che tiêu đề.
   useEffect(() => {
     const reclamp = () => {
       const { w, h } = getViewport();
       const panel = getPanelSize(w, h);
+      const isNowMobile = w < 1024;
+      if (isNowMobile !== lastIsMobileRef.current) {
+        lastIsMobileRef.current = isNowMobile;
+        const freshBtn = defaultButtonPoint();
+        setBtnPos(freshBtn);
+        setPanelPos(computePanelPointFromButton(freshBtn));
+        return;
+      }
       setBtnPos((prev) => clampPoint(prev, BTN_SIZE, BTN_SIZE));
       setPanelPos((prev) => clampPoint(prev, panel.w, panel.h));
     };
@@ -660,7 +676,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                       isEn ? 'Can I substitute ingredients in this dish?' : 'Món này thay nguyên liệu được không?'
                     )
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-bold max-w-full truncate hover:bg-amber-100/70 transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-bold max-w-full truncate hover:bg-amber-100/70 dark:hover:bg-amber-950/60 transition-colors"
                   title={isEn ? 'Ask about this dish' : 'Hỏi nhanh về món đang xem'}
                 >
                   <ChefHat className="w-3 h-3 shrink-0" />
@@ -677,7 +693,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                       isEn ? 'What can I cook from my fridge tonight?' : 'Tủ lạnh nhà mình tối nay nấu gì?'
                     )
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-stone-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold hover:bg-emerald-50 transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-stone-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors"
                 >
                   <Refrigerator className="w-3 h-3 shrink-0" />
                   <span>
@@ -922,9 +938,9 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                 type="submit"
                 disabled={!draft.trim() || typing}
                 aria-label={isEn ? 'Send message' : 'Gửi câu hỏi'}
-                className="w-10 h-10 shrink-0 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:hover:bg-amber-600 text-white flex items-center justify-center transition-colors shadow-sm"
+                className="h-10 px-3.5 shrink-0 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-40 text-white dark:text-stone-900 text-xs font-bold flex items-center justify-center transition-colors shadow-sm"
               >
-                <Send className="w-4 h-4" />
+                {isEn ? 'Send' : 'Gửi'}
               </button>
             </div>
             <p className="text-[10px] text-stone-400 dark:text-stone-500 text-center">

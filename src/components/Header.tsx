@@ -27,6 +27,7 @@ import { getTranslation } from '../utils/i18n';
 import { prefersReducedMotion } from '../services/preferences';
 import { UserAvatar } from './UserAvatar';
 import { AnimatedBottomSheet, AnimatedNavPill } from './ui/MotionPrimitives';
+import { isAdminRole } from '../utils/roles';
 
 interface HeaderProps {
   currentTab: string;
@@ -71,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   useModalA11y(isMoreOpen, () => setIsMoreOpen(false));
 
-  const hasAdminAccess = user.role === 'admin';
+  const hasAdminAccess = isAdmin || isAdminRole(user.role);
 
   const navItems = [
     { id: 'discover', label: t.navDiscover, short: isEn ? 'Explore' : 'Khám Phá', icon: Compass },
@@ -208,7 +209,7 @@ export const Header: React.FC<HeaderProps> = ({
                     name={user.name}
                     avatar={user.avatar}
                     seed={user.avatarSeed || user.id}
-                    isAdmin={user.role === 'admin'}
+                    isAdmin={hasAdminAccess}
                     className="w-8 h-8 rounded-full ring-2 ring-amber-500/30"
                   />
                 </button>

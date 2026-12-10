@@ -4,6 +4,7 @@ import { createRateLimiter } from './lib/rate-limit.mjs';
 
 const MODEL = process.env.GEMINI_VISION_MODEL || 'gemini-2.5-flash';
 const MAX_BASE64_CHARS = 8_000_000;
+const MAX_BODY_BYTES = 9_000_000;
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 
 const DAILY_LIMIT = 20;
@@ -12,6 +13,7 @@ const BURST_LIMIT = 5;
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const AUTH_ENABLED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+const IS_NETLIFY_PROD = process.env.NETLIFY === 'true' && process.env.NETLIFY_DEV !== 'true';
 
 // Giới hạn nằm trong bộ nhớ của từng function instance: đủ chặn lạm dụng thông thường
 // nhưng không bền vững qua cold start hoặc khi Netlify chạy nhiều instance.
@@ -81,14 +83,14 @@ function json(status, payload, extraHeaders = {}) {
 }
 
 function getClientIp(request, context) {
-  if (context && typeof context.ip === 'string' && context.ip) return context.ip;
-  const nf = request.headers.get('x-nf-client-connection-ip');
-  if (nf) return nf.trim();
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  const real = request.headers.get('x-real-ip');
-  if (real) return real.trim();
-  return 'unknown';
+  // Ưu tiên IP do runtime (Netlify context.ip) hoặc socket nội bộ cung cấp;
+  // không tin header x-forwarded-for / x-real-ip dễ bị giả mạo từ client.
+  if (context && typeof context.ip === 'string' && context.ip.trim()) return context.ip.trim();
+  if (IS_NETLIFY_PROD) {
+    const nf = request.headers.get('x-nf-client-connection-ip');
+    if (nf && nf.trim()) return nf.trim();
+  }
+  return 'local-unknown';
 }
 
 async function verifyAccessToken(token) {
@@ -174,6 +176,33 @@ function normalizeAnalysis(raw) {
   if (!dishName || grams === null || calories === null || protein === null || carbs === null || fat === null) {
     return null;
   }
+  const fiber = clamp(raw.fiber, 0, 150);
+  const rawItems = Array.isArray(raw.items) ? raw.items.slice(0, 15) : [];
+  const items = rawItems
+    .map((entry) => {
+      if (!entry || typeof entry !== 'object') return null;
+      const name = cleanText(entry.name, 100);
+      if (!name) return null;
+      const itemGrams = clamp(entry.grams, 1, 2000);
+      const itemCalories = clamp(entry.calories, 0, 3000);
+      const itemProtein = clamp(entry.protein, 0, 300);
+      const itemCarbs = clamp(entry.carbs, 0, 300);
+      const itemFat = clamp(entry.fat, 0, 300);
+      const itemFiber = clamp(entry.fiber, 0, 100);
+      const itemPrice = clamp(entry.priceVnd, 0, 20_000_000);
+      return {
+        name,
+        ...(itemGrams !== null ? { grams: Math.round(itemGrams) } : {}),
+        ...(itemCalories !== null ? { calories: Math.round(itemCalories) } : {}),
+        ...(itemProtein !== null ? { protein: Math.round(itemProtein * 10) / 10 } : {}),
+        ...(itemCarbs !== null ? { carbs: Math.round(itemCarbs * 10) / 10 } : {}),
+        ...(itemFat !== null ? { fat: Math.round(itemFat * 10) / 10 } : {}),
+        ...(itemFiber !== null ? { fiber: Math.round(itemFiber * 10) / 10 } : {}),
+        ...(itemPrice !== null ? { priceVnd: Math.round(itemPrice) } : {}),
+      };
+    })
+    .filter(Boolean);
+
   return {
     dishName,
     nameEn: cleanText(raw.nameEn, 120) || undefined,
@@ -182,8 +211,10 @@ function normalizeAnalysis(raw) {
     protein: Math.round(protein * 10) / 10,
     carbs: Math.round(carbs * 10) / 10,
     fat: Math.round(fat * 10) / 10,
+    ...(fiber !== null ? { fiber: Math.round(fiber * 10) / 10 } : {}),
     confidence: Math.round(confidence * 100) / 100,
     note: cleanText(raw.note, 300) || undefined,
+    ...(items.length > 0 ? { items } : {}),
   };
 }
 
@@ -240,6 +271,9 @@ export default async (request, context) => {
   if (!process.env.GEMINI_API_KEY) {
     return json(503, { ok: false, code: 'not_configured', error: 'Tính năng nhận diện ảnh hiện chưa được bật trên máy chủ.' });
   }
+  if (IS_NETLIFY_PROD && !AUTH_ENABLED) {
+    return json(503, { ok: false, code: 'not_configured', error: 'Máy chủ xác thực chưa được cấu hình cho tính năng nhận diện ảnh.' });
+  }
 
   const identity = await resolveRateKey(request, context);
   if (identity.error === 'unauthorized') {
@@ -263,9 +297,18 @@ export default async (request, context) => {
     );
   }
 
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return json(413, { ok: false, code: 'invalid', error: 'Ảnh quá lớn. Chọn ảnh nhỏ hơn 8 MB.' });
+  }
+
   let body;
   try {
-    body = await request.json();
+    const rawText = await request.text();
+    if (rawText.length > MAX_BODY_BYTES) {
+      return json(413, { ok: false, code: 'invalid', error: 'Ảnh quá lớn. Chọn ảnh nhỏ hơn 8 MB.' });
+    }
+    body = JSON.parse(rawText);
   } catch {
     return json(400, { ok: false, code: 'invalid', error: 'Dữ liệu gửi lên không hợp lệ.' });
   }
