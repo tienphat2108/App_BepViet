@@ -90,7 +90,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 14,
     difficulty: 'medium',
     region: 'trung',
-    image: '/images/dishes/pho-bo-ha-noi.jpg',
+    image: '/images/dishes/vn-bun-bo-hue-960w.webp',
     tags: ['món nước', 'miền trung', 'bữa sáng', 'cuối tuần'],
     ingredients: [
       { name: 'Thịt bắp bò', amount: '400', unit: 'g', aisle: 'meat' },
@@ -124,7 +124,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 8,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/vn-chao-suon-non-960w.webp',
     tags: ['bữa sáng', 'nồi cơm điện', 'cho bé', 'ấm bụng', 'tiết kiệm'],
     ingredients: [
       { name: 'Sườn non heo', amount: '350', unit: 'g', aisle: 'meat' },
@@ -156,7 +156,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 14,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/thit-kho-tau.jpg',
+    image: '/images/dishes/vn-banh-mi-op-la-960w.webp',
     tags: ['nhanh', 'bữa sáng', 'bếp đơn', 'tiết kiệm', 'sinh viên'],
     ingredients: [
       { name: 'Bánh mì ổ', amount: '2', unit: 'cái', aisle: 'pantry' },
@@ -188,7 +188,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 8,
     difficulty: 'medium',
     region: 'bac',
-    image: '/images/dishes/thai-pineapple-rice-thailand.jpg',
+    image: '/images/dishes/vn-xoi-xeo-dau-xanh-960w.webp',
     tags: ['bữa sáng', 'nồi cơm điện', 'miền bắc', 'chay'],
     ingredients: [
       { name: 'Gạo nếp', amount: '400', unit: 'g', aisle: 'pantry' },
@@ -220,7 +220,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 11,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/pho-bo-ha-noi.jpg',
+    image: '/images/dishes/vn-hu-tieu-nam-vang-960w.webp',
     tags: ['bữa sáng', 'miền nam', 'món nước', 'bếp đơn'],
     ingredients: [
       { name: 'Hủ tiếu dai', amount: '400', unit: 'g', aisle: 'pantry' },
@@ -252,7 +252,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 5,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/vn-chao-yen-mach-ga-xe-960w.webp',
     tags: ['eat clean', 'giảm cân', 'nhanh', 'bữa sáng', 'bếp đơn'],
     ingredients: [
       { name: 'Yến mạch cán dẹt', amount: '100', unit: 'g', aisle: 'pantry' },
@@ -285,7 +285,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 18,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/thit-kho-tau.jpg',
+    image: '/images/dishes/vn-ga-kho-gung-960w.webp',
     tags: ['cơm nhà', 'ấm bụng', 'bếp đơn', 'tiết kiệm'],
     ingredients: [
       { name: 'Thịt gà ta chặt miếng', amount: '600', unit: 'g', aisle: 'meat' },
@@ -317,7 +317,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 20,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/suon-xao-chua-ngot.jpg',
+    image: '/images/dishes/vn-trung-duc-thit-960w.webp',
     tags: ['nhanh', 'tiết kiệm', 'cho bé', 'sinh viên', 'bếp đơn'],
     ingredients: [
       { name: 'Trứng gà', amount: '4', unit: 'quả', aisle: 'meat' },
@@ -348,7 +348,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 24,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/suon-xao-chua-ngot.jpg',
+    image: '/images/dishes/vn-tom-rim-thit-ba-chi-960w.webp',
     tags: ['cơm nhà', 'miền nam', 'cho bé', 'bếp đơn'],
     ingredients: [
       { name: 'Tôm tươi', amount: '300', unit: 'g', aisle: 'seafood' },
@@ -380,7 +380,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 18,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/ca-hap-gung-hanh.jpg',
+    image: '/images/dishes/vn-ca-thu-sot-ca-chua-960w.webp',
     tags: ['nồi chiên không dầu', 'hải sản', 'cơm nhà', 'ít dầu'],
     ingredients: [
       { name: 'Cá thu cắt khúc', amount: '450', unit: 'g', aisle: 'seafood' },
@@ -412,7 +412,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 19,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/peking-duck-china.jpg',
+    image: '/images/dishes/vn-ga-nuong-mat-ong-ncdk-960w.webp',
     tags: ['nồi chiên không dầu', 'cho bé', 'cuối tuần', 'eat clean'],
     ingredients: [
       { name: 'Đùi gà góc tư', amount: '600', unit: 'g', aisle: 'meat' },
@@ -443,7 +443,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 22,
     difficulty: 'medium',
     region: 'bac',
-    image: '/images/dishes/bo-luc-lac-xao-khoai.jpg',
+    image: '/images/dishes/vn-cha-la-lot-thit-bam-960w.webp',
     tags: ['nồi chiên không dầu', 'miền bắc', 'cơm nhà'],
     ingredients: [
       { name: 'Thịt heo xay có mỡ', amount: '350', unit: 'g', aisle: 'meat' },
@@ -474,7 +474,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 9,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/ca-hap-gung-hanh.jpg',
+    image: '/images/dishes/vn-uc-ga-ap-chao-tieu-chanh-960w.webp',
     tags: ['eat clean', 'giảm cân', 'low-carb', 'nhanh', 'bếp đơn'],
     ingredients: [
       { name: 'Ức gà phi lê', amount: '350', unit: 'g', aisle: 'meat' },
@@ -505,7 +505,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 26,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/thit-kho-tau.jpg',
+    image: '/images/dishes/vn-thit-luoc-ca-phao-960w.webp',
     tags: ['giải nhiệt', 'low-carb', 'cơm nhà', 'bếp đơn'],
     ingredients: [
       { name: 'Thịt ba chỉ hoặc chân giò', amount: '500', unit: 'g', aisle: 'meat' },
@@ -536,7 +536,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 20,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/ca-hap-gung-hanh.jpg',
+    image: '/images/dishes/vn-ca-ba-sa-kho-to-960w.webp',
     tags: ['cơm nhà', 'miền nam', 'hải sản', 'ấm bụng', 'tiết kiệm'],
     ingredients: [
       { name: 'Cá basa cắt khứa', amount: '500', unit: 'g', aisle: 'seafood' },
@@ -567,7 +567,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 29,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/thit-kho-tau.jpg',
+    image: '/images/dishes/vn-thit-rang-chay-canh-960w.webp',
     tags: ['cơm nhà', 'miền bắc', 'nhanh', 'tiết kiệm', 'bếp đơn'],
     ingredients: [
       { name: 'Thịt ba chỉ', amount: '450', unit: 'g', aisle: 'meat' },
@@ -600,7 +600,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/vn-canh-rau-ngot-thit-bam-960w.webp',
     tags: ['nhanh', 'cơm nhà', 'giải nhiệt', 'cho bé', 'tiết kiệm', 'bếp đơn'],
     ingredients: [
       { name: 'Rau ngót tươi', amount: '250', unit: 'g', aisle: 'vegetable' },
@@ -631,7 +631,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/vn-canh-bi-do-thit-bam-960w.webp',
     tags: ['cho bé', 'cơm nhà', 'tiết kiệm', 'bếp đơn'],
     ingredients: [
       { name: 'Bí đỏ', amount: '400', unit: 'g', aisle: 'vegetable' },
@@ -662,7 +662,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 3,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/vn-canh-mong-toi-tom-960w.webp',
     tags: ['giải nhiệt', 'nhanh', 'eat clean', 'low-carb', 'hải sản'],
     ingredients: [
       { name: 'Rau mồng tơi', amount: '250', unit: 'g', aisle: 'vegetable' },
@@ -692,7 +692,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/canh-kho-qua-nhoi-thit.jpg',
+    image: '/images/dishes/vn-canh-cai-be-xanh-gung-960w.webp',
     tags: ['ấm bụng', 'nhanh', 'low-carb', 'tiết kiệm'],
     ingredients: [
       { name: 'Cải bẹ xanh', amount: '300', unit: 'g', aisle: 'vegetable' },
@@ -722,7 +722,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/canh-nga-nau-chua.jpg',
+    image: '/images/dishes/vn-canh-ca-chua-trung-960w.webp',
     tags: ['nhanh', 'tiết kiệm', 'sinh viên', 'bếp đơn', 'cho bé'],
     ingredients: [
       { name: 'Cà chua', amount: '250', unit: 'g', aisle: 'vegetable' },
@@ -752,7 +752,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 3,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/vn-canh-khoai-mo-tom-960w.webp',
     tags: ['miền nam', 'cơm nhà', 'cho bé', 'hải sản'],
     ingredients: [
       { name: 'Khoai mỡ tím', amount: '350', unit: 'g', aisle: 'vegetable' },
@@ -784,7 +784,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 11,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/rau-muong-xao-toi.jpg',
+    image: '/images/dishes/vn-dau-que-xao-thit-bo-960w.webp',
     tags: ['nhanh', 'eat clean', 'low-carb', 'cơm nhà'],
     ingredients: [
       { name: 'Đậu que', amount: '300', unit: 'g', aisle: 'vegetable' },
@@ -814,7 +814,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 9,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/rau-muong-xao-toi.jpg',
+    image: '/images/dishes/vn-su-su-xao-trung-960w.webp',
     tags: ['tiết kiệm', 'nhanh', 'cơm nhà', 'sinh viên', 'bếp đơn'],
     ingredients: [
       { name: 'Su su', amount: '400', unit: 'g', aisle: 'vegetable' },
@@ -844,7 +844,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 7,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/muc-xao-can-toi-tay.jpg',
+    image: '/images/dishes/vn-bong-cai-xao-tom-960w.webp',
     tags: ['eat clean', 'giảm cân', 'low-carb', 'hải sản', 'nhanh'],
     ingredients: [
       { name: 'Bông cải xanh', amount: '350', unit: 'g', aisle: 'vegetable' },
@@ -875,7 +875,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 7,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/dau-phu-sot-ca-chua.jpg',
+    image: '/images/dishes/vn-gia-do-xao-muop-he-960w.webp',
     tags: ['nhanh', 'tiết kiệm', 'chay', 'giải nhiệt', 'bếp đơn'],
     ingredients: [
       { name: 'Giá đỗ', amount: '300', unit: 'g', aisle: 'vegetable' },
@@ -905,7 +905,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 5,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/rau-muong-xao-toi.jpg',
+    image: '/images/dishes/vn-cai-thia-xao-nam-dong-co-960w.webp',
     tags: ['chay', 'eat clean', 'nhanh', 'giải nhiệt'],
     ingredients: [
       { name: 'Cải thìa', amount: '400', unit: 'g', aisle: 'vegetable' },
@@ -935,7 +935,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 5,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/rau-muong-xao-toi.jpg',
+    image: '/images/dishes/vn-nom-dua-chuot-ca-rot-960w.webp',
     tags: ['giải nhiệt', 'chay', 'giảm cân', 'nhanh', 'không cần bếp'],
     ingredients: [
       { name: 'Dưa leo', amount: '350', unit: 'g', aisle: 'vegetable' },
@@ -968,7 +968,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 13,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/dau-phu-sot-ca-chua.jpg',
+    image: '/images/dishes/vn-dau-hu-kho-nam-rom-960w.webp',
     tags: ['chay', 'rằm mùng 1', 'tiết kiệm', 'cơm nhà'],
     ingredients: [
       { name: 'Đậu phụ trắng', amount: '400', unit: 'g', aisle: 'pantry' },
@@ -999,7 +999,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 2,
     difficulty: 'easy',
     region: 'trung',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/vn-canh-nam-hat-sen-chay-960w.webp',
     tags: ['chay', 'rằm mùng 1', 'giải nhiệt', 'eat clean'],
     ingredients: [
       { name: 'Hạt sen tươi', amount: '120', unit: 'g', aisle: 'pantry' },
@@ -1030,7 +1030,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 8,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/dau-phu-sot-ca-chua.jpg',
+    image: '/images/dishes/vn-ca-tim-kho-to-chay-960w.webp',
     tags: ['chay', 'rằm mùng 1', 'tiết kiệm', 'ấm bụng'],
     ingredients: [
       { name: 'Cà tím', amount: '450', unit: 'g', aisle: 'vegetable' },
@@ -1061,7 +1061,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 9,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/thai-pineapple-rice-thailand.jpg',
+    image: '/images/dishes/vn-com-chien-duong-chau-chay-960w.webp',
     tags: ['chay', 'rằm mùng 1', 'nhanh', 'tiết kiệm', 'tận dụng cơm nguội'],
     ingredients: [
       { name: 'Cơm nguội', amount: '450', unit: 'g', aisle: 'pantry' },
@@ -1094,7 +1094,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 1,
     difficulty: 'easy',
     region: 'nam',
-    image: '/images/dishes/che-buoi-an-giang.jpg',
+    image: '/images/dishes/vn-che-dau-xanh-nha-dam-960w.webp',
     tags: ['tráng miệng', 'giải nhiệt', 'chay', 'rằm mùng 1'],
     ingredients: [
       { name: 'Đậu xanh nguyên vỏ hoặc tách vỏ', amount: '200', unit: 'g', aisle: 'pantry' },
@@ -1124,7 +1124,7 @@ export const EXPANDED_VIETNAMESE_RECIPES: Recipe[] = [
     fat: 4,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/che-khuc-bach.jpg',
+    image: '/images/dishes/vn-sua-chua-trai-cay-yen-mach-960w.webp',
     tags: ['tráng miệng', 'eat clean', 'giảm cân', 'nhanh', 'không cần bếp'],
     ingredients: [
       { name: 'Sữa chua không đường', amount: '200', unit: 'g', aisle: 'pantry' },

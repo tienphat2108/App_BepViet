@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 
 import { INITIAL_LEADERBOARD } from '../src/data/gamification';
 import { INITIAL_RECIPES, SYSTEM_ADMIN_AUTHOR } from '../src/data/recipes';
+import { localImageSrcSet, resolveLocalImage } from '../src/assets/images';
 import {
   INITIAL_CUSTOM_RECIPES,
   INITIAL_POST_COMMENTS,
@@ -92,4 +95,34 @@ test('bộ đồng bộ nguồn mở GitHub & TheMealDB chuyển đổi chuẩn 
   assert.equal(kodeco.author.email, ROOT_ADMIN_EMAIL);
   assert.equal(kodeco.source?.provider, 'github-kodeco');
   assert.equal(kodeco.steps[1].timerSeconds, 480);
+});
+
+test('mọi công thức đều có ảnh riêng không trùng lặp và toàn bộ ảnh WebP cục bộ tồn tại trên đĩa', () => {
+  const seenImages = new Map<string, string>();
+  const publicDir = path.resolve(process.cwd(), 'public');
+
+  for (const recipe of INITIAL_RECIPES) {
+    const resolved = resolveLocalImage(recipe.image);
+    assert.ok(resolved.length > 0, `Recipe ${recipe.id} is missing an image`);
+
+    const duplicateOf = seenImages.get(resolved);
+    assert.equal(
+      duplicateOf,
+      undefined,
+      `Recipe ${recipe.id} shares duplicate image "${resolved}" with ${duplicateOf}`,
+    );
+    seenImages.set(resolved, recipe.id);
+
+    if (resolved.startsWith('/')) {
+      const fullPath = path.join(publicDir, resolved);
+      assert.ok(fs.existsSync(fullPath), `Missing local image file: ${resolved} (${recipe.id})`);
+      const srcSet = localImageSrcSet(recipe.image);
+      assert.ok(srcSet, `Expected responsive srcSet for local image ${resolved}`);
+      for (const candidate of srcSet.split(',')) {
+        const relUrl = candidate.trim().split(/\s+/)[0];
+        const variantPath = path.join(publicDir, relUrl);
+        assert.ok(fs.existsSync(variantPath), `Missing WebP srcSet variant: ${relUrl} (${recipe.id})`);
+      }
+    }
+  }
 });

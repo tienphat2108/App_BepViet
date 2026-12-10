@@ -1,6 +1,7 @@
 import { CookingStep, CuisineZone, Ingredient, Recipe, RecipeCategory } from '../types';
 import { COUNTRIES } from '../data/countries';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
+import { localizeRecipe } from '../utils/recipeLocalization';
 
 /**
  * Daily world-dish & GitHub open-dataset recipe sync.
@@ -394,7 +395,7 @@ function buildSteps(meal: MealDbMeal): CookingStep[] {
 export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISOString()): Recipe {
   const seed = simpleHash(meal.idMeal);
   const country = resolveCountry(meal);
-  const { category, labelVi, labelEn } = resolveCategory(meal);
+  const { category } = resolveCategory(meal);
   const nutrition = estimateNutrition(category, seed);
   const steps = buildSteps(meal);
   const difficulty: Recipe['difficulty'] = steps.length <= 3 ? 'easy' : steps.length <= 7 ? 'medium' : 'hard';
@@ -406,12 +407,12 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
     .map((tag) => tag.trim())
     .filter(Boolean);
 
-  return {
+  return localizeRecipe({
     id: `world-${meal.idMeal}`,
     title: meal.strMeal,
     titleEn: meal.strMeal,
-    description: `${meal.strMeal} là ${labelVi} đặc trưng của ẩm thực ${country.label}, được cập nhật tự động từ cơ sở dữ liệu TheMealDB. Nguyên liệu và hướng dẫn giữ nguyên bản tiếng Anh từ nguồn.`,
-    descriptionEn: `${meal.strMeal} is a classic ${labelEn} from ${meal.strCountry || meal.strArea || country.label}. Auto-imported from TheMealDB; instructions are kept in the original English.`,
+    description: '',
+    descriptionEn: '',
     category,
     mealTime,
     prepTimeMinutes,
@@ -437,14 +438,14 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
     comments: [],
     isCustom: false,
     isApproved: true,
-    tags: ['Quốc tế', country.label, ...sourceTags, 'TheMealDB'],
+    tags: Array.from(new Set(['Quốc tế', country.label, ...sourceTags])),
     source: {
       provider: 'themealdb',
       id: meal.idMeal,
       url: `https://www.themealdb.com/meal/${meal.idMeal}`,
       addedAt,
     },
-  };
+  });
 }
 
 export interface DummyJsonRecipeRaw {
@@ -505,32 +506,32 @@ const CUISINE_TO_AREA: Record<string, string> = {
 
 const FALLBACK_IMAGES_BY_CATEGORY: Record<RecipeCategory, string[]> = {
   man: [
-    '/images/dishes/steak-bo-my.jpg',
-    '/images/dishes/ga-nuong-tandoori-an-do.jpg',
-    '/images/dishes/bo-ham-ruou-vang-phap.jpg',
-    '/images/dishes/ca-hoi-ap-chao-chua-ngot.jpg',
+    '/images/dishes/beef-bourguignon-france.jpg',
+    '/images/dishes/japanese-beef-curry-japan.jpg',
+    '/images/dishes/moussaka-greece.jpg',
+    '/images/dishes/ca-hap-gung-hanh.jpg',
   ],
   canh: [
-    '/images/dishes/tom-yum-goong-thai.jpg',
-    '/images/dishes/ramen-tonkotsu-nhat-ban.jpg',
-    '/images/dishes/canh-kim-chi-han-quoc.jpg',
+    '/images/dishes/tom-yum-goong-thailand.jpg',
+    '/images/dishes/french-onion-soup-france.jpg',
+    '/images/dishes/kimchi-jjigae-korea.jpg',
   ],
   xao: [
-    '/images/dishes/pad-thai-thai-lan.jpg',
+    '/images/dishes/thai-pineapple-rice-thailand.jpg',
     '/images/dishes/nasi-goreng-indonesia.jpg',
-    '/images/dishes/bo-luc-lac.jpg',
+    '/images/dishes/bo-luc-lac-xao-khoai.jpg',
   ],
   chay: [
-    '/images/dishes/salad-uc-ga-sot-me.jpg',
-    '/images/dishes/rau-cu-luoc-cham-kho-quet.jpg',
+    '/images/dishes/dau-phu-sot-ca-chua.jpg',
+    '/images/dishes/rau-muong-xao-toi.jpg',
   ],
   sang: [
-    '/images/dishes/banh-mi-chao.jpg',
-    '/images/dishes/croissant-bo-toi-phap.jpg',
+    '/images/dishes/pho-bo-ha-noi.jpg',
+    '/images/dishes/pizza-margherita-italy.jpg',
   ],
   trang_mieng: [
     '/images/dishes/che-khuc-bach.jpg',
-    '/images/dishes/croissant-bo-toi-phap.jpg',
+    '/images/dishes/che-buoi-an-giang.jpg',
   ],
 };
 
@@ -627,12 +628,12 @@ export function buildRecipeFromDummyJson(
   const servings = Math.min(12, Math.max(1, Number(raw.servings) || 4));
   const image = raw.image && /^https:\/\//i.test(raw.image) ? raw.image : pickFallbackImage(category, seed);
 
-  return {
+  return localizeRecipe({
     id: `gh-dummy-${raw.id}`,
     title: name,
     titleEn: name,
-    description: `${name} là món ngon đặc trưng của ẩm thực ${countryLabel}, được đồng bộ từ kho dữ liệu mở GitHub (Ovi/DummyJSON). Đầy đủ nguyên liệu, định lượng và các bước nấu chi tiết.`,
-    descriptionEn: `${name} is a signature ${raw.cuisine || countryLabel} dish imported from the open GitHub dataset (Ovi/DummyJSON).`,
+    description: '',
+    descriptionEn: '',
     category,
     mealTime,
     prepTimeMinutes,
@@ -662,14 +663,14 @@ export function buildRecipeFromDummyJson(
     comments: [],
     isCustom: false,
     isApproved: true,
-    tags: Array.from(new Set(['GitHub', 'Quốc tế', countryLabel, ...(raw.tags || [])])).slice(0, 6),
+    tags: Array.from(new Set(['Quốc tế', countryLabel, ...(raw.tags || [])])).slice(0, 6),
     source: {
       provider: 'github-dummyjson',
       id: String(raw.id),
       url: 'https://github.com/Ovi/DummyJSON/blob/master/database/recipes.json',
       addedAt,
     },
-  };
+  });
 }
 
 export function buildRecipeFromGithubBbc(
@@ -692,16 +693,12 @@ export function buildRecipeFromGithubBbc(
   }));
 
   const slug = normalizeDishName(name).replace(/\s+/g, '-').slice(0, 40) || String(index);
-  return {
+  return localizeRecipe({
     id: `gh-bbc-${index}-${slug}`,
     title: name,
     titleEn: name,
-    description:
-      (raw.Description || '').trim() ||
-      `${name} được đồng bộ từ kho công thức mở GitHub (Food-recipes-json-file) với hướng dẫn từng bước chi tiết.`,
-    descriptionEn:
-      (raw.Description || '').trim() ||
-      `${name} imported from the open GitHub Food-recipes-json-file catalog.`,
+    description: '',
+    descriptionEn: (raw.Description || '').trim(),
     category,
     mealTime: category === 'sang' ? 'sang' : category === 'trang_mieng' ? 'all' : 'toi',
     prepTimeMinutes: 15 + (seed % 15),
@@ -727,7 +724,7 @@ export function buildRecipeFromGithubBbc(
     comments: [],
     isCustom: false,
     isApproved: true,
-    tags: ['GitHub', 'Quốc tế', 'Anh (UK)'],
+    tags: ['Quốc tế', 'Anh (UK)'],
     source: {
       provider: 'github-bbc',
       id: String(index),
@@ -737,7 +734,7 @@ export function buildRecipeFromGithubBbc(
           : 'https://github.com/sami9644/Food-recipes-json-file',
       addedAt,
     },
-  };
+  });
 }
 
 export function buildRecipeFromKodeco(
@@ -762,12 +759,12 @@ export function buildRecipeFromKodeco(
       : pickFallbackImage(category, seed);
 
   const slug = normalizeDishName(name).replace(/\s+/g, '-').slice(0, 40) || String(index);
-  return {
+  return localizeRecipe({
     id: `gh-kodeco-${index}-${slug}`,
     title: name,
     titleEn: name,
-    description: `${name} được đồng bộ từ kho dữ liệu công thức mở GitHub (kodecocodes/recipes) kèm thời gian hẹn giờ từng bước nấu.`,
-    descriptionEn: `${name} imported from the open GitHub kodecocodes/recipes dataset with per-step timers.`,
+    description: '',
+    descriptionEn: '',
     category,
     mealTime: category === 'sang' ? 'sang' : category === 'trang_mieng' ? 'all' : 'toi',
     prepTimeMinutes: 15,
@@ -803,14 +800,14 @@ export function buildRecipeFromKodeco(
     comments: [],
     isCustom: false,
     isApproved: true,
-    tags: ['GitHub', 'Quốc tế', 'Mỹ (USA)'],
+    tags: ['Quốc tế', 'Mỹ (USA)'],
     source: {
       provider: 'github-kodeco',
       id: String(index),
       url: 'https://github.com/kodecocodes/recipes/blob/master/Recipes.json',
       addedAt,
     },
-  };
+  });
 }
 
 async function fetchDishesByArea(area: string): Promise<{ idMeal: string; strMeal: string }[]> {

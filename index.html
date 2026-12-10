@@ -17,11 +17,11 @@
     <link rel="icon" href="/icons/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" href="/icons/pwa-192x192.png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180x180.png" />
-    <meta http-equiv="Permissions-Policy" content="camera=(self), microphone=(), geolocation=()" />
+    <meta http-equiv="Permissions-Policy" content="camera=(self), microphone=(self), geolocation=()" />
     <script src="/boot.js"></script>
     <link rel="preload" href="/fonts/fraunces-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/images/dishes/hero-feast.jpg" as="image" fetchpriority="high">
+    <link rel="preload" href="/images/dishes/hero-feast-1440w.webp" as="image" type="image/webp" imagesrcset="/images/dishes/hero-feast-768w.webp 768w, /images/dishes/hero-feast-1440w.webp 1440w" imagesizes="(min-width: 1536px) 1536px, (min-width: 1280px) 1216px, 100vw" fetchpriority="high">
     <style>
       .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #FAF7F2; color: #1C1917; font: 600 20px/1.2 "Fraunces", Georgia, serif; }
       html.dark .boot { background: #161412; color: #FAF8F5; }

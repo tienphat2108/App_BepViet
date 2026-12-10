@@ -10,9 +10,9 @@ import {
   DishVerificationSubmission,
   SystemUserAccount,
 } from '../types';
-import { INITIAL_RECIPES } from '../data/recipes';
 import { resolveLocalImage } from '../assets/images';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
+import { localizeRecipe } from '../utils/recipeLocalization';
 import { isAdminRole, normalizeUserRole } from '../utils/roles';
 import { EMPTY_DISH_SYNC_STATE, DishSyncState } from './dishSync';
 import { DEFAULT_HEALTH_PROFILE, normalizeHealthProfile } from '../utils/nutrition';
@@ -194,7 +194,7 @@ export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: numbe
       ) {
         const byId = new Map(recipes.map((r) => [r.id, r]));
         const refresh = (dish: Recipe | null | undefined): Recipe | null =>
-          dish ? byId.get(dish.id) ?? { ...dish, image: resolveLocalImage(dish.image) } : null;
+          dish ? byId.get(dish.id) ?? localizeRecipe({ ...dish, image: resolveLocalImage(dish.image) }) : null;
         return {
           ...parsed,
           cuisine: parsed.cuisine === 'all' ? 'all' : 'vietnam',
@@ -250,7 +250,7 @@ export function loadWeeklyMealPlan(
       ) {
         const byId = new Map(recipes.map((r) => [r.id, r]));
         const refresh = (dish: Recipe | null | undefined): Recipe | null =>
-          dish ? byId.get(dish.id) ?? { ...dish, image: resolveLocalImage(dish.image) } : null;
+          dish ? byId.get(dish.id) ?? localizeRecipe({ ...dish, image: resolveLocalImage(dish.image) }) : null;
         const refreshedDays = {} as Record<WeekdayKey, DailyMealPlan>;
         for (const dayInfo of WEEKDAY_ORDER) {
           const d = parsed.days[dayInfo.key];
@@ -382,7 +382,7 @@ export function loadWorldRecipes(): Recipe[] {
     const raw = localStorage.getItem(STORAGE_KEYS.WORLD_RECIPES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return parsed.map((recipe: Recipe) => localizeRecipe(recipe));
     }
   } catch (e) {
     console.warn('Failed reading world recipes', e);

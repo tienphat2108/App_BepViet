@@ -14,6 +14,7 @@ import {
 } from '../src/services/dishSync';
 import { INTERNATIONAL_RECIPES } from '../src/data/internationalRecipes';
 import { INITIAL_RECIPES } from '../src/data/recipes';
+import { localizeRecipe } from '../src/utils/recipeLocalization';
 
 const OUTPUT_PATH = path.resolve(process.cwd(), 'src/data/githubRecipes.json');
 const MEALDB_V1 = 'https://www.themealdb.com/api/json/v1/1';
@@ -39,27 +40,53 @@ function sanitizeText(value: string): string {
   return value.replace(/\u2014/g, ' - ').replace(/\u2013/g, '-').trim();
 }
 
+function safeExternalUrl(value: string | undefined): string | undefined {
+  if (!value || value.length > 2048) return undefined;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function safeImageUrl(value: string): string {
+  if (value.startsWith('/images/')) return value;
+  return safeExternalUrl(value) ?? '/images/dishes/beef-bourguignon-france.jpg';
+}
+
 function sanitizeRecipe(recipe: Recipe): Recipe {
+  const localized = localizeRecipe(recipe);
+  const safeSourceUrl = safeExternalUrl(localized.source?.url);
   return {
-    ...recipe,
-    title: sanitizeText(recipe.title),
-    titleEn: sanitizeText(recipe.titleEn),
-    description: sanitizeText(recipe.description),
-    descriptionEn: sanitizeText(recipe.descriptionEn),
-    ingredients: recipe.ingredients.map((i) => ({
+    ...localized,
+    title: sanitizeText(localized.title),
+    titleEn: sanitizeText(localized.titleEn),
+    description: sanitizeText(localized.description),
+    descriptionEn: sanitizeText(localized.descriptionEn),
+    image: safeImageUrl(localized.image),
+    ...(localized.source
+      ? {
+          source: {
+            ...localized.source,
+            url: safeSourceUrl ?? 'https://www.themealdb.com',
+          },
+        }
+      : {}),
+    ingredients: localized.ingredients.map((i) => ({
       ...i,
       name: sanitizeText(i.name),
       ...(i.nameEn ? { nameEn: sanitizeText(i.nameEn) } : {}),
       amount: sanitizeText(i.amount),
       unit: sanitizeText(i.unit),
     })),
-    steps: recipe.steps.map((s) => ({
+    steps: localized.steps.map((s) => ({
       ...s,
       instruction: sanitizeText(s.instruction),
       instructionEn: sanitizeText(s.instructionEn),
       ...(s.tip ? { tip: sanitizeText(s.tip) } : {}),
     })),
-    tags: recipe.tags.map(sanitizeText),
+    tags: localized.tags.map(sanitizeText),
   };
 }
 

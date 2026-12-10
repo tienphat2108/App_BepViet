@@ -25,7 +25,7 @@ function isLoopbackRequest(req: any): boolean {
 // Chỉ máy chủ dev đọc file và trả qua endpoint nội bộ (giới hạn chặt loopback);
 // bản build production không chứa mật khẩu demo nào.
 function devDemoAccounts(): Plugin {
-  const filePath = path.resolve(__dirname, '.secrets/demo-accounts.json');
+  const filePath = path.resolve(import.meta.dirname, '.secrets/demo-accounts.json');
   let warned = false;
   return {
     name: 'bepviet-dev-demo-accounts',
@@ -98,12 +98,12 @@ function foodVisionApi(): Plugin {
             'content-type': req.headers['content-type'] || 'application/octet-stream',
             accept: 'application/json',
             authorization: req.headers['authorization'] || '',
-            'x-forwarded-for':
-              req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1',
           },
           body: req.method === 'GET' ? undefined : body,
         });
-        const response = await analyzeFood(request);
+        const response = await analyzeFood(request, {
+          ip: req.socket?.remoteAddress || '127.0.0.1',
+        });
         res.statusCode = response.status;
         response.headers.forEach((value: string, key: string) => res.setHeader(key, value));
         res.end(Buffer.from(await response.arrayBuffer()));
@@ -127,38 +127,6 @@ function foodVisionApi(): Plugin {
 }
 
 
-// The hero image is the LCP element of the default tab. Its hashed URL is only
-// known after bundling, so inject the preload link at build time to start the
-// download together with the HTML instead of waiting for React to mount.
-function preloadHeroImage(): Plugin {
-  return {
-    name: 'bepviet-preload-hero',
-    enforce: 'post',
-    transformIndexHtml: {
-      order: 'post',
-      handler(html, ctx) {
-        const files = Object.keys(ctx.bundle ?? {});
-        const find = (variant: string) =>
-          files.find((file) => file.includes(`hero-feast-${variant}-`) && file.endsWith('.jpg'));
-        const small = find('420');
-        const medium = find('768');
-        const large = find('full');
-        if (!medium) return html;
-        const srcset = [
-          small ? `/${small} 420w` : null,
-          `/${medium} 768w`,
-          large ? `/${large} 1376w` : null,
-        ]
-          .filter(Boolean)
-          .join(', ');
-        const sizes = '(min-width: 1536px) 1536px, (min-width: 1280px) 1216px, 100vw';
-        const tag = `<link rel="preload" as="image" imagesrcset="${srcset}" imagesizes="${sizes}" fetchpriority="high">`;
-        return html.replace('</head>', `    ${tag}\n  </head>`);
-      },
-    },
-  };
-}
-
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const serverKey = env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? env.GEMINI_API_KEY : '';
@@ -171,7 +139,6 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      preloadHeroImage(),
       foodVisionApi(),
       devDemoAccounts(),
       VitePWA({
@@ -229,6 +196,7 @@ export default defineConfig(({ mode }) => {
                   'images.unsplash.com',
                   'upload.wikimedia.org',
                   'www.themealdb.com',
+                  'cdn.dummyjson.com',
                 ].includes(url.hostname);
               },
               handler: 'CacheFirst',
@@ -244,7 +212,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
@@ -257,10 +225,11 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
-          // Lazy views each import a handful of icons; without this group the
-          // bundler emits one ~0.3 kB chunk per icon instead of one shared chunk.
-          advancedChunks: {
+          // Tách các nhóm thư viện lớn và danh mục công thức tĩnh để giảm gói tải đầu
+          // và giữ cache trình duyệt ổn định giữa các lần cập nhật mã ứng dụng.
+          codeSplitting: {
             groups: [
+              { name: 'motion', test: /node_modules[\\/](motion|framer-motion)/ },
               { name: 'lucide', test: /node_modules[\\/]lucide-react/ },
               { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)/ },
             ],

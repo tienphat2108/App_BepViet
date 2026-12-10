@@ -1,6 +1,7 @@
 import type { CookingStep, Ingredient, Recipe, RecipeCategory } from '../types';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { buildRecipeFromMeal, normalizeDishName } from './dishSync';
+import { localizeRecipe, translateDishTitleToVi } from '../utils/recipeLocalization';
 
 /**
  * Luồng theo dõi món ăn mới ra mắt trên thế giới (live polling, CORS-safe).
@@ -79,11 +80,11 @@ const LIVE_ADMIN_AUTHOR: Recipe['author'] = {
 };
 
 const FALLBACK_IMAGES: Record<RecipeCategory, string> = {
-  man: '/images/dishes/steak-bo-my.jpg',
-  canh: '/images/dishes/tom-yum-goong-thai.jpg',
-  xao: '/images/dishes/pad-thai-thai-lan.jpg',
-  chay: '/images/dishes/salad-uc-ga-sot-me.jpg',
-  sang: '/images/dishes/croissant-bo-toi-phap.jpg',
+  man: '/images/dishes/beef-bourguignon-france.jpg',
+  canh: '/images/dishes/tom-yum-goong-thailand.jpg',
+  xao: '/images/dishes/thai-pineapple-rice-thailand.jpg',
+  chay: '/images/dishes/dau-phu-sot-ca-chua.jpg',
+  sang: '/images/dishes/pho-bo-ha-noi.jpg',
   trang_mieng: '/images/dishes/che-khuc-bach.jpg',
 };
 
@@ -195,27 +196,26 @@ export function buildRecipeFromRssItem(
   const cleanDesc =
     summaryText.length > 260 ? `${summaryText.slice(0, 257).trim()}...` : summaryText;
 
+  const titleVi = translateDishTitleToVi(rawTitle);
   const steps: CookingStep[] = [
     {
       stepNumber: 1,
-      instruction: `Sơ chế sạch các nguyên liệu cho món ${rawTitle} và chuẩn bị đầy đủ gia vị cần thiết.`,
+      instruction: `Sơ chế sạch các nguyên liệu cho món ${titleVi} và chuẩn bị đầy đủ gia vị cần thiết.`,
       instructionEn: `Prepare and measure all fresh ingredients for ${rawTitle}.`,
       timerSeconds: 300,
     },
     {
       stepNumber: 2,
-      instruction:
-        cleanDesc ||
-        `Chế biến món ${rawTitle} theo hướng dẫn chuẩn từ nguồn quốc tế ${sourceName}, nêm nếm hài hòa theo khẩu vị gia đình.`,
+      instruction: `Chế biến món ${titleVi} trên lửa vừa, đảo đều tay cho nguyên liệu chín thơm và nêm nếm hài hòa theo khẩu vị gia đình.`,
       instructionEn:
         cleanDesc ||
-        `Cook ${rawTitle} following the original recipe from ${sourceName} and season to taste.`,
+        `Cook ${rawTitle} over medium heat until tender and aromatic, then season to taste.`,
       timerSeconds: 900,
     },
     {
       stepNumber: 3,
-      instruction: `Trình bày thành phẩm nóng hổi. Bạn có thể mở liên kết nguồn gốc (${sourceName}) để xem thêm ghi chú chi tiết của tác giả.`,
-      instructionEn: `Plate warm and serve. Open the original ${sourceName} source link for full author notes.`,
+      instruction: `Trình bày món ${titleVi} ra đĩa, trang trí thêm rau thơm và thưởng thức khi còn nóng.`,
+      instructionEn: `Plate ${rawTitle} warm, garnish with fresh herbs and serve.`,
       timerSeconds: 180,
     },
   ];
@@ -229,15 +229,12 @@ export function buildRecipeFromRssItem(
     trang_mieng: 320,
   };
 
-  return {
+  return localizeRecipe({
     id: `world-rss-${seed}-${slug || 'dish'}`,
-    title: rawTitle,
+    title: titleVi,
     titleEn: rawTitle,
-    description:
-      cleanDesc ||
-      `${rawTitle} - món ăn mới vừa ra mắt trên thế giới từ ${sourceName}, tự động cập nhật lên Bếp Việt.`,
-    descriptionEn:
-      cleanDesc || `${rawTitle} - newly published world recipe from ${sourceName}.`,
+    description: '',
+    descriptionEn: cleanDesc,
     category,
     mealTime: category === 'sang' ? 'sang' : category === 'trang_mieng' ? 'all' : 'toi',
     prepTimeMinutes: 15,
@@ -263,14 +260,14 @@ export function buildRecipeFromRssItem(
     comments: [],
     isCustom: false,
     isApproved: true,
-    tags: Array.from(new Set(['Món mới thế giới', sourceName.split(' (')[0], ...(item.categories || []).slice(0, 2)])),
+    tags: Array.from(new Set(['Món mới thế giới', ...(item.categories || []).slice(0, 2)])),
     source: {
       provider: 'world-rss',
       id: `${seed}`,
       url: link,
       addedAt,
     },
-  };
+  });
 }
 
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 8000): Promise<T | null> {
