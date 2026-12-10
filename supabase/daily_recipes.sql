@@ -34,6 +34,18 @@ create table if not exists public.world_dishes (
   )
 );
 
+-- Chỉ mục kết hợp giúp phân trang keyset và đồng bộ tăng dần không quét toàn bảng khi kho món tăng lớn.
+create index if not exists world_dishes_approved_feed_idx
+  on public.world_dishes (imported_at desc, source_id desc)
+  where status = 'approved';
+
+create index if not exists world_dishes_approved_reviewed_idx
+  on public.world_dishes (reviewed_at desc)
+  where status = 'approved';
+
+create index if not exists world_dishes_status_imported_idx
+  on public.world_dishes (status, imported_at desc, source_id);
+
 create table if not exists public.world_dish_runs (
   run_date date primary key,
   started_at timestamptz not null default clock_timestamp(),

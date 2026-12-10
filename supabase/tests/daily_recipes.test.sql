@@ -138,9 +138,9 @@ end;
 $$;
 
 insert into auth.users(id, raw_app_meta_data, raw_user_meta_data) values
-  ('00000000-0000-4000-8000-000000000011', '{"role":"admin"}', '{"consent_version":"backend-test"}'),
-  ('00000000-0000-4000-8000-000000000012', '{"role":"user"}', '{"consent_version":"backend-test","role":"super_admin"}'),
-  ('00000000-0000-4000-8000-000000000013', '{"role":"super_admin"}', '{"consent_version":"backend-test"}');
+  ('00000000-0000-4000-8000-000000000011', '{"role":"admin"}', '{"consent_version":"backend-test","age_confirmed_16_plus":true}'),
+  ('00000000-0000-4000-8000-000000000012', '{"role":"user"}', '{"consent_version":"backend-test","age_confirmed_16_plus":true,"role":"super_admin"}'),
+  ('00000000-0000-4000-8000-000000000013', '{"role":"super_admin"}', '{"consent_version":"backend-test","age_confirmed_16_plus":true}');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000012', true);
 set local role authenticated;

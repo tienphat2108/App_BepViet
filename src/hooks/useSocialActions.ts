@@ -168,6 +168,7 @@ interface UseSocialActionsParams {
   user: User;
   setUser: Dispatch<SetStateAction<User>>;
   allRecipes: Recipe[];
+  catalogReady?: boolean;
   setPostComments: Dispatch<SetStateAction<Record<string, RecipeComment[]>>>;
   setPostReports: Dispatch<SetStateAction<PostReport[]>>;
   selectedRecipeForDetail: Recipe | null;
@@ -193,6 +194,7 @@ export function useSocialActions({
   user,
   setUser,
   allRecipes,
+  catalogReady = true,
   setPostComments,
   setPostReports,
   selectedRecipeForDetail,
@@ -203,10 +205,12 @@ export function useSocialActions({
   notify,
 }: UseSocialActionsParams) {
   // Khi bất kỳ bài viết nào bị xóa khỏi danh sách (bài ẩn, bài chia sẻ, thích, yêu thích...), tự động dọn sạch ngay lập tức.
+  // Chờ kho món mở rộng nạp xong rồi mới dọn để tránh xóa nhầm món yêu thích/chia sẻ đang tải nền.
   useEffect(() => {
+    if (!catalogReady) return;
     const aliveIds = new Set(allRecipes.map((r) => r.id));
     setUser((prev) => pruneMissingRecipeReferences(prev, aliveIds));
-  }, [allRecipes, setUser]);
+  }, [allRecipes, catalogReady, setUser]);
 
   const handleSelectReaction = useCallback(
     (recipeId: string, reaction: ReactionType | null) => {

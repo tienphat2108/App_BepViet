@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  fetchPublishedWorldRecipesPage,
+  fetchPublishedWorldRecipesSince,
   fetchWorldDishQueue,
+  mergePublishedRecipesById,
   mergeWorldCatalog,
   publishedWorldDish,
   recipeSourceUrl,
   reviewWorldDish,
+  sanitizeCatalogSearchTerm,
   validWorldDishReview,
   type WorldDishRow,
   type WorldDishStatus,
@@ -88,4 +92,44 @@ test('runtime query guards reject non-whitelisted statuses and malformed source 
     reviewWorldDish('52772', 'pending' as unknown as 'approved' | 'rejected'),
     /INVALID_STATUS/,
   );
+});
+
+test('keyset pagination and incremental sync reject malformed cursors, page sizes, and timestamps', async () => {
+  await assert.rejects(
+    fetchPublishedWorldRecipesPage({ pageSize: 0 }),
+    /INVALID_PAGE_SIZE/,
+  );
+  await assert.rejects(
+    fetchPublishedWorldRecipesPage({ pageSize: 500 }),
+    /INVALID_PAGE_SIZE/,
+  );
+  await assert.rejects(
+    fetchPublishedWorldRecipesPage({
+      cursor: { importedAt: 'not-a-date', sourceId: '52772' },
+    }),
+    /INVALID_PAGINATION_CURSOR/,
+  );
+  await assert.rejects(
+    fetchPublishedWorldRecipesPage({
+      cursor: { importedAt: '2026-11-10T23:00:00Z', sourceId: '52772,or(status.eq.pending)' },
+    }),
+    /INVALID_PAGINATION_CURSOR/,
+  );
+  await assert.rejects(
+    fetchPublishedWorldRecipesSince('2026-11-10'),
+    /INVALID_SINCE_TIMESTAMP/,
+  );
+});
+
+test('catalog search sanitizer strips PostgREST filter operators and merges paginated pages cleanly', () => {
+  assert.equal(sanitizeCatalogSearchTerm('  Phở%_*,() Bò  '), 'phở bò');
+  assert.equal(sanitizeCatalogSearchTerm(''), '');
+
+  const older = publishedWorldDish({ ...row, source_id: '52771', meal: { ...row.meal, idMeal: '52771', strMeal: 'Older' }, imported_at: '2026-11-01T10:00:00Z' })!;
+  const newer = publishedWorldDish({ ...row, source_id: '52772', meal: { ...row.meal, idMeal: '52772', strMeal: 'Newer' }, imported_at: '2026-11-10T10:00:00Z' })!;
+  const updatedNewer = { ...newer, calories: 450 };
+
+  const merged = mergePublishedRecipesById([older, newer], [updatedNewer]);
+  assert.deepEqual(merged.map((r) => r.id), [newer.id, older.id]);
+  assert.equal(merged[0].calories, 450);
 });

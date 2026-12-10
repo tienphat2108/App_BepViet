@@ -37,10 +37,53 @@ export interface WorldDishRun {
   error_code: string | null;
 }
 
+export interface PublishedWorldCursor {
+  importedAt: string;
+  sourceId: string;
+}
+
+export interface PublishedWorldPage {
+  recipes: Recipe[];
+  nextCursor: PublishedWorldCursor | null;
+  hasMore: boolean;
+  latestReviewedAt: string | null;
+}
+
+export const PUBLISHED_PAGE_SIZE = 40;
+const MAX_PUBLISHED_PAGE_SIZE = 100;
 const DISH_COLUMNS = 'source_id,title_key,meal,status,review,imported_at,reviewed_at';
 const ALLOWED_STATUSES = new Set<WorldDishStatus>(['pending', 'approved', 'rejected']);
 const REVIEW_DECISIONS = new Set<'approved' | 'rejected'>(['approved', 'rejected']);
 const SOURCE_ID_PATTERN = /^\d+$/;
+const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const FULL_CATALOG_CACHE_TTL_MS = 30_000;
+
+let cachedFullCatalog: { expiresAt: number; recipes: Recipe[] } | null = null;
+
+export function sanitizeCatalogSearchTerm(raw: string | undefined): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[%_*,()"'\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+export function isValidIsoTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && ISO_TIMESTAMP_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+export function mergePublishedRecipesById(existing: Recipe[], incoming: Recipe[]): Recipe[] {
+  if (incoming.length === 0) return existing;
+  const byId = new Map<string, Recipe>();
+  for (const recipe of existing) byId.set(recipe.id, recipe);
+  for (const recipe of incoming) byId.set(recipe.id, recipe);
+  return Array.from(byId.values()).sort((a, b) =>
+    (b.source?.addedAt ?? '').localeCompare(a.source?.addedAt ?? ''),
+  );
+}
 
 async function client() {
   const { getCloudClient } = await import('./cloudSync');
@@ -103,28 +146,130 @@ export function mergeWorldCatalog(builtIn: Recipe[], world: Recipe[], custom: Re
   return [...builtIn, ...uniqueWorld, ...custom];
 }
 
-export async function fetchPublishedWorldRecipes(): Promise<Recipe[]> {
-  const supabase = await client();
-  const recipes: Recipe[] = [];
-  let after = '';
-  while (true) {
-    let query = supabase.from('world_dishes').select(DISH_COLUMNS).eq('status', 'approved').order('source_id').limit(200);
-    if (after) query = query.gt('source_id', after);
-    const { data, error } = await query;
-    if (error) throw error;
-    const rows = (data ?? []) as WorldDishRow[];
-    for (const row of rows) {
-      const recipe = publishedWorldDish(row);
-      if (recipe) recipes.push(recipe);
-    }
-    if (rows.length < 200) break;
-    const nextCursor = rows[rows.length - 1]?.source_id;
-    if (typeof nextCursor !== 'string' || !SOURCE_ID_PATTERN.test(nextCursor) || (after && nextCursor <= after)) {
+/**
+ * Tải từng trang món đã duyệt bằng keyset cursor (imported_at DESC, source_id DESC)
+ * để thời gian phản hồi giữ ổn định O(log N) kể cả khi bảng world_dishes đạt hàng nghìn món.
+ */
+export async function fetchPublishedWorldRecipesPage(options: {
+  pageSize?: number;
+  cursor?: PublishedWorldCursor | null;
+  search?: string;
+} = {}): Promise<PublishedWorldPage> {
+  const rawSize = options.pageSize ?? PUBLISHED_PAGE_SIZE;
+  if (!Number.isInteger(rawSize) || rawSize < 1 || rawSize > MAX_PUBLISHED_PAGE_SIZE) {
+    throw new Error('INVALID_PAGE_SIZE');
+  }
+  const cursor = options.cursor ?? null;
+  if (cursor !== null) {
+    if (!isValidIsoTimestamp(cursor.importedAt) || !SOURCE_ID_PATTERN.test(cursor.sourceId)) {
       throw new Error('INVALID_PAGINATION_CURSOR');
     }
-    after = nextCursor;
   }
-  return recipes.sort((a, b) => (b.source?.addedAt ?? '').localeCompare(a.source?.addedAt ?? ''));
+
+  const supabase = await client();
+  let query = supabase
+    .from('world_dishes')
+    .select(DISH_COLUMNS)
+    .eq('status', 'approved')
+    .order('imported_at', { ascending: false })
+    .order('source_id', { ascending: false })
+    .limit(rawSize + 1);
+
+  if (cursor) {
+    query = query.or(
+      `imported_at.lt.${cursor.importedAt},and(imported_at.eq.${cursor.importedAt},source_id.lt.${cursor.sourceId})`,
+    );
+  }
+
+  const safeSearch = sanitizeCatalogSearchTerm(options.search);
+  if (safeSearch) {
+    query = query.ilike('title_key', `%${safeSearch}%`);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  const rows = (data ?? []) as WorldDishRow[];
+  const hasMore = rows.length > rawSize;
+  const pageRows = hasMore ? rows.slice(0, rawSize) : rows;
+  const recipes: Recipe[] = [];
+  let latestReviewedAt: string | null = null;
+
+  for (const row of pageRows) {
+    if (row.reviewed_at && (!latestReviewedAt || row.reviewed_at > latestReviewedAt)) {
+      latestReviewedAt = row.reviewed_at;
+    }
+    const recipe = publishedWorldDish(row);
+    if (recipe) recipes.push(recipe);
+  }
+
+  const lastRow = pageRows[pageRows.length - 1];
+  const nextCursor: PublishedWorldCursor | null =
+    hasMore && lastRow && isValidIsoTimestamp(lastRow.imported_at) && SOURCE_ID_PATTERN.test(lastRow.source_id)
+      ? { importedAt: lastRow.imported_at, sourceId: lastRow.source_id }
+      : null;
+
+  return { recipes, nextCursor, hasMore: Boolean(nextCursor), latestReviewedAt };
+}
+
+/**
+ * Đồng bộ tăng dần: chỉ tải các món mới được duyệt sau mốc `sinceIso`,
+ * tránh tải lại toàn bộ kho món mỗi lần chuyển tab hoặc làm mới định kỳ.
+ */
+export async function fetchPublishedWorldRecipesSince(
+  sinceIso: string,
+  limit = MAX_PUBLISHED_PAGE_SIZE,
+): Promise<{ recipes: Recipe[]; latestReviewedAt: string | null }> {
+  if (!isValidIsoTimestamp(sinceIso)) {
+    throw new Error('INVALID_SINCE_TIMESTAMP');
+  }
+  const safeLimit = Math.min(MAX_PUBLISHED_PAGE_SIZE, Math.max(1, Math.trunc(limit)));
+  const supabase = await client();
+  const { data, error } = await supabase
+    .from('world_dishes')
+    .select(DISH_COLUMNS)
+    .eq('status', 'approved')
+    .gt('reviewed_at', sinceIso)
+    .order('reviewed_at', { ascending: false })
+    .limit(safeLimit);
+  if (error) throw error;
+
+  const rows = (data ?? []) as WorldDishRow[];
+  const recipes: Recipe[] = [];
+  let latestReviewedAt: string | null = null;
+  for (const row of rows) {
+    if (row.reviewed_at && (!latestReviewedAt || row.reviewed_at > latestReviewedAt)) {
+      latestReviewedAt = row.reviewed_at;
+    }
+    const recipe = publishedWorldDish(row);
+    if (recipe) recipes.push(recipe);
+  }
+  return { recipes, latestReviewedAt };
+}
+
+export async function fetchPublishedWorldRecipes(options: {
+  pageSize?: number;
+  maxPages?: number;
+  bypassCache?: boolean;
+} = {}): Promise<Recipe[]> {
+  if (!options.bypassCache && cachedFullCatalog && Date.now() < cachedFullCatalog.expiresAt) {
+    return cachedFullCatalog.recipes;
+  }
+  const pageSize = Math.min(MAX_PUBLISHED_PAGE_SIZE, Math.max(1, Math.trunc(options.pageSize ?? MAX_PUBLISHED_PAGE_SIZE)));
+  const maxPages = Math.min(20, Math.max(1, Math.trunc(options.maxPages ?? 10)));
+  const collected: Recipe[] = [];
+  let cursor: PublishedWorldCursor | null = null;
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const res = await fetchPublishedWorldRecipesPage({ pageSize, cursor });
+    collected.push(...res.recipes);
+    if (!res.hasMore || !res.nextCursor) break;
+    cursor = res.nextCursor;
+  }
+
+  const merged = mergePublishedRecipesById([], collected);
+  cachedFullCatalog = { expiresAt: Date.now() + FULL_CATALOG_CACHE_TTL_MS, recipes: merged };
+  return merged;
 }
 
 export async function fetchWorldDishQueue(status: WorldDishStatus, offset = 0): Promise<{ rows: WorldDishRow[]; hasMore: boolean }> {
