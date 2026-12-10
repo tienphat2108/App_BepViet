@@ -1,32 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Beef,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
   CloudOff,
   Cookie,
-  Database,
-  Droplets,
-  Flame,
-  Leaf,
   Loader2,
   Minus,
   Moon,
   Plus,
   RefreshCw,
-  Repeat,
   ScanBarcode,
   Search,
   Sun,
-  Sunset,
   Trash2,
   UtensilsCrossed,
-  Wheat,
   X,
-  History,
 } from 'lucide-react';
 import type {
   DailyMealPlan,
@@ -532,7 +522,6 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 flex items-center gap-2 min-h-11">
-              <CalendarDays className="w-4 h-4 text-rose-300" />
               <span className="text-sm font-bold">{formatDayLabel(day, isEn)}</span>
               <span className="text-[11px] text-stone-400 tabular-nums">{day}</span>
             </div>
@@ -576,8 +565,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
               {isEn ? 'burn' : 'tiêu hao'} <strong className="text-stone-100 tabular-nums">{tdee}</strong> kcal
             </p>
           </div>
-          <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/5 border border-white/10">
-            <Flame className={`w-5 h-5 ${goal === 'lose' ? 'text-emerald-300' : goal === 'gain' ? 'text-amber-300' : 'text-rose-300'}`} />
+          <div className="px-3.5 py-2 rounded-2xl bg-white/5 border border-white/10">
             <div className="leading-tight">
               <span className="block text-[11px] text-stone-400">{isEn ? 'Goal' : 'Mục tiêu'}</span>
               <span className="block text-xs font-bold">
@@ -607,16 +595,14 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
             ))}
           </div>
           {warnReached && (
-            <p className="mt-3 text-[11px] text-amber-300 flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 shrink-0" />
+            <p className="mt-3 text-[11px] text-amber-300">
               {isEn
                 ? `You have reached ${rawPercent.toFixed(0)}% of the target (warning set at ${calorieWarnPercent}%). Only ${remaining} kcal left today.`
                 : `Đã chạm ${rawPercent.toFixed(0)}% mục tiêu (ngưỡng báo ${calorieWarnPercent}%). Hôm nay chỉ còn ${remaining} kcal.`}
             </p>
           )}
           {isOver && (
-            <p className="mt-3 text-[11px] text-rose-300 flex items-center gap-1.5">
-              <CloudOff className="w-3.5 h-3.5 shrink-0" />
+            <p className="mt-3 text-[11px] text-rose-300">
               {isEn
                 ? `Over by ${Math.abs(remaining)} kcal. Walk it off (~${Math.round(Math.abs(remaining) / 4)} minutes of brisk walking) or adjust tomorrow.`
                 : `Vượt ${Math.abs(remaining)} kcal. Đi bộ nhanh khoảng ${Math.round(Math.abs(remaining) / 4)} phút để bù lại, hoặc điều chỉnh ngày mai.`}
@@ -922,22 +908,18 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
             {(yesterdayEntries.length > 0 || frequentFoods.length > 0) && (
               <div className="rounded-xl border border-stone-200/80 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/40 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    <span>{isEn ? '1-Tap Quick Log' : 'Ghi nhanh 1 chạm'}</span>
+                  <span className="text-[11px] font-bold text-stone-600 dark:text-stone-300">
+                    {isEn ? '1-Tap Quick Log' : 'Ghi nhanh 1 chạm'}
                   </span>
                   {yesterdayEntries.length > 0 && (
                     <button
                       type="button"
                       onClick={handleRepeatYesterday}
-                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[11px] font-bold transition-colors"
                     >
-                      <Repeat className="w-3 h-3" />
-                      <span>
-                        {isEn
-                          ? `Repeat ${formatDayLabel(prevDayKey, true)} (${yesterdayEntries.length} · ${yesterdayCalories} kcal)`
-                          : `Lặp lại ${formatDayLabel(prevDayKey, false)} (${yesterdayEntries.length} món · ${yesterdayCalories} kcal)`}
-                      </span>
+                      {isEn
+                        ? `Repeat ${formatDayLabel(prevDayKey, true)} (${yesterdayEntries.length} · ${yesterdayCalories} kcal)`
+                        : `Lặp lại ${formatDayLabel(prevDayKey, false)} (${yesterdayEntries.length} món · ${yesterdayCalories} kcal)`}
                     </button>
                   )}
                 </div>
@@ -1090,8 +1072,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
               </ul>
             ) : (
               <div className="py-10 text-center">
-                <UtensilsCrossed className="w-6 h-6 mx-auto text-stone-300 dark:text-stone-600" />
-                <p className="mt-2 text-xs font-semibold text-stone-500 dark:text-stone-400">
+                <p className="text-xs font-semibold text-stone-500 dark:text-stone-400">
                   {isEn ? 'No match. Try another keyword or switch the source filter.' : 'Không tìm thấy món khớp. Thử từ khóa khác hoặc đổi bộ lọc nguồn.'}
                 </p>
                 {source !== 'all' && (
@@ -1133,8 +1114,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
       {/* Day log grouped by meal */}
       <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h4 className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100 flex items-center gap-2">
-            <UtensilsCrossed className="w-4 h-4 text-amber-500" />
+          <h4 className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100">
             {isEn ? `Food log · ${formatDayLabel(day, true)}` : `Nhật ký ăn uống · ${formatDayLabel(day, false)}`}
           </h4>
           <span className="text-[11px] font-bold text-stone-400 tabular-nums">
@@ -1144,8 +1124,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
 
         {entries.length === 0 ? (
           <div className="py-8 text-center rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-dashed border-stone-200 dark:border-stone-700">
-            <UtensilsCrossed className="w-6 h-6 mx-auto text-stone-300 dark:text-stone-600" />
-            <p className="mt-2 text-xs font-semibold text-stone-500 dark:text-stone-400">
+            <p className="text-xs font-semibold text-stone-500 dark:text-stone-400">
               {isEn ? 'Nothing logged for this day yet.' : 'Chưa ghi món nào cho ngày này.'}
             </p>
             <p className="mt-1 text-[11px] text-stone-400">

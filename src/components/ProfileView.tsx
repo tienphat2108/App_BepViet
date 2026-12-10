@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, BadgeCheck, CalendarClock, ChefHat, Flame, Globe, Heart, Lock, MapPin, MessageCircle, Phone, Settings2, Share2, ShieldCheck, Store, TrendingUp, UtensilsCrossed, Check, X, Users, UserCheck, UserMinus, UserRound, Clock } from 'lucide-react';
+import { Award, BadgeCheck, CalendarClock, ChefHat, Flame, Globe, Heart, Lock, MapPin, MessageCircle, Phone, Settings2, Share2, ShieldCheck, Store, TrendingUp, Check, X, Users, UserCheck, UserMinus, UserRound, Clock } from 'lucide-react';
 import { FriendRequest, FriendState, Language, ReactionType, Recipe, SharedPost, User, VerificationRecord } from '../types';
 import { EditableAvatar } from './UserAvatar';
 import { CommunityPostCard } from './CommunityPostCard';
@@ -242,9 +242,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               'radial-gradient(rgba(255,255,255,0.16) 1px, transparent 1px), linear-gradient(to right, #d97706, #ea580c, #e11d48)',
             backgroundSize: '18px 18px, cover',
           }}
-        >
-          <UtensilsCrossed className="absolute right-6 bottom-4 w-16 h-16 text-white/20" />
-        </div>
+        />
 
         <div className="relative z-10 -mt-12 mx-3 sm:mx-6 bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-lg p-5 sm:p-6">
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">

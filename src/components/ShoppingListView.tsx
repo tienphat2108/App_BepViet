@@ -3,8 +3,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   Trash2,
-  ShoppingBag,
-  Refrigerator,
   ArrowRight,
 } from 'lucide-react';
 import { ShoppingItem, AisleType, Language, PantryItem, Recipe, RecipePantryMatch } from '../types';
@@ -353,26 +351,21 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
       {/* Header Banner */}
       <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-              {subTab === 'pantry' ? <Refrigerator className="w-5 h-5" /> : <ShoppingBag className="w-5 h-5" />}
-            </div>
-            <div>
-              <h2 className="text-xl sm:text-2xl font-heading font-semibold text-stone-900 dark:text-stone-100">
-                {subTab === 'pantry'
-                  ? isEn
-                    ? 'My Virtual Fridge'
-                    : 'Tủ Lạnh Của Tôi'
-                  : t.shoppingTitle}
-              </h2>
-              <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
-                {subTab === 'pantry'
-                  ? isEn
-                    ? 'Track ingredients on hand, expiry dates, and cook smarter with zero waste'
-                    : 'Quản lý nguyên liệu sẵn có, theo dõi hạn sử dụng và gợi ý món nấu ngay'
-                  : t.shoppingSubtitle}
-              </p>
-            </div>
+          <div>
+            <h2 className="text-xl sm:text-2xl font-heading font-semibold text-stone-900 dark:text-stone-100">
+              {subTab === 'pantry'
+                ? isEn
+                  ? 'My Virtual Fridge'
+                  : 'Tủ Lạnh Của Tôi'
+                : t.shoppingTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+              {subTab === 'pantry'
+                ? isEn
+                  ? 'Track ingredients on hand, expiry dates, and cook smarter with zero waste'
+                  : 'Quản lý nguyên liệu sẵn có, theo dõi hạn sử dụng và gợi ý món nấu ngay'
+                : t.shoppingSubtitle}
+            </p>
           </div>
 
           {/* Segmented Switcher: Shopping / Pantry */}
@@ -392,7 +385,6 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
-              <ShoppingBag className="w-3.5 h-3.5" />
               <span>{isEn ? 'To Buy' : 'Cần mua'}</span>
               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-200/80 dark:bg-stone-700 tabular-nums">
                 {items.length}
@@ -409,7 +401,6 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
-              <Refrigerator className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{isEn ? 'My Fridge' : 'Tủ lạnh'}</span>
               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-200/80 dark:bg-stone-700 tabular-nums">
                 {pantryItems.length}
@@ -658,8 +649,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
       {/* Shopping Items List: Toggle By Aisle vs By Recipe */}
       {items.length === 0 ? (
-        <div className="bg-white dark:bg-stone-900 rounded-2xl border border-dashed border-stone-300 dark:border-stone-800 p-12 text-center">
-          <ShoppingBag className="w-12 h-12 text-stone-300 dark:text-stone-700 mx-auto mb-3" />
+        <div className="bg-white dark:bg-stone-900 rounded-2xl border border-dashed border-stone-300 dark:border-stone-800 p-10 text-center">
           <h3 className="text-base font-bold text-stone-700 dark:text-stone-300">
             {t.emptyShopping}
           </h3>

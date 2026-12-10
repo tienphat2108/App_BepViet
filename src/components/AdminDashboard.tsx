@@ -1,36 +1,19 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  ShieldCheck, 
   BadgeCheck,
   CheckCircle2, 
   XCircle, 
-  Clock, 
-  Flame, 
-  Award, 
   Users, 
-  BookOpen, 
-  TrendingUp, 
   Trash2, 
-  Edit3, 
-  Plus, 
   Search, 
   Globe, 
   RefreshCw, 
-  LogOut, 
-  Eye, 
-  Star, 
   Store,
   Check, 
   ChevronRight,
   Filter,
-  CheckSquare,
-  Crown,
-  UserCheck,
-  UserX,
-  UserPlus,
-  ShieldAlert,
-  KeyRound
+  ShieldAlert
 } from 'lucide-react';
 import { 
   Recipe, 

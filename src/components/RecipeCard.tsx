@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Heart, ChefHat, Download, Check, Refrigerator, Clock } from 'lucide-react';
+import { Heart, ChefHat, Download, Check } from 'lucide-react';
 import { Recipe, Language, RecipePantryMatch } from '../types';
 import { localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { defaultAvatarDataUrl } from '../utils/avatar';
@@ -195,29 +195,27 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
 
           {hasPantryItems && pantryMatch && pantryMatch.totalCount > 0 && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
-                  pantryMatch.matchPercent >= 80
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-                    : pantryMatch.pantryMatchedCount > 0
-                      ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
-                      : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'
-                }`}
-              >
-                <Refrigerator className="w-3 h-3" />
-                {isEn
-                  ? `${pantryMatch.matchedCount}/${pantryMatch.totalCount} ready`
-                  : `Đủ ${pantryMatch.matchedCount}/${pantryMatch.totalCount}`}
-              </span>
-              {pantryMatch.usesExpiringItems && (
                 <span
-                  title={pantryMatch.expiringItemNames.join(', ')}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300"
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
+                    pantryMatch.matchPercent >= 80
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      : pantryMatch.pantryMatchedCount > 0
+                        ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                        : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'
+                  }`}
                 >
-                  <Clock className="w-3 h-3" />
-                  {isEn ? 'Uses expiring' : 'Dùng đồ sắp hết hạn'}
+                  {isEn
+                    ? `${pantryMatch.matchedCount}/${pantryMatch.totalCount} ready`
+                    : `Đủ ${pantryMatch.matchedCount}/${pantryMatch.totalCount}`}
                 </span>
-              )}
+                {pantryMatch.usesExpiringItems && (
+                  <span
+                    title={pantryMatch.expiringItemNames.join(', ')}
+                    className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300"
+                  >
+                    {isEn ? 'Uses expiring' : 'Dùng đồ sắp hết hạn'}
+                  </span>
+                )}
             </div>
           )}
         </div>

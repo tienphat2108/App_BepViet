@@ -18,8 +18,6 @@ import {
   Plus,
   MoreHorizontal,
   X,
-  LogIn,
-  UserPlus
 } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { User, Language, ThemeMode } from '../types';
@@ -219,17 +217,15 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={onOpenLogin}
-                  className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white/80 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-200 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="h-9 sm:h-10 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-semibold text-stone-800 dark:text-stone-200 transition-colors whitespace-nowrap"
                 >
-                  <LogIn className="w-4 h-4 hidden sm:block" />
-                  <span>{isEn ? 'Sign in' : 'Đăng nhập'}</span>
+                  {isEn ? 'Sign in' : 'Đăng nhập'}
                 </button>
                 <button
                   onClick={onOpenRegister}
-                  className="hidden sm:inline-flex h-10 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-colors items-center gap-1.5 whitespace-nowrap"
+                  className="hidden sm:inline-flex h-10 px-3.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold shadow-xs transition-colors items-center whitespace-nowrap"
                 >
-                  <UserPlus className="w-4 h-4" />
-                  <span>{isEn ? 'Register' : 'Đăng ký'}</span>
+                  {isEn ? 'Register' : 'Đăng ký'}
                 </button>
               </div>
             )}

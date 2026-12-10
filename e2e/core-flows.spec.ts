@@ -73,6 +73,19 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(carryBtn).toBeVisible();
     await carryBtn.click();
     await expect(page.getByRole('button', { name: /Đã chừa cho trưa/i }).first()).toBeVisible();
+
+    // Chuyển sang Thực đơn cả tuần (7 ngày) và kiểm tra Ngân sách + Bảng đi chợ gom trùng theo quầy
+    await page.getByRole('tab', { name: /Cả tuần \(7 ngày\)/i }).click();
+    await expect(page.getByText(/Định mức tuần:/i)).toBeVisible();
+    await expect(page.getByText(/Nguyên liệu gộp trùng cả tuần/i)).toBeVisible();
+    await expect(page.getByText(/Danh Sách Đi Chợ Cả Tuần Theo Quầy/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Sao chép danh sách/i })).toBeVisible();
+
+    // Kiểm tra nút thu gọn và mở lại bảng đi chợ theo quầy
+    await page.getByRole('button', { name: /Ẩn bảng đi chợ/i }).click();
+    await expect(page.getByText(/Danh Sách Đi Chợ Cả Tuần Theo Quầy/i)).toBeHidden();
+    await page.getByRole('button', { name: /Xem bảng đi chợ/i }).click();
+    await expect(page.getByText(/Danh Sách Đi Chợ Cả Tuần Theo Quầy/i)).toBeVisible();
   });
 
   test('4. Shopping list adds item, switches By Aisle vs By Dish, and opens Virtual Fridge', async ({ page }) => {

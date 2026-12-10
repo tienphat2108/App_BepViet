@@ -2,32 +2,20 @@ import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { 
   X, 
-  Clock, 
-  Flame, 
   Heart, 
   Share2, 
   ShoppingCart, 
-  ChefHat, 
   Play, 
   Pause, 
   Star, 
-  MessageSquare, 
   Check, 
-  Send,
-  Video,
-  Camera,
   Download,
   Loader2,
   AlertTriangle,
-  Refrigerator,
   ArrowLeftRight,
   FolderPlus,
   FolderHeart,
-  ImagePlus,
-  StickyNote,
-  CopyPlus,
-  CalendarPlus,
-  CheckCircle2
+  ImagePlus
 } from 'lucide-react';
 import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User, UserHealthProfile } from '../types';
 import { getTranslation } from '../utils/i18n';
@@ -871,15 +859,13 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             {hasPantryItems && pantryMatch && pantryMatch.totalCount > 0 && (
               <div className="mb-3 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200/80 dark:border-stone-700/80 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-stone-800 dark:text-stone-100">
-                    <Refrigerator className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="font-semibold text-stone-800 dark:text-stone-100">
                     {isEn
                       ? `Fridge match: ${pantryMatch.matchedCount}/${pantryMatch.totalCount} (${pantryMatch.matchPercent}%)`
                       : `Khớp tủ lạnh: ${pantryMatch.matchedCount}/${pantryMatch.totalCount} nguyên liệu (${pantryMatch.matchPercent}%)`}
                   </span>
                   {pantryMatch.usesExpiringItems && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
-                      <Clock className="w-3 h-3" />
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
                       {isEn
                         ? `Uses expiring: ${pantryMatch.expiringItemNames.join(', ')}`
                         : `Dùng đồ sắp hết hạn: ${pantryMatch.expiringItemNames.join(', ')}`}
@@ -893,7 +879,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     onClick={handleDeductMatchedPantry}
                     className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:border-emerald-500 text-stone-700 dark:text-stone-200 flex items-center gap-1.5 transition-colors"
                   >
-                    {deductedSuccess ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Refrigerator className="w-3.5 h-3.5 text-amber-600" />}
+                    {deductedSuccess && <Check className="w-3.5 h-3.5 text-emerald-600" />}
                     <span>
                       {deductedSuccess
                         ? isEn
@@ -1081,13 +1067,10 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           {/* Comments, Cooksnap & Reviews Section */}
           <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-amber-500" />
-                <span>
-                  {isEn
-                    ? `Cooksnaps & Reviews (${recipe.comments.length})`
-                    : `Cooksnap & Đánh Giá (${recipe.comments.length})`}
-                </span>
+              <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
+                {isEn
+                  ? `Cooksnaps & Reviews (${recipe.comments.length})`
+                  : `Cooksnap & Đánh Giá (${recipe.comments.length})`}
               </h3>
               {cooksnapComments.length > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
@@ -1303,9 +1286,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 {onSavePersonalNote && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-semibold text-stone-800 dark:text-stone-200 flex items-center gap-1.5">
-                        <StickyNote className="w-3.5 h-3.5 text-amber-600" />
-                        <span>{isEn ? 'Private kitchen note (only visible to you)' : 'Ghi chú bếp riêng tư (chỉ mình bạn thấy)'}</span>
+                      <label className="text-xs font-semibold text-stone-800 dark:text-stone-200">
+                        {isEn ? 'Private kitchen note (only visible to you)' : 'Ghi chú bếp riêng tư (chỉ mình bạn thấy)'}
                       </label>
                       {noteSaved && (
                         <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
@@ -1344,9 +1326,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         onClose();
                         onForkRecipe(recipe);
                       }}
-                      className="h-8 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-amber-400 inline-flex items-center gap-1.5 transition-colors"
+                      className="h-8 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-amber-400 inline-flex items-center transition-colors"
                     >
-                      <CopyPlus className="w-3.5 h-3.5 text-amber-600" />
                       <span>{isEn ? 'Fork & customize' : 'Nhân bản để biến tấu'}</span>
                     </button>
                   )}
@@ -1360,9 +1341,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         setAddedToPlanLabel(isEn ? 'Added to today menu' : 'Đã đưa vào Thực đơn hôm nay');
                         window.setTimeout(() => setAddedToPlanLabel(null), 2500);
                       }}
-                      className="h-8 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-emerald-400 inline-flex items-center gap-1.5 transition-colors"
+                      className="h-8 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-emerald-400 inline-flex items-center transition-colors"
                     >
-                      <CalendarPlus className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{addedToPlanLabel || (isEn ? 'Add to today menu' : 'Đưa vào Thực đơn hôm nay')}</span>
                     </button>
                   )}
@@ -1375,9 +1355,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         onQuickFinishCook(recipe, servings, true);
                         setQuickCookedDone(true);
                       }}
-                      className="h-8 px-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-xs font-semibold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                      className="h-8 px-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-xs font-semibold text-emerald-800 dark:text-emerald-200 inline-flex items-center transition-colors disabled:opacity-60"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>{quickCookedDone ? (isEn ? 'Logged meal & streak' : 'Đã ghi bữa nấu & chuỗi') : (isEn ? 'Done cooking + log 1 serving' : 'Đã nấu xong + ghi calo')}</span>
                     </button>
                   )}
@@ -1403,9 +1382,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   onClose();
                   onOpenPhotoVerification(recipe);
                 }}
-                className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 border border-stone-200 dark:border-stone-700"
+                className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center border border-stone-200 dark:border-stone-700"
               >
-                <Camera className="w-4 h-4 text-amber-500" />
                 <span>{isEn ? 'Submit Photo for Review' : 'Gửi Ảnh Duyệt Điểm'}</span>
               </button>
             )}
@@ -1415,9 +1393,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 onClose();
                 onStartCooking(recipe, servings);
               }}
-              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2"
+              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center"
             >
-              <ChefHat className="w-4 h-4" />
               <span>{t.startCooking}</span>
             </button>
           </div>

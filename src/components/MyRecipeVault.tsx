@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import { 
-  BookOpen, 
   Lock, 
   Globe, 
   Plus, 
@@ -8,16 +7,7 @@ import {
   Heart, 
   Download, 
   Trash2, 
-  ChefHat, 
-  Clock, 
-  Flame, 
-  Eye, 
   Check, 
-  SlidersHorizontal,
-  FolderHeart,
-  FolderPlus,
-  Share2,
-  WifiOff,
   X,
   Pencil
 } from 'lucide-react';
@@ -178,9 +168,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2 mb-3">
-              <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-bold uppercase tracking-wider backdrop-blur-md flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Personal Cookbook' : 'Sổ Tay Công Thức Cá Nhân'}</span>
+              <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-bold uppercase tracking-wider backdrop-blur-md">
+                {isEn ? 'Personal Cookbook' : 'Sổ Tay Công Thức Cá Nhân'}
               </span>
               <span className="text-xs text-stone-300">
                 {user.name}
@@ -225,8 +214,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           </div>
 
           <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
-            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
-              <Lock className="w-3 h-3 text-amber-400" />
+            <span className="text-[11px] text-stone-400 block font-medium">
               {isEn ? 'Private (Only Me)' : 'Riêng Tư'}
             </span>
             <span className="text-xl font-black text-white mt-0.5 block">
@@ -235,8 +223,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           </div>
 
           <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
-            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
-              <Globe className="w-3 h-3 text-emerald-400" />
+            <span className="text-[11px] text-stone-400 block font-medium">
               {isEn ? 'Public' : 'Công Khai'}
             </span>
             <span className="text-xl font-black text-emerald-400 mt-0.5 block">
@@ -245,8 +232,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           </div>
 
           <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
-            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
-              <Heart className="w-3 h-3 text-rose-400" />
+            <span className="text-[11px] text-stone-400 block font-medium">
               {isEn ? 'Favorites' : 'Yêu Thích'}
             </span>
             <span className="text-xl font-black text-rose-400 mt-0.5 block">
@@ -255,8 +241,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           </div>
 
           <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10 col-span-2 sm:col-span-1">
-            <span className="text-[11px] text-stone-400 block font-medium flex items-center gap-1">
-              <Download className="w-3 h-3 text-sky-400" />
+            <span className="text-[11px] text-stone-400 block font-medium">
               {isEn ? 'Offline Saved' : 'Ngoại Tuyến'}
             </span>
             <span className="text-xl font-black text-sky-400 mt-0.5 block">
@@ -275,14 +260,13 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               type="button"
               onClick={() => setActiveTab('all')}
               aria-pressed={effectiveTab === 'all'}
-              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] ${
                 effectiveTab === 'all'
-                  ? 'bg-amber-600 text-white shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>{isEn ? 'All' : 'Tất cả'} ({customRecipes.length})</span>
+              {isEn ? 'All' : 'Tất cả'} ({customRecipes.length})
             </button>
 
             {!isAdmin && (
@@ -291,14 +275,13 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                 onClick={() => setActiveTab('private')}
                 aria-pressed={effectiveTab === 'private'}
                 title={isEn ? 'Private recipes visible only to you' : 'Công thức riêng tư chỉ mình bạn xem'}
-                className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+                className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] ${
                   effectiveTab === 'private'
-                    ? 'bg-stone-800 text-white shadow-xs dark:bg-stone-700'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                     : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
                 }`}
               >
-                <Lock className={`w-3.5 h-3.5 ${effectiveTab === 'private' ? 'text-amber-300' : 'text-amber-500'}`} />
-                <span>{isEn ? 'Private' : 'Riêng tư'} ({privateCount})</span>
+                {isEn ? 'Private' : 'Riêng tư'} ({privateCount})
               </button>
             )}
 
@@ -307,56 +290,52 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               onClick={() => setActiveTab('public')}
               aria-pressed={effectiveTab === 'public'}
               title={isEn ? 'Public recipes shared with the community' : 'Công thức công khai chia sẻ với cộng đồng'}
-              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] ${
                 effectiveTab === 'public'
-                  ? 'bg-emerald-600 text-white shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <Globe className={`w-3.5 h-3.5 ${effectiveTab === 'public' ? 'text-white' : 'text-emerald-500'}`} />
-              <span>{isEn ? 'Public' : 'Công khai'} ({publicCount})</span>
+              {isEn ? 'Public' : 'Công khai'} ({publicCount})
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('favorites')}
               aria-pressed={effectiveTab === 'favorites'}
-              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] ${
                 effectiveTab === 'favorites'
-                  ? 'bg-rose-600 text-white shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <Heart className={`w-3.5 h-3.5 ${effectiveTab === 'favorites' ? 'text-white' : 'text-rose-400'}`} />
-              <span>{isEn ? 'Favorites' : 'Yêu thích'} ({favoriteRecipes.length})</span>
+              {isEn ? 'Favorites' : 'Yêu thích'} ({favoriteRecipes.length})
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('collections')}
               aria-pressed={effectiveTab === 'collections'}
-              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] ${
                 effectiveTab === 'collections'
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <FolderHeart className={`w-3.5 h-3.5 ${effectiveTab === 'collections' ? 'text-white' : 'text-indigo-500'}`} />
-              <span>{isEn ? 'Folders' : 'Bộ sưu tập'} ({collections.length})</span>
+              {isEn ? 'Folders' : 'Bộ sưu tập'} ({collections.length})
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('offline')}
               aria-pressed={effectiveTab === 'offline'}
-              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] ${
                 effectiveTab === 'offline'
-                  ? 'bg-sky-600 text-white shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
-              <Download className={`w-3.5 h-3.5 ${effectiveTab === 'offline' ? 'text-white' : 'text-sky-500'}`} />
-              <span>{isEn ? 'Offline' : 'Ngoại tuyến'} ({offlineRecipes.length})</span>
+              {isEn ? 'Offline' : 'Ngoại tuyến'} ({offlineRecipes.length})
             </button>
           </div>
 
@@ -407,7 +386,6 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                       onClick={() => setSelectedCollectionId(col.id)}
                       className="px-3 py-1.5 inline-flex items-center gap-1.5"
                     >
-                      <FolderHeart className="w-3.5 h-3.5" />
                       <span>{col.name}</span>
                       <span className="text-[10px] opacity-80 tabular-nums">({col.recipeIds.length})</span>
                     </button>
@@ -455,9 +433,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                   <button
                     type="submit"
                     disabled={!newCollectionName.trim()}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shrink-0"
+                    className="px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-50 text-white dark:text-stone-900 text-xs font-bold inline-flex items-center transition-colors shrink-0"
                   >
-                    <FolderPlus className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Create' : 'Tạo thư mục'}</span>
                   </button>
                 </form>
@@ -616,15 +593,10 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                     <h3 className="font-heading font-semibold text-sm sm:text-base leading-snug line-clamp-1 drop-shadow-md">
                       {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
                     </h3>
-                    <div className="flex items-center gap-3 text-[11px] text-stone-200 mt-1">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-amber-400" />
-                        {recipe.cookTimeMinutes}p
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Flame className="w-3 h-3 text-orange-400" />
-                        {recipe.calories} kcal
-                      </span>
+                    <div className="flex items-center gap-2 text-[11px] text-stone-200 mt-1 tabular-nums">
+                      <span>{recipe.cookTimeMinutes}p</span>
+                      <span>·</span>
+                      <span>{recipe.calories} kcal</span>
                       <span>·</span>
                       <span>{recipe.ingredients.length} {isEn ? 'ingr' : 'ng.liệu'}</span>
                     </div>
@@ -685,10 +657,9 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                   <div className="pt-2 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
                     <button
                       onClick={() => onSelectRecipe(recipe)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1 transition-colors"
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
                     >
-                      <Eye className="w-3.5 h-3.5 text-stone-400" />
-                      <span>{isEn ? 'Detail' : 'Chi Tiết'}</span>
+                      {isEn ? 'Detail' : 'Chi Tiết'}
                     </button>
 
                     <div className="flex items-center gap-1.5">
@@ -717,10 +688,9 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
 
                       <button
                         onClick={() => onStartCooking(recipe)}
-                        className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
                       >
-                        <ChefHat className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Cook' : 'Vào Bếp'}</span>
+                        {isEn ? 'Cook' : 'Vào Bếp'}
                       </button>
                     </div>
                   </div>
@@ -731,11 +701,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
         </div>
       ) : (
         /* Empty State */
-        <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-12 text-center max-w-xl mx-auto shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-4">
-            <BookOpen className="w-8 h-8" />
-          </div>
-
+        <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center max-w-xl mx-auto shadow-xs">
           <h3 className="text-base font-bold text-stone-800 dark:text-stone-200">
             {effectiveTab === 'private'
               ? (isEn ? 'No private recipes found' : 'Chưa có món ăn Riêng tư nào')

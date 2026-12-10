@@ -6,17 +6,8 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   UtensilsCrossed,
-  ChefHat,
-  Flame,
-  ShoppingCart,
-  Heart,
-  Compass,
-  ArrowRight,
   Award,
-  Bell,
   X,
-  CheckCircle2,
-  AlertTriangle,
   Info
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -2421,8 +2412,7 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-12 text-center">
-                <UtensilsCrossed className="w-12 h-12 text-stone-300 dark:text-stone-700 mx-auto mb-3" />
+              <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center">
                 <h3 className="text-base font-bold text-stone-700 dark:text-stone-300">
                   {t.noResults}
                 </h3>

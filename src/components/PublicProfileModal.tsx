@@ -4,7 +4,6 @@ import {
   CalendarDays,
   ChefHat,
   Clock,
-  Crown,
   Flame,
   Heart,
   MapPin,
@@ -200,7 +199,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             backgroundSize: '18px 18px, cover',
           }}
         >
-          <UtensilsCrossed className="absolute right-6 bottom-3 w-14 h-14 text-white/20" />
           <button
             onClick={onClose}
             title={isEn ? 'Close' : 'Đóng'}

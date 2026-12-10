@@ -1,12 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen,
-  ChefHat,
   Clock3,
   Flame,
   RotateCw,
   Dices,
-  UtensilsCrossed,
   Volume2,
   VolumeX,
   X,
@@ -506,8 +503,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                         <Clock3 className="h-3.5 w-3.5 text-sky-400" />
                         {spin.winner.prepTimeMinutes + spin.winner.cookTimeMinutes} {isEn ? 'min' : 'phút'}
                       </span>
-                      <span className="inline-flex items-center gap-1">
-                        <UtensilsCrossed className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>
                         {spin.winner.servings} {isEn ? 'servings' : 'phần'}
                       </span>
                     </div>
@@ -518,17 +514,15 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                   <button
                     type="button"
                     onClick={handleViewRecipe}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-stone-950 transition-colors hover:bg-amber-400"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-stone-950 transition-colors hover:bg-amber-400"
                   >
-                    <BookOpen className="h-4 w-4" />
                     {isEn ? 'View recipe' : 'Xem công thức'}
                   </button>
                   <button
                     type="button"
                     onClick={handleCook}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/20"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/20"
                   >
-                    <ChefHat className="h-4 w-4" />
                     {isEn ? 'Cook now' : 'Nấu ngay'}
                   </button>
                   <button
@@ -539,9 +533,8 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                       }
                       handleDailyMenu();
                     }}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25"
                   >
-                    <UtensilsCrossed className="h-4 w-4" />
                     {isEn ? 'Assign to today menu' : 'Gắn vào mâm cơm hôm nay'}
                   </button>
                   <button

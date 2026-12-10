@@ -1,15 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Archive,
-  Calendar,
   Check,
   ChefHat,
   Clock,
   Plus,
   Refrigerator,
   Snowflake,
-  Tag,
   Trash2,
   ShoppingCart,
 } from 'lucide-react';

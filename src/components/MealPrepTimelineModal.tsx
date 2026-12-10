@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Check, Flame, ChefHat, Timer, UtensilsCrossed, X } from 'lucide-react';
+import { Clock, Check, Timer, X } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 import type { Language, Recipe } from '../types';
 import { buildMultiDishTimeline } from '../utils/mealTimeline';
@@ -41,20 +41,15 @@ export const MealPrepTimelineModal: React.FC<MealPrepTimelineModalProps> = ({
     >
       <div className="p-5 sm:p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-              <UtensilsCrossed className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-50">
-                {isEn ? `Parallel cooking plan: ${mealLabel}` : `Nấu song song cả mâm: ${mealLabel}`}
-              </h2>
-              <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                {isEn
-                  ? `Estimated ${timeline.totalParallelMinutes} mins total (saves ~${timeline.savedMinutes} mins vs cooking one by one)`
-                  : `Ước tính ${timeline.totalParallelMinutes} phút xong cả mâm (tiết kiệm ~${timeline.savedMinutes} phút so với nấu từng món)`}
-              </p>
-            </div>
+          <div>
+            <h2 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-50">
+              {isEn ? `Parallel cooking plan: ${mealLabel}` : `Nấu song song cả mâm: ${mealLabel}`}
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums mt-0.5">
+              {isEn
+                ? `Estimated ${timeline.totalParallelMinutes} mins total (saves ~${timeline.savedMinutes} mins vs cooking one by one)`
+                : `Ước tính ${timeline.totalParallelMinutes} phút xong cả mâm (tiết kiệm ~${timeline.savedMinutes} phút so với nấu từng món)`}
+            </p>
           </div>
           <button
             type="button"
@@ -71,18 +66,16 @@ export const MealPrepTimelineModal: React.FC<MealPrepTimelineModalProps> = ({
           {timeline.dishes.map((dish) => (
             <span
               key={dish.id}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-100 dark:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200"
+              className="inline-flex items-center px-3 py-1.5 rounded-full bg-stone-100 dark:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200"
             >
-              <Flame className="w-3.5 h-3.5 text-amber-600" />
-              <span>{isEn ? dish.titleEn || dish.title : dish.title}</span>
+              {isEn ? dish.titleEn || dish.title : dish.title}
             </span>
           ))}
         </div>
 
         {/* Shared Prep Callout */}
         {timeline.sharedPrepItems.length > 0 && (
-          <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-start gap-2.5">
-            <ChefHat className="w-4 h-4 text-emerald-700 dark:text-emerald-300 mt-0.5 shrink-0" />
+          <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60">
             <div className="text-xs text-emerald-900 dark:text-emerald-200">
               <span className="font-semibold">
                 {isEn ? 'Prep once for all dishes: ' : 'Sơ chế chung 1 lần cho cả mâm: '}
