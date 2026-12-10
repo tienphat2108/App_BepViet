@@ -1,16 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { 
-  Search, 
-  SlidersHorizontal, 
-  X, 
+import { motion } from 'motion/react';
+import {
+  Search,
+  SlidersHorizontal,
+  X,
   Check,
   ChevronLeft,
   ChevronRight,
-  Refrigerator,
-  Clock,
   ArrowUpDown,
-  ShieldAlert,
-  Wallet
 } from 'lucide-react';
 import { Recipe, Language, PantryItem, RecipePantryMatch, KitchenAppliance } from '../types';
 import { getTranslation } from '../utils/i18n';
@@ -22,12 +19,18 @@ import { recipeMatchesWeatherMood, type WeatherMood } from '../utils/vnCalendar'
 import {
   ALLERGEN_OPTIONS,
   BUDGET_OPTIONS,
+  DISLIKE_OPTIONS,
   matchesBudgetTier,
+  PRACTICAL_MEAL_TAG_OPTIONS,
   recipeHasAllergen,
+  recipeHasDislike,
+  recipeMatchesPracticalTag,
   type AllergenKey,
   type BudgetTier,
+  type PracticalMealTag,
   type RecipeSortOption,
 } from '../utils/cookingHelpers';
+import { MOTION_SPRING } from './ui/MotionPrimitives';
 
 interface SmartSearchProps {
   recipes: Recipe[];
@@ -40,6 +43,7 @@ interface SmartSearchProps {
   onToggleCookFromPantry?: (next: boolean) => void;
   onOpenPantry?: () => void;
   initialAllergens?: string[];
+  initialDislikes?: string[];
   initialRegion?: string;
   weatherMood?: WeatherMood;
 }
@@ -62,6 +66,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   onToggleCookFromPantry,
   onOpenPantry,
   initialAllergens = [],
+  initialDislikes = [],
   initialRegion = 'all',
   weatherMood = 'auto',
 }) => {
@@ -87,6 +92,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const [excludedAllergens, setExcludedAllergens] = useState<AllergenKey[]>(
     () => initialAllergens.filter((a): a is AllergenKey => ['seafood', 'dairy', 'nuts', 'eggs'].includes(a))
   );
+  const [excludedDislikes, setExcludedDislikes] = useState<string[]>(() => initialDislikes);
+  const [customDislikeInput, setCustomDislikeInput] = useState('');
+  const [selectedPracticalTags, setSelectedPracticalTags] = useState<PracticalMealTag[]>([]);
   const [budgetTier, setBudgetTier] = useState<BudgetTier>('all');
 
   useEffect(() => {
@@ -95,6 +103,10 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     );
     if (valid.length > 0) setExcludedAllergens(valid);
   }, [initialAllergens.join(',')]);
+
+  useEffect(() => {
+    if (initialDislikes.length > 0) setExcludedDislikes(initialDislikes);
+  }, [initialDislikes.join(',')]);
 
   useEffect(() => {
     if (initialRegion && initialRegion !== 'all') setSelectedRegion(initialRegion);
@@ -109,6 +121,28 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const toggleAllergen = (key: AllergenKey) => {
     setExcludedAllergens((prev) =>
       prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
+
+  const toggleDislike = (key: string) => {
+    setExcludedDislikes((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
+
+  const handleAddCustomDislike = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = customDislikeInput.trim();
+    if (!clean) return;
+    if (!excludedDislikes.some((d) => normalizeIngredientName(d) === normalizeIngredientName(clean))) {
+      setExcludedDislikes((prev) => [...prev, clean]);
+    }
+    setCustomDislikeInput('');
+  };
+
+  const togglePracticalTag = (tag: PracticalMealTag) => {
+    setSelectedPracticalTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
     );
   };
 
@@ -163,6 +197,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     setCustomIngredientInput('');
     setSortBy('default');
     setExcludedAllergens([]);
+    setExcludedDislikes([]);
+    setCustomDislikeInput('');
+    setSelectedPracticalTags([]);
     setBudgetTier('all');
     onToggleCookFromPantry?.(false);
   };
@@ -270,6 +307,18 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         if (hasExcluded) return false;
       }
 
+      // Disliked ingredient exclusion filter (distinct from medical allergens)
+      if (excludedDislikes.length > 0) {
+        const hasDisliked = excludedDislikes.some((dislike) => recipeHasDislike(r, dislike));
+        if (hasDisliked) return false;
+      }
+
+      // Practical home-cooking tags (lunchbox, reheat-friendly, freezable, one-pot)
+      if (selectedPracticalTags.length > 0) {
+        const matchesAllTags = selectedPracticalTags.every((tag) => recipeMatchesPracticalTag(r, tag));
+        if (!matchesAllTags) return false;
+      }
+
       // Budget tier filter
       if (budgetTier !== 'all') {
         const cost = recipeCostMap.get(r.id) ?? 0;
@@ -314,6 +363,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     selectedAppliance,
     weatherMood,
     excludedAllergens,
+    excludedDislikes,
+    selectedPracticalTags,
     budgetTier,
     sortBy,
     recipeCostMap,
@@ -326,6 +377,34 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   React.useEffect(() => {
     onFilteredResults(filtered);
   }, [filtered, onFilteredResults]);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Phím tắt nhanh: nhấn '/' (khi không đang gõ chữ) hoặc Ctrl+K / Cmd+K để nhảy thẳng vào ô tìm món
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        Boolean(target?.isContentEditable);
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const categories: { id: string; label: string }[] = [
     { id: 'all', label: t.filterAll },
@@ -343,16 +422,33 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
       <div className="relative flex items-center">
         <Search className="absolute left-4 w-5 h-5 text-stone-400 pointer-events-none" />
         <input
+          ref={searchInputRef}
           type="text"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              if (searchTerm) {
+                setSearchTerm('');
+              } else {
+                searchInputRef.current?.blur();
+              }
+            }
+          }}
           placeholder={t.searchPlaceholder}
-          className="w-full pl-11 pr-24 py-3 bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 transition-[color,background-color,border-color,box-shadow,transform]"
+          className="w-full pl-11 pr-28 sm:pr-36 py-3 bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 transition-[color,background-color,border-color,box-shadow,transform]"
         />
+        {!searchTerm && (
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[10px] font-semibold text-stone-400 absolute right-14 pointer-events-none select-none">
+            Ctrl K
+          </kbd>
+        )}
         {searchTerm && (
           <button
+            type="button"
             onClick={() => setSearchTerm('')}
-            className="absolute right-12 text-stone-400 hover:text-stone-600 p-1"
+            aria-label={isEn ? 'Clear search' : 'Xóa từ khóa tìm kiếm'}
+            className="absolute right-12 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1"
           >
             <X className="w-4 h-4" />
           </button>
@@ -387,14 +483,14 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         ))}
       </div>
 
-      {/* Geographical Region (Cuisine Zone) Filter Bar */}
-      <div className="mt-3 pt-3 border-t border-stone-100 dark:border-stone-800/80">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
-            {isEn ? 'Region' : 'Khu vực'}
+      {/* Practical Home-Cooking & Quick Filters */}
+      <div className="mt-4 pt-3.5 border-t border-stone-200/70 dark:border-stone-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            {isEn ? 'Quick home filters' : 'Lọc nhanh cơm nhà'}
           </span>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Quick Cook-from-Pantry Toggle */}
             <button
               type="button"
@@ -405,10 +501,10 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                   onToggleCookFromPantry?.(!cookFromPantryOnly);
                 }
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                 cookFromPantryOnly && pantryItems.length > 0
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                  ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 shadow-xs'
+                  : 'bg-stone-50 dark:bg-stone-800/70 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
               }`}
               title={
                 pantryItems.length === 0
@@ -420,18 +516,15 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                     : 'Ưu tiên lọc và sắp xếp món nấu từ nguyên liệu trong Tủ lạnh'
               }
             >
-              <Refrigerator className="w-3.5 h-3.5" />
               <span>
                 {isEn ? 'Cook from Fridge' : 'Nấu từ tủ lạnh'}
                 {pantryItems.length > 0 ? ` (${pantryItems.length})` : ''}
               </span>
               {pantryAlerts.totalAlert > 0 && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white tabular-nums">
-                  <Clock className="w-2.5 h-2.5" />
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white tabular-nums">
                   {pantryAlerts.totalAlert}
                 </span>
               )}
-              {cookFromPantryOnly && pantryItems.length > 0 && <Check className="w-3 h-3" />}
             </button>
 
             {/* Quick Offline Download Filter Toggle - chỉ hiện khi đã đăng nhập */}
@@ -439,124 +532,169 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               <button
                 type="button"
                 onClick={() => setShowOnlyOffline(!showOnlyOffline)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-[color,background-color,border-color,box-shadow,transform] inline-flex items-center gap-1.5 ${
                   showOnlyOffline
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+                    ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 shadow-xs'
+                    : 'bg-stone-50 dark:bg-stone-800/70 border-stone-200 dark:border-stone-700/80 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
                 }`}
                 title="Chỉ hiển thị các món ăn đã tải về xem ngoại tuyến"
               >
                 <span>{isEn ? 'Offline Saved' : 'Đã Tải Ngoại Tuyến'}</span>
-                {showOnlyOffline && <Check className="w-3 h-3" />}
               </button>
             )}
           </div>
         </div>
 
-        {/* Zone buttons with left/right scroll controls */}
-        <div className="relative group/zone">
+        {/* Practical Home-Cooking Filter Strip (Lunchbox, Reheat, Freezable, One-pot) */}
+        <div
+          role="group"
+          aria-label={isEn ? 'Practical home cooking filters' : 'Nhãn cơm nhà thực tế'}
+          className="flex flex-wrap items-center gap-2"
+        >
+          {PRACTICAL_MEAL_TAG_OPTIONS.map((tag) => {
+            const active = selectedPracticalTags.includes(tag.id);
+            return (
+              <motion.button
+                key={tag.id}
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={MOTION_SPRING}
+                aria-pressed={active}
+                onClick={() => togglePracticalTag(tag.id)}
+                className={`h-8 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                  active
+                    ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 font-semibold'
+                    : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'
+                }`}
+              >
+                {isEn ? tag.labelEn : tag.labelVi}
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Geographical Region (Cuisine Zone) Filter Bar */}
+      <div className="mt-4 pt-3.5 border-t border-stone-200/70 dark:border-stone-800/80">
+        <div className="mb-2.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            {isEn ? 'Region' : 'Khu vực'}
+          </span>
+        </div>
+
+        {/* Zone buttons with dedicated flanking scroll controls */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => scrollContainer(zoneScrollRef, -180)}
-            className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/95 dark:bg-stone-800/95 shadow-sm border border-stone-200 dark:border-stone-700 items-center justify-center text-stone-600 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 opacity-75 hover:opacity-100 transition-opacity"
+            className="hidden sm:inline-flex shrink-0 w-8 h-8 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700/80 items-center justify-center text-stone-500 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700 hover:text-stone-900 dark:hover:text-white transition-colors"
             title="Cuộn sang trái"
             aria-label={isEn ? 'Scroll regions left' : 'Cuộn khu vực sang trái'}
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div
-            ref={zoneScrollRef}
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 px-0.5 sm:px-8 scroll-smooth"
-          >
-            {CUISINE_ZONES.map((zone) => (
-              <button
-                key={zone.id}
-                onClick={() => {
-                  setSelectedCuisineZone(zone.id);
-                  if (zone.id === 'vietnam') setSelectedCountry('VN');
-                  else if (selectedCountry !== 'all' && zone.id !== 'all') {
-                    // check if current country belongs to this zone
-                    const ct = COUNTRIES.find((c) => c.code === selectedCountry);
-                    if (ct && ct.cuisineZone !== zone.id) {
-                      setSelectedCountry('all');
+          <div className="relative flex-1 min-w-0">
+            <div
+              ref={zoneScrollRef}
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 pr-6 scroll-smooth"
+            >
+              {CUISINE_ZONES.map((zone) => (
+                <button
+                  key={zone.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCuisineZone(zone.id);
+                    if (zone.id === 'vietnam') setSelectedCountry('VN');
+                    else if (selectedCountry !== 'all' && zone.id !== 'all') {
+                      // check if current country belongs to this zone
+                      const ct = COUNTRIES.find((c) => c.code === selectedCountry);
+                      if (ct && ct.cuisineZone !== zone.id) {
+                        setSelectedCountry('all');
+                      }
                     }
-                  }
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shrink-0 border ${
-                  selectedCuisineZone === zone.id
-                    ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
-                    : 'bg-stone-100 dark:bg-stone-800 border-transparent text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700'
-                }`}
-              >
-                <span>{isEn ? zone.nameEn : zone.nameVi}</span>
-              </button>
-            ))}
+                  }}
+                  className={`h-8 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors shrink-0 border ${
+                    selectedCuisineZone === zone.id
+                      ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 shadow-xs'
+                      : 'bg-stone-100/80 dark:bg-stone-800/70 border-transparent text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-stone-700'
+                  }`}
+                >
+                  <span>{isEn ? zone.nameEn : zone.nameVi}</span>
+                </button>
+              ))}
+            </div>
+            <div aria-hidden="true" className="pointer-events-none hidden sm:block absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white dark:from-stone-900 to-transparent" />
           </div>
 
-          <div aria-hidden="true" className="pointer-events-none hidden sm:block absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white dark:from-stone-900 to-transparent" />
           <button
             type="button"
             onClick={() => scrollContainer(zoneScrollRef, 180)}
-            className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/95 dark:bg-stone-800/95 shadow-sm border border-stone-200 dark:border-stone-700 items-center justify-center text-stone-600 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 opacity-85 hover:opacity-100 transition-opacity"
+            className="hidden sm:inline-flex shrink-0 w-8 h-8 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700/80 items-center justify-center text-stone-500 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700 hover:text-stone-900 dark:hover:text-white transition-colors"
             title="Cuộn sang phải"
             aria-label={isEn ? 'Scroll regions right' : 'Cuộn khu vực sang phải'}
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>
 
       {/* Country Filter Bar */}
-      <div className="relative group/country mt-2.5">
-        <div className="mb-1.5">
-          <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
+      <div className="mt-4 pt-3.5 border-t border-stone-200/70 dark:border-stone-800/80">
+        <div className="mb-2.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
             {isEn ? 'Country' : 'Quốc gia'}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => scrollContainer(countryScrollRef, -200)}
-          className="hidden sm:flex absolute left-0 bottom-1.5 z-10 w-7 h-7 rounded-full bg-white/95 dark:bg-stone-800/95 shadow-sm border border-stone-200 dark:border-stone-700 items-center justify-center text-stone-600 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 opacity-75 hover:opacity-100 transition-opacity"
-          title="Cuộn sang trái"
-          aria-label={isEn ? 'Scroll countries left' : 'Cuộn quốc gia sang trái'}
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-        </button>
 
-        <div
-          ref={countryScrollRef}
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 px-0.5 sm:px-8 scroll-smooth"
-        >
-          {COUNTRIES.filter((ct) => {
-            if (selectedCuisineZone === 'all') return true;
-            if (ct.code === 'all') return true;
-            return ct.cuisineZone === selectedCuisineZone;
-          }).map((ct) => (
-            <button
-              key={ct.code}
-              onClick={() => setSelectedCountry(ct.code)}
-              className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors inline-flex items-center gap-1 shrink-0 border ${
-                selectedCountry === ct.code
-                  ? 'bg-amber-600 border-amber-600 text-white shadow-xs font-semibold'
-                  : 'bg-stone-50 dark:bg-stone-800/60 text-stone-700 dark:text-stone-300 border-stone-200/80 dark:border-stone-700/60 hover:bg-stone-100 dark:hover:bg-stone-700 font-medium'
-              }`}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => scrollContainer(countryScrollRef, -200)}
+            className="hidden sm:inline-flex shrink-0 w-8 h-8 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700/80 items-center justify-center text-stone-500 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700 hover:text-stone-900 dark:hover:text-white transition-colors"
+            title="Cuộn sang trái"
+            aria-label={isEn ? 'Scroll countries left' : 'Cuộn quốc gia sang trái'}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="relative flex-1 min-w-0">
+            <div
+              ref={countryScrollRef}
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 pr-6 scroll-smooth"
             >
-              <span>{isEn ? ct.nameEn : ct.name.replace(/\s*\([^)]*\)$/, '')}</span>
-            </button>
-          ))}
-        </div>
+              {COUNTRIES.filter((ct) => {
+                if (selectedCuisineZone === 'all') return true;
+                if (ct.code === 'all') return true;
+                return ct.cuisineZone === selectedCuisineZone;
+              }).map((ct) => (
+                <button
+                  key={ct.code}
+                  type="button"
+                  onClick={() => setSelectedCountry(ct.code)}
+                  className={`h-8 px-3 rounded-lg text-xs whitespace-nowrap transition-colors inline-flex items-center gap-1 shrink-0 border ${
+                    selectedCountry === ct.code
+                      ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 shadow-xs font-semibold'
+                      : 'bg-stone-50/70 dark:bg-stone-800/50 text-stone-700 dark:text-stone-300 border-stone-200/80 dark:border-stone-700/70 hover:bg-stone-100 dark:hover:bg-stone-700 font-medium'
+                  }`}
+                >
+                  <span>{isEn ? ct.nameEn : ct.name.replace(/\s*\([^)]*\)$/, '')}</span>
+                </button>
+              ))}
+            </div>
+            <div aria-hidden="true" className="pointer-events-none hidden sm:block absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white dark:from-stone-900 to-transparent" />
+          </div>
 
-        <div aria-hidden="true" className="pointer-events-none hidden sm:block absolute bottom-0 right-0 h-9 w-10 bg-gradient-to-l from-white dark:from-stone-900 to-transparent" />
-        <button
-          type="button"
-          onClick={() => scrollContainer(countryScrollRef, 200)}
-          className="hidden sm:flex absolute right-0 bottom-1.5 z-10 w-7 h-7 rounded-full bg-white/95 dark:bg-stone-800/95 shadow-sm border border-stone-200 dark:border-stone-700 items-center justify-center text-stone-600 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 opacity-85 hover:opacity-100 transition-opacity"
-          title="Cuộn sang phải"
-          aria-label={isEn ? 'Scroll countries right' : 'Cuộn quốc gia sang phải'}
-        >
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
+          <button
+            type="button"
+            onClick={() => scrollContainer(countryScrollRef, 200)}
+            className="hidden sm:inline-flex shrink-0 w-8 h-8 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700/80 items-center justify-center text-stone-500 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700 hover:text-stone-900 dark:hover:text-white transition-colors"
+            title="Cuộn sang phải"
+            aria-label={isEn ? 'Scroll countries right' : 'Cuộn quốc gia sang phải'}
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Advanced Filter Collapsible Area */}
@@ -775,12 +913,11 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             </div>
           </div>
 
-          {/* Allergens & Budget Filters */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-stone-100 dark:border-stone-800">
+          {/* Allergens, Dislikes & Budget Filters */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-3 border-t border-stone-100 dark:border-stone-800">
             <div>
-              <span className="text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-2">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-                <span>{isEn ? 'Exclude allergens' : 'Tránh nguyên liệu dị ứng'}</span>
+              <span className="text-xs font-semibold text-stone-800 dark:text-stone-200 block mb-2">
+                {isEn ? 'Exclude allergens (medical)' : 'Tránh dị ứng (y khoa)'}
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {ALLERGEN_OPTIONS.map((opt) => {
@@ -793,8 +930,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                       onClick={() => toggleAllergen(opt.id)}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                         active
-                          ? 'bg-rose-600 border-rose-600 text-white'
-                          : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-rose-400'
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
                       }`}
                     >
                       {isEn ? `No ${opt.labelEn}` : `Không ${opt.labelVi}`}
@@ -804,10 +941,64 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               </div>
             </div>
 
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-stone-800 dark:text-stone-200 block">
+                {isEn ? 'Disliked ingredients (exclude)' : 'Không thích ăn (loại trừ)'}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {DISLIKE_OPTIONS.map((opt) => {
+                  const active = excludedDislikes.includes(opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleDislike(opt.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                        active
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
+                      }`}
+                    >
+                      {isEn ? `No ${opt.labelEn}` : `Không ${opt.labelVi}`}
+                    </button>
+                  );
+                })}
+                {excludedDislikes
+                  .filter((d) => !DISLIKE_OPTIONS.some((opt) => opt.id === d))
+                  .map((custom) => (
+                    <button
+                      key={custom}
+                      type="button"
+                      onClick={() => toggleDislike(custom)}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 inline-flex items-center gap-1"
+                    >
+                      <span>{isEn ? `No ${custom}` : `Không ${custom}`}</span>
+                      <X className="w-3 h-3" />
+                    </button>
+                  ))}
+              </div>
+              <form onSubmit={handleAddCustomDislike} className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={customDislikeInput}
+                  onChange={(e) => setCustomDislikeInput(e.target.value)}
+                  placeholder={isEn ? 'Exclude other (e.g. ginger)...' : 'Loại trừ thêm (VD: gừng, nấm)...'}
+                  className="flex-1 h-8 px-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100 focus:outline-none focus:border-stone-500"
+                />
+                <button
+                  type="submit"
+                  disabled={!customDislikeInput.trim()}
+                  className="h-8 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 disabled:opacity-40 text-xs font-semibold"
+                >
+                  {isEn ? 'Exclude' : 'Loại'}
+                </button>
+              </form>
+            </div>
+
             <div>
-              <span className="text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-2">
-                <Wallet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>{isEn ? 'Estimated budget per dish' : 'Ngân sách ước tính mỗi món'}</span>
+              <span className="text-xs font-semibold text-stone-800 dark:text-stone-200 block mb-2">
+                {isEn ? 'Estimated budget per dish' : 'Ngân sách ước tính mỗi món'}
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {BUDGET_OPTIONS.map((opt) => {
@@ -820,8 +1011,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                       onClick={() => setBudgetTier(opt.id)}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                         active
-                          ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-emerald-400'
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
                       }`}
                     >
                       {isEn ? opt.labelEn : opt.labelVi}

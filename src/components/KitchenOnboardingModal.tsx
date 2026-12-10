@@ -1,16 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Users,
-  Wallet,
-  Compass,
-  ShieldAlert,
-  Flame,
-  ChefHat,
-  ArrowRight,
-  ArrowLeft,
-  Check,
-  X,
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 import type {
   KitchenAppliance,
@@ -19,6 +8,7 @@ import type {
   Region,
   UserDietaryProfile,
 } from '../types';
+import { DISLIKE_OPTIONS } from '../utils/cookingHelpers';
 import { AnimatedDialog } from './ui/MotionPrimitives';
 
 interface KitchenOnboardingModalProps {
@@ -114,6 +104,9 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
   const [excludedAllergens, setExcludedAllergens] = useState<string[]>(
     initialProfile?.excludedAllergens ?? []
   );
+  const [dislikedIngredients, setDislikedIngredients] = useState<string[]>(
+    initialProfile?.dislikedIngredients ?? []
+  );
   const [kitchenAppliances, setKitchenAppliances] = useState<KitchenAppliance[]>(
     initialProfile?.kitchenAppliances ?? ['rice_cooker']
   );
@@ -125,6 +118,12 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
 
   const toggleAllergen = (id: string) => {
     setExcludedAllergens((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleDislike = (id: string) => {
+    setDislikedIngredients((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
@@ -141,6 +140,7 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
       monthlyBudgetVnd,
       regionPreference,
       excludedAllergens,
+      dislikedIngredients,
       kitchenAppliances,
       dietGoal,
       onboardingCompleted: true,
@@ -156,18 +156,13 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
     >
       <div className="p-5 sm:p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-              <ChefHat className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-50">
-                {isEn ? 'Set up your home kitchen' : 'Thiết lập nhanh căn bếp nhà bạn'}
-              </h2>
-              <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                {isEn ? `Step ${step} of 3 - under 60 seconds` : `Bước ${step}/3 - mất chưa tới 60 giây`}
-              </p>
-            </div>
+          <div>
+            <h2 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-50">
+              {isEn ? 'Set up your home kitchen' : 'Thiết lập nhanh căn bếp nhà bạn'}
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+              {isEn ? `Step ${step} of 3 - under 60 seconds` : `Bước ${step}/3 - mất chưa tới 60 giây`}
+            </p>
           </div>
           <button
             type="button"
@@ -185,7 +180,7 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
             <div
               key={idx}
               className={`h-1.5 rounded-full transition-colors ${
-                idx <= step ? 'bg-amber-600 dark:bg-amber-500' : 'bg-stone-200 dark:bg-stone-800'
+                idx <= step ? 'bg-stone-900 dark:bg-stone-100' : 'bg-stone-200 dark:bg-stone-800'
               }`}
             />
           ))}
@@ -195,9 +190,8 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
         {step === 1 && (
           <div className="space-y-5">
             <div className="space-y-2.5">
-              <label className="flex items-center gap-2 text-sm font-medium text-stone-800 dark:text-stone-200">
-                <Users className="w-4 h-4 text-amber-600" />
-                <span>{isEn ? 'How many people do you usually cook for?' : 'Nhà bạn thường nấu cho mấy người ăn?'}</span>
+              <label className="block text-sm font-medium text-stone-800 dark:text-stone-200">
+                {isEn ? 'How many people do you usually cook for?' : 'Nhà bạn thường nấu cho mấy người ăn?'}
               </label>
               <div className="grid grid-cols-4 gap-2">
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
@@ -207,8 +201,8 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
                     onClick={() => setHouseholdSize(n)}
                     className={`h-11 rounded-xl border text-sm font-semibold tabular-nums transition-colors ${
                       householdSize === n
-                        ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-stone-50 dark:bg-stone-800/70 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-amber-400'
+                        ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border-stone-900 dark:border-stone-100'
+                        : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                     }`}
                   >
                     {n} {isEn ? (n === 1 ? 'person' : 'ppl') : 'người'}
@@ -219,11 +213,10 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
 
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-sm">
-                <span className="flex items-center gap-2 font-medium text-stone-800 dark:text-stone-200">
-                  <Wallet className="w-4 h-4 text-emerald-600" />
-                  <span>{isEn ? 'Monthly grocery budget' : 'Ngân sách đi chợ dự kiến / tháng'}</span>
+                <span className="font-medium text-stone-800 dark:text-stone-200">
+                  {isEn ? 'Monthly grocery budget' : 'Ngân sách đi chợ dự kiến / tháng'}
                 </span>
-                <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   {monthlyBudgetVnd.toLocaleString('vi-VN')} đ
                 </span>
               </div>
@@ -234,7 +227,7 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
                 step={500000}
                 value={monthlyBudgetVnd}
                 onChange={(e) => setMonthlyBudgetVnd(Number(e.target.value))}
-                className="w-full accent-amber-600"
+                className="w-full accent-stone-900 dark:accent-stone-100"
               />
               <div className="flex justify-between text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
                 <span>1.500.000 đ</span>
@@ -249,9 +242,8 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
         {step === 2 && (
           <div className="space-y-5">
             <div className="space-y-2">
-              <span className="flex items-center gap-2 text-sm font-medium text-stone-800 dark:text-stone-200">
-                <Compass className="w-4 h-4 text-amber-600" />
-                <span>{isEn ? 'Preferred regional flavor' : 'Khẩu vị vùng miền ưu tiên'}</span>
+              <span className="block text-sm font-medium text-stone-800 dark:text-stone-200">
+                {isEn ? 'Preferred regional flavor' : 'Khẩu vị vùng miền ưu tiên'}
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {REGION_OPTIONS.map((opt) => (
@@ -261,8 +253,8 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
                     onClick={() => setRegionPreference(opt.id)}
                     className={`px-3.5 py-2.5 rounded-xl border text-left text-xs font-medium transition-colors ${
                       regionPreference === opt.id
-                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-500 text-amber-800 dark:text-amber-200'
-                        : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-300'
+                        ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                        : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
                     }`}
                   >
                     {isEn ? opt.en : opt.vi}
@@ -272,9 +264,8 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <span className="flex items-center gap-2 text-sm font-medium text-stone-800 dark:text-stone-200">
-                <ShieldAlert className="w-4 h-4 text-rose-600" />
-                <span>{isEn ? 'Allergies or ingredients to avoid' : 'Dị ứng hoặc nguyên liệu cần tránh'}</span>
+              <span className="block text-sm font-medium text-stone-800 dark:text-stone-200">
+                {isEn ? 'Allergies or ingredients to avoid' : 'Dị ứng hoặc nguyên liệu cần tránh'}
               </span>
               <div className="flex flex-wrap gap-2">
                 {ALLERGEN_OPTIONS.map((item) => {
@@ -286,8 +277,8 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
                       onClick={() => toggleAllergen(item.id)}
                       className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
                         active
-                          ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-700 dark:text-rose-300'
-                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
                       }`}
                     >
                       {isEn ? item.en : item.vi}
@@ -298,9 +289,33 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <span className="flex items-center gap-2 text-sm font-medium text-stone-800 dark:text-stone-200">
-                <Flame className="w-4 h-4 text-amber-600" />
-                <span>{isEn ? 'Kitchen appliances on hand' : 'Dụng cụ bếp sẵn có'}</span>
+              <span className="block text-sm font-medium text-stone-800 dark:text-stone-200">
+                {isEn ? 'Disliked ingredients (optional)' : 'Không thích ăn (tách riêng dị ứng)'}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {DISLIKE_OPTIONS.map((item) => {
+                  const active = dislikedIngredients.includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => toggleDislike(item.id)}
+                      className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
+                      }`}
+                    >
+                      {isEn ? item.labelEn : item.labelVi}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-stone-800 dark:text-stone-200">
+                {isEn ? 'Kitchen appliances on hand' : 'Dụng cụ bếp sẵn có'}
               </span>
               <div className="flex flex-wrap gap-2">
                 {APPLIANCE_OPTIONS.map((item) => {
@@ -312,8 +327,8 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
                       onClick={() => toggleAppliance(item.id)}
                       className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
                         active
-                          ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
                       }`}
                     >
                       {isEn ? item.en : item.vi}
@@ -341,14 +356,14 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
                     onClick={() => setDietGoal(goal.id)}
                     className={`p-3 rounded-xl border text-left transition-colors ${
                       active
-                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-500'
-                        : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 hover:border-stone-300'
+                        ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                        : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-900 dark:text-stone-100 hover:border-stone-400'
                     }`}
                   >
-                    <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                    <p className="text-xs font-semibold">
                       {isEn ? goal.en : goal.vi}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                    <p className={`mt-0.5 text-[11px] ${active ? 'opacity-80' : 'text-stone-500 dark:text-stone-400'}`}>
                       {isEn ? goal.descEn : goal.descVi}
                     </p>
                   </button>
@@ -364,10 +379,9 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
             <button
               type="button"
               onClick={() => setStep((prev) => (prev === 3 ? 2 : 1))}
-              className="h-10 px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-200 inline-flex items-center gap-1.5 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+              className="h-10 px-4 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Back' : 'Quay lại'}</span>
+              {isEn ? 'Back' : 'Quay lại'}
             </button>
           ) : (
             <button
@@ -383,19 +397,17 @@ export const KitchenOnboardingModal: React.FC<KitchenOnboardingModalProps> = ({
             <button
               type="button"
               onClick={() => setStep((prev) => (prev === 1 ? 2 : 3))}
-              className="h-10 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="h-10 px-5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
             >
-              <span>{isEn ? 'Continue' : 'Tiếp tục'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              {isEn ? 'Continue' : 'Tiếp tục'}
             </button>
           ) : (
             <button
               type="button"
               onClick={handleFinish}
-              className="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="h-10 px-5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
             >
-              <Check className="w-4 h-4" />
-              <span>{isEn ? 'Save kitchen profile' : 'Lưu hồ sơ bếp'}</span>
+              {isEn ? 'Save kitchen profile' : 'Lưu hồ sơ bếp'}
             </button>
           )}
         </div>

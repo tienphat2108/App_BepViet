@@ -135,6 +135,27 @@ export function castPollVote(poll: DinnerPoll, recipeId: string, memberId: strin
   return { ...poll, options };
 }
 
+export function replacePollOption(
+  poll: DinnerPoll,
+  optionIndex: number,
+  replacement: Recipe
+): DinnerPoll {
+  if (optionIndex < 0 || optionIndex >= poll.options.length) return poll;
+  const options = poll.options.map((opt, idx) =>
+    idx === optionIndex
+      ? {
+          recipeId: replacement.id,
+          title: replacement.title,
+          titleEn: replacement.titleEn || replacement.title,
+          image: replacement.image,
+          calories: replacement.calories,
+          voterIds: [],
+        }
+      : opt
+  );
+  return { ...poll, options };
+}
+
 export function getPollWinner(poll: DinnerPoll): DinnerPollOption | null {
   if (poll.options.length === 0) return null;
   return [...poll.options].sort((a, b) => b.voterIds.length - a.voterIds.length)[0] ?? null;

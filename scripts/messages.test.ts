@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FriendState } from '../src/types';
 import {
+  addMembersToChatGroup,
   canMessageFriend,
   countTotalUnreadMessages,
+  createChatGroup,
+  deleteChatGroup,
   markConversationRead,
   sendDirectMessage,
+  sendGroupMessage,
 } from '../src/services/messages';
 
 const selfKey = 'email:me@example.com';
@@ -69,4 +73,42 @@ test('rejects blank messages and tracks unread counts only for active friends', 
   assert.equal(countTotalUnreadMessages(conversations, friendState, selfKey), 1);
   const read = markConversationRead(conversations, friendKey, selfKey);
   assert.equal(countTotalUnreadMessages(read, friendState, selfKey), 0);
+});
+
+test('supports creating chat groups, adding members, sending shared dish cards, and deleting groups', () => {
+  const created = createChatGroup(
+    [],
+    'Bếp nhà mình',
+    { key: selfKey, name: 'Minh' },
+    [{ key: friendKey, name: 'Cô Ba Sài Gòn' }]
+  );
+  assert.equal(created.ok, true);
+  assert.ok(created.group);
+  assert.equal(created.group.members.length, 2);
+
+  const expanded = addMembersToChatGroup(created.groups, created.group.id, [
+    { key: 'member-bo', name: 'Bố' },
+    { key: friendKey, name: 'Cô Ba Sài Gòn' }, // duplicate ignored
+  ]);
+  assert.equal(expanded[0].members.length, 3);
+
+  const sent = sendGroupMessage(
+    expanded,
+    created.group.id,
+    { key: selfKey, name: 'Minh' },
+    'Tối nay ăn món này nhé!',
+    {
+      recipeId: 'pho-bo-ha-noi',
+      title: 'Phở Bò Hà Nội',
+      titleEn: 'Hanoi Beef Pho',
+      calories: 480,
+      cookTimeMinutes: 45,
+    }
+  );
+  assert.equal(sent.ok, true);
+  assert.equal(sent.groups[0].messages.length, 1);
+  assert.equal(sent.groups[0].messages[0].sharedRecipe?.recipeId, 'pho-bo-ha-noi');
+
+  const afterDelete = deleteChatGroup(sent.groups, created.group.id);
+  assert.equal(afterDelete.length, 0);
 });

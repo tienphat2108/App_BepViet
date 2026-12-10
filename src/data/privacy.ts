@@ -435,6 +435,7 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_verifications_v1',
     'bepviet_friends_v1',
     'bepviet_messages_v1',
+    'bepviet_chat_groups_v1',
     'bepviet_submissions_v1',
     'bepviet_post_comments_v1',
     'bepviet_post_reports_v1',

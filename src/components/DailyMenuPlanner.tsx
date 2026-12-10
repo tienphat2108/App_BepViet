@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   UtensilsCrossed,
   RotateCw,
@@ -9,7 +10,6 @@ import {
   Sun,
   Moon,
   Apple,
-  CheckCircle2,
   Target,
   Compass,
   Pin,
@@ -20,6 +20,7 @@ import {
   Users,
   Wallet,
   Timer,
+  Trash2,
 } from 'lucide-react';
 import {
   DailyMealPlan,
@@ -31,6 +32,8 @@ import {
   ShoppingItem,
   WeekdayKey,
   WeeklyMealPlan,
+  UserDietaryProfile,
+  ChatGroup,
 } from '../types';
 import { getTranslation } from '../utils/i18n';
 import {
@@ -39,15 +42,21 @@ import {
   estimateDailyMealPlanCostVnd,
   generateDailyMealPlan,
   generateWeeklyMealPlan,
+  getNextWeekdayKey,
+  getPlanRescuedExpiringItems,
   getRecipeSlot,
   getTodayWeekdayKey,
+  isDinnerCarriedOverToNextLunch,
   MEAL_DIET_PRESETS,
   MEAL_PLANNER_VERSION,
   pickReplacementRecipe,
   setRecipeSlot,
+  toggleCarryOverDinnerToNextLunch,
   WEEKDAY_ORDER,
   type MealSlotKey,
 } from '../utils/mealRandomizer';
+import { findExpiringItemsWithinDays } from '../utils/pantry';
+import { MOTION_EASE, MOTION_SPRING } from './ui/MotionPrimitives';
 import { loadWeeklyMealPlan, saveWeeklyMealPlan } from '../services/storage';
 import { DishPickerModal } from './DishPickerModal';
 import { MealPrepTimelineModal } from './MealPrepTimelineModal';
@@ -69,8 +78,67 @@ interface DailyMenuPlannerProps {
   defaultHouseholdSize?: number;
   familyKitchen?: FamilyKitchenState;
   onUpdateFamilyKitchen?: (next: FamilyKitchenState) => void;
+  chatGroups?: ChatGroup[];
+  onSendDishToGroup?: (groupId: string, recipe: Recipe) => void;
+  onCreateGroupAndSendDish?: (groupName: string, recipe: Recipe) => void;
   onStartBackgroundTimer?: (label: string, seconds: number, recipeTitle?: string) => void;
+  dietaryProfile?: UserDietaryProfile;
+  onEditKitchenProfile?: () => void;
+  onBrowseMatchingRecipes?: () => void;
   language: Language;
+}
+
+const REGION_LABELS: Record<string, { vi: string; en: string }> = {
+  all: { vi: 'Cả 3 miền', en: 'All 3 regions' },
+  bac: { vi: 'Miền Bắc', en: 'Northern' },
+  trung: { vi: 'Miền Trung', en: 'Central' },
+  nam: { vi: 'Miền Nam', en: 'Southern' },
+};
+
+const GOAL_LABELS: Record<string, { vi: string; en: string }> = {
+  balanced: { vi: 'Cơm nhà cân bằng', en: 'Balanced home meals' },
+  budget: { vi: 'Tiết kiệm tiền chợ', en: 'Budget friendly' },
+  eat_clean: { vi: 'Eat Clean & kiểm soát cân nặng', en: 'Eat Clean' },
+  low_carb: { vi: 'Giảm tinh bột', en: 'Low-carb' },
+  vegetarian: { vi: 'Ăn chay lành mạnh', en: 'Vegetarian' },
+  kids: { vi: 'Nhà có trẻ nhỏ', en: 'Kid-friendly' },
+  family_kids: { vi: 'Nhà có trẻ nhỏ', en: 'Kid-friendly' },
+};
+
+const APPLIANCE_LABELS: Record<string, { vi: string; en: string }> = {
+  air_fryer: { vi: 'Nồi chiên không dầu', en: 'Air fryer' },
+  rice_cooker: { vi: 'Nồi cơm điện', en: 'Rice cooker' },
+  single_stove: { vi: 'Bếp đơn / phòng trọ', en: 'Single burner' },
+  single_burner: { vi: 'Bếp đơn / phòng trọ', en: 'Single burner' },
+  no_oven: { vi: 'Không có lò nướng', en: 'No oven' },
+};
+
+const ALLERGEN_LABELS: Record<string, { vi: string; en: string }> = {
+  seafood: { vi: 'Hải sản', en: 'Seafood' },
+  dairy: { vi: 'Sữa & phô mai', en: 'Dairy' },
+  nuts: { vi: 'Đậu phộng & hạt', en: 'Nuts' },
+  eggs: { vi: 'Trứng', en: 'Eggs' },
+};
+
+const DISLIKE_LABELS: Record<string, { vi: string; en: string }> = {
+  scallion: { vi: 'Hành lá', en: 'Scallions' },
+  cilantro: { vi: 'Rau mùi / ngò rí', en: 'Cilantro' },
+  bitter_melon: { vi: 'Mướp đắng / khổ qua', en: 'Bitter melon' },
+  shrimp_paste: { vi: 'Mắm tôm / mắm ruốc', en: 'Shrimp paste' },
+  offal: { vi: 'Nội tạng', en: 'Offal' },
+  spicy: { vi: 'Đồ cay / ớt', en: 'Spicy / Chili' },
+};
+
+function getReadableProfileLabel(
+  labels: Record<string, { vi: string; en: string }>,
+  key: string,
+  isEn: boolean
+): string {
+  const entry = labels[key];
+  if (entry) return isEn ? entry.en : entry.vi;
+  return key
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
@@ -88,7 +156,13 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   defaultHouseholdSize = 3,
   familyKitchen,
   onUpdateFamilyKitchen,
+  chatGroups = [],
+  onSendDishToGroup,
+  onCreateGroupAndSendDish,
   onStartBackgroundTimer,
+  dietaryProfile,
+  onEditKitchenProfile,
+  onBrowseMatchingRecipes,
   language,
 }) => {
   const t = getTranslation(language);
@@ -101,6 +175,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     Math.min(8, Math.max(1, plan.householdSize ?? defaultHouseholdSize))
   );
   const [subtractPantryOnExport, setSubtractPantryOnExport] = useState(true);
+  const [prioritizeExpiring, setPrioritizeExpiring] = useState(true);
   const [timelineState, setTimelineState] = useState<{ label: string; dishes: Recipe[] } | null>(null);
   const [weeklyPlan, setWeeklyPlan] = useState<WeeklyMealPlan>(() =>
     loadWeeklyMealPlan(recipes, targetDailyCalories, plan)
@@ -170,13 +245,105 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     };
   }, [weeklyPlan]);
 
+  const expiringPantryItems = useMemo(
+    () => findExpiringItemsWithinDays(pantryItems, 3),
+    [pantryItems]
+  );
+
+  const rescuedByActivePlan = useMemo(
+    () => getPlanRescuedExpiringItems(activePlan, pantryItems),
+    [activePlan, pantryItems]
+  );
+
+  const activeWeekdayKey: WeekdayKey = viewMode === 'today' ? todayKey : selectedWeekday;
+  const nextWeekdayKey: WeekdayKey = getNextWeekdayKey(activeWeekdayKey);
+  const nextWeekdayMeta = WEEKDAY_ORDER.find((d) => d.key === nextWeekdayKey);
+  const isDinnerCarriedOver = useMemo(
+    () => isDinnerCarriedOverToNextLunch(weeklyPlan, activeWeekdayKey),
+    [weeklyPlan, activeWeekdayKey]
+  );
+
   const showShoppingFlash = (msg: string) => {
     setShoppingNotice(msg);
     window.setTimeout(() => setShoppingNotice(null), 3500);
   };
 
+  const handleToggleCarryOverDinner = () => {
+    // Đồng bộ activePlan hiện tại vào weeklyPlan trước khi chừa phần sang trưa hôm sau
+    const syncedWeek: WeeklyMealPlan = {
+      ...weeklyPlan,
+      days: {
+        ...weeklyPlan.days,
+        [activeWeekdayKey]: activePlan,
+      },
+    };
+    const { nextWeek, carriedOver, nextDayKey, dishTitle } = toggleCarryOverDinnerToNextLunch(
+      syncedWeek,
+      activeWeekdayKey
+    );
+    setWeeklyPlan(nextWeek);
+    if (nextDayKey === todayKey) {
+      onUpdatePlan(nextWeek.days[todayKey]);
+    }
+    const nextLabel = WEEKDAY_ORDER.find((d) => d.key === nextDayKey);
+    if (carriedOver && dishTitle) {
+      showShoppingFlash(
+        isEn
+          ? `Saved "${dishTitle}" for ${nextLabel?.labelEn ?? 'tomorrow'} lunch (skipped in duplicate grocery export).`
+          : `Đã chừa "${dishTitle}" cho bữa trưa ${nextLabel?.labelVi ?? 'ngày mai'} (không tính trùng khi gom đi chợ).`
+      );
+    } else if (dishTitle) {
+      showShoppingFlash(
+        isEn
+          ? `Removed tomorrow lunch carry-over for "${dishTitle}".`
+          : `Đã tắt chừa phần ăn trưa ${nextLabel?.shortVi ?? 'mai'} cho "${dishTitle}".`
+      );
+    }
+  };
+
+  const handleRescueExpiringPlan = () => {
+    setPrioritizeExpiring(true);
+    if (viewMode === 'week') {
+      const nextWeek = generateWeeklyMealPlan(recipes, {
+        weekStartDate: weeklyPlan.weekStartDate,
+        targetCalories: targetDailyCalories,
+        cuisine: activeCuisine,
+        diet: activeDiet,
+        previousWeek: weeklyPlan,
+        prioritizeExpiringPantry: pantryItems,
+      });
+      setWeeklyPlan(nextWeek);
+      onUpdatePlan(nextWeek.days[todayKey]);
+      const rescuedCount = getPlanRescuedExpiringItems(nextWeek.days[selectedWeekday], pantryItems).length;
+      showShoppingFlash(
+        isEn
+          ? `Generated a fridge-rescue week plan using ${rescuedCount} expiring ingredient(s).`
+          : `Đã tạo thực đơn ưu tiên giải cứu ${rescuedCount} nguyên liệu sắp hết hạn trong tủ lạnh.`
+      );
+      return;
+    }
+
+    const nextPlan = generateDailyMealPlan(recipes, {
+      dateStr: activePlan.date,
+      targetCalories: targetDailyCalories,
+      cuisine: activeCuisine,
+      diet: activeDiet,
+      pinnedSlots: activePlan.pinnedSlots,
+      previousPlan: activePlan,
+      prioritizeExpiringPantry: pantryItems,
+    });
+    commitActivePlan(nextPlan);
+    const rescuedCount = getPlanRescuedExpiringItems(nextPlan, pantryItems).length;
+    showShoppingFlash(
+      isEn
+        ? `Updated today's menu to rescue ${rescuedCount} expiring ingredient(s).`
+        : `Đã tạo thực đơn hôm nay ưu tiên dùng ${rescuedCount} nguyên liệu sắp hết hạn.`
+    );
+  };
+
   const handleChangeCuisine = (nextCuisine: MealCuisinePreference) => {
     if (nextCuisine === activeCuisine) return;
+    const expiringList = prioritizeExpiring ? pantryItems : undefined;
     if (viewMode === 'week') {
       const nextWeek = generateWeeklyMealPlan(recipes, {
         weekStartDate: weeklyPlan.weekStartDate,
@@ -184,6 +351,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         cuisine: nextCuisine,
         diet: activeDiet,
         previousWeek: weeklyPlan,
+        prioritizeExpiringPantry: expiringList,
       });
       setWeeklyPlan(nextWeek);
       onUpdatePlan(nextWeek.days[todayKey]);
@@ -197,11 +365,13 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         diet: activeDiet,
         pinnedSlots: activePlan.pinnedSlots,
         previousPlan: activePlan,
+        prioritizeExpiringPantry: expiringList,
       })
     );
   };
 
   const handleChangeDiet = (nextDiet: MealDietPreset) => {
+    const expiringList = prioritizeExpiring ? pantryItems : undefined;
     if (viewMode === 'week') {
       const nextWeek = generateWeeklyMealPlan(recipes, {
         weekStartDate: weeklyPlan.weekStartDate,
@@ -209,6 +379,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         cuisine: activeCuisine,
         diet: nextDiet,
         previousWeek: weeklyPlan,
+        prioritizeExpiringPantry: expiringList,
       });
       setWeeklyPlan(nextWeek);
       onUpdatePlan(nextWeek.days[todayKey]);
@@ -222,6 +393,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         diet: nextDiet,
         pinnedSlots: activePlan.pinnedSlots,
         previousPlan: activePlan,
+        prioritizeExpiringPantry: expiringList,
       })
     );
   };
@@ -235,6 +407,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         diet: activeDiet,
         pinnedSlots: activePlan.pinnedSlots,
         previousPlan: activePlan,
+        prioritizeExpiringPantry: prioritizeExpiring ? pantryItems : undefined,
       })
     );
   };
@@ -246,6 +419,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       cuisine: activeCuisine,
       diet: activeDiet,
       previousWeek: weeklyPlan,
+      prioritizeExpiringPantry: prioritizeExpiring ? pantryItems : undefined,
     });
     setWeeklyPlan(nextWeek);
     onUpdatePlan(nextWeek.days[todayKey]);
@@ -288,6 +462,17 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       plannerVersion: MEAL_PLANNER_VERSION,
     });
     setPickerState(null);
+  };
+
+  const handleRemoveSlot = (slot: MealSlotKey) => {
+    const nextPinned = (activePlan.pinnedSlots || []).filter((s) => s !== slot);
+    commitActivePlan({
+      ...setRecipeSlot(activePlan, slot, null),
+      pinnedSlots: nextPinned,
+      cuisine: activeCuisine,
+      diet: activeDiet,
+      plannerVersion: MEAL_PLANNER_VERSION,
+    });
   };
 
   const handleAddDayToShopping = () => {
@@ -343,11 +528,38 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     subLabelVi: string,
     subLabelEn: string
   ) => {
-    if (!dish) return null;
+    const label = isEn ? subLabelEn : subLabelVi;
+    if (!dish) {
+      return (
+        <div className="rounded-2xl p-4 border border-dashed border-stone-300 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-900/40 flex flex-col items-start justify-between gap-3">
+          <div>
+            <span className="text-xs font-medium text-stone-500 dark:text-stone-400">{label}</span>
+            <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+              {isEn ? 'No dish in this slot.' : 'Chưa có món trong ô này.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPickerState({ slot, label })}
+              className="px-3 py-1.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+            >
+              {isEn ? 'Choose dish' : 'Chọn món'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRerollSingle(slot)}
+              className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 text-xs font-medium transition-colors"
+            >
+              {isEn ? 'Suggest' : 'Gợi ý lại'}
+            </button>
+          </div>
+        </div>
+      );
+    }
     const title = isEn && dish.titleEn ? dish.titleEn : dish.title;
     const isPinned = pinnedSlots.has(slot);
     const slotState = activePlan.slotStates?.[slot] ?? 'normal';
-    const label = isEn ? subLabelEn : subLabelVi;
 
     return (
       <div
@@ -355,7 +567,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           slotState === 'skip'
             ? 'bg-stone-100/80 dark:bg-stone-900/50 border-dashed border-stone-300 dark:border-stone-700 opacity-70'
             : slotState === 'leftover'
-              ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+              ? 'bg-stone-100/90 dark:bg-stone-800/80 border-stone-400 dark:border-stone-600'
               : isPinned
                 ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-400/90 dark:border-amber-700'
                 : 'bg-stone-50/80 dark:bg-stone-800/70 border-stone-200/80 dark:border-stone-700/80 hover:border-amber-400/80 dark:hover:border-amber-600/80'
@@ -371,7 +583,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 type="button"
                 onClick={() => handleCycleSlotState(slot)}
                 title={isEn ? 'Switch slot status: Normal / Eat out / Leftover' : 'Đổi trạng thái ô: Nấu mới / Ăn ngoài / Ăn đồ dư'}
-                className="px-1.5 py-0.5 rounded bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[10px] font-medium text-stone-600 dark:text-stone-300 hover:border-amber-400 shrink-0"
+                className="px-1.5 py-0.5 rounded bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[10px] font-medium text-stone-600 dark:text-stone-300 hover:border-stone-400 shrink-0"
               >
                 {slotState === 'skip'
                   ? (isEn ? 'Eat out' : 'Ăn ngoài')
@@ -397,7 +609,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 aria-label={isPinned ? 'Bỏ ghim món' : 'Ghim giữ món'}
                 className={`p-1.5 rounded-lg transition-colors ${
                   isPinned
-                    ? 'bg-amber-500 text-white'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                     : 'text-stone-400 hover:bg-stone-200/80 dark:hover:bg-stone-700 hover:text-stone-700 dark:hover:text-stone-200'
                 }`}
               >
@@ -420,6 +632,15 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 className="p-1.5 hover:bg-stone-200/80 dark:hover:bg-stone-700 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors"
               >
                 <RotateCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRemoveSlot(slot)}
+                title={isEn ? 'Remove dish from meal' : 'Xóa món khỏi bữa này'}
+                aria-label={isEn ? 'Remove dish from meal' : 'Xóa món khỏi bữa này'}
+                className="p-1.5 hover:bg-stone-200/80 dark:hover:bg-stone-700 rounded-lg text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -449,6 +670,39 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           </div>
         </div>
 
+        {slot === 'lunch.man' && slotState === 'leftover' && (
+          <div className="mt-2.5 px-2.5 py-1.5 rounded-lg bg-stone-200/70 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-[11px] font-medium text-stone-700 dark:text-stone-300">
+            {isEn
+              ? 'Carried over from last night dinner - excluded from duplicate grocery items'
+              : 'Từ bữa tối hôm trước - không tính trùng nguyên liệu khi đi chợ'}
+          </div>
+        )}
+
+        {slot === 'dinner.man' && (
+          <div className="mt-2.5">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={MOTION_SPRING}
+              aria-pressed={isDinnerCarriedOver}
+              onClick={handleToggleCarryOverDinner}
+              className={`w-full h-8 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                isDinnerCarriedOver
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                  : 'bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+              }`}
+            >
+              {isDinnerCarriedOver
+                ? isEn
+                  ? `Saved for ${nextWeekdayMeta?.shortEn ?? 'next'} lunch`
+                  : `Đã chừa cho trưa ${nextWeekdayMeta?.shortVi ?? 'mai'}`
+                : isEn
+                  ? 'Cook extra for tomorrow lunch'
+                  : 'Chừa phần ăn trưa mai'}
+            </motion.button>
+          </div>
+        )}
+
         <div className="mt-3 pt-2.5 border-t border-stone-200/70 dark:border-stone-700/60 flex items-center justify-between text-xs">
           <button
             type="button"
@@ -474,6 +728,92 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Saved Kitchen Profile Card - permanent home for 60s setup */}
+      {dietaryProfile ? (
+        <section
+          id="kitchen-profile-summary"
+          aria-label={isEn ? 'Your saved kitchen profile' : 'Hồ sơ căn bếp của bạn'}
+          className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        >
+          <div className="space-y-1.5 min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              {isEn ? 'Your Kitchen Profile (Active)' : 'Hồ Sơ Căn Bếp Của Bạn (Đang áp dụng)'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-800 dark:text-stone-200 tabular-nums">
+              <span className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 font-semibold">
+                {dietaryProfile.householdSize} {isEn ? 'people' : 'người ăn'}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 font-semibold">
+                {dietaryProfile.monthlyBudgetVnd.toLocaleString('vi-VN')} đ/{isEn ? 'mo' : 'tháng'}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 font-medium">
+                {getReadableProfileLabel(REGION_LABELS, dietaryProfile.regionPreference, isEn)}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 font-medium">
+                {getReadableProfileLabel(GOAL_LABELS, dietaryProfile.dietGoal, isEn)}
+              </span>
+              {dietaryProfile.kitchenAppliances.map((ap) => (
+                <span key={ap} className="px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300">
+                  {getReadableProfileLabel(APPLIANCE_LABELS, ap, isEn)}
+                </span>
+              ))}
+              {dietaryProfile.excludedAllergens.length > 0 && (
+                <span className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 font-medium">
+                  {isEn ? 'Avoids: ' : 'Tránh dị ứng: '}
+                  {dietaryProfile.excludedAllergens
+                    .map((al) => getReadableProfileLabel(ALLERGEN_LABELS, al, isEn))
+                    .join(', ')}
+                </span>
+              )}
+              {(dietaryProfile.dislikedIngredients?.length ?? 0) > 0 && (
+                <span className="px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 font-medium">
+                  {isEn ? 'Dislikes: ' : 'Không ăn: '}
+                  {(dietaryProfile.dislikedIngredients ?? [])
+                    .map((dl) => getReadableProfileLabel(DISLIKE_LABELS, dl, isEn))
+                    .join(', ')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onBrowseMatchingRecipes && (
+              <button
+                type="button"
+                onClick={onBrowseMatchingRecipes}
+                className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+              >
+                {isEn ? 'Browse matching dishes' : 'Xem món hợp căn bếp'}
+              </button>
+            )}
+            {onEditKitchenProfile && (
+              <button
+                type="button"
+                onClick={onEditKitchenProfile}
+                className="h-9 px-3.5 rounded-xl border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-semibold transition-colors"
+              >
+                {isEn ? 'Edit kitchen profile' : 'Chỉnh sửa hồ sơ bếp'}
+              </button>
+            )}
+          </div>
+        </section>
+      ) : onEditKitchenProfile ? (
+        <div className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-stone-600 dark:text-stone-400">
+            {isEn
+              ? 'Personalize servings, budget, allergies and regional palate in under 60 seconds.'
+              : 'Cá nhân hóa số người ăn, ngân sách, dị ứng và khẩu vị vùng miền cho thực đơn nhà bạn.'}
+          </span>
+          <button
+            type="button"
+            onClick={onEditKitchenProfile}
+            className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold transition-colors"
+          >
+            {isEn ? 'Set up kitchen profile' : 'Thiết lập hồ sơ bếp'}
+          </button>
+        </div>
+      ) : null}
+
       {/* Editorial Planner Header Card */}
       <div className="bg-white dark:bg-stone-900 rounded-3xl p-6 sm:p-8 border border-stone-200 dark:border-stone-800 shadow-xs space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
@@ -630,12 +970,107 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         </div>
       </div>
 
-      {shoppingNotice && (
-        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2 animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{shoppingNotice}</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {shoppingNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18, ease: MOTION_EASE }}
+            className="rounded-2xl border border-stone-800 dark:border-stone-200 bg-stone-900 dark:bg-stone-100 px-4 py-3 text-xs font-semibold text-white dark:text-stone-900"
+          >
+            {shoppingNotice}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Expiring-Pantry Rescue Strip (Cook expiring fridge items first) */}
+      <AnimatePresence>
+        {expiringPantryItems.length > 0 && (
+          <motion.section
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: MOTION_EASE }}
+            aria-label={isEn ? 'Expiring pantry meal rescue' : 'Ưu tiên nguyên liệu sắp hết hạn'}
+            className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          >
+            <div className="space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-stone-900 dark:text-stone-50">
+                  {isEn
+                    ? `Expiring soon in fridge (${expiringPantryItems.length})`
+                    : `Nguyên liệu sắp hết hạn trong tủ lạnh (${expiringPantryItems.length})`}
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-stone-700 dark:text-stone-300 tabular-nums">
+                  {rescuedByActivePlan.length > 0
+                    ? isEn
+                      ? `Using ${rescuedByActivePlan.length}/${expiringPantryItems.length} in this plan`
+                      : `Thực đơn này đang dùng ${rescuedByActivePlan.length}/${expiringPantryItems.length} món`
+                    : isEn
+                      ? 'Not yet used in this plan'
+                      : 'Chưa được đưa vào thực đơn hiện tại'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {expiringPantryItems.slice(0, 6).map((entry) => {
+                  const isRescued = rescuedByActivePlan.some((r) => r.pantryItemId === entry.item.id);
+                  return (
+                    <span
+                      key={entry.item.id}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] tabular-nums border ${
+                        isRescued
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 font-semibold'
+                          : 'bg-stone-50 dark:bg-stone-800/70 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 font-medium'
+                      }`}
+                    >
+                      {entry.item.name} -{' '}
+                      {entry.daysLeft === 0
+                        ? isEn
+                          ? 'today'
+                          : 'hôm nay'
+                        : isEn
+                          ? `${entry.daysLeft}d`
+                          : `còn ${entry.daysLeft} ngày`}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-pressed={prioritizeExpiring}
+                onClick={() => setPrioritizeExpiring((prev) => !prev)}
+                className={`h-9 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                  prioritizeExpiring
+                    ? 'bg-stone-100 dark:bg-stone-800 border-stone-400 dark:border-stone-600 text-stone-900 dark:text-stone-100'
+                    : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
+                }`}
+              >
+                {prioritizeExpiring
+                  ? isEn
+                    ? 'Auto-prioritize: On'
+                    : 'Tự động ưu tiên: Bật'
+                  : isEn
+                    ? 'Auto-prioritize: Off'
+                    : 'Tự động ưu tiên: Tắt'}
+              </button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={MOTION_SPRING}
+                onClick={handleRescueExpiringPlan}
+                className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+              >
+                {isEn ? 'Build fridge-rescue menu' : 'Tạo thực đơn giải cứu tủ lạnh'}
+              </motion.button>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       {/* Weekly Day Strip (shown in Week mode) */}
       {viewMode === 'week' && (
@@ -808,12 +1243,9 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
 
             <div className="flex items-center gap-2">
               {isOnTarget ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-semibold tabular-nums">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
-                    {isEn ? 'Aligned with TDEE' : 'Chuẩn mục tiêu TDEE'} (
-                    {diffCalories >= 0 ? `-${diffCalories}` : `+${Math.abs(diffCalories)}`} kcal)
-                  </span>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 font-semibold tabular-nums">
+                  {isEn ? 'Aligned with TDEE' : 'Chuẩn mục tiêu TDEE'} (
+                  {diffCalories >= 0 ? `-${diffCalories}` : `+${Math.abs(diffCalories)}`} kcal)
                 </span>
               ) : isOverTarget ? (
                 <>
@@ -882,11 +1314,46 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
               onClick={() => handleRerollSingle('breakfast')}
               className="px-2.5 py-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-xs text-stone-700 dark:text-stone-200 flex items-center gap-1.5 font-medium transition-colors"
             >
-              <RotateCw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <RotateCw className="w-3.5 h-3.5" />
               <span>{t.rerollDish}</span>
             </button>
+            {activePlan.breakfast && (
+              <button
+                type="button"
+                onClick={() => handleRemoveSlot('breakfast')}
+                title={isEn ? 'Remove breakfast dish' : 'Xóa món bữa sáng'}
+                aria-label={isEn ? 'Remove breakfast dish' : 'Xóa món bữa sáng'}
+                className="p-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
+
+        {!activePlan.breakfast && (
+          <div className="rounded-2xl p-4 border border-dashed border-stone-300 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-900/40 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-stone-500 dark:text-stone-400">
+              {isEn ? 'No dish selected for breakfast.' : 'Chưa có món cho bữa sáng.'}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPickerState({ slot: 'breakfast', label: isEn ? 'Breakfast' : 'Bữa sáng' })}
+                className="px-3 py-1.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold"
+              >
+                {isEn ? 'Choose dish' : 'Chọn món'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRerollSingle('breakfast')}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 text-xs font-medium"
+              >
+                {isEn ? 'Suggest' : 'Gợi ý lại'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {activePlan.breakfast && (
           <div
@@ -995,7 +1462,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
             type="checkbox"
             checked={subtractPantryOnExport}
             onChange={(e) => setSubtractPantryOnExport(e.target.checked)}
-            className="accent-emerald-600 rounded"
+            className="w-4 h-4 accent-stone-900 dark:accent-stone-100 rounded"
           />
           <span>
             {isEn
@@ -1031,7 +1498,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 dishes: [activePlan.lunch.man, activePlan.lunch.canh, activePlan.lunch.xao].filter(Boolean) as Recipe[],
               })
             }
-            className="h-8 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-amber-100 transition-colors"
+            className="h-8 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
           >
             <Timer className="w-3.5 h-3.5" />
             <span>{isEn ? 'Cook all 3 together' : 'Nấu song song cả mâm'}</span>
@@ -1071,7 +1538,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 dishes: [activePlan.dinner.man, activePlan.dinner.canh, activePlan.dinner.xao].filter(Boolean) as Recipe[],
               })
             }
-            className="h-8 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-amber-100 transition-colors"
+            className="h-8 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
           >
             <Timer className="w-3.5 h-3.5" />
             <span>{isEn ? 'Cook all 3 together' : 'Nấu song song cả mâm'}</span>
@@ -1092,6 +1559,9 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           recipes={recipes}
           language={language}
           onUpdateState={onUpdateFamilyKitchen}
+          chatGroups={chatGroups}
+          onSendDishToGroup={onSendDishToGroup}
+          onCreateGroupAndSendDish={onCreateGroupAndSendDish}
           onApplyWinnerToDinner={(winner) => {
             commitActivePlan({
               ...setRecipeSlot(activePlan, 'dinner.man', winner),

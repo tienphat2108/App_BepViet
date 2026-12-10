@@ -3,12 +3,14 @@ import {
   MealCuisinePreference,
   MealDietPreset,
   MealSlotKey,
+  PantryItem,
   Recipe,
   ShoppingItem,
   WeekdayKey,
   WeeklyMealPlan,
 } from '../types';
 import { estimateIngredientPriceVnd, mergeShoppingItems } from './shopping';
+import { findExpiringItemsWithinDays, pantryItemMatchesIngredient } from './pantry';
 
 export const MEAL_PLANNER_VERSION = 2;
 
@@ -83,6 +85,132 @@ export interface GenerateMealPlanOptions {
   leanMode?: boolean;
   pinnedSlots?: MealSlotKey[];
   previousPlan?: DailyMealPlan | null;
+  prioritizeExpiringPantry?: PantryItem[];
+}
+
+export interface RescuedExpiringItem {
+  pantryItemId: string;
+  name: string;
+  daysLeft: number;
+  dishTitle: string;
+}
+
+export function getNextWeekdayKey(day: WeekdayKey): WeekdayKey {
+  const idx = WEEKDAY_ORDER.findIndex((d) => d.key === day);
+  if (idx < 0) return 'mon';
+  return WEEKDAY_ORDER[(idx + 1) % WEEKDAY_ORDER.length].key;
+}
+
+export function isDinnerCarriedOverToNextLunch(
+  weeklyPlan: WeeklyMealPlan,
+  sourceDay: WeekdayKey
+): boolean {
+  const sourcePlan = weeklyPlan.days[sourceDay];
+  const nextDayKey = getNextWeekdayKey(sourceDay);
+  const nextPlan = weeklyPlan.days[nextDayKey];
+  if (!sourcePlan?.dinner.man || !nextPlan?.lunch.man) return false;
+  return (
+    sourcePlan.dinner.man.id === nextPlan.lunch.man.id &&
+    nextPlan.slotStates?.['lunch.man'] === 'leftover'
+  );
+}
+
+export function toggleCarryOverDinnerToNextLunch(
+  weeklyPlan: WeeklyMealPlan,
+  sourceDay: WeekdayKey
+): {
+  nextWeek: WeeklyMealPlan;
+  carriedOver: boolean;
+  nextDayKey: WeekdayKey;
+  dishTitle?: string;
+} {
+  const sourcePlan = weeklyPlan.days[sourceDay];
+  const nextDayKey = getNextWeekdayKey(sourceDay);
+  const nextPlan = weeklyPlan.days[nextDayKey];
+  const dinnerMain = sourcePlan?.dinner.man;
+  if (!dinnerMain || !nextPlan) {
+    return { nextWeek: weeklyPlan, carriedOver: false, nextDayKey };
+  }
+
+  const alreadyCarried = isDinnerCarriedOverToNextLunch(weeklyPlan, sourceDay);
+  if (alreadyCarried) {
+    const nextPinned = (nextPlan.pinnedSlots ?? []).filter((s) => s !== 'lunch.man');
+    const nextSlotStates = { ...(nextPlan.slotStates ?? {}) };
+    delete nextSlotStates['lunch.man'];
+    return {
+      carriedOver: false,
+      nextDayKey,
+      dishTitle: dinnerMain.title,
+      nextWeek: {
+        ...weeklyPlan,
+        days: {
+          ...weeklyPlan.days,
+          [nextDayKey]: {
+            ...nextPlan,
+            pinnedSlots: nextPinned,
+            slotStates: nextSlotStates,
+          },
+        },
+      },
+    };
+  }
+
+  const nextPinned = Array.from(new Set<MealSlotKey>([...(nextPlan.pinnedSlots ?? []), 'lunch.man']));
+  return {
+    carriedOver: true,
+    nextDayKey,
+    dishTitle: dinnerMain.title,
+    nextWeek: {
+      ...weeklyPlan,
+      days: {
+        ...weeklyPlan.days,
+        [nextDayKey]: {
+          ...setRecipeSlot(nextPlan, 'lunch.man', dinnerMain),
+          pinnedSlots: nextPinned,
+          slotStates: {
+            ...(nextPlan.slotStates ?? {}),
+            'lunch.man': 'leftover',
+          },
+        },
+      },
+    },
+  };
+}
+
+export function getPlanRescuedExpiringItems(
+  plan: DailyMealPlan,
+  pantry: PantryItem[],
+  now: Date = new Date()
+): RescuedExpiringItem[] {
+  const expiring = findExpiringItemsWithinDays(pantry, 3, now);
+  if (expiring.length === 0) return [];
+
+  const dishes = [
+    plan.breakfast,
+    plan.lunch.man,
+    plan.lunch.canh,
+    plan.lunch.xao,
+    plan.dinner.man,
+    plan.dinner.canh,
+    plan.dinner.xao,
+  ].filter(Boolean) as Recipe[];
+
+  const rescued = new Map<string, RescuedExpiringItem>();
+  for (const entry of expiring) {
+    for (const dish of dishes) {
+      const matched = dish.ingredients.some((ing) => pantryItemMatchesIngredient(entry.item, ing));
+      if (matched) {
+        rescued.set(entry.item.id, {
+          pantryItemId: entry.item.id,
+          name: entry.item.name,
+          daysLeft: entry.daysLeft,
+          dishTitle: dish.title,
+        });
+        break;
+      }
+    }
+  }
+  return Array.from(rescued.values()).sort((a, b) => a.daysLeft - b.daysLeft);
 }
 
 export function isVietnameseRecipe(recipe: Recipe): boolean {
@@ -386,12 +514,44 @@ export function generateDailyMealPlan(
         : 1800;
 
   const pools = getSlotPools(recipes, cuisine, diet);
+  const expiringEntries = options.prioritizeExpiringPantry?.length
+    ? findExpiringItemsWithinDays(options.prioritizeExpiringPantry, 3)
+    : [];
 
-  const SAMPLE_SIZE = 72;
+  // Map mỗi công thức sang danh sách id nguyên liệu sắp hết hạn mà nó giải cứu được
+  const recipeExpiringHits = new Map<string, { ids: string[]; urgentCount: number }>();
+  if (expiringEntries.length > 0) {
+    for (const r of recipes) {
+      const ids: string[] = [];
+      let urgentCount = 0;
+      for (const entry of expiringEntries) {
+        if (r.ingredients.some((ing) => pantryItemMatchesIngredient(entry.item, ing))) {
+          ids.push(entry.item.id);
+          if (entry.daysLeft <= 1) urgentCount += 1;
+        }
+      }
+      if (ids.length > 0) {
+        recipeExpiringHits.set(r.id, { ids, urgentCount });
+      }
+    }
+  }
+
+  // Tăng trọng số lấy mẫu từ món cứu được đồ sắp hết hạn trong tủ lạnh
+  const weightedPools =
+    recipeExpiringHits.size > 0
+      ? {
+          sang: [...pools.sang, ...pools.sang.filter((r) => recipeExpiringHits.has(r.id))],
+          man: [...pools.man, ...pools.man.filter((r) => recipeExpiringHits.has(r.id)), ...pools.man.filter((r) => recipeExpiringHits.has(r.id))],
+          canh: [...pools.canh, ...pools.canh.filter((r) => recipeExpiringHits.has(r.id))],
+          xao: [...pools.xao, ...pools.xao.filter((r) => recipeExpiringHits.has(r.id))],
+        }
+      : pools;
+
+  const SAMPLE_SIZE = recipeExpiringHits.size > 0 ? 108 : 72;
   const scored: { plan: DailyMealPlan; score: number }[] = [];
 
   for (let i = 0; i < SAMPLE_SIZE; i += 1) {
-    const candidate = buildPlanCandidate(pools, today, cuisine, diet, pinnedSet, options.previousPlan);
+    const candidate = buildPlanCandidate(weightedPools, today, cuisine, diet, pinnedSet, options.previousPlan);
     const total = calculateDailyMealPlanCalories(candidate).total;
     const rawDiff = Math.abs(total - targetCalories);
     const overshootPenalty = total > targetCalories + 120 ? (total - targetCalories - 120) * 0.6 : 0;
@@ -408,7 +568,21 @@ export function generateDailyMealPlan(
 
     const dietScore = dishes.reduce((sum, dish) => sum + dietPenaltyForRecipe(dish, diet), 0) * 0.35;
     const overlapPenalty = countSharedDishes(candidate, options.previousPlan) * 24;
-    const score = rawDiff + overshootPenalty + dietScore + overlapPenalty;
+
+    let expiringBonus = 0;
+    if (recipeExpiringHits.size > 0) {
+      const rescuedUnique = new Set<string>();
+      let urgentHits = 0;
+      for (const dish of dishes) {
+        const hit = recipeExpiringHits.get(dish.id);
+        if (!hit) continue;
+        for (const id of hit.ids) rescuedUnique.add(id);
+        urgentHits += hit.urgentCount;
+      }
+      expiringBonus = rescuedUnique.size * 180 + Math.min(3, urgentHits) * 45;
+    }
+
+    const score = rawDiff + overshootPenalty + dietScore + overlapPenalty - expiringBonus;
     scored.push({ plan: candidate, score });
   }
 
@@ -507,6 +681,7 @@ export function generateWeeklyMealPlan(
     diet?: MealDietPreset;
     previousWeek?: WeeklyMealPlan | null;
     todayPlanOverride?: DailyMealPlan | null;
+    prioritizeExpiringPantry?: PantryItem[];
   } = {}
 ): WeeklyMealPlan {
   const weekStartDate = options.weekStartDate || getMondayDateStr();
@@ -536,9 +711,13 @@ export function generateWeeklyMealPlan(
       diet,
       pinnedSlots: prevForDay?.pinnedSlots ?? [],
       previousPlan: prevForDay || rollingPrev,
+      prioritizeExpiringPantry: idx <= 2 ? options.prioritizeExpiringPantry : undefined,
     });
-    days[dayInfo.key] = generated;
-    rollingPrev = generated;
+    days[dayInfo.key] = {
+      ...generated,
+      ...(prevForDay?.slotStates ? { slotStates: prevForDay.slotStates } : {}),
+    };
+    rollingPrev = days[dayInfo.key];
   });
 
   return {

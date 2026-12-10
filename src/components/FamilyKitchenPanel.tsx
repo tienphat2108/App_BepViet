@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Users, Plus, Vote, Share2, CheckCircle2, Trash2, Copy, Check } from 'lucide-react';
-import type { Language, Recipe } from '../types';
+import { Trash2 } from 'lucide-react';
+import type { ChatGroup, Language, Recipe } from '../types';
 import {
   castPollVote,
   createDinnerPoll,
   formatPollShareText,
   getPollWinner,
+  replacePollOption,
   type FamilyKitchenState,
 } from '../services/familyKitchen';
 
@@ -15,6 +16,9 @@ interface FamilyKitchenPanelProps {
   language: Language;
   onUpdateState: (next: FamilyKitchenState) => void;
   onApplyWinnerToDinner: (recipe: Recipe) => void;
+  chatGroups?: ChatGroup[];
+  onSendDishToGroup?: (groupId: string, recipe: Recipe) => void;
+  onCreateGroupAndSendDish?: (groupName: string, recipe: Recipe) => void;
 }
 
 const QUICK_ALLERGENS = [
@@ -30,6 +34,9 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
   language,
   onUpdateState,
   onApplyWinnerToDinner,
+  chatGroups = [],
+  onSendDishToGroup,
+  onCreateGroupAndSendDish,
 }) => {
   const isEn = language === 'en';
   const [newName, setNewName] = useState('');
@@ -37,6 +44,8 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
   const [newAllergens, setNewAllergens] = useState<string[]>([]);
   const [activeVoterId, setActiveVoterId] = useState(state.members[0]?.id ?? 'member-owner');
   const [copied, setCopied] = useState(false);
+  const [sharingRecipeId, setSharingRecipeId] = useState<string | null>(null);
+  const [quickGroupName, setQuickGroupName] = useState('');
 
   const handleAddMember = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,6 +79,7 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
     );
     const pool = vnMains.length >= 3 ? vnMains : recipes;
     const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+    setSharingRecipeId(null);
     onUpdateState({
       ...state,
       activePoll: createDinnerPoll(
@@ -84,6 +94,33 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
     onUpdateState({
       ...state,
       activePoll: castPollVote(state.activePoll, recipeId, activeVoterId),
+    });
+  };
+
+  const handleSwapOption = (optionIndex: number) => {
+    if (!state.activePoll) return;
+    const existingIds = new Set(state.activePoll.options.map((opt) => opt.recipeId));
+    const vnCandidates = recipes.filter(
+      (r) =>
+        !existingIds.has(r.id) &&
+        (r.cuisineZone === 'vietnam' || r.countryCode === 'VN') &&
+        r.category === 'man'
+    );
+    const anyCandidates = recipes.filter((r) => !existingIds.has(r.id));
+    const pool = vnCandidates.length > 0 ? vnCandidates : anyCandidates;
+    if (pool.length === 0) return;
+
+    const replacement = pool[Math.floor(Math.random() * pool.length)];
+    if (!replacement) return;
+
+    const replacedId = state.activePoll.options[optionIndex]?.recipeId;
+    if (sharingRecipeId === replacedId) {
+      setSharingRecipeId(null);
+    }
+
+    onUpdateState({
+      ...state,
+      activePoll: replacePollOption(state.activePoll, optionIndex, replacement),
     });
   };
 
@@ -103,8 +140,56 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
     }
   };
 
+  const resolveOptionRecipe = (recipeId: string): Recipe | null => {
+    const found = recipes.find((r) => r.id === recipeId);
+    if (found) return found;
+    const opt = state.activePoll?.options.find((o) => o.recipeId === recipeId);
+    if (!opt) return null;
+    return {
+      id: opt.recipeId,
+      title: opt.title,
+      titleEn: opt.titleEn,
+      description: '',
+      descriptionEn: '',
+      category: 'man',
+      mealTime: 'toi',
+      prepTimeMinutes: 10,
+      cookTimeMinutes: 20,
+      servings: 2,
+      calories: opt.calories,
+      protein: 20,
+      carbs: 20,
+      fat: 10,
+      difficulty: 'easy',
+      region: 'all',
+      image: opt.image,
+      ingredients: [],
+      steps: [],
+      author: {
+        name: 'Bếp Việt',
+        avatar: '',
+      },
+      likesCount: 0,
+      comments: [],
+      tags: [],
+    };
+  };
+
+  const sharingRecipe = sharingRecipeId ? resolveOptionRecipe(sharingRecipeId) : null;
+
+  const handleCreateAndSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sharingRecipe || !onCreateGroupAndSendDish) return;
+    const name = quickGroupName.trim();
+    if (!name) return;
+    onCreateGroupAndSendDish(name, sharingRecipe);
+    setQuickGroupName('');
+    setSharingRecipeId(null);
+  };
+
   const winner = state.activePoll ? getPollWinner(state.activePoll) : null;
-  const winnerRecipe = winner ? recipes.find((r) => r.id === winner.recipeId) : null;
+  const winnerRecipe = winner ? resolveOptionRecipe(winner.recipeId) : null;
+  const canSendToGroups = Boolean(onSendDishToGroup || onCreateGroupAndSendDish);
 
   return (
     <section
@@ -112,26 +197,22 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
       className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-amber-600" />
-          <div>
-            <h3 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-50">
-              {state.householdName}
-            </h3>
-            <p className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-              {isEn
-                ? `${state.members.length}/6 members - Invite code: ${state.inviteCode}`
-                : `${state.members.length}/6 thành viên - Mã nhóm bếp: ${state.inviteCode}`}
-            </p>
-          </div>
+        <div>
+          <h3 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-50">
+            {state.householdName}
+          </h3>
+          <p className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+            {isEn
+              ? `${state.members.length}/6 members - Invite code: ${state.inviteCode}`
+              : `${state.members.length}/6 thành viên - Mã nhóm bếp: ${state.inviteCode}`}
+          </p>
         </div>
         <button
           type="button"
           onClick={handleStartPoll}
-          className="h-9 px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+          className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
         >
-          <Vote className="w-3.5 h-3.5" />
-          <span>{isEn ? 'New dinner poll' : 'Tạo bình chọn tối nay'}</span>
+          {isEn ? 'New dinner poll' : 'Tạo bình chọn tối nay'}
         </button>
       </div>
 
@@ -194,8 +275,8 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
                     }
                     className={`h-8 px-2 rounded-lg border text-[11px] font-medium transition-colors ${
                       active
-                        ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-400 text-rose-700 dark:text-rose-300'
-                        : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-500'
+                        ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                        : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
                     }`}
                   >
                     {isEn ? a.en : a.vi}
@@ -205,10 +286,9 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
             </div>
             <button
               type="submit"
-              className="h-9 px-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1 hover:bg-amber-100 transition-colors"
+              className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Add' : 'Thêm'}</span>
+              {isEn ? 'Add' : 'Thêm'}
             </button>
           </form>
         )}
@@ -239,44 +319,149 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
               <button
                 type="button"
                 onClick={handleSharePoll}
-                className="h-8 px-2.5 rounded-lg border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center gap-1 transition-colors"
+                className="h-8 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? <Share2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? (isEn ? 'Copied' : 'Đã chép') : (isEn ? 'Share' : 'Gửi cả nhà')}</span>
+                {copied ? (isEn ? 'Copied' : 'Đã chép') : (isEn ? 'Copy poll' : 'Sao chép bình chọn')}
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {state.activePoll.options.map((opt) => {
+            {state.activePoll.options.map((opt, idx) => {
               const voted = opt.voterIds.includes(activeVoterId);
+              const isPickerOpen = sharingRecipeId === opt.recipeId;
+              const liveRecipe = recipes.find((r) => r.id === opt.recipeId);
+              const displayTitle = liveRecipe
+                ? isEn
+                  ? liveRecipe.titleEn || liveRecipe.title
+                  : liveRecipe.title
+                : isEn
+                  ? opt.titleEn
+                  : opt.title;
+
               return (
-                <button
-                  key={opt.recipeId}
-                  type="button"
-                  onClick={() => handleVote(opt.recipeId)}
-                  className={`p-3 rounded-xl border text-left transition-colors ${
+                <div
+                  key={`${opt.recipeId}-${idx}`}
+                  className={`p-3 rounded-xl border flex flex-col justify-between gap-2.5 transition-colors ${
                     voted
-                      ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-500'
-                      : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 hover:border-amber-400'
+                      ? 'bg-stone-100 dark:bg-stone-800 border-stone-900 dark:border-stone-100'
+                      : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700'
                   }`}
                 >
-                  <p className="text-xs font-semibold text-stone-900 dark:text-stone-100 line-clamp-1">
-                    {isEn ? opt.titleEn : opt.title}
-                  </p>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-                    <span>{opt.calories} kcal</span>
-                    <span className="font-semibold text-amber-700 dark:text-amber-300">
-                      {opt.voterIds.length} {isEn ? 'votes' : 'phiếu'}
-                    </span>
+                  <button
+                    type="button"
+                    onClick={() => handleVote(opt.recipeId)}
+                    className="text-left w-full"
+                  >
+                    <p className="text-xs font-semibold text-stone-900 dark:text-stone-100 line-clamp-1">
+                      {displayTitle}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                      <span>{opt.calories} kcal</span>
+                      <span className="font-semibold text-stone-900 dark:text-stone-100">
+                        {opt.voterIds.length} {isEn ? 'votes' : 'phiếu'}
+                      </span>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1.5 pt-2 border-t border-stone-200/80 dark:border-stone-700/80">
+                    <button
+                      type="button"
+                      onClick={() => handleSwapOption(idx)}
+                      className="flex-1 h-7 px-2 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-semibold text-stone-800 dark:text-stone-200 transition-colors"
+                    >
+                      {isEn ? 'Swap dish' : 'Đổi món'}
+                    </button>
+                    {canSendToGroups && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSharingRecipeId((prev) => (prev === opt.recipeId ? null : opt.recipeId))
+                        }
+                        className={`flex-1 h-7 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                          isPickerOpen
+                            ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                            : 'border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200'
+                        }`}
+                      >
+                        {isEn ? 'Send to group' : 'Gửi vào nhóm'}
+                      </button>
+                    )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
 
+          {/* Inline Group Picker for Sending a Dish to Messages */}
+          {sharingRecipe && canSendToGroups && (
+            <div className="rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/70 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                  {isEn
+                    ? `Send "${sharingRecipe.titleEn || sharingRecipe.title}" to a message group`
+                    : `Gửi món "${sharingRecipe.title}" lên nhóm trong Tin nhắn`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSharingRecipeId(null)}
+                  className="text-xs font-semibold text-stone-500 hover:text-stone-900 dark:hover:text-stone-100"
+                >
+                  {isEn ? 'Close' : 'Đóng'}
+                </button>
+              </div>
+
+              {chatGroups.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {chatGroups.map((group) => (
+                    <button
+                      key={group.id}
+                      type="button"
+                      onClick={() => {
+                        onSendDishToGroup?.(group.id, sharingRecipe);
+                        setSharingRecipeId(null);
+                      }}
+                      className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+                    >
+                      {group.name} ({group.members.length})
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                  {isEn
+                    ? 'You have no chat groups yet. Create one below to send this dish immediately.'
+                    : 'Bạn chưa có nhóm nào trong Tin nhắn. Tạo nhanh nhóm mới bên dưới để gửi món ngay.'}
+                </p>
+              )}
+
+              {onCreateGroupAndSendDish && (
+                <form onSubmit={handleCreateAndSend} className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={quickGroupName}
+                    onChange={(e) => setQuickGroupName(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Or create new group (e.g., Family Dinner)...'
+                        : 'Hoặc tạo nhóm mới (VD: Bếp nhà mình)...'
+                    }
+                    className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-xs flex-1 min-w-[200px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!quickGroupName.trim()}
+                    className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-40 text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+                  >
+                    {isEn ? 'Create group & send' : 'Tạo nhóm & gửi'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
           {winnerRecipe && (
-            <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <span className="text-xs text-stone-600 dark:text-stone-300">
                 {isEn ? 'Leading: ' : 'Đang dẫn đầu: '}
                 <strong>{isEn ? winnerRecipe.titleEn || winnerRecipe.title : winnerRecipe.title}</strong>
@@ -284,10 +469,9 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onApplyWinnerToDinner(winnerRecipe)}
-                className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                className="h-8 px-3.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Set as tonight dinner' : 'Chốt vào bữa tối hôm nay'}</span>
+                {isEn ? 'Set as tonight dinner' : 'Chốt vào bữa tối hôm nay'}
               </button>
             </div>
           )}

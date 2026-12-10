@@ -723,3 +723,200 @@ export function mergeShoppingItems(existing: ShoppingItem[], incoming: ShoppingI
 
   return result;
 }
+
+export interface RecipeShoppingGroup {
+  origin: string;
+  items: ShoppingItem[];
+  isFallback: boolean;
+}
+
+export function splitRecipeOrigins(recipeOrigin?: string): string[] {
+  if (!recipeOrigin) return [];
+  return recipeOrigin
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Nhóm danh sách đi chợ theo từng món ăn (dựa trên `recipeOrigin`).
+ * Nếu một nguyên liệu dùng chung cho nhiều món, mục đó sẽ xuất hiện dưới từng món kèm danh sách món dùng chung.
+ */
+export function groupShoppingItemsByRecipe(
+  items: ShoppingItem[],
+  fallbackLabel = 'Tự thêm'
+): RecipeShoppingGroup[] {
+  const map = new Map<string, { origin: string; items: ShoppingItem[]; isFallback: boolean }>();
+
+  for (const item of items) {
+    const origins = splitRecipeOrigins(item.recipeOrigin);
+    if (origins.length === 0) {
+      const key = `__fallback__`;
+      const existing = map.get(key) ?? { origin: fallbackLabel, items: [], isFallback: true };
+      existing.items.push(item);
+      map.set(key, existing);
+      continue;
+    }
+
+    for (const origin of origins) {
+      const key = normalizeIngredientName(origin);
+      const isCustom =
+        key === 'tu them' ||
+        key === 'custom item' ||
+        key === 'mua bu tu tu lanh' ||
+        key === 'restock from fridge';
+      const existing = map.get(key) ?? { origin, items: [], isFallback: isCustom };
+      existing.items.push(item);
+      map.set(key, existing);
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => {
+    if (a.isFallback !== b.isFallback) return a.isFallback ? 1 : -1;
+    if (b.items.length !== a.items.length) return b.items.length - a.items.length;
+    return a.origin.localeCompare(b.origin, 'vi');
+  });
+}
+
+/**
+ * Gỡ tên một món khỏi chuỗi `recipeOrigin` (dùng khi nguyên liệu thuộc nhiều món).
+ */
+export function removeOriginFromString(recipeOrigin: string | undefined, originToRemove: string): string | undefined {
+  const targetNorm = normalizeIngredientName(originToRemove);
+  const remaining = splitRecipeOrigins(recipeOrigin).filter(
+    (entry) => normalizeIngredientName(entry) !== targetNorm
+  );
+  return remaining.length > 0 ? remaining.join(', ') : undefined;
+}
+
+export type MeasurementSystem = 'metric' | 'kitchen';
+
+function roundHalfStep(val: number): number {
+  return Math.max(0.25, Math.round(val * 2) / 2);
+}
+
+function roundQuarterStep(val: number): number {
+  return Math.max(0.25, Math.round(val * 4) / 4);
+}
+
+/**
+ * Quy đổi định lượng chuẩn (g / kg / ml / l) sang đơn vị đo quen thuộc trong bếp nhà Việt
+ * (thìa cà phê, muỗng canh, chén, lạng) khi nhà không có cân tiểu ly.
+ */
+export function formatKitchenMeasure(
+  rawAmount: string,
+  rawUnit: string,
+  ingredientName: string,
+  language: 'vi' | 'en'
+): { text: string; converted: boolean } {
+  const amountText = rawAmount.trim();
+  const unitText = rawUnit.trim();
+  const isEn = language === 'en';
+  const fallback = `${amountText} ${unitText}`.trim();
+
+  const parsed = parseQuantityPart(`${amountText} ${unitText}`);
+  if (!parsed || parsed.value <= 0) {
+    return { text: fallback, converted: false };
+  }
+
+  const unitNorm = normalizeIngredientName(parsed.unit);
+  const nameNorm = normalizeIngredientName(ingredientName);
+
+  // 1. Thể tích lỏng (ml / l)
+  if (unitNorm === 'ml' || unitNorm === 'l' || unitNorm === 'lit' || unitNorm === 'liter') {
+    const ml = unitNorm === 'ml' ? parsed.value : parsed.value * 1000;
+    if (ml <= 12) {
+      const tsp = roundHalfStep(ml / 5);
+      return {
+        text: `~${formatQuantityValue(tsp)} ${isEn ? 'tsp' : 'thìa cà phê'}`,
+        converted: true,
+      };
+    }
+    if (ml <= 95) {
+      const tbsp = roundHalfStep(ml / 15);
+      return {
+        text: `~${formatQuantityValue(tbsp)} ${isEn ? 'tbsp' : 'muỗng canh'}`,
+        converted: true,
+      };
+    }
+    const cups = roundQuarterStep(ml / 200);
+    return {
+      text: `~${formatQuantityValue(cups)} ${isEn ? 'cup' : 'chén'}`,
+      converted: true,
+    };
+  }
+
+  // 2. Khối lượng (g / gr / gram / kg)
+  if (unitNorm === 'g' || unitNorm === 'gr' || unitNorm === 'gram' || unitNorm === 'kg' || unitNorm === 'kilogram') {
+    const grams = unitNorm.startsWith('k') ? parsed.value * 1000 : parsed.value;
+
+    const isPowderOrFlour = ['bot ', 'flour', 'starch', 'tinh bot', 'cacao', 'matcha', 'tieu', 'ngu vi', 'ca ri'].some((kw) =>
+      nameNorm.includes(kw)
+    );
+    const isSpiceOrCondiment =
+      isPowderOrFlour ||
+      ['muoi', 'duong', 'hat nem', 'bot ngot', 'bo ', 'butter', 'sot', 'tuong', 'mam', 'dau ', 'mat ong', 'giam', 'salt', 'sugar', 'oil', 'sauce', 'honey', 'me ', 'vung', 'sesame'].some((kw) =>
+        nameNorm.includes(kw)
+      );
+    const isGrainOrDry = ['gao', 'nep', 'yen mach', 'dau xanh', 'dau do', 'dau den', 'hat ', 'rice', 'oats', 'quinoa', 'lentil', 'bean', 'couscous'].some((kw) =>
+      nameNorm.includes(kw)
+    );
+
+    if (isSpiceOrCondiment) {
+      const gramsPerTbsp = isPowderOrFlour ? 10 : 15;
+      if (grams <= 10) {
+        const tsp = roundHalfStep(grams / 5);
+        return {
+          text: `~${formatQuantityValue(tsp)} ${isEn ? 'tsp' : 'thìa cà phê'}`,
+          converted: true,
+        };
+      }
+      if (grams <= 95) {
+        const tbsp = roundHalfStep(grams / gramsPerTbsp);
+        return {
+          text: `~${formatQuantityValue(tbsp)} ${isEn ? 'tbsp' : 'muỗng canh'}`,
+          converted: true,
+        };
+      }
+      const cups = roundQuarterStep(grams / 150);
+      return {
+        text: `~${formatQuantityValue(cups)} ${isEn ? 'cup' : 'chén'}`,
+        converted: true,
+      };
+    }
+
+    if (isGrainOrDry && grams >= 60) {
+      const cups = roundQuarterStep(grams / 160);
+      return {
+        text: `~${formatQuantityValue(cups)} ${isEn ? 'cup' : 'chén'}`,
+        converted: true,
+      };
+    }
+
+    // Thịt, cá, rau củ: quy sang lạng (100g = 1 lạng) cho tiếng Việt hoặc oz cho tiếng Anh
+    if (grams >= 100) {
+      if (isEn) {
+        const oz = Math.round((grams / 28.35) * 2) / 2;
+        return { text: `~${formatQuantityValue(oz)} oz`, converted: true };
+      }
+      const lang = Math.round((grams / 100) * 2) / 2;
+      return { text: `~${formatQuantityValue(lang)} lạng`, converted: true };
+    }
+
+    // Khối lượng nhỏ (< 100g) của nguyên liệu thường (tỏi, hành, gừng, phô mai...)
+    if (grams <= 15) {
+      const tsp = roundHalfStep(grams / 5);
+      return {
+        text: `~${formatQuantityValue(tsp)} ${isEn ? 'tsp' : 'thìa cà phê'}`,
+        converted: true,
+      };
+    }
+    const tbsp = roundHalfStep(grams / 15);
+    return {
+      text: `~${formatQuantityValue(tbsp)} ${isEn ? 'tbsp' : 'muỗng canh'}`,
+      converted: true,
+    };
+  }
+
+  return { text: fallback, converted: false };
+}

@@ -211,16 +211,14 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
     if (state === 'expired') {
       const overdue = Math.abs(daysLeft);
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-          <AlertTriangle className="w-3 h-3" />
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
           {isEn ? `Expired ${overdue}d ago` : `Quá hạn ${overdue} ngày`}
         </span>
       );
     }
     if (state === 'soon') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-          <Clock className="w-3 h-3" />
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
           {daysLeft === 0
             ? isEn
               ? 'Expires today'
@@ -232,8 +230,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-        <Calendar className="w-3 h-3" />
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300">
         {isEn ? `${daysLeft}d left` : `Còn ${daysLeft} ngày`}
       </span>
     );
@@ -429,12 +426,14 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
             aria-checked={assumeBasicStaples}
             onClick={() => onToggleAssumeBasicStaples(!assumeBasicStaples)}
             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-              assumeBasicStaples ? 'bg-emerald-600' : 'bg-stone-300 dark:bg-stone-700'
+              assumeBasicStaples ? 'bg-stone-900 dark:bg-stone-100' : 'bg-stone-300 dark:bg-stone-700'
             }`}
           >
             <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                assumeBasicStaples ? 'translate-x-6' : 'translate-x-1'
+              className={`inline-block h-4 w-4 transform rounded-full shadow-xs transition-transform ${
+                assumeBasicStaples
+                  ? 'translate-x-6 bg-white dark:bg-stone-900'
+                  : 'translate-x-1 bg-white'
               }`}
             />
           </button>
@@ -446,8 +445,8 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
         onSubmit={handleAddManual}
         className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 shadow-xs space-y-3"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <div className="sm:col-span-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-stretch">
+          <div className="sm:col-span-2 lg:col-span-4 min-w-0">
             <input
               type="text"
               list="pantry-ingredient-suggestions"
@@ -459,7 +458,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                   ? 'Add ingredient in fridge (e.g. Pork belly, Tomatoes)...'
                   : 'Nhập đồ đang có (vd: Thịt ba chỉ, Cà chua, Trứng)...'
               }
-              className="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+              className="w-full min-w-0 px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-400/40"
             />
             <datalist id="pantry-ingredient-suggestions">
               {datalistNames.map((name) => (
@@ -468,23 +467,23 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
             </datalist>
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="lg:col-span-2 min-w-0">
             <input
               type="text"
               aria-label={isEn ? 'Quantity' : 'Số lượng'}
               value={inputQuantity}
               onChange={(e) => setInputQuantity(e.target.value)}
               placeholder={isEn ? 'Qty (500 g)' : 'Số lượng (500 g)'}
-              className="w-full px-3 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none"
+              className="w-full min-w-0 px-3 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none"
             />
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="lg:col-span-2 min-w-0">
             <select
               aria-label={isEn ? 'Grocery category' : 'Ngành hàng'}
               value={inputAisle}
               onChange={(e) => handleAisleChange(e.target.value as AisleType)}
-              className="w-full px-2.5 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
+              className="w-full min-w-0 h-full px-2.5 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
             >
               {(Object.keys(aisleLabels) as AisleType[]).map((aisle) => (
                 <option key={aisle} value={aisle}>
@@ -494,12 +493,12 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
             </select>
           </div>
 
-          <div className="sm:col-span-3 flex gap-2">
+          <div className="lg:col-span-2 min-w-0">
             <select
               aria-label={isEn ? 'Storage zone' : 'Ngăn bảo quản'}
               value={inputZone}
               onChange={(e) => setInputZone(e.target.value as PantryZone)}
-              className="flex-1 px-2.5 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
+              className="w-full min-w-0 h-full px-2.5 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
             >
               {(['fridge', 'freezer', 'pantry'] as PantryZone[]).map((z) => (
                 <option key={z} value={z}>
@@ -507,22 +506,22 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                 </option>
               ))}
             </select>
+          </div>
 
+          <div className="sm:col-span-2 lg:col-span-2 min-w-0">
             <button
               type="submit"
               disabled={!inputName.trim()}
-              className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-full min-h-10 px-4 py-2.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Plus className="w-4 h-4" />
-              <span>{isEn ? 'Add' : 'Thêm'}</span>
+              <span>{isEn ? '+ Add' : '+ Thêm'}</span>
             </button>
           </div>
         </div>
 
         {/* Optional Expiry Row with Quick Preset Buttons */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-xs text-stone-500 dark:text-stone-400 flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5" />
+          <span className="text-xs text-stone-500 dark:text-stone-400">
             {isEn ? 'Expiry (optional):' : 'Hạn sử dụng (tùy chọn):'}
           </span>
           <input
@@ -560,10 +559,9 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
           <button
             type="button"
             onClick={() => setShowQuickAdd((prev) => !prev)}
-            className="flex items-center gap-2 text-xs font-bold text-stone-800 dark:text-stone-200"
+            className="text-xs font-bold text-stone-800 dark:text-stone-200"
           >
-            <Plus className="w-4 h-4 text-amber-500" />
-            <span>{isEn ? 'Quick-add common ingredients' : 'Thêm nhanh nguyên liệu phổ biến'}</span>
+            {isEn ? 'Quick-add common ingredients' : 'Thêm nhanh nguyên liệu phổ biến'}
           </button>
           <button
             type="button"
@@ -694,7 +692,6 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
       ) : (
         <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800/70 shadow-xs overflow-hidden">
           {filteredItems.map((item) => {
-            const ZoneIcon = zoneLabels[item.zone].icon;
             return (
               <div
                 key={item.id}
@@ -706,7 +703,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                       {isEn && item.nameEn ? item.nameEn : item.name}
                     </span>
                     {item.isLeftover && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">
+                      <span className="px-2 py-0.5 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-[10px] font-semibold">
                         {isEn ? 'Cooked leftover' : 'Đồ ăn dư'}
                       </span>
                     )}
@@ -721,14 +718,12 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                         onUpdateItem(item.id, { zone: nextZone });
                       }}
                       title={isEn ? 'Click to switch storage zone' : 'Bấm để chuyển ngăn bảo quản (Mát / Đông / Khô)'}
-                      className="inline-flex items-center gap-1 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+                      className="font-medium text-stone-700 dark:text-stone-300 hover:underline transition-colors"
                     >
-                      <ZoneIcon className="w-3 h-3 text-amber-500" />
                       {isEn ? zoneLabels[item.zone].en : zoneLabels[item.zone].vi}
                     </button>
                     <span>·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Tag className="w-3 h-3" />
+                    <span>
                       {isEn ? aisleLabels[item.aisle].en : aisleLabels[item.aisle].vi}
                     </span>
                     {item.expiresAt && (
@@ -740,20 +735,29 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <input
                     type="text"
                     aria-label={isEn ? `Quantity of ${item.name}` : `Số lượng ${item.name}`}
                     value={item.quantity}
                     onChange={(e) => onUpdateItem(item.id, { quantity: e.target.value })}
-                    className="w-24 px-2 py-1 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-100 dark:bg-stone-800 border border-transparent focus:border-amber-500 rounded-lg focus:outline-none text-center"
+                    className="w-20 sm:w-24 px-2 py-1 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-100 dark:bg-stone-800 border border-transparent focus:border-stone-500 rounded-lg focus:outline-none text-center"
                   />
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdateItem(item.id, { expiresAt: extendExpiryDate(item.expiresAt, -3) })}
+                    title={isEn ? 'Shorten expiry by 3 days' : 'Giảm hạn sử dụng đi 3 ngày'}
+                    className="px-2 py-1 rounded-lg text-[11px] font-medium bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-colors tabular-nums"
+                  >
+                    -3d
+                  </button>
 
                   <button
                     type="button"
                     onClick={() => onUpdateItem(item.id, { expiresAt: extendExpiryDate(item.expiresAt, 3) })}
                     title={isEn ? 'Extend expiry by +3 days' : 'Gia hạn thêm 3 ngày từ hạn hiện tại'}
-                    className="px-2 py-1 rounded-lg text-[11px] font-medium bg-stone-100 dark:bg-stone-800 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-stone-600 dark:text-stone-300 transition-colors tabular-nums"
+                    className="px-2 py-1 rounded-lg text-[11px] font-medium bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-colors tabular-nums"
                   >
                     +3d
                   </button>

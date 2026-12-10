@@ -1,20 +1,26 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { 
-  Check, 
-  Trash2, 
-  Plus, 
-  ShoppingBag, 
-  Share2,
-  Tag,
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Check,
+  Trash2,
+  ShoppingBag,
   Refrigerator,
-  ArrowRight
+  ArrowRight,
 } from 'lucide-react';
 import { ShoppingItem, AisleType, Language, PantryItem, Recipe, RecipePantryMatch } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { countExpiringPantryItems, findExpiringItemsWithinDays } from '../utils/pantry';
-import { classifyIngredientAisle, estimateIngredientPriceVnd, normalizeIngredientName } from '../utils/shopping';
+import {
+  classifyIngredientAisle,
+  estimateIngredientPriceVnd,
+  groupShoppingItemsByRecipe,
+  normalizeIngredientName,
+  removeOriginFromString,
+  splitRecipeOrigins,
+} from '../utils/shopping';
 import { PantrySection } from './PantrySection';
 import { KitchenBudgetPanel } from './KitchenBudgetPanel';
+import { MOTION_EASE, MOTION_SPRING } from './ui/MotionPrimitives';
 import type { KitchenFinanceStore } from '../services/kitchenFinance';
 
 interface ShoppingListViewProps {
@@ -74,6 +80,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const isEn = language === 'en';
 
   const [subTab, setSubTab] = useState<'shopping' | 'pantry'>(initialSubTab);
+  const [groupBy, setGroupBy] = useState<'aisle' | 'recipe'>('aisle');
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -84,6 +91,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const [aisleManuallyPicked, setAisleManuallyPicked] = useState(false);
   const [copiedNotification, setCopiedNotification] = useState(false);
   const [movedNotice, setMovedNotice] = useState<number | null>(null);
+  const [skippedPantryNotice, setSkippedPantryNotice] = useState<{ count: number; savedVnd: number } | null>(null);
 
   const pantryAlerts = useMemo(() => countExpiringPantryItems(pantryItems), [pantryItems]);
   const rescueCount3d = useMemo(() => findExpiringItemsWithinDays(pantryItems, 3).length, [pantryItems]);
@@ -214,6 +222,132 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const spentCost = items.filter((i) => i.checked).reduce((sum, item) => sum + getItemPrice(item), 0);
   const remainingCost = Math.max(0, totalCost - spentCost);
 
+  const recipeGroups = useMemo(
+    () => groupShoppingItemsByRecipe(items, isEn ? 'Custom Item' : 'Tự thêm'),
+    [items, isEn]
+  );
+
+  const inFridgeUncheckedItems = useMemo(
+    () => items.filter((item) => !item.checked && Boolean(findInPantry(item.name))),
+    [items, pantryNameIndex]
+  );
+
+  const handleSkipInFridgeItems = () => {
+    if (inFridgeUncheckedItems.length === 0) return;
+    const savedVnd = inFridgeUncheckedItems.reduce((sum, item) => sum + getItemPrice(item), 0);
+    for (const item of inFridgeUncheckedItems) {
+      onDeleteItem(item.id);
+    }
+    setSkippedPantryNotice({ count: inFridgeUncheckedItems.length, savedVnd });
+    window.setTimeout(() => setSkippedPantryNotice(null), 4500);
+  };
+
+  const handleRemoveRecipeGroup = (origin: string, groupItems: ShoppingItem[]) => {
+    for (const item of groupItems) {
+      const origins = splitRecipeOrigins(item.recipeOrigin);
+      if (origins.length <= 1) {
+        onDeleteItem(item.id);
+      } else if (onUpdateItem) {
+        onUpdateItem(item.id, {
+          recipeOrigin: removeOriginFromString(item.recipeOrigin, origin),
+        });
+      }
+    }
+  };
+
+  const renderShoppingRow = (item: ShoppingItem, currentOrigin?: string) => {
+    const existingPantry = findInPantry(item.name);
+    const allOrigins = splitRecipeOrigins(item.recipeOrigin);
+    const sharedOtherOrigins = currentOrigin
+      ? allOrigins.filter((o) => normalizeIngredientName(o) !== normalizeIngredientName(currentOrigin))
+      : [];
+
+    return (
+      <div
+        key={`${currentOrigin ?? 'aisle'}-${item.id}`}
+        className="py-2.5 flex items-center justify-between gap-3 group"
+      >
+        <button
+          onClick={() => onToggleItem(item.id)}
+          className="flex items-center gap-3 text-left min-w-0 flex-1 focus:outline-none"
+        >
+          <div
+            className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+              item.checked
+                ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                : 'border-stone-300 dark:border-stone-600 hover:border-stone-900 dark:hover:border-stone-300'
+            }`}
+          >
+            {item.checked && <Check className="w-3.5 h-3.5" />}
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`text-sm font-medium truncate ${
+                  item.checked
+                    ? 'line-through text-stone-400 dark:text-stone-500'
+                    : 'text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                {isEn && item.nameEn ? item.nameEn : item.name}
+              </span>
+              {existingPantry && !item.checked && (
+                <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-300">
+                  {isEn ? `In fridge: ${existingPantry.quantity}` : `Tủ lạnh còn: ${existingPantry.quantity}`}
+                </span>
+              )}
+            </div>
+            {currentOrigin ? (
+              sharedOtherOrigins.length > 0 && (
+                <span className="text-[11px] text-stone-400 block truncate">
+                  {isEn ? 'Also used in:' : 'Dùng chung với:'} {sharedOtherOrigins.join(', ')}
+                </span>
+              )
+            ) : (
+              item.recipeOrigin && (
+                <span className="text-[11px] text-stone-400 block truncate">
+                  {isEn ? 'For:' : 'Cho món:'} {item.recipeOrigin}
+                </span>
+              )
+            )}
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs font-semibold text-stone-600 dark:text-stone-300 px-2 py-0.5 bg-stone-100 dark:bg-stone-800 rounded-md tabular-nums">
+            {item.quantity}
+          </span>
+          {onUpdateItem ? (
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              aria-label={isEn ? `Price of ${item.name}` : `Giá thực trả ${item.name}`}
+              value={item.actualPriceVnd ?? getItemPrice(item)}
+              onChange={(e) =>
+                onUpdateItem(item.id, { actualPriceVnd: Math.max(0, Number(e.target.value) || 0) })
+              }
+              className="w-20 px-1.5 py-0.5 text-xs font-semibold text-stone-800 dark:text-stone-200 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md text-right tabular-nums"
+            />
+          ) : (
+            <span className="text-xs font-semibold text-stone-700 dark:text-stone-300 tabular-nums min-w-[68px] text-right">
+              ~{getItemPrice(item).toLocaleString('vi-VN')} đ
+            </span>
+          )}
+
+          <button
+            onClick={() => onDeleteItem(item.id)}
+            className="p-1.5 text-stone-400 hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity"
+            title={isEn ? 'Delete item' : 'Xóa mục này'}
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       {/* Header Banner */}
@@ -300,35 +434,42 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                 type="button"
                 onClick={handleCopyList}
                 disabled={items.length === 0}
-                className="px-3.5 py-2 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                className="h-9 px-3.5 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
                 title={t.copyList}
               >
-                <Share2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>{isEn ? 'Share list' : 'Chia sẻ Zalo/SMS'}</span>
+                {isEn ? 'Share list' : 'Chia sẻ Zalo/SMS'}
               </button>
+
+              {inFridgeUncheckedItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSkipInFridgeItems}
+                  className="h-9 px-3.5 bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-semibold transition-colors"
+                >
+                  {isEn
+                    ? `Skip ${inFridgeUncheckedItems.length} already in Fridge`
+                    : `Bỏ qua ${inFridgeUncheckedItems.length} món tủ lạnh đã có`}
+                </button>
+              )}
 
               {checkedCount > 0 && (
                 <>
                   <button
                     type="button"
                     onClick={handleMoveToPantry}
-                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+                    className="h-9 px-3.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-semibold transition-colors"
                   >
-                    <Refrigerator className="w-4 h-4" />
-                    <span>
-                      {isEn
-                        ? `Move ${checkedCount} bought to Fridge`
-                        : `Chuyển ${checkedCount} món đã mua vào Tủ lạnh`}
-                    </span>
+                    {isEn
+                      ? `Move ${checkedCount} bought to Fridge`
+                      : `Chuyển ${checkedCount} món đã mua vào Tủ lạnh`}
                   </button>
 
                   <button
                     type="button"
                     onClick={onClearChecked}
-                    className="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    className="h-9 px-3.5 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 rounded-xl text-xs font-semibold transition-colors"
                   >
-                    <Trash2 className="w-4 h-4" />
-                    <span>{t.clearChecked} ({checkedCount})</span>
+                    {t.clearChecked} ({checkedCount})
                   </button>
                 </>
               )}
@@ -357,6 +498,23 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           </>
         )}
       </div>
+
+      {skippedPantryNotice && subTab === 'shopping' && (
+        <div className="p-3.5 bg-stone-100 dark:bg-stone-800/80 text-stone-800 dark:text-stone-200 rounded-2xl text-xs font-medium flex flex-wrap items-center justify-between gap-2 border border-stone-200 dark:border-stone-700 animate-in fade-in">
+          <span>
+            {isEn
+              ? `Removed ${skippedPantryNotice.count} ingredient(s) already in your Fridge (est. ~${skippedPantryNotice.savedVnd.toLocaleString('vi-VN')} VND saved).`
+              : `Đã bỏ qua ${skippedPantryNotice.count} nguyên liệu có sẵn trong Tủ lạnh (ước tính tiết kiệm ~${skippedPantryNotice.savedVnd.toLocaleString('vi-VN')} đ).`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSkippedPantryNotice(null)}
+            className="text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 font-semibold"
+          >
+            {isEn ? 'Dismiss' : 'Đóng'}
+          </button>
+        </div>
+      )}
 
       {movedNotice !== null && subTab === 'shopping' && (
         <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 rounded-2xl text-xs font-medium flex flex-wrap items-center justify-between gap-2 border border-emerald-200 dark:border-emerald-800 animate-in fade-in">
@@ -475,10 +633,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             type="submit"
             disabled={!inputName.trim()}
             title={!inputName.trim() ? (isEn ? 'Type an ingredient name first' : 'Nhập tên nguyên liệu trước') : undefined}
-            className="w-full sm:w-auto px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-amber-600"
+            className="w-full sm:w-auto h-10 px-5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-semibold transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <Plus className="w-4 h-4" />
-            <span>{t.addItemBtn}</span>
+            {t.addItemBtn}
           </button>
         </div>
 
@@ -499,7 +656,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         )}
       </form>
 
-      {/* Shopping Items List Grouped by Aisle */}
+      {/* Shopping Items List: Toggle By Aisle vs By Recipe */}
       {items.length === 0 ? (
         <div className="bg-white dark:bg-stone-900 rounded-2xl border border-dashed border-stone-300 dark:border-stone-800 p-12 text-center">
           <ShoppingBag className="w-12 h-12 text-stone-300 dark:text-stone-700 mx-auto mb-3" />
@@ -513,129 +670,156 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-5">
-          {aisles.map((aisle) => {
-            const aisleItems = items.filter((item) => item.aisle === aisle);
-            if (aisleItems.length === 0) return null;
-            const aisleSubtotal = aisleItems.reduce((sum, item) => sum + getItemPrice(item), 0);
-
-            return (
-              <div
-                key={aisle}
-                className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs"
+        <div className="space-y-4">
+          {/* View Mode Bar: By Aisle | By Recipe */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-stone-500 dark:text-stone-400 tabular-nums">
+              {groupBy === 'aisle'
+                ? isEn
+                  ? 'Grouped by market aisle for faster shopping'
+                  : 'Xếp theo quầy hàng để đi chợ nhanh gọn'
+                : isEn
+                  ? `${recipeGroups.length} dish group(s) - remove any dish in 1 click`
+                  : `${recipeGroups.length} nhóm món - có thể gỡ riêng nguyên liệu từng món trong 1 chạm`}
+            </span>
+            <div
+              role="tablist"
+              aria-label={isEn ? 'Group shopping list' : 'Kiểu nhóm danh sách đi chợ'}
+              className="inline-flex p-1 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={groupBy === 'aisle'}
+                onClick={() => setGroupBy('aisle')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  groupBy === 'aisle'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                }`}
               >
-                <div className="flex items-center justify-between mb-3 pb-2 border-b border-stone-100 dark:border-stone-800">
-                  <div className="flex items-center gap-2">
-                    <Tag className="w-4 h-4 text-amber-500" />
-                    <h3 className="font-bold text-stone-900 dark:text-stone-100 text-sm">
-                      {isEn ? aisleTitles[aisle].labelEn : aisleTitles[aisle].labelVi}
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-xs tabular-nums">
-                    <span className="font-semibold text-amber-700 dark:text-amber-400">
-                      ~{aisleSubtotal.toLocaleString('vi-VN')} đ
-                    </span>
-                    <span className="text-stone-400">
-                      {aisleItems.length} {isEn ? 'items' : 'món'}
-                    </span>
-                  </div>
-                </div>
+                {isEn ? 'By aisle' : 'Theo quầy'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={groupBy === 'recipe'}
+                onClick={() => setGroupBy('recipe')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  groupBy === 'recipe'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                }`}
+              >
+                {isEn ? 'By dish' : 'Theo món ăn'}
+              </button>
+            </div>
+          </div>
 
-                <div className="divide-y divide-stone-100 dark:divide-stone-800/60">
-                  {[...aisleItems].sort((a, b) => Number(a.checked) - Number(b.checked)).map((item) => {
-                    const existingPantry = findInPantry(item.name);
-                    return (
+          <AnimatePresence mode="wait">
+            {groupBy === 'aisle' ? (
+              <motion.div
+                key="view-aisle"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: MOTION_EASE }}
+                className="space-y-4"
+              >
+                {aisles.map((aisle) => {
+                  const aisleItems = items.filter((item) => item.aisle === aisle);
+                  if (aisleItems.length === 0) return null;
+                  const aisleSubtotal = aisleItems.reduce((sum, item) => sum + getItemPrice(item), 0);
+
+                  return (
                     <div
-                      key={item.id}
-                      className="py-2.5 flex items-center justify-between gap-3 group"
+                      key={aisle}
+                      className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs"
                     >
-                      <button
-                        onClick={() => onToggleItem(item.id)}
-                        className="flex items-center gap-3 text-left min-w-0 flex-1 focus:outline-none"
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                            item.checked
-                              ? 'bg-amber-600 border-amber-600 text-white'
-                              : 'border-stone-300 dark:border-stone-600 hover:border-amber-500'
-                          }`}
-                        >
-                          {item.checked && <Check className="w-3.5 h-3.5" />}
-                        </div>
-
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`text-sm font-medium truncate ${
-                                item.checked
-                                  ? 'line-through text-stone-400 dark:text-stone-500'
-                                  : 'text-stone-800 dark:text-stone-200'
-                              }`}
-                            >
-                              {item.name}
-                            </span>
-                            {existingPantry && !item.checked && (
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                                {isEn ? `In fridge: ${existingPantry.quantity}` : `Tủ lạnh còn: ${existingPantry.quantity}`}
-                              </span>
-                            )}
-                          </div>
-                          {item.recipeOrigin && (
-                            <span className="text-[11px] text-stone-400 block truncate">
-                              {isEn ? 'For:' : 'Cho món:'} {item.recipeOrigin}
-                            </span>
-                          )}
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs font-semibold text-stone-600 dark:text-stone-300 px-2 py-0.5 bg-stone-100 dark:bg-stone-800 rounded-md tabular-nums">
-                          {item.quantity}
-                        </span>
-                        {onUpdateItem ? (
-                          <input
-                            type="number"
-                            min={0}
-                            step={1000}
-                            aria-label={isEn ? `Price of ${item.name}` : `Giá thực trả ${item.name}`}
-                            value={item.actualPriceVnd ?? getItemPrice(item)}
-                            onChange={(e) =>
-                              onUpdateItem(item.id, { actualPriceVnd: Math.max(0, Number(e.target.value) || 0) })
-                            }
-                            className="w-20 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md text-right tabular-nums"
-                          />
-                        ) : (
-                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 tabular-nums min-w-[68px] text-right">
-                            ~{getItemPrice(item).toLocaleString('vi-VN')} đ
+                      <div className="flex items-center justify-between mb-3 pb-2 border-b border-stone-100 dark:border-stone-800">
+                        <h3 className="font-semibold text-stone-900 dark:text-stone-100 text-sm">
+                          {isEn ? aisleTitles[aisle].labelEn : aisleTitles[aisle].labelVi}
+                        </h3>
+                        <div className="flex items-center gap-2.5 text-xs tabular-nums">
+                          <span className="font-semibold text-stone-800 dark:text-stone-200">
+                            ~{aisleSubtotal.toLocaleString('vi-VN')} đ
                           </span>
-                        )}
+                          <span className="text-stone-400">
+                            {aisleItems.length} {isEn ? 'items' : 'món'}
+                          </span>
+                        </div>
+                      </div>
 
-                        <button
-                          onClick={() => onDeleteItem(item.id)}
-                          className="p-1.5 text-stone-400 hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity"
-                          title={isEn ? 'Delete item' : 'Xóa mục này'}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                      <div className="divide-y divide-stone-100 dark:divide-stone-800/60">
+                        {[...aisleItems]
+                          .sort((a, b) => Number(a.checked) - Number(b.checked))
+                          .map((item) => renderShoppingRow(item))}
                       </div>
                     </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+                  );
+                })}
+              </motion.div>
+            ) : (
+              <motion.div
+                key="view-recipe"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: MOTION_EASE }}
+                className="space-y-4"
+              >
+                {recipeGroups.map((group) => {
+                  const groupSubtotal = group.items.reduce((sum, item) => sum + getItemPrice(item), 0);
+                  const checkedInGroup = group.items.filter((i) => i.checked).length;
+
+                  return (
+                    <div
+                      key={group.origin}
+                      className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-stone-100 dark:border-stone-800">
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-stone-900 dark:text-stone-100 text-sm truncate">
+                            {group.origin}
+                          </h3>
+                          <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                            {checkedInGroup}/{group.items.length} {isEn ? 'bought' : 'đã mua'} · ~
+                            {groupSubtotal.toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          transition={MOTION_SPRING}
+                          onClick={() => handleRemoveRecipeGroup(group.origin, group.items)}
+                          className="h-7 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-semibold text-stone-700 dark:text-stone-200 transition-colors shrink-0"
+                        >
+                          {isEn ? 'Remove dish' : 'Gỡ món này'}
+                        </motion.button>
+                      </div>
+
+                      <div className="divide-y divide-stone-100 dark:divide-stone-800/60">
+                        {[...group.items]
+                          .sort((a, b) => Number(a.checked) - Number(b.checked))
+                          .map((item) => renderShoppingRow(item, group.origin))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Bottom Total Estimation Strip (Spent vs Remaining) */}
           <div className="bg-stone-100 dark:bg-stone-800/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
             <span className="text-stone-600 dark:text-stone-400 font-medium tabular-nums">
               {isEn ? 'In basket:' : 'Đã bỏ giỏ:'}{' '}
-              <strong className="text-emerald-700 dark:text-emerald-400">{checkedCount}/{items.length}</strong>{' '}
+              <strong className="text-stone-900 dark:text-stone-100">{checkedCount}/{items.length}</strong>{' '}
               ({spentCost.toLocaleString('vi-VN')} đ)
             </span>
-            <span className="font-bold text-stone-900 dark:text-stone-100 tabular-nums">
+            <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
               {isEn ? 'Remaining:' : 'Còn cần chi:'}{' '}
-              <span className="text-base text-amber-600 dark:text-amber-400">
+              <span className="text-base text-stone-900 dark:text-stone-50">
                 ~{remainingCost.toLocaleString('vi-VN')} đ
               </span>
             </span>

@@ -636,6 +636,9 @@ export function extendExpiryDate(
   const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const start = base.getTime() >= todayMidnight.getTime() ? base : todayMidnight;
   start.setDate(start.getDate() + extraDays);
+  if (extraDays < 0 && start.getTime() < todayMidnight.getTime()) {
+    start.setTime(todayMidnight.getTime());
+  }
   const y = start.getFullYear();
   const m = String(start.getMonth() + 1).padStart(2, '0');
   const d = String(start.getDate()).padStart(2, '0');

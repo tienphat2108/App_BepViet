@@ -24,10 +24,37 @@ import {
   createDefaultFamilyState,
   createDinnerPoll,
   getPollWinner,
+  replacePollOption,
 } from '../src/services/familyKitchen';
-import { collectShoppingItemsFromPlans, generateDailyMealPlan } from '../src/utils/mealRandomizer';
+import { translateDishTitleToVi } from '../src/utils/recipeLocalization';
+import {
+  collectShoppingItemsFromPlans,
+  generateDailyMealPlan,
+  generateWeeklyMealPlan,
+  getPlanRescuedExpiringItems,
+  isDinnerCarriedOverToNextLunch,
+  toggleCarryOverDinnerToNextLunch,
+} from '../src/utils/mealRandomizer';
 import { estimateRecipeFiberGrams, updateLogEntryAmount } from '../src/services/foodApi';
-import { extendExpiryDate } from '../src/utils/pantry';
+import { addDaysToIsoDate, extendExpiryDate } from '../src/utils/pantry';
+import {
+  extractRecipeCookware,
+  extractStepCookware,
+  extractStepIngredients,
+  getRecipeKeyIngredientsPreview,
+  recipeHasDislike,
+  recipeMatchesPracticalTag,
+} from '../src/utils/cookingHelpers';
+import {
+  formatKitchenMeasure,
+  groupShoppingItemsByRecipe,
+  removeOriginFromString,
+} from '../src/utils/shopping';
+import { applyTastePresetsToRecipe } from '../src/utils/recipeCustomization';
+import {
+  computeRecipeGoalMatch,
+  estimateRecipeGlycemicIndex,
+} from '../src/utils/recipeNutritionInsights';
 import { generateChatbotReply } from '../src/services/chatbotEngine';
 import type { User } from '../src/types';
 import type { KitchenFinanceStore } from '../src/services/kitchenFinance';
@@ -177,6 +204,14 @@ test('familyKitchen aggregates allergens and tallies dinner poll votes', () => {
   poll = castPollVote(poll, poll.options[1].recipeId, 'member-owner');
   poll = castPollVote(poll, poll.options[1].recipeId, 'm2');
   assert.equal(getPollWinner(poll)?.recipeId, poll.options[1].recipeId);
+
+  const swapped = replacePollOption(poll, 0, INITIAL_RECIPES[5]);
+  assert.equal(swapped.options[0].recipeId, INITIAL_RECIPES[5].id);
+  assert.equal(swapped.options[0].voterIds.length, 0);
+  assert.equal(swapped.options[1].voterIds.length, 2);
+
+  const localizedSpiral = translateDishTitleToVi('Vietnamese Prawn Spiralized Rolls');
+  assert.ok(!/spiralized|rolls/i.test(localizedSpiral), `Unexpected raw English in "${localizedSpiral}"`);
 });
 
 test('recipe fiber estimation, inline log adjustment, expiry extension, and live context chatbot work', () => {
@@ -217,4 +252,231 @@ test('recipe fiber estimation, inline log adjustment, expiry extension, and live
   });
   assert.equal(reply.matchedId, 'ctx-live-water');
   assert.equal(reply.action?.type, 'add_water');
+});
+
+test('cook-once eat-twice carries dinner main to next lunch without duplicate shopping items', () => {
+  const week = generateWeeklyMealPlan(INITIAL_RECIPES, {
+    cuisine: 'vietnam',
+    targetCalories: 1700,
+  });
+  const mondayDinner = week.days.mon.dinner.man;
+  assert.ok(mondayDinner);
+
+  const carried = toggleCarryOverDinnerToNextLunch(week, 'mon');
+  assert.equal(carried.carriedOver, true);
+  assert.equal(carried.nextDayKey, 'tue');
+  assert.equal(carried.nextWeek.days.tue.lunch.man?.id, mondayDinner.id);
+  assert.equal(carried.nextWeek.days.tue.slotStates?.['lunch.man'], 'leftover');
+  assert.ok(carried.nextWeek.days.tue.pinnedSlots?.includes('lunch.man'));
+  assert.equal(isDinnerCarriedOverToNextLunch(carried.nextWeek, 'mon'), true);
+
+  // Grocery list for Tuesday skips leftover lunch.man so ingredients are not double-bought
+  const tueItemsWithoutCarry = collectShoppingItemsFromPlans([
+    {
+      ...carried.nextWeek.days.tue,
+      slotStates: {},
+    },
+  ]);
+  const tueItemsWithCarry = collectShoppingItemsFromPlans([carried.nextWeek.days.tue]);
+  assert.ok(tueItemsWithCarry.length <= tueItemsWithoutCarry.length);
+
+  // Toggling off restores normal state
+  const undone = toggleCarryOverDinnerToNextLunch(carried.nextWeek, 'mon');
+  assert.equal(undone.carriedOver, false);
+  assert.equal(isDinnerCarriedOverToNextLunch(undone.nextWeek, 'mon'), false);
+});
+
+test('generateDailyMealPlan prioritizes expiring fridge ingredients when requested', () => {
+  const soonDate = addDaysToIsoDate(1);
+  const pantry = [
+    {
+      id: 'exp-1',
+      name: 'Thịt ba chỉ',
+      quantity: '500 g',
+      aisle: 'meat' as const,
+      zone: 'fridge' as const,
+      expiresAt: soonDate,
+      addedAt: new Date().toISOString(),
+    },
+    {
+      id: 'exp-2',
+      name: 'Rau muống',
+      quantity: '1 bó',
+      aisle: 'vegetable' as const,
+      zone: 'fridge' as const,
+      expiresAt: soonDate,
+      addedAt: new Date().toISOString(),
+    },
+  ];
+
+  const rescuePlan = generateDailyMealPlan(INITIAL_RECIPES, {
+    cuisine: 'vietnam',
+    targetCalories: 1750,
+    prioritizeExpiringPantry: pantry,
+  });
+  const rescued = getPlanRescuedExpiringItems(rescuePlan, pantry);
+  assert.ok(rescued.length >= 1, 'Expected meal plan to rescue at least 1 expiring pantry ingredient');
+});
+
+test('extractStepIngredients and extractRecipeCookware detect per-step ingredients and kitchen tools accurately', () => {
+  const sampleRecipe = INITIAL_RECIPES[0];
+  assert.ok(sampleRecipe);
+  const cookware = extractRecipeCookware(sampleRecipe);
+  assert.ok(cookware.length >= 1, 'Expected at least 1 cookware item for a recipe');
+
+  const stepMatched = extractStepIngredients(
+    {
+      stepNumber: 1,
+      instruction: 'Phi thơm tỏi băm trên chảo nóng rồi cho thịt ba chỉ và nước mắm vào đảo săn.',
+      instructionEn: 'Saute garlic in a hot skillet, then add pork belly and fish sauce.',
+    },
+    [
+      { name: 'Thịt ba chỉ', amount: '500', unit: 'g', aisle: 'meat' },
+      { name: 'Nước mắm', amount: '2', unit: 'muỗng canh', aisle: 'spice' },
+      { name: 'Tỏi', amount: '3', unit: 'tép', aisle: 'vegetable' },
+      { name: 'Dưa leo', amount: '1', unit: 'quả', aisle: 'vegetable' },
+    ]
+  );
+  const names = stepMatched.map((i) => i.name);
+  assert.ok(names.includes('Thịt ba chỉ'));
+  assert.ok(names.includes('Nước mắm'));
+  assert.ok(names.includes('Tỏi'));
+  assert.ok(!names.includes('Dưa leo'));
+
+  const stepTools = extractStepCookware({
+    stepNumber: 1,
+    instruction: 'Cắt miếng vừa ăn, ướp trong tô lớn rồi áp chảo vàng đều.',
+    instructionEn: 'Cut into bite pieces, marinate in a mixing bowl then pan-sear.',
+  });
+  const toolIds = stepTools.map((t) => t.id);
+  assert.ok(toolIds.includes('knife_board'));
+  assert.ok(toolIds.includes('mixing_bowl'));
+  assert.ok(toolIds.includes('pan'));
+});
+
+test('groupShoppingItemsByRecipe groups shared items cleanly and removeOriginFromString preserves remaining dishes', () => {
+  const groups = groupShoppingItemsByRecipe([
+    {
+      id: 's1',
+      name: 'Cà chua',
+      quantity: '4 quả',
+      aisle: 'vegetable',
+      checked: false,
+      recipeOrigin: 'Canh chua cá lóc, Sườn xào chua ngọt',
+    },
+    {
+      id: 's2',
+      name: 'Sườn non',
+      quantity: '500 g',
+      aisle: 'meat',
+      checked: false,
+      recipeOrigin: 'Sườn xào chua ngọt',
+    },
+    {
+      id: 's3',
+      name: 'Bánh mì',
+      quantity: '2 ổ',
+      aisle: 'pantry',
+      checked: false,
+    },
+  ]);
+
+  assert.equal(groups.length, 3);
+  const suonGroup = groups.find((g) => g.origin === 'Sườn xào chua ngọt');
+  assert.ok(suonGroup);
+  assert.equal(suonGroup.items.length, 2);
+  assert.equal(groups[groups.length - 1].isFallback, true);
+
+  const remaining = removeOriginFromString('Canh chua cá lóc, Sườn xào chua ngọt', 'Sườn xào chua ngọt');
+  assert.equal(remaining, 'Canh chua cá lóc');
+});
+
+test('formatKitchenMeasure converts metric units to natural Vietnamese household measures', () => {
+  assert.equal(formatKitchenMeasure('30', 'ml', 'Nước mắm', 'vi').text, '~2 muỗng canh');
+  assert.equal(formatKitchenMeasure('10', 'g', 'Đường trắng', 'vi').text, '~2 thìa cà phê');
+  assert.equal(formatKitchenMeasure('200', 'ml', 'Nước dừa tươi', 'vi').text, '~1 chén');
+  assert.equal(formatKitchenMeasure('500', 'g', 'Thịt ba chỉ', 'vi').text, '~5 lạng');
+  assert.equal(formatKitchenMeasure('2', 'quả', 'Cà chua', 'vi').converted, false);
+});
+
+test('dislikes filter, practical home-cooking tags, and key ingredient preview work cleanly', () => {
+  const thitKho = INITIAL_RECIPES.find((r) => r.id === 'thit-kho-tau') ?? INITIAL_RECIPES[0];
+  const canhKhoQua = INITIAL_RECIPES.find((r) => r.id === 'canh-kho-qua-nhoi-thit');
+  assert.ok(thitKho);
+
+  if (canhKhoQua) {
+    assert.equal(recipeHasDislike(canhKhoQua, 'bitter_melon'), true);
+    assert.equal(recipeHasDislike(thitKho, 'bitter_melon'), false);
+  }
+  assert.equal(recipeHasDislike(thitKho, 'nước dừa'), true);
+  assert.equal(recipeHasDislike(thitKho, 'mắm tôm'), false);
+
+  assert.equal(recipeMatchesPracticalTag(thitKho, 'lunchbox'), true);
+  assert.equal(recipeMatchesPracticalTag(thitKho, 'reheat_friendly'), true);
+  assert.equal(recipeMatchesPracticalTag(thitKho, 'freezable'), true);
+
+  const previewVi = getRecipeKeyIngredientsPreview(thitKho, 'vi', 4);
+  assert.ok(previewVi.length >= 3 && previewVi.length <= 4);
+  assert.ok(!previewVi.some((item) => item.toLowerCase() === 'muối'));
+});
+
+test('applyTastePresetsToRecipe adjusts oil, sugar, salt, spice, and plant-based swaps deterministically', () => {
+  const base = [
+    { name: 'Thịt ba chỉ', amount: '500', unit: 'g', aisle: 'meat' as const },
+    { name: 'Dầu ăn', amount: '2', unit: 'muỗng canh', aisle: 'spice' as const },
+    { name: 'Đường trắng', amount: '2', unit: 'muỗng canh', aisle: 'spice' as const },
+    { name: 'Nước mắm', amount: '4', unit: 'muỗng canh', aisle: 'spice' as const },
+    { name: 'Ớt hiểm', amount: '2', unit: 'quả', aisle: 'vegetable' as const },
+  ];
+
+  const adjusted = applyTastePresetsToRecipe(
+    base,
+    500,
+    ['less_oil', 'less_sugar', 'less_salt', 'no_spicy', 'plant_swap'],
+    'vi'
+  );
+
+  assert.equal(adjusted.ingredients.some((i) => i.name.includes('Ớt')), false);
+  assert.equal(adjusted.ingredients.some((i) => i.name.includes('Đậu phụ')), true);
+  assert.equal(adjusted.ingredients.some((i) => i.name.includes('Nước mắm chay')), true);
+  assert.equal(adjusted.ingredients.find((i) => i.name.includes('Đường'))?.amount, '1');
+  assert.equal(adjusted.ingredients.find((i) => i.name.includes('Nước mắm chay'))?.amount, '3');
+  assert.ok(adjusted.calories < 500);
+  assert.equal(adjusted.summaryLabels.length, 5);
+});
+
+test('estimateRecipeGlycemicIndex and computeRecipeGoalMatch score GI bands and personal goals accurately', () => {
+  const lowCarbChicken = INITIAL_RECIPES.find((r) => r.id === 'uc-ga-ap-chao-tieu-chanh') ?? INITIAL_RECIPES[0];
+  const giLow = estimateRecipeGlycemicIndex(lowCarbChicken);
+  assert.equal(giLow.level, 'low');
+
+  const highCarbDessert = {
+    ...lowCarbChicken,
+    id: 'test-sweet-che',
+    title: 'Chè đậu xanh đường phèn',
+    category: 'trang_mieng' as const,
+    calories: 420,
+    protein: 6,
+    carbs: 78,
+    fat: 8,
+    ingredients: [
+      { name: 'Đường trắng', amount: '80', unit: 'g', aisle: 'spice' as const },
+      { name: 'Gạo nếp', amount: '100', unit: 'g', aisle: 'pantry' as const },
+    ],
+  };
+  const giHigh = estimateRecipeGlycemicIndex(highCarbDessert);
+  assert.equal(giHigh.level, 'high');
+
+  const loseFitChicken = computeRecipeGoalMatch(lowCarbChicken, {
+    goal: 'lose',
+    targetDailyCalories: 1500,
+    bmi: 26,
+  });
+  const loseFitDessert = computeRecipeGoalMatch(highCarbDessert, {
+    goal: 'lose',
+    targetDailyCalories: 1500,
+    bmi: 26,
+  });
+  assert.ok(loseFitChicken.percent > loseFitDessert.percent);
+  assert.ok(loseFitChicken.percent >= 45 && loseFitChicken.percent <= 98);
 });

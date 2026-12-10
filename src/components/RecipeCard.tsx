@@ -1,8 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Heart, ChefHat, Download, Check, Refrigerator, Clock } from 'lucide-react';
 import { Recipe, Language, RecipePantryMatch } from '../types';
-import { localImageSrcSet } from '../assets/images';
+import { localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { defaultAvatarDataUrl } from '../utils/avatar';
+import {
+  getRecipeKeyIngredientsPreview,
+  getRecipePracticalTags,
+  PRACTICAL_MEAL_TAG_OPTIONS,
+} from '../utils/cookingHelpers';
 
 interface RecipeCardProps {
   recipe: Recipe;
@@ -34,6 +39,15 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   const isEn = language === 'en';
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
   const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
+  const resolvedImage = resolveLocalImage(recipe.image);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedImage]);
+  const keyIngredients = getRecipeKeyIngredientsPreview(recipe, language, 4);
+  const practicalTags = getRecipePracticalTags(recipe);
+  const primaryPractical = PRACTICAL_MEAL_TAG_OPTIONS.find((opt) => opt.id === practicalTags[0]);
 
   const categoryLabels: Record<string, string> = {
     man: isEn ? 'Savory Braised' : 'Món Mặn',
@@ -54,27 +68,22 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     <article className="group card-interactive bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
       {/* Visual Image Slot */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 dark:bg-stone-800 cursor-pointer" onClick={() => onSelectRecipe(recipe)}>
-        <img loading="lazy" decoding="async"
-          src={recipe.image}
-          srcSet={localImageSrcSet(recipe.image)}
-          sizes="(min-width: 1280px) 290px, (min-width: 1024px) 400px, (min-width: 640px) 340px, 92vw"
-          alt={title}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
-          onError={(e) => {
-            // Elegant fallback container
-            const target = e.currentTarget;
-            target.style.display = 'none';
-            if (target.parentElement) {
-              const fallback = target.parentElement.querySelector('.img-fallback');
-              if (fallback) fallback.classList.remove('hidden');
-            }
-          }}
-        />
-        <div className="img-fallback hidden absolute inset-0 bg-gradient-to-tr from-amber-700 to-orange-500 flex flex-col items-center justify-center text-white p-4 text-center">
-          <ChefHat className="w-10 h-10 mb-2 opacity-80" />
-          <span className="font-semibold text-sm line-clamp-2">{title}</span>
-        </div>
+        {!imgFailed && resolvedImage ? (
+          <img loading="lazy" decoding="async"
+            src={resolvedImage}
+            srcSet={localImageSrcSet(recipe.image)}
+            sizes="(min-width: 1280px) 290px, (min-width: 1024px) 400px, (min-width: 640px) 340px, 92vw"
+            alt={title}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-tr from-stone-800 to-stone-700 flex flex-col items-center justify-center text-white p-4 text-center">
+            <ChefHat className="w-10 h-10 mb-2 opacity-80" />
+            <span className="font-semibold text-sm line-clamp-2">{title}</span>
+          </div>
+        )}
 
         {/* Offline Download Button */}
         {onToggleDownload && (
@@ -161,6 +170,28 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           <p className="mt-1.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300 line-clamp-2 leading-relaxed">
             {description}
           </p>
+
+          {keyIngredients.length > 0 && (
+            <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1">
+              <span className="font-semibold text-stone-700 dark:text-stone-300">
+                {isEn ? 'Key:' : 'Nguyên liệu:'}
+              </span>{' '}
+              {keyIngredients.join(', ')}
+            </p>
+          )}
+
+          {primaryPractical && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-300">
+                {isEn ? primaryPractical.shortEn : primaryPractical.shortVi}
+              </span>
+              {practicalTags.includes('one_pot') && primaryPractical.id !== 'one_pot' && (
+                <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-300">
+                  {isEn ? 'One-pot' : 'Nấu 1 nồi'}
+                </span>
+              )}
+            </div>
+          )}
 
           {hasPantryItems && pantryMatch && pantryMatch.totalCount > 0 && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

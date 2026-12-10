@@ -1,4 +1,4 @@
-import type { Language, Recipe } from '../types';
+import type { CookingStep, Ingredient, Language, Recipe } from '../types';
 import { normalizeIngredientName } from './shopping';
 
 export type RecipeSortOption = 'default' | 'fastest' | 'popular' | 'pantry' | 'budget';
@@ -205,4 +205,413 @@ export function parseVoiceCookingCommand(transcript: string): VoiceCookingComman
     return 'ingredients';
   }
   return null;
+}
+
+export interface CookwareItem {
+  id: string;
+  labelVi: string;
+  labelEn: string;
+}
+
+interface CookwareRule extends CookwareItem {
+  keywords: string[];
+}
+
+const COOKWARE_RULES: CookwareRule[] = [
+  {
+    id: 'air_fryer',
+    labelVi: 'Nồi chiên không dầu',
+    labelEn: 'Air fryer',
+    keywords: ['noi chien khong dau', 'air fryer', 'air-fryer'],
+  },
+  {
+    id: 'rice_cooker',
+    labelVi: 'Nồi cơm điện',
+    labelEn: 'Rice cooker',
+    keywords: ['noi com dien', 'rice cooker'],
+  },
+  {
+    id: 'pressure_cooker',
+    labelVi: 'Nồi áp suất',
+    labelEn: 'Pressure cooker',
+    keywords: ['noi ap suat', 'pressure cooker', 'instant pot'],
+  },
+  {
+    id: 'claypot',
+    labelVi: 'Nồi đất / tộ kho',
+    labelEn: 'Claypot',
+    keywords: ['noi dat', 'to dat', 'claypot', 'clay pot', 'tagine'],
+  },
+  {
+    id: 'steamer',
+    labelVi: 'Nồi / xửng hấp',
+    labelEn: 'Steamer',
+    keywords: ['xung hap', 'noi hap', 'hap cach thuy', 'steamer', 'steam basket'],
+  },
+  {
+    id: 'oven',
+    labelVi: 'Lò nướng & khay',
+    labelEn: 'Oven & baking tray',
+    keywords: ['lo nuong', 'khay nuong', 'dut lo', 'oven', 'baking sheet', 'baking tray', 'roasting tin'],
+  },
+  {
+    id: 'grill',
+    labelVi: 'Vỉ / bếp nướng',
+    labelEn: 'Grill',
+    keywords: ['vi nuong', 'than hoa', 'bep nuong', 'grill', 'barbecue'],
+  },
+  {
+    id: 'pan',
+    labelVi: 'Chảo',
+    labelEn: 'Pan / Skillet',
+    keywords: ['chao', 'ap chao', 'xao', 'chien', 'ran', 'phi thom', 'skillet', 'frying pan', 'wok', 'saute', 'pan-fry', 'stir-fry'],
+  },
+  {
+    id: 'pot',
+    labelVi: 'Nồi nấu',
+    labelEn: 'Cooking pot',
+    keywords: ['noi', 'dun soi', 'ham', 'ninh', 'luoc', 'chan', 'kho', 'nau canh', 'saucepan', 'stockpot', 'boil', 'simmer', 'pot'],
+  },
+  {
+    id: 'blender',
+    labelVi: 'Máy xay',
+    labelEn: 'Blender',
+    keywords: ['may xay', 'xay nhuyen', 'xay min', 'blender', 'food processor'],
+  },
+  {
+    id: 'strainer',
+    labelVi: 'Rây lọc / rổ',
+    labelEn: 'Strainer / Colander',
+    keywords: ['ray loc', 'ray', 'vot ra', 'de rao', 'loc qua', 'strainer', 'sieve', 'colander', 'drain'],
+  },
+  {
+    id: 'knife_board',
+    labelVi: 'Dao & thớt',
+    labelEn: 'Knife & cutting board',
+    keywords: ['cat', 'thai', 'bam', 'xat', 'got vo', 'dap dap', 'bo doi', 'chop', 'slice', 'dice', 'mince', 'peel', 'cut'],
+  },
+  {
+    id: 'mixing_bowl',
+    labelVi: 'Tô trộn / ướp',
+    labelEn: 'Mixing bowl',
+    keywords: ['uop', 'tron deu', 'to lon', 'au tron', 'bat tron', 'pha sot', 'pha nuoc cham', 'marinate', 'mixing bowl', 'whisk'],
+  },
+];
+
+const INGREDIENT_MATCH_STOPWORDS = new Set([
+  'tuoi', 'kho', 'chin', 'xay', 'bam', 'thai', 'cat', 'lat', 'mieng', 'cu', 'qua', 'trai', 'bo',
+  'lon', 'nho', 'vua', 'ngon', 'nguyen', 'chat', 'khong', 'duong', 'it', 'nhieu', 'da', 'soc',
+  'fresh', 'dried', 'ground', 'chopped', 'sliced', 'minced', 'diced', 'large', 'small', 'medium',
+  'whole', 'boneless', 'skinless', 'extra', 'virgin', 'raw', 'cooked', 'ripe', 'optional', 'to', 'taste',
+]);
+
+const SHORT_AMBIGUOUS_TOKENS = new Set(['ca', 'bo', 'me', 'ot', 'dau', 'la', 'cu', 'da', 'de', 'an']);
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWholePhrase(haystack: string, phrase: string): boolean {
+  if (!haystack || !phrase) return false;
+  if (haystack === phrase) return true;
+  const regex = new RegExp(`(^|\\s)${escapeRegExp(phrase)}($|\\s)`);
+  return regex.test(haystack);
+}
+
+function buildIngredientSearchPhrases(ingredient: Ingredient): string[] {
+  const rawNames = [ingredient.name, ingredient.nameEn].filter((v): v is string => Boolean(v && v.trim()));
+  const phrases = new Set<string>();
+
+  for (const raw of rawNames) {
+    const cleaned = normalizeIngredientName(raw.replace(/\([^)]*\)/g, ' '));
+    if (!cleaned) continue;
+    phrases.add(cleaned);
+
+    const words = cleaned.split(' ').filter((w) => w.length >= 2 && !INGREDIENT_MATCH_STOPWORDS.has(w));
+    // Cụm 2 từ liền kề có nghĩa (VD: "thit ba", "ba chi", "nuoc mam", "hanh tim", "suon non")
+    for (let i = 0; i < words.length - 1; i += 1) {
+      phrases.add(`${words[i]} ${words[i + 1]}`);
+    }
+    // Từ đơn đủ dài và không mơ hồ (VD: "toi", "gung", "tom", "muc", "trung", "duong", "muoi")
+    if (words.length === 1 && words[0].length >= 3 && !SHORT_AMBIGUOUS_TOKENS.has(words[0])) {
+      phrases.add(words[0]);
+    } else if (words.length > 1) {
+      const head = words[0];
+      if (head.length >= 4 && !SHORT_AMBIGUOUS_TOKENS.has(head) && head !== 'thit' && head !== 'nuoc' && head !== 'hat') {
+        phrases.add(head);
+      }
+    }
+  }
+
+  return Array.from(phrases);
+}
+
+/** Trích xuất danh sách nguyên liệu của công thức xuất hiện trong một bước nấu cụ thể. */
+export function extractStepIngredients(step: CookingStep, ingredients: Ingredient[]): Ingredient[] {
+  const stepText = normalizeIngredientName(`${step.instruction || ''} ${step.instructionEn || ''}`);
+  if (!stepText) return [];
+
+  const matched: Ingredient[] = [];
+  for (const ing of ingredients) {
+    const phrases = buildIngredientSearchPhrases(ing);
+    if (phrases.some((phrase) => hasWholePhrase(stepText, phrase))) {
+      matched.push(ing);
+    }
+  }
+  return matched;
+}
+
+/** Nhận diện dụng cụ bếp cần dùng từ hướng dẫn của một bước nấu. */
+export function extractStepCookware(step: CookingStep): CookwareItem[] {
+  const stepText = normalizeIngredientName(`${step.instruction || ''} ${step.instructionEn || ''}`);
+  if (!stepText) return [];
+
+  const matched: CookwareItem[] = [];
+  const matchedIds = new Set<string>();
+
+  for (const rule of COOKWARE_RULES) {
+    if (rule.keywords.some((kw) => hasWholePhrase(stepText, kw))) {
+      // Nếu đã nhận diện nồi đặc thù (chiên không dầu / cơm điện / áp suất / đất / hấp), tránh trùng "nồi nấu" trừ khi có từ động từ đun/luộc/kho
+      if (
+        rule.id === 'pot' &&
+        (matchedIds.has('air_fryer') ||
+          matchedIds.has('rice_cooker') ||
+          matchedIds.has('pressure_cooker') ||
+          matchedIds.has('claypot') ||
+          matchedIds.has('steamer')) &&
+        !['dun soi', 'ham', 'ninh', 'luoc', 'nau canh', 'boil', 'simmer'].some((kw) => hasWholePhrase(stepText, kw))
+      ) {
+        continue;
+      }
+      matchedIds.add(rule.id);
+      matched.push({ id: rule.id, labelVi: rule.labelVi, labelEn: rule.labelEn });
+    }
+  }
+
+  return matched;
+}
+
+/** Tổng hợp toàn bộ dụng cụ bếp cần chuẩn bị cho cả công thức trước khi vào Bước 1. */
+export function extractRecipeCookware(recipe: Recipe): CookwareItem[] {
+  const seen = new Map<string, CookwareItem>();
+  for (const step of recipe.steps) {
+    for (const item of extractStepCookware(step)) {
+      if (!seen.has(item.id)) {
+        seen.set(item.id, item);
+      }
+    }
+  }
+  if (seen.size === 0) {
+    return [{ id: 'basic_prep', labelVi: 'Dao, thớt & tô trộn', labelEn: 'Knife, board & bowl' }];
+  }
+  return Array.from(seen.values());
+}
+
+// ==========================================
+// DISLIKES (Tách riêng với dị ứng y khoa) & PRACTICAL HOME-COOKING TAGS
+// ==========================================
+
+export type DislikeKey = 'scallion' | 'cilantro' | 'bitter_melon' | 'shrimp_paste' | 'offal' | 'spicy';
+
+export const DISLIKE_OPTIONS: { id: DislikeKey; labelVi: string; labelEn: string; keywords: string[] }[] = [
+  {
+    id: 'scallion',
+    labelVi: 'Hành lá',
+    labelEn: 'Scallions',
+    keywords: ['hanh la', 'hanh hoa', 'scallion', 'green onion', 'spring onion'],
+  },
+  {
+    id: 'cilantro',
+    labelVi: 'Rau mùi / ngò rí',
+    labelEn: 'Cilantro',
+    keywords: ['rau mui', 'ngo ri', 'mui tau', 'ngo gai', 'cilantro', 'coriander'],
+  },
+  {
+    id: 'bitter_melon',
+    labelVi: 'Mướp đắng / khổ qua',
+    labelEn: 'Bitter melon',
+    keywords: ['kho qua', 'muop dang', 'bitter melon'],
+  },
+  {
+    id: 'shrimp_paste',
+    labelVi: 'Mắm tôm / mắm ruốc',
+    labelEn: 'Shrimp paste',
+    keywords: ['mam tom', 'mam ruoc', 'mam nem', 'shrimp paste'],
+  },
+  {
+    id: 'offal',
+    labelVi: 'Nội tạng',
+    labelEn: 'Offal',
+    keywords: ['long heo', 'gan heo', 'gan ga', 'tim heo', 'bao tu', 'da day', 'tiet', 'cat heo', 'liver', 'tripe', 'offal', 'gizzard'],
+  },
+  {
+    id: 'spicy',
+    labelVi: 'Đồ cay / ớt',
+    labelEn: 'Spicy / Chili',
+    keywords: ['ot hiem', 'ot tuoi', 'ot bot', 'tuong ot', 'sa te', 'kim chi', 'cay ', 'chili', 'chilli', 'cay nong', 'sriracha', 'cay dam'],
+  },
+];
+
+const DISLIKE_KEYWORD_MAP = new Map<string, string[]>(
+  DISLIKE_OPTIONS.map((opt) => [opt.id, opt.keywords])
+);
+
+/** Kiểm tra xem công thức có chứa nguyên liệu hoặc hương vị người dùng không thích hay không. */
+export function recipeHasDislike(recipe: Recipe, dislike: string): boolean {
+  const normDislike = normalizeIngredientName(dislike);
+  if (!normDislike) return false;
+
+  const keywords = DISLIKE_KEYWORD_MAP.get(dislike) ?? [normDislike];
+  const ingBlob = recipe.ingredients
+    .map((ing) => normalizeIngredientName(`${ing.name} ${ing.nameEn ?? ''}`))
+    .join(' | ');
+  const metaBlob = normalizeIngredientName(
+    `${recipe.title} ${recipe.titleEn ?? ''} ${recipe.description} ${(recipe.tags || []).join(' ')}`
+  );
+
+  return keywords.some((kw) => {
+    const cleanKw = kw.trim();
+    if (!cleanKw) return false;
+    // Tránh nhầm "ớt chuông" là đồ cay khi lọc 'spicy'
+    if (dislike === 'spicy' && cleanKw === 'ot') {
+      return hasWholePhrase(ingBlob, 'ot') && !ingBlob.includes('ot chuong');
+    }
+    return hasWholePhrase(ingBlob, cleanKw) || (dislike === 'spicy' && hasWholePhrase(metaBlob, cleanKw));
+  });
+}
+
+export type PracticalMealTag = 'lunchbox' | 'reheat_friendly' | 'freezable' | 'one_pot';
+
+export const PRACTICAL_MEAL_TAG_OPTIONS: {
+  id: PracticalMealTag;
+  labelVi: string;
+  labelEn: string;
+  shortVi: string;
+  shortEn: string;
+}[] = [
+  {
+    id: 'lunchbox',
+    labelVi: 'Cơm hộp văn phòng',
+    labelEn: 'Office lunchbox',
+    shortVi: 'Cơm hộp',
+    shortEn: 'Lunchbox',
+  },
+  {
+    id: 'reheat_friendly',
+    labelVi: 'Hâm lại vẫn ngon',
+    labelEn: 'Reheat-friendly',
+    shortVi: 'Hâm ngon',
+    shortEn: 'Reheats well',
+  },
+  {
+    id: 'freezable',
+    labelVi: 'Trữ đông được',
+    labelEn: 'Freezable',
+    shortVi: 'Trữ đông',
+    shortEn: 'Freezable',
+  },
+  {
+    id: 'one_pot',
+    labelVi: 'Nấu 1 nồi (ít rửa chén)',
+    labelEn: 'One-pot meal',
+    shortVi: 'Nấu 1 nồi',
+    shortEn: 'One-pot',
+  },
+];
+
+const FRESH_FRAGILE_KEYWORDS = [
+  'goi cuon', 'salad', 'nom ', 'sinh to', 'smoothie', 'kem ', 'ice cream', 'banh mi', 'bruschetta', 'taco', 'mojito', 'caipirinha',
+];
+
+const BRAISE_STEW_KEYWORDS = [
+  'kho', 'rim', 'ham', 'ca ri', 'curry', 'stew', 'sot ca', 'sot tieu', 'sot chua ngot', 'xao', 'ap chao', 'rang', 'nuong', 'braised', 'roast', 'teriyaki', 'bolognese', 'ragu', 'chilli', 'tagine',
+];
+
+const FREEZABLE_KEYWORDS = [
+  'kho', 'ham', 'ca ri', 'curry', 'stew', 'sot', 'thit vien', 'cha gio', 'ha cao', 'dumpling', 'banh bao', 'nuong', 'braised', 'meatball', 'bolognese', 'tagine', 'chilli',
+];
+
+export function recipeMatchesPracticalTag(recipe: Recipe, tag: PracticalMealTag): boolean {
+  const blob = normalizeIngredientName(
+    `${recipe.title} ${recipe.titleEn ?? ''} ${recipe.description} ${(recipe.tags || []).join(' ')}`
+  );
+  const isFragileFresh = FRESH_FRAGILE_KEYWORDS.some((kw) => blob.includes(kw));
+
+  if (tag === 'lunchbox') {
+    if (recipe.category === 'canh' || recipe.category === 'trang_mieng') return false;
+    if (isFragileFresh && !blob.includes('com to')) return false;
+    if (blob.includes('pho ') || blob.includes('bun rieu') || blob.includes('bun bo') || blob.includes('ramen') || blob.includes('chao ')) {
+      return false;
+    }
+    return recipe.category === 'man' || recipe.category === 'xao' || recipe.category === 'chay' || BRAISE_STEW_KEYWORDS.some((kw) => blob.includes(kw));
+  }
+
+  if (tag === 'reheat_friendly') {
+    if (isFragileFresh || recipe.category === 'trang_mieng') return false;
+    return (
+      recipe.category === 'man' ||
+      recipe.category === 'canh' ||
+      BRAISE_STEW_KEYWORDS.some((kw) => blob.includes(kw))
+    );
+  }
+
+  if (tag === 'freezable') {
+    if (isFragileFresh || recipe.category === 'trang_mieng' || recipe.category === 'xao') return false;
+    return FREEZABLE_KEYWORDS.some((kw) => blob.includes(kw));
+  }
+
+  if (tag === 'one_pot') {
+    const cookware = extractRecipeCookware(recipe);
+    const heatVessels = cookware.filter((c) =>
+      ['pot', 'pan', 'claypot', 'rice_cooker', 'pressure_cooker', 'air_fryer', 'steamer', 'oven'].includes(c.id)
+    );
+    return heatVessels.length <= 1 && recipe.prepTimeMinutes + recipe.cookTimeMinutes <= 50;
+  }
+
+  return false;
+}
+
+export function getRecipePracticalTags(recipe: Recipe): PracticalMealTag[] {
+  return PRACTICAL_MEAL_TAG_OPTIONS.filter((opt) => recipeMatchesPracticalTag(recipe, opt.id)).map(
+    (opt) => opt.id
+  );
+}
+
+const BASIC_PREVIEW_SKIP = new Set([
+  'muoi', 'duong', 'nuoc loc', 'nuoc soi', 'nuoc', 'dau an', 'tieu', 'hat tieu', 'bot ngot', 'hat nem',
+  'salt', 'sugar', 'water', 'cooking oil', 'vegetable oil', 'black pepper', 'pepper', 'oil',
+]);
+
+/** Lấy 4-5 nguyên liệu chính tiêu biểu để hiện nhanh ngay dưới tên món trên kết quả tìm kiếm. */
+export function getRecipeKeyIngredientsPreview(
+  recipe: Recipe,
+  language: Language,
+  limit = 4
+): string[] {
+  const isEn = language === 'en';
+  const primary: string[] = [];
+  const secondary: string[] = [];
+
+  for (const ing of recipe.ingredients) {
+    const label = (isEn && ing.nameEn ? ing.nameEn : ing.name).replace(/\([^)]*\)/g, '').trim();
+    if (!label) continue;
+    const norm = normalizeIngredientName(ing.name);
+    if (BASIC_PREVIEW_SKIP.has(norm)) {
+      secondary.push(label);
+    } else {
+      primary.push(label);
+    }
+  }
+
+  const combined = [...primary, ...secondary];
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const item of combined) {
+    const key = normalizeIngredientName(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
+    if (unique.length >= limit) break;
+  }
+  return unique;
 }

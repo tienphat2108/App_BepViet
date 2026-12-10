@@ -1,34 +1,37 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
-  X, 
-  ChevronLeft, 
-  ChevronRight, 
-  Play, 
-  Pause, 
-  Volume2, 
-  VolumeX, 
-  RotateCcw, 
-  CheckCircle2, 
-  ChefHat, 
-  Lightbulb, 
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  RotateCcw,
+  Lightbulb,
   Timer,
-  Camera,
   Sun,
-  Refrigerator,
   Check,
-  ListChecks,
   Mic,
   MicOff,
   ArrowLeftRight,
   StickyNote,
-  Pin
 } from 'lucide-react';
 import { Recipe, Language, RecipePantryMatch } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { playSound } from '../services/sound';
 import { scaleAmount, scaleFactor, scaleInstructionText } from '../utils/servings';
-import { getIngredientSubstitution, parseVoiceCookingCommand } from '../utils/cookingHelpers';
+import {
+  extractRecipeCookware,
+  extractStepCookware,
+  extractStepIngredients,
+  getIngredientSubstitution,
+  parseVoiceCookingCommand,
+} from '../utils/cookingHelpers';
+import { formatIngredientAmount, formatIngredientUnit } from '../utils/recipeLocalization';
 import type { PantryDeductionInput } from '../utils/pantry';
+import { MOTION_EASE, MOTION_SPRING } from './ui/MotionPrimitives';
 
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -62,6 +65,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const t = getTranslation(language);
   const isEn = language === 'en';
 
+  const [phase, setPhase] = useState<'prep' | 'cook'>('prep');
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -70,6 +74,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const [deductedDone, setDeductedDone] = useState(false);
   const [showIngredientsPanel, setShowIngredientsPanel] = useState(false);
   const [checkedIngredientIndices, setCheckedIngredientIndices] = useState<number[]>([]);
+  const [checkedCookwareIds, setCheckedCookwareIds] = useState<string[]>([]);
   const [openSubIndex, setOpenSubIndex] = useState<number | null>(null);
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
@@ -174,6 +179,27 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     isEn ? currentStep.instructionEn : currentStep.instruction,
     factor
   );
+  const recipeCookware = useMemo(() => extractRecipeCookware(recipe), [recipe]);
+  const currentStepIngredients = useMemo(
+    () => (currentStep ? extractStepIngredients(currentStep, recipe.ingredients) : []),
+    [currentStep, recipe.ingredients]
+  );
+  const currentStepCookware = useMemo(
+    () => (currentStep ? extractStepCookware(currentStep) : []),
+    [currentStep]
+  );
+
+  const toggleIngredientIndex = (idx: number) => {
+    setCheckedIngredientIndices((prev) =>
+      prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+    );
+  };
+
+  const toggleCookwareId = (id: string) => {
+    setCheckedCookwareIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   // Set default timer on step change
   useEffect(() => {
@@ -234,10 +260,19 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     const cmd = parseVoiceCookingCommand(transcript);
     if (!cmd) return;
     if (cmd === 'next') {
-      setCurrentStepIndex((prev) => Math.min(steps.length - 1, prev + 1));
+      if (phase === 'prep') {
+        setPhase('cook');
+        setCurrentStepIndex(0);
+      } else {
+        setCurrentStepIndex((prev) => Math.min(steps.length - 1, prev + 1));
+      }
       setVoiceFeedback(isEn ? 'Voice: Next step' : 'Giọng nói: Bước tiếp theo');
     } else if (cmd === 'prev') {
-      setCurrentStepIndex((prev) => Math.max(0, prev - 1));
+      if (phase === 'cook' && currentStepIndex === 0) {
+        setPhase('prep');
+      } else {
+        setCurrentStepIndex((prev) => Math.max(0, prev - 1));
+      }
       setVoiceFeedback(isEn ? 'Voice: Previous step' : 'Giọng nói: Quay lại bước trước');
     } else if (cmd === 'read') {
       toggleSpeech();
@@ -334,54 +369,69 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
-      <div role="dialog" aria-modal="true" aria-label="Chế độ nấu ăn" className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEn ? 'Cooking mode' : 'Chế độ nấu ăn'}
+        initial={{ opacity: 0, y: 12, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={MOTION_SPRING}
+        className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden"
+      >
         {/* Top Header Bar */}
-        <div className="p-4 sm:p-6 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-              <ChefHat className="w-6 h-6" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 truncate">
-                {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
-              </h2>
-              <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                {isEn
-                  ? `Cooking for ${defaultServings ?? recipe.servings} · base ${recipe.servings}`
-                  : `Nấu cho ${defaultServings ?? recipe.servings} người · công thức gốc ${recipe.servings} người`}
-              </p>
-            </div>
+        <div className="p-4 sm:p-5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 truncate">
+              {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums mt-0.5">
+              {isEn
+                ? `Cooking for ${servings} · base ${recipe.servings}`
+                : `Nấu cho ${servings} người · công thức gốc ${recipe.servings} người`}
+            </p>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setShowIngredientsPanel((prev) => !prev)}
-              aria-pressed={showIngredientsPanel}
-              title={isEn ? 'Toggle ingredients checklist' : 'Xem nhanh bảng nguyên liệu'}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
-                showIngredientsPanel
-                  ? 'bg-emerald-600 border-emerald-600 text-white'
-                  : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'
+              onClick={() => setPhase((prev) => (prev === 'prep' ? 'cook' : 'prep'))}
+              aria-pressed={phase === 'prep'}
+              className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                phase === 'prep'
+                  ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                  : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
               }`}
             >
-              <ListChecks className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{isEn ? 'Ingredients' : 'Nguyên liệu'}</span>
+              {isEn ? 'Prep' : 'Chuẩn bị'}
             </button>
+            {phase === 'cook' && (
+              <button
+                type="button"
+                onClick={() => setShowIngredientsPanel((prev) => !prev)}
+                aria-pressed={showIngredientsPanel}
+                className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  showIngredientsPanel
+                    ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                    : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                }`}
+              >
+                {isEn ? 'Ingredients' : 'Nguyên liệu'}
+              </button>
+            )}
             {supportsVoice && (
               <button
                 type="button"
                 onClick={toggleVoiceControl}
                 aria-pressed={voiceActive}
                 title={isEn ? 'Hands-free voice commands' : 'Điều khiển giọng nói rảnh tay'}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                   voiceActive
-                    ? 'bg-rose-600 border-rose-600 text-white'
-                    : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'
+                    ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                    : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
                 }`}
               >
-                {voiceActive ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
+                {voiceActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
                 <span className="hidden md:inline">{isEn ? 'Voice' : 'Giọng nói'}</span>
               </button>
             )}
@@ -390,19 +440,19 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               onClick={toggleStayAwake}
               aria-pressed={stayAwake}
               title={isEn ? 'Keep screen awake while cooking' : 'Giữ màn hình luôn sáng khi nấu'}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+              className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                 stayAwake
-                  ? 'bg-amber-600 border-amber-600 text-white'
-                  : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'
+                  ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                  : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
               }`}
             >
               <Sun className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{isEn ? 'Stay awake' : 'Giữ sáng'}</span>
+              <span className="hidden sm:inline">{isEn ? 'Awake' : 'Giữ sáng'}</span>
             </button>
             <button
               onClick={onClose}
               aria-label={isEn ? 'Close cooking mode' : 'Đóng chế độ nấu'}
-              className="p-2 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
+              className="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -410,20 +460,33 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         </div>
 
         {/* Step Progress Tracker */}
-        <div className="px-6 pt-4 pb-2 bg-stone-50 dark:bg-stone-800/50 flex items-center justify-between text-xs text-stone-500 font-semibold border-b border-stone-100 dark:border-stone-800">
+        <div className="px-5 py-3 bg-stone-50 dark:bg-stone-800/50 flex items-center justify-between text-xs text-stone-500 font-semibold border-b border-stone-100 dark:border-stone-800 tabular-nums">
           <span>
-            Bước {currentStepIndex + 1} / {steps.length}
+            {phase === 'prep'
+              ? isEn
+                ? 'Pre-cook checklist (Before Step 1)'
+                : 'Chuẩn bị trước khi nấu (Trước Bước 1)'
+              : isEn
+                ? `Step ${currentStepIndex + 1} / ${steps.length}`
+                : `Bước ${currentStepIndex + 1} / ${steps.length}`}
           </span>
           <div className="flex items-center gap-1">
+            <span
+              className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
+                phase === 'prep'
+                  ? 'w-5 bg-stone-900 dark:bg-stone-100'
+                  : 'w-2.5 bg-stone-400 dark:bg-stone-500'
+              }`}
+            />
             {steps.map((_, i) => (
               <span
                 key={i}
-                className={`h-1.5 rounded-full transition-[color,background-color,border-color,box-shadow,transform] ${
-                  i === currentStepIndex
-                    ? 'w-6 bg-amber-500'
-                    : i < currentStepIndex
-                    ? 'w-3 bg-emerald-500'
-                    : 'w-2 bg-stone-300 dark:bg-stone-700'
+                className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
+                  phase === 'cook' && i === currentStepIndex
+                    ? 'w-6 bg-stone-900 dark:bg-stone-100'
+                    : phase === 'cook' && i < currentStepIndex
+                      ? 'w-3 bg-stone-500 dark:bg-stone-400'
+                      : 'w-2 bg-stone-300 dark:bg-stone-700'
                 }`}
               />
             ))}
@@ -431,9 +494,9 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         </div>
 
         {/* Main Step Body */}
-        <div className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-6">
+        <div className="p-5 sm:p-7 flex-1 overflow-y-auto overscroll-contain space-y-5">
           {voiceFeedback && (
-            <div className="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-800 dark:text-stone-200 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5">
                 <Mic className="w-3.5 h-3.5 shrink-0" />
                 <span>{voiceFeedback}</span>
@@ -441,238 +504,418 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               <button
                 type="button"
                 onClick={() => setVoiceFeedback(null)}
-                className="text-[11px] underline"
+                className="text-[11px] font-semibold underline"
               >
                 {isEn ? 'Hide' : 'Ẩn'}
               </button>
             </div>
           )}
 
-          {showIngredientsPanel && (
-            <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                  <ListChecks className="w-4 h-4" />
-                  <span>
-                    {isEn
-                      ? `Ingredients (${checkedIngredientIndices.length}/${recipe.ingredients.length})`
-                      : `Bảng nguyên liệu nhanh (${checkedIngredientIndices.length}/${recipe.ingredients.length})`}
-                  </span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowIngredientsPanel(false)}
-                  className="text-[11px] font-bold text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
-                >
-                  {isEn ? 'Collapse' : 'Thu gọn'}
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
-                {recipe.ingredients.map((ing, idx) => {
-                  const checked = checkedIngredientIndices.includes(idx);
-                  const subTip = getIngredientSubstitution(ing.name, language);
-                  return (
-                    <div
-                      key={idx}
-                      className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700/80 p-2 text-xs space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCheckedIngredientIndices((prev) =>
-                              prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
-                            )
-                          }
-                          className="flex items-center gap-2 min-w-0 text-left flex-1"
-                        >
-                          <span
-                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                              checked
-                                ? 'bg-emerald-600 border-emerald-600 text-white'
-                                : 'border-stone-300 dark:border-stone-600'
-                            }`}
-                          >
-                            {checked && <Check className="w-3 h-3" />}
-                          </span>
-                          <span className={`truncate ${checked ? 'line-through text-stone-400' : 'text-stone-800 dark:text-stone-200 font-medium'}`}>
-                            {isEn && ing.nameEn ? ing.nameEn : ing.name}
-                          </span>
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="font-bold text-amber-700 dark:text-amber-400 tabular-nums">
-                            {scaleAmount(ing.amount, factor)} {ing.unit}
-                          </span>
-                          {subTip && (
-                            <button
-                              type="button"
-                              onClick={() => setOpenSubIndex((prev) => (prev === idx ? null : idx))}
-                              title={isEn ? 'Substitute idea' : 'Gợi ý thay thế'}
-                              className="p-0.5 text-stone-400 hover:text-amber-600"
-                            >
-                              <ArrowLeftRight className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      {subTip && openSubIndex === idx && (
-                        <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-2 py-1">
-                          <strong>{isEn ? 'Sub: ' : 'Thay thế: '}</strong>
-                          {subTip}
-                        </p>
-                      )}
+          <AnimatePresence mode="wait">
+            {phase === 'prep' ? (
+              <motion.div
+                key="prep-phase"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: MOTION_EASE }}
+                className="space-y-5"
+              >
+                {/* Cookware Checklist */}
+                <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                        {isEn ? '1. Gather cookware' : '1. Lấy sẵn dụng cụ bếp'}
+                      </h3>
+                      <p className="text-xs text-stone-500 dark:text-stone-400">
+                        {isEn
+                          ? 'Tap each item as you set it on the counter.'
+                          : 'Chạm từng món khi đã bày sẵn trên bàn bếp để không cập rập lúc nấu.'}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-3">
-            <span className="inline-block px-3 py-1 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold text-xs">
-              Bước {currentStep.stepNumber}
-            </span>
-            <p className="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-50 leading-relaxed font-sans">
-              {scaledInstruction}
-            </p>
-          </div>
-
-          {/* Chef Tip if available */}
-          {currentStep.tip && (
-            <div className="p-4 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200/60 dark:border-amber-800/40 flex items-start gap-3">
-              <Lightbulb className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm text-stone-700 dark:text-stone-300">
-                <strong className="text-amber-700 dark:text-amber-400 block mb-0.5">{t.cookingTip}</strong>
-                <span>{currentStep.tip}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Interactive Step Timer */}
-          {currentStep.timerSeconds ? (
-            <div className="bg-stone-100 dark:bg-stone-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                  <Timer className="w-6 h-6" />
-                </div>
-                <div>
-                  <span className="text-xs text-stone-500 block">Thời gian hẹn giờ cho bước này</span>
-                  <span className="text-3xl font-black text-stone-900 dark:text-stone-100 tabular-nums">
-                    {formatTimer(secondsRemaining)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsTimerRunning(!isTimerRunning)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
-                    isTimerRunning
-                      ? 'bg-amber-500 text-white'
-                      : 'bg-stone-900 dark:bg-white text-white dark:text-stone-900'
-                  }`}
-                >
-                  {isTimerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  <span>{isTimerRunning ? 'Tạm Dừng' : 'Bắt Đầu Đếm'}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setIsTimerRunning(false);
-                    setSecondsRemaining(currentStep.timerSeconds || 0);
-                  }}
-                  className="p-2 text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-700 rounded-xl transition-colors"
-                  title="Đặt lại hẹn giờ"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Voice Read Aloud Button */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={toggleSpeech}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
-                isSpeaking
-                  ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
-                  : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
-              }`}
-            >
-              {isSpeaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-500" />}
-              <span>{isSpeaking ? t.stopVoice : t.voiceRead}</span>
-            </button>
-          </div>
-
-          {/* Final Step Pantry Deduction Checklist */}
-          {currentStepIndex === steps.length - 1 &&
-            onDeductPantry &&
-            (pantryDeductionCandidates.length > 0 || deductedDone) && (
-              <div className="p-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Refrigerator className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="text-xs sm:text-sm font-bold text-stone-900 dark:text-stone-100">
-                      {isEn ? 'Deduct used ingredients from Fridge' : 'Trừ nguyên liệu đã dùng khỏi Tủ lạnh'}
+                    <span className="text-xs font-semibold text-stone-600 dark:text-stone-300 tabular-nums shrink-0">
+                      {checkedCookwareIds.length}/{recipeCookware.length}
                     </span>
                   </div>
-                  {deductedDone && (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                      <Check className="w-3.5 h-3.5" />
-                      {isEn ? 'Updated!' : 'Đã cập nhật!'}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {recipeCookware.map((tool) => {
+                      const ready = checkedCookwareIds.includes(tool.id);
+                      return (
+                        <motion.button
+                          key={tool.id}
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          transition={MOTION_SPRING}
+                          aria-pressed={ready}
+                          onClick={() => toggleCookwareId(tool.id)}
+                          className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-colors ${
+                            ready
+                              ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                              : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                          }`}
+                        >
+                          {ready ? `${isEn ? tool.labelEn : tool.labelVi} ✓` : isEn ? tool.labelEn : tool.labelVi}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {!deductedDone && (
-                  <>
-                    <div className="flex flex-wrap gap-2">
-                      {pantryDeductionCandidates.map((item) => {
-                        const checked = selectedDeductionIds.includes(item.pantryItemId);
-                        return (
-                          <button
-                            key={item.pantryItemId}
-                            type="button"
-                            onClick={() => toggleDeductionId(item.pantryItemId)}
-                            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-colors ${
-                              checked
-                                ? 'bg-white dark:bg-stone-900 border-emerald-500 text-stone-900 dark:text-stone-100 shadow-xs'
-                                : 'bg-transparent border-stone-300 dark:border-stone-700 text-stone-500 dark:text-stone-400'
-                            }`}
-                          >
+                {/* Ingredients Mise-en-Place Checklist */}
+                <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                        {isEn
+                          ? `2. Check ingredients (${checkedIngredientIndices.length}/${recipe.ingredients.length})`
+                          : `2. Kiểm tra nguyên liệu (${checkedIngredientIndices.length}/${recipe.ingredients.length})`}
+                      </h3>
+                      <p className="text-xs text-stone-500 dark:text-stone-400">
+                        {isEn
+                          ? `Amounts automatically scaled for ${servings} serving(s).`
+                          : `Định lượng đã tự tính theo ${servings} người ăn.`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCheckedIngredientIndices((prev) =>
+                          prev.length === recipe.ingredients.length
+                            ? []
+                            : recipe.ingredients.map((_, idx) => idx)
+                        )
+                      }
+                      className="h-7 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 text-[11px] font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                    >
+                      {checkedIngredientIndices.length === recipe.ingredients.length
+                        ? isEn
+                          ? 'Clear all'
+                          : 'Bỏ chọn hết'
+                        : isEn
+                          ? 'Check all'
+                          : 'Đã đủ hết'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                    {recipe.ingredients.map((ing, idx) => {
+                      const checked = checkedIngredientIndices.includes(idx);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => toggleIngredientIndex(idx)}
+                          className={`p-2.5 rounded-xl border text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                            checked
+                              ? 'bg-stone-100 dark:bg-stone-800/80 border-stone-300 dark:border-stone-700 text-stone-400'
+                              : 'bg-stone-50/70 dark:bg-stone-800/30 border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100 hover:border-stone-400'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
                             <span
-                              className={`w-4 h-4 rounded flex items-center justify-center border ${
+                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                                 checked
-                                  ? 'bg-emerald-600 border-emerald-600 text-white'
-                                  : 'border-stone-400 dark:border-stone-600'
+                                  ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                                  : 'border-stone-300 dark:border-stone-600'
                               }`}
                             >
                               {checked && <Check className="w-3 h-3" />}
                             </span>
-                            <span>{item.pantryName}</span>
-                            <span className="text-[11px] text-stone-400">(-{item.usedQty})</span>
-                          </button>
+                            <span className={`truncate font-medium ${checked ? 'line-through' : ''}`}>
+                              {isEn && ing.nameEn ? ing.nameEn : ing.name}
+                            </span>
+                          </span>
+                          <span className="font-semibold tabular-nums shrink-0 text-stone-700 dark:text-stone-300">
+                            {formatIngredientAmount(scaleAmount(ing.amount, factor), language)}{' '}
+                            {formatIngredientUnit(ing.unit, language)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`cook-step-${currentStepIndex}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: MOTION_EASE }}
+                className="space-y-5"
+              >
+                {showIngredientsPanel && (
+                  <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/50 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                        {isEn
+                          ? `All ingredients (${checkedIngredientIndices.length}/${recipe.ingredients.length})`
+                          : `Toàn bộ nguyên liệu (${checkedIngredientIndices.length}/${recipe.ingredients.length})`}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setShowIngredientsPanel(false)}
+                        className="text-[11px] font-semibold text-stone-500 hover:text-stone-900 dark:hover:text-stone-100"
+                      >
+                        {isEn ? 'Collapse' : 'Thu gọn'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-1">
+                      {recipe.ingredients.map((ing, idx) => {
+                        const checked = checkedIngredientIndices.includes(idx);
+                        const subTip = getIngredientSubstitution(ing.name, language);
+                        return (
+                          <div
+                            key={idx}
+                            className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700/80 p-2 text-xs space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleIngredientIndex(idx)}
+                                className="flex items-center gap-2 min-w-0 text-left flex-1"
+                              >
+                                <span
+                                  className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                    checked
+                                      ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                                      : 'border-stone-300 dark:border-stone-600'
+                                  }`}
+                                >
+                                  {checked && <Check className="w-3 h-3" />}
+                                </span>
+                                <span className={`truncate ${checked ? 'line-through text-stone-400' : 'text-stone-800 dark:text-stone-200 font-medium'}`}>
+                                  {isEn && ing.nameEn ? ing.nameEn : ing.name}
+                                </span>
+                              </button>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="font-semibold text-stone-800 dark:text-stone-200 tabular-nums">
+                                  {formatIngredientAmount(scaleAmount(ing.amount, factor), language)}{' '}
+                                  {formatIngredientUnit(ing.unit, language)}
+                                </span>
+                                {subTip && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setOpenSubIndex((prev) => (prev === idx ? null : idx))}
+                                    title={isEn ? 'Substitute idea' : 'Gợi ý thay thế'}
+                                    className="p-0.5 text-stone-400 hover:text-stone-800 dark:hover:text-stone-200"
+                                  >
+                                    <ArrowLeftRight className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {subTip && openSubIndex === idx && (
+                              <p className="text-[11px] text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 rounded-lg px-2 py-1">
+                                <strong>{isEn ? 'Sub: ' : 'Thay thế: '}</strong>
+                                {subTip}
+                              </p>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
+                  </div>
+                )}
 
-                    <div className="flex items-center justify-end">
+                <div className="space-y-3">
+                  <span className="inline-block px-2.5 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold text-xs tabular-nums">
+                    {isEn ? `Step ${currentStep.stepNumber}` : `Bước ${currentStep.stepNumber}`}
+                  </span>
+                  <p className="text-xl sm:text-2xl font-semibold text-stone-900 dark:text-stone-50 leading-relaxed font-sans">
+                    {scaledInstruction}
+                  </p>
+                </div>
+
+                {/* Inline Per-Step Ingredient & Cookware Chips */}
+                {(currentStepIngredients.length > 0 || currentStepCookware.length > 0) && (
+                  <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/40 p-3.5 space-y-2">
+                    <span className="block text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+                      {isEn
+                        ? 'Used in this step (tap ingredient when added)'
+                        : 'Cần dùng trong bước này (chạm nguyên liệu khi đã cho vào)'}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentStepIngredients.map((ing, idx) => {
+                        const recipeIdx = recipe.ingredients.findIndex(
+                          (item) => item.name === ing.name && item.amount === ing.amount
+                        );
+                        const isUsed = recipeIdx >= 0 && checkedIngredientIndices.includes(recipeIdx);
+                        return (
+                          <button
+                            key={`cook-ing-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              if (recipeIdx >= 0) toggleIngredientIndex(recipeIdx);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg border text-xs tabular-nums transition-colors ${
+                              isUsed
+                                ? 'bg-stone-200/80 dark:bg-stone-800 border-stone-300 dark:border-stone-700 text-stone-400 line-through'
+                                : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 font-medium hover:border-stone-900 dark:hover:border-stone-300'
+                            }`}
+                          >
+                            {isEn && ing.nameEn ? ing.nameEn : ing.name} ·{' '}
+                            <span className="font-semibold">
+                              {formatIngredientAmount(scaleAmount(ing.amount, factor), language)}{' '}
+                              {formatIngredientUnit(ing.unit, language)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {currentStepCookware.map((tool) => (
+                        <span
+                          key={`cook-tool-${tool.id}`}
+                          className="px-2.5 py-1 rounded-lg border border-dashed border-stone-300 dark:border-stone-600 text-xs text-stone-600 dark:text-stone-300"
+                        >
+                          {isEn ? tool.labelEn : tool.labelVi}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Chef Tip if available */}
+                {currentStep.tip && (
+                  <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200 dark:border-stone-700 flex items-start gap-3">
+                    <Lightbulb className="w-4 h-4 text-stone-700 dark:text-stone-300 shrink-0 mt-0.5" />
+                    <div className="text-xs sm:text-sm text-stone-700 dark:text-stone-300">
+                      <strong className="text-stone-900 dark:text-stone-100 block mb-0.5">{t.cookingTip}</strong>
+                      <span>{currentStep.tip}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Interactive Step Timer */}
+                {currentStep.timerSeconds ? (
+                  <div className="bg-stone-100 dark:bg-stone-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-900 dark:text-stone-100 flex items-center justify-center">
+                        <Timer className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <span className="text-xs text-stone-500 block">
+                          {isEn ? 'Step timer' : 'Thời gian hẹn giờ cho bước này'}
+                        </span>
+                        <span className="text-3xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+                          {formatTimer(secondsRemaining)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
                       <button
-                        type="button"
-                        onClick={handleConfirmPantryDeduction}
-                        disabled={selectedDeductionIds.length === 0}
-                        className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors disabled:opacity-50"
+                        onClick={() => setIsTimerRunning(!isTimerRunning)}
+                        className="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-colors"
                       >
-                        {isEn
-                          ? `Deduct ${selectedDeductionIds.length} item${selectedDeductionIds.length === 1 ? '' : 's'} from Fridge`
-                          : `Trừ ${selectedDeductionIds.length} nguyên liệu khỏi Tủ lạnh`}
+                        {isTimerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        <span>
+                          {isTimerRunning
+                            ? isEn
+                              ? 'Pause'
+                              : 'Tạm dừng'
+                            : isEn
+                              ? 'Start timer'
+                              : 'Bắt đầu đếm'}
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setIsTimerRunning(false);
+                          setSecondsRemaining(currentStep.timerSeconds || 0);
+                        }}
+                        className="p-2 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 rounded-xl transition-colors"
+                        title={isEn ? 'Reset timer' : 'Đặt lại hẹn giờ'}
+                      >
+                        <RotateCcw className="w-4 h-4" />
                       </button>
                     </div>
-                  </>
-                )}
-              </div>
+                  </div>
+                ) : null}
+
+                {/* Voice Read Aloud Button */}
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={toggleSpeech}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition-colors ${
+                      isSpeaking
+                        ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                        : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                    }`}
+                  >
+                    {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                    <span>{isSpeaking ? t.stopVoice : t.voiceRead}</span>
+                  </button>
+                </div>
+
+                {/* Final Step Pantry Deduction Checklist */}
+                {currentStepIndex === steps.length - 1 &&
+                  onDeductPantry &&
+                  (pantryDeductionCandidates.length > 0 || deductedDone) && (
+                    <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100">
+                          {isEn ? 'Deduct used ingredients from Fridge' : 'Trừ nguyên liệu đã dùng khỏi Tủ lạnh'}
+                        </span>
+                        {deductedDone && (
+                          <span className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+                            {isEn ? 'Updated' : 'Đã cập nhật'}
+                          </span>
+                        )}
+                      </div>
+
+                      {!deductedDone && (
+                        <>
+                          <div className="flex flex-wrap gap-2">
+                            {pantryDeductionCandidates.map((item) => {
+                              const checked = selectedDeductionIds.includes(item.pantryItemId);
+                              return (
+                                <button
+                                  key={item.pantryItemId}
+                                  type="button"
+                                  onClick={() => toggleDeductionId(item.pantryItemId)}
+                                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-colors ${
+                                    checked
+                                      ? 'bg-white dark:bg-stone-900 border-stone-900 dark:border-stone-200 text-stone-900 dark:text-stone-100'
+                                      : 'bg-transparent border-stone-300 dark:border-stone-700 text-stone-500 dark:text-stone-400'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-4 h-4 rounded flex items-center justify-center border ${
+                                      checked
+                                        ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                                        : 'border-stone-400 dark:border-stone-600'
+                                    }`}
+                                  >
+                                    {checked && <Check className="w-3 h-3" />}
+                                  </span>
+                                  <span>{item.pantryName}</span>
+                                  <span className="text-[11px] text-stone-400 tabular-nums">(-{item.usedQty})</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex items-center justify-end">
+                            <button
+                              type="button"
+                              onClick={handleConfirmPantryDeduction}
+                              disabled={selectedDeductionIds.length === 0}
+                              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 transition-colors disabled:opacity-40"
+                            >
+                              {isEn
+                                ? `Deduct ${selectedDeductionIds.length} item${selectedDeductionIds.length === 1 ? '' : 's'} from Fridge`
+                                : `Trừ ${selectedDeductionIds.length} nguyên liệu khỏi Tủ lạnh`}
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+              </motion.div>
             )}
+          </AnimatePresence>
         </div>
 
         {/* Quick Kitchen Bar: Live Servings + Pin Background Timer + Personal Note */}
@@ -684,7 +927,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
             <button
               type="button"
               onClick={() => setServings((s) => Math.max(1, s - 1))}
-              className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-semibold"
+              className="w-7 h-7 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 font-semibold"
             >
               -
             </button>
@@ -694,34 +937,33 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
             <button
               type="button"
               onClick={() => setServings((s) => Math.min(12, s + 1))}
-              className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-semibold"
+              className="w-7 h-7 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 font-semibold"
             >
               +
             </button>
           </div>
 
-          {onPinBackgroundTimer && (
+          {phase === 'cook' && onPinBackgroundTimer && (
             <button
               type="button"
               onClick={() => {
-                const secs = secondsRemaining > 0 ? secondsRemaining : (currentStep?.timerSeconds || 300);
+                const secs = secondsRemaining > 0 ? secondsRemaining : currentStep?.timerSeconds || 300;
                 onPinBackgroundTimer(
                   `${isEn ? recipe.titleEn || recipe.title : recipe.title} - B${currentStepIndex + 1}`,
                   secs,
                   recipe.title
                 );
               }}
-              className="h-7 px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-amber-100 transition-colors"
+              className="h-7 px-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 text-[11px] font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
             >
-              <Pin className="w-3 h-3" />
-              <span>{isEn ? 'Pin timer to background' : 'Ghim hẹn giờ chạy nền'}</span>
+              {isEn ? 'Pin timer to background' : 'Ghim hẹn giờ chạy nền'}
             </button>
           )}
         </div>
 
         {personalNote && (
-          <div className="px-4 sm:px-6 py-2 bg-amber-50/70 dark:bg-amber-950/30 border-t border-amber-200/70 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
-            <StickyNote className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+          <div className="px-4 sm:px-6 py-2 bg-stone-50 dark:bg-stone-800/60 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 flex items-center gap-2">
+            <StickyNote className="w-3.5 h-3.5 shrink-0 text-stone-500" />
             <span className="truncate">
               <strong>{isEn ? 'Your note: ' : 'Ghi chú của bạn: '}</strong>
               {personalNote}
@@ -729,14 +971,14 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
           </div>
         )}
 
-        {currentStepIndex === steps.length - 1 && onQuickFinishCook && (
-          <div className="px-4 sm:px-6 py-2.5 bg-emerald-50/60 dark:bg-emerald-950/30 border-t border-emerald-200/70 dark:border-emerald-900/60 flex flex-wrap items-center gap-4 text-xs text-stone-700 dark:text-stone-200">
+        {phase === 'cook' && currentStepIndex === steps.length - 1 && onQuickFinishCook && (
+          <div className="px-4 sm:px-6 py-2.5 bg-stone-50 dark:bg-stone-800/40 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center gap-4 text-xs text-stone-700 dark:text-stone-200">
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={logCaloriesOnFinish}
                 onChange={(e) => setLogCaloriesOnFinish(e.target.checked)}
-                className="accent-emerald-600 rounded"
+                className="accent-stone-900 dark:accent-stone-100 rounded"
               />
               <span>{isEn ? 'Log 1 serving to Calorie Tracker' : 'Ghi 1 khẩu phần vào Nhật ký Calo'}</span>
             </label>
@@ -745,7 +987,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                 type="checkbox"
                 checked={saveLeftoverOnFinish}
                 onChange={(e) => setSaveLeftoverOnFinish(e.target.checked)}
-                className="accent-amber-600 rounded"
+                className="accent-stone-900 dark:accent-stone-100 rounded"
               />
               <span>{isEn ? 'Save leftovers to Fridge (2 days)' : 'Lưu đồ ăn dư vào Tủ lạnh (2 ngày)'}</span>
             </label>
@@ -753,50 +995,86 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         )}
 
         {/* Footer Navigation Bar */}
-        <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/30 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => setCurrentStepIndex((prev) => Math.max(0, prev - 1))}
-            disabled={currentStepIndex === 0}
-            className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1.5 transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>{t.prevStep}</span>
-          </button>
-
-          {currentStepIndex < steps.length - 1 ? (
-            <button
-              onClick={() => setCurrentStepIndex((prev) => Math.min(steps.length - 1, prev + 1))}
-              className="px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-1.5 shadow-sm transition-colors"
-            >
-              <span>{t.nextStep}</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              {onQuickFinishCook && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onQuickFinishCook(recipe, servings, logCaloriesOnFinish, saveLeftoverOnFinish);
-                    onClose();
-                  }}
-                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition-colors"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{isEn ? 'Finish meal' : 'Hoàn tất bữa nấu'}</span>
-                </button>
-              )}
-              <button
-                onClick={handleFinish}
-                className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2 shadow-sm transition-colors"
+        <div className="p-4 sm:p-5 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/30 flex flex-wrap items-center justify-between gap-3">
+          {phase === 'prep' ? (
+            <>
+              <span className="text-xs text-stone-500 dark:text-stone-400">
+                {isEn
+                  ? `${steps.length} cooking steps ready`
+                  : `Sẵn sàng ${steps.length} bước nấu ăn`}
+              </span>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={MOTION_SPRING}
+                onClick={() => {
+                  setPhase('cook');
+                  setCurrentStepIndex(0);
+                }}
+                className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-colors"
               >
-                <Camera className="w-4 h-4" />
-                <span>{isEn ? 'Submit photo' : 'Gửi ảnh duyệt'}</span>
+                <span>{isEn ? 'Start Step 1' : 'Bắt đầu Bước 1'}</span>
+                <ChevronRight className="w-4 h-4" />
+              </motion.button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  if (currentStepIndex === 0) {
+                    setPhase('prep');
+                  } else {
+                    setCurrentStepIndex((prev) => Math.max(0, prev - 1));
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1.5 transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>
+                  {currentStepIndex === 0
+                    ? isEn
+                      ? 'Prep list'
+                      : 'Bảng chuẩn bị'
+                    : t.prevStep}
+                </span>
               </button>
-            </div>
+
+              {currentStepIndex < steps.length - 1 ? (
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  transition={MOTION_SPRING}
+                  onClick={() => setCurrentStepIndex((prev) => Math.min(steps.length - 1, prev + 1))}
+                  className="px-6 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-colors"
+                >
+                  <span>{t.nextStep}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </motion.button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {onQuickFinishCook && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onQuickFinishCook(recipe, servings, logCaloriesOnFinish, saveLeftoverOnFinish);
+                        onClose();
+                      }}
+                      className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 transition-colors"
+                    >
+                      {isEn ? 'Finish meal' : 'Hoàn tất bữa nấu'}
+                    </button>
+                  )}
+                  <button
+                    onClick={handleFinish}
+                    className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 transition-colors"
+                  >
+                    {isEn ? 'Submit photo' : 'Gửi ảnh duyệt'}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

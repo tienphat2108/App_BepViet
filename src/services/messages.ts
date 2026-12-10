@@ -1,4 +1,12 @@
-import { ConversationMap, DirectMessage, FriendState } from '../types';
+import type {
+  ChatGroup,
+  ChatGroupMember,
+  ConversationMap,
+  DirectMessage,
+  FriendState,
+  GroupChatMessage,
+  SharedRecipeCard,
+} from '../types';
 import { nameKey } from '../utils/people';
 
 const STORAGE_KEY = 'bepviet_messages_v1';
@@ -141,4 +149,161 @@ export function countTotalUnreadMessages(
     (sum, friend) => sum + countUnreadForFriend(conversations, friend.key, selfKey),
     0
   );
+}
+
+// ==========================================
+// GROUP CHATS (Nhóm chat gia đình & hội nấu ăn)
+// ==========================================
+
+export const CHAT_GROUPS_STORAGE_KEY = 'bepviet_chat_groups_v1';
+
+interface StoredChatGroups {
+  byOwner: Record<string, ChatGroup[]>;
+}
+
+function readAllChatGroups(): StoredChatGroups {
+  try {
+    const raw = localStorage.getItem(CHAT_GROUPS_STORAGE_KEY);
+    if (!raw) return { byOwner: {} };
+    const parsed = JSON.parse(raw) as Partial<StoredChatGroups>;
+    if (!parsed || typeof parsed.byOwner !== 'object' || !parsed.byOwner) {
+      return { byOwner: {} };
+    }
+    return { byOwner: parsed.byOwner };
+  } catch {
+    return { byOwner: {} };
+  }
+}
+
+function writeAllChatGroups(store: StoredChatGroups): void {
+  try {
+    localStorage.setItem(CHAT_GROUPS_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Bỏ qua khi bộ nhớ đầy
+  }
+}
+
+function groupOwnerKey(email: string): string {
+  const norm = email.trim().toLowerCase();
+  return norm || 'guest';
+}
+
+export function loadChatGroups(email: string): ChatGroup[] {
+  const owner = groupOwnerKey(email);
+  const store = readAllChatGroups();
+  const list = store.byOwner[owner];
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (g): g is ChatGroup =>
+      Boolean(g && typeof g.id === 'string' && typeof g.name === 'string' && Array.isArray(g.members) && Array.isArray(g.messages))
+  );
+}
+
+export function saveChatGroups(email: string, groups: ChatGroup[]): void {
+  const owner = groupOwnerKey(email);
+  const store = readAllChatGroups();
+  store.byOwner[owner] = groups;
+  writeAllChatGroups(store);
+}
+
+export interface CreateGroupResult {
+  ok: boolean;
+  groups: ChatGroup[];
+  group?: ChatGroup;
+  error?: 'empty_name';
+}
+
+export function createChatGroup(
+  groups: ChatGroup[],
+  rawName: string,
+  selfMember: ChatGroupMember,
+  extraMembers: ChatGroupMember[] = []
+): CreateGroupResult {
+  const name = rawName.trim().slice(0, 80);
+  if (!name) return { ok: false, groups, error: 'empty_name' };
+
+  const seen = new Set<string>();
+  const members: ChatGroupMember[] = [];
+  for (const m of [selfMember, ...extraMembers]) {
+    const key = m.key.trim().toLowerCase();
+    const displayName = m.name.trim();
+    if (!key || !displayName || seen.has(key)) continue;
+    seen.add(key);
+    members.push({ key, name: displayName, avatar: m.avatar });
+  }
+
+  const group: ChatGroup = {
+    id: `grp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name,
+    createdAt: new Date().toISOString(),
+    members,
+    messages: [],
+  };
+
+  return {
+    ok: true,
+    group,
+    groups: [group, ...groups],
+  };
+}
+
+export function addMembersToChatGroup(
+  groups: ChatGroup[],
+  groupId: string,
+  newMembers: ChatGroupMember[]
+): ChatGroup[] {
+  return groups.map((group) => {
+    if (group.id !== groupId) return group;
+    const seen = new Set(group.members.map((m) => m.key.toLowerCase()));
+    const merged = [...group.members];
+    for (const m of newMembers) {
+      const key = m.key.trim().toLowerCase();
+      const name = m.name.trim();
+      if (!key || !name || seen.has(key)) continue;
+      seen.add(key);
+      merged.push({ key, name, avatar: m.avatar });
+    }
+    return { ...group, members: merged };
+  });
+}
+
+export interface SendGroupMessageResult {
+  ok: boolean;
+  groups: ChatGroup[];
+  message?: GroupChatMessage;
+  error?: 'not_found' | 'empty';
+}
+
+export function sendGroupMessage(
+  groups: ChatGroup[],
+  groupId: string,
+  sender: { key: string; name: string },
+  rawText: string,
+  sharedRecipe?: SharedRecipeCard
+): SendGroupMessageResult {
+  const target = groups.find((g) => g.id === groupId);
+  if (!target) return { ok: false, groups, error: 'not_found' };
+  const text = rawText.trim().slice(0, 1000);
+  if (!text && !sharedRecipe) return { ok: false, groups, error: 'empty' };
+
+  const message: GroupChatMessage = {
+    id: `gmsg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    senderKey: sender.key,
+    senderName: sender.name,
+    text,
+    createdAt: new Date().toISOString(),
+    ...(sharedRecipe ? { sharedRecipe } : {}),
+  };
+
+  return {
+    ok: true,
+    message,
+    groups: groups.map((g) =>
+      g.id === groupId ? { ...g, messages: [...g.messages, message] } : g
+    ),
+  };
+}
+
+export function deleteChatGroup(groups: ChatGroup[], groupId: string): ChatGroup[] {
+  return groups.filter((g) => g.id !== groupId);
 }

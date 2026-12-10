@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { 
   X, 
   Clock, 
@@ -28,12 +29,22 @@ import {
   CalendarPlus,
   CheckCircle2
 } from 'lucide-react';
-import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User } from '../types';
+import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User, UserHealthProfile } from '../types';
 import { getTranslation } from '../utils/i18n';
-import { localImageSrcSet } from '../assets/images';
+import { localImageSrcSet, resolveLocalImage } from '../assets/images';
+import { recipeSourceUrl } from '../services/worldCatalog';
 import { scaleAmount, scaleFactor, scaleInstructionText } from '../utils/servings';
-import { estimateIngredientPriceVnd } from '../utils/shopping';
-import { getIngredientSubstitution } from '../utils/cookingHelpers';
+import {
+  estimateIngredientPriceVnd,
+  formatKitchenMeasure,
+  type MeasurementSystem,
+} from '../utils/shopping';
+import {
+  extractStepCookware,
+  extractStepIngredients,
+  getIngredientSubstitution,
+} from '../utils/cookingHelpers';
+import { formatIngredientAmount, formatIngredientUnit } from '../utils/recipeLocalization';
 import {
   compressCooksnapImage,
   COOKSNAP_REWARD_XP,
@@ -41,6 +52,11 @@ import {
   SUGGESTED_COLLECTION_NAMES,
 } from '../utils/collections';
 import { UserAvatar } from './UserAvatar';
+import {
+  computeRecipeGoalMatch,
+  estimateRecipeGlycemicIndex,
+} from '../utils/recipeNutritionInsights';
+import { MOTION_EASE } from './ui/MotionPrimitives';
 import type { PantryDeductionInput } from '../utils/pantry';
 
 import { useModalA11y } from '../hooks/useModalA11y';
@@ -59,6 +75,8 @@ interface RecipeDetailModalProps {
   onStartCooking: (recipe: Recipe, servings?: number) => void;
   onQuickFinishCook?: (recipe: Recipe, servings: number, logCalories: boolean) => void;
   onForkRecipe?: (recipe: Recipe) => void;
+  existingCustomFork?: Recipe;
+  onOpenCustomFork?: (fork: Recipe) => void;
   onAddToMealPlan?: (recipe: Recipe, slot: 'breakfast' | 'lunch.man' | 'dinner.man') => void;
   personalNote?: string;
   onSavePersonalNote?: (recipeId: string, note: string) => void;
@@ -67,6 +85,7 @@ interface RecipeDetailModalProps {
   onAddAllIngredientsToShopping: (items: ShoppingItem[]) => void;
   onAddComment: (recipeId: string, comment: RecipeComment) => void;
   currentUser?: User;
+  healthProfile?: UserHealthProfile;
   collections?: RecipeCollection[];
   onCreateCollection?: (name: string, initialRecipeId?: string) => void;
   onToggleRecipeInCollection?: (collectionId: string, recipeId: string) => void;
@@ -88,6 +107,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onStartCooking,
   onQuickFinishCook,
   onForkRecipe,
+  existingCustomFork,
+  onOpenCustomFork,
   onAddToMealPlan,
   personalNote = '',
   onSavePersonalNote,
@@ -96,6 +117,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onAddAllIngredientsToShopping,
   onAddComment,
   currentUser,
+  healthProfile,
   collections = [],
   onCreateCollection,
   onToggleRecipeInCollection,
@@ -106,6 +128,11 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
   const t = getTranslation(language);
   const isEn = language === 'en';
+  const glycemicInsight = useMemo(() => estimateRecipeGlycemicIndex(recipe), [recipe]);
+  const goalMatchInsight = useMemo(
+    () => computeRecipeGoalMatch(recipe, healthProfile ?? currentUser?.healthProfile),
+    [recipe, healthProfile, currentUser?.healthProfile]
+  );
 
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
@@ -124,6 +151,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [addedMissingSuccess, setAddedMissingSuccess] = useState(false);
   const [deductedSuccess, setDeductedSuccess] = useState(false);
   const [openSubIndices, setOpenSubIndices] = useState<number[]>([]);
+  const [unitSystem, setUnitSystem] = useState<MeasurementSystem>('metric');
   const [noteDraft, setNoteDraft] = useState(personalNote);
   const [noteSaved, setNoteSaved] = useState(false);
   const [addedToPlanLabel, setAddedToPlanLabel] = useState<string | null>(null);
@@ -195,6 +223,15 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     );
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 2500);
+  };
+
+  const formatDisplayMeasure = (amount: string, unit: string, name: string): string => {
+    const scaledAmt = scaled(amount);
+    if (unitSystem === 'kitchen') {
+      const converted = formatKitchenMeasure(scaledAmt, unit, name, language);
+      if (converted.converted) return converted.text;
+    }
+    return `${formatIngredientAmount(scaledAmt, language)} ${formatIngredientUnit(unit, language)}`.trim();
   };
 
   const handleAddAllIngredients = () => {
@@ -317,7 +354,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             />
           ) : (
             <img loading="eager" decoding="async"
-              src={recipe.image}
+              src={resolveLocalImage(recipe.image)}
               srcSet={localImageSrcSet(recipe.image)}
               sizes="(min-width: 896px) 896px, 100vw"
               alt={title}
@@ -472,7 +509,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <div className="flex items-center gap-3 text-xs sm:text-sm text-stone-200 mt-1">
               <span>{recipe.author.name}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{recipe.prepTimeMinutes + recipe.cookTimeMinutes} phút</span>
+              <span className="tabular-nums">{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'min' : 'phút'}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{recipe.calories} kcal</span>
             </div>
@@ -593,18 +630,83 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           )}
           {/* Description & Macro Strip */}
           <div>
+            {/* Lineage / Existing Personal Fork Strip */}
+            {recipe.forkedFromTitle && (
+              <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs text-stone-700 dark:text-stone-200 flex flex-wrap items-center gap-2">
+                <span>
+                  {isEn ? 'Personal version customized from:' : 'Bản tùy chỉnh cá nhân từ:'}{' '}
+                  <strong className="text-stone-900 dark:text-stone-50">{recipe.forkedFromTitle}</strong>
+                </span>
+                {(recipe.customAdjustments?.length ?? 0) > 0 &&
+                  recipe.customAdjustments!.map((adj, idx) => (
+                    <span
+                      key={idx}
+                      className="px-2 py-0.5 rounded-md bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-600 text-[11px] font-medium"
+                    >
+                      {adj}
+                    </span>
+                  ))}
+              </div>
+            )}
+
+            {!recipe.forkedFromTitle && (existingCustomFork || onForkRecipe) && (
+              <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-stone-600 dark:text-stone-300">
+                  {existingCustomFork
+                    ? isEn
+                      ? `You saved a custom version: "${existingCustomFork.title}"`
+                      : `Bạn đã lưu bản tùy chỉnh riêng: "${existingCustomFork.title}"`
+                    : isEn
+                      ? 'Want less oil, less sugar, or your family seasoning? Save your own private copy.'
+                      : 'Muốn giảm dầu, bớt đường hoặc nêm theo khẩu vị nhà mình? Lưu bản riêng vào Sổ tay.'}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {existingCustomFork && onOpenCustomFork && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenCustomFork(existingCustomFork)}
+                      className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 font-semibold transition-colors"
+                    >
+                      {isEn ? 'Open my version' : 'Mở bản nhà mình'}
+                    </button>
+                  )}
+                  {onForkRecipe && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onForkRecipe(recipe);
+                      }}
+                      className={`h-8 px-3 rounded-lg font-semibold transition-colors ${
+                        existingCustomFork
+                          ? 'border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                          : 'bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900'
+                      }`}
+                    >
+                      {isEn ? 'Customize for my kitchen' : 'Tùy chỉnh theo vị nhà mình'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <p className="text-stone-700 dark:text-stone-300 text-sm sm:text-base leading-relaxed">
               {description}
             </p>
 
-            {recipe.source?.catalog === 'shared' && (
-              <div className="mt-3 space-y-1 text-xs text-stone-600 dark:text-stone-300 break-words">
-                <a href={recipe.source.url} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-10 items-center underline underline-offset-2">
-                  {isEn ? 'Recipe source: TheMealDB' : 'Nguồn công thức: TheMealDB'}
-                </a>
-                <p>{isEn ? 'Nutrition per serving, entered during review: ' : 'Dinh dưỡng mỗi khẩu phần, nhập khi duyệt: '}{recipe.source.nutritionReference}</p>
-              </div>
-            )}
+            {recipe.source?.catalog === 'shared' && (() => {
+              const safeSourceUrl = recipeSourceUrl(recipe.source.url);
+              return (
+                <div className="mt-3 space-y-1 text-xs text-stone-600 dark:text-stone-300 break-words">
+                  {safeSourceUrl && (
+                    <a href={safeSourceUrl} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-10 items-center underline underline-offset-2">
+                      {isEn ? 'Recipe source: TheMealDB' : 'Nguồn công thức: TheMealDB'}
+                    </a>
+                  )}
+                  <p>{isEn ? 'Nutrition per serving, entered during review: ' : 'Dinh dưỡng mỗi khẩu phần, nhập khi duyệt: '}{recipe.source.nutritionReference}</p>
+                </div>
+              );
+            })()}
 
             {/* Nutrition Macro Strip */}
             <div className="mt-4 grid grid-cols-4 gap-2.5 p-3.5 bg-stone-50 dark:bg-stone-800/80 rounded-2xl text-center">
@@ -634,6 +736,43 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* Glycemic Index (GI) & Personal Goal Match Line (minimal monochrome) */}
+            <motion.div
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: MOTION_EASE }}
+              className="mt-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 space-y-1.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold text-[11px]">
+                    {isEn ? glycemicInsight.labelEn : glycemicInsight.labelVi}
+                  </span>
+                  <span className="text-stone-600 dark:text-stone-300">
+                    {isEn ? glycemicInsight.hintEn : glycemicInsight.hintVi}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+                    {isEn ? goalMatchInsight.labelEn : goalMatchInsight.labelVi} {goalMatchInsight.percent}%
+                  </span>
+                  <div className="w-16 h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                    <div
+                      style={{ width: `${goalMatchInsight.percent}%` }}
+                      className="h-full bg-stone-900 dark:bg-stone-100 rounded-full transition-[width] duration-300"
+                    />
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                {isEn ? goalMatchInsight.reasonEn : goalMatchInsight.reasonVi}{' '}
+                <span className="text-stone-400 dark:text-stone-500">
+                  ({isEn ? 'Reference estimate only, not medical advice.' : 'Ước tính tham khảo, không thay thế tư vấn y khoa.'})
+                </span>
+              </p>
+            </motion.div>
           </div>
 
           {/* Ingredients Section */}
@@ -666,6 +805,40 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   </button>
                 </div>
 
+                {/* Smart Unit Converter: Metric (g/ml) <-> Kitchen (spoons/cups/lang) */}
+                <div
+                  role="tablist"
+                  aria-label={isEn ? 'Measurement units' : 'Hệ đơn vị đo'}
+                  className="inline-flex p-1 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={unitSystem === 'metric'}
+                    onClick={() => setUnitSystem('metric')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                      unitSystem === 'metric'
+                        ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                        : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {isEn ? 'Metric (g/ml)' : 'Chuẩn (g / ml)'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={unitSystem === 'kitchen'}
+                    onClick={() => setUnitSystem('kitchen')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                      unitSystem === 'kitchen'
+                        ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                        : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {isEn ? 'Home (spoons/cups)' : 'Bếp nhà (muỗng / chén)'}
+                  </button>
+                </div>
+
                 {hasPantryItems &&
                   pantryMatch &&
                   pantryMatch.missingIngredients.length > 0 &&
@@ -673,28 +846,24 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     <button
                       type="button"
                       onClick={handleAddMissingIngredients}
-                      className="px-3.5 min-h-10 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-1.5 shadow-xs"
+                      className="px-3.5 min-h-10 rounded-xl text-xs font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 transition-colors"
                     >
-                      {addedMissingSuccess ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-                      <span>
-                        {addedMissingSuccess
-                          ? isEn
-                            ? 'Missing added!'
-                            : 'Đã thêm phần thiếu!'
-                          : isEn
-                            ? `Add ${pantryMatch.missingIngredients.length} missing`
-                            : `Thêm ${pantryMatch.missingIngredients.length} món còn thiếu`}
-                      </span>
+                      {addedMissingSuccess
+                        ? isEn
+                          ? 'Missing added'
+                          : 'Đã thêm phần thiếu'
+                        : isEn
+                          ? `Add ${pantryMatch.missingIngredients.length} missing`
+                          : `Thêm ${pantryMatch.missingIngredients.length} món còn thiếu`}
                     </button>
                   )}
 
                 <button
                   type="button"
                   onClick={handleAddAllIngredients}
-                  className="px-3.5 min-h-10 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors flex items-center gap-1.5"
+                  className="px-3.5 min-h-10 rounded-xl text-xs font-semibold border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 transition-colors"
                 >
-                  {addedAllSuccess ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-                  <span>{addedAllSuccess ? (isEn ? 'Added to grocery!' : 'Đã thêm vào đi chợ!') : isEn ? 'Add all to grocery' : 'Thêm tất cả vào đi chợ'}</span>
+                  {addedAllSuccess ? (isEn ? 'Added to grocery' : 'Đã thêm vào đi chợ') : isEn ? 'Add all to grocery' : 'Thêm tất cả vào đi chợ'}
                 </button>
               </div>
             </div>
@@ -787,8 +956,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-bold text-amber-600 dark:text-amber-400">
-                          {scaled(ing.amount)} {ing.unit}
+                        <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+                          {formatDisplayMeasure(ing.amount, ing.unit, ing.name)}
                         </span>
                         {subTip && (
                           <button
@@ -854,26 +1023,58 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             </div>
 
             <div className="space-y-4">
-              {recipe.steps.map((st) => (
-                <div
-                  key={st.stepNumber}
-                  className="p-4 bg-white dark:bg-stone-800/80 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 flex gap-4"
-                >
-                  <div className="w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0">
-                    {st.stepNumber}
-                  </div>
-                  <div className="flex-1 space-y-1.5">
-                    <p className="text-xs sm:text-sm text-stone-800 dark:text-stone-200 leading-relaxed font-medium">
-                      {scaleInstructionText(isEn ? st.instructionEn : st.instruction, factor)}
-                    </p>
-                    {st.tip && (
-                      <p className="text-xs text-amber-700 dark:text-amber-400 italic">
-                        Mẹo: {st.tip}
+              {recipe.steps.map((st) => {
+                const stepIngredients = extractStepIngredients(st, recipe.ingredients);
+                const stepCookware = extractStepCookware(st);
+                return (
+                  <div
+                    key={st.stepNumber}
+                    className="p-4 bg-white dark:bg-stone-800/80 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 flex gap-4"
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold text-sm flex items-center justify-center shrink-0 tabular-nums">
+                      {st.stepNumber}
+                    </div>
+                    <div className="flex-1 space-y-2">
+                      <p className="text-xs sm:text-sm text-stone-800 dark:text-stone-200 leading-relaxed font-medium">
+                        {scaleInstructionText(isEn ? st.instructionEn : st.instruction, factor)}
                       </p>
-                    )}
+
+                      {(stepIngredients.length > 0 || stepCookware.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {stepIngredients.map((ing, idx) => (
+                            <span
+                              key={`step-${st.stepNumber}-ing-${idx}`}
+                              className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-stone-800 dark:text-stone-200 tabular-nums"
+                            >
+                              {isEn && ing.nameEn ? ing.nameEn : ing.name} ·{' '}
+                              <span className="font-semibold">
+                                {formatDisplayMeasure(ing.amount, ing.unit, ing.name)}
+                              </span>
+                            </span>
+                          ))}
+                          {stepCookware.map((tool) => (
+                            <span
+                              key={`step-${st.stepNumber}-tool-${tool.id}`}
+                              className="px-2 py-0.5 rounded-md border border-dashed border-stone-300 dark:border-stone-600 text-[11px] text-stone-500 dark:text-stone-400"
+                            >
+                              {isEn ? tool.labelEn : tool.labelVi}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {st.tip && (
+                        <p className="text-xs text-stone-600 dark:text-stone-400">
+                          <span className="font-semibold text-stone-800 dark:text-stone-200">
+                            {isEn ? 'Tip: ' : 'Mẹo: '}
+                          </span>
+                          {st.tip}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -1026,10 +1227,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 <button
                   type="submit"
                   disabled={!commentText.trim() && !cooksnapPhoto}
-                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-50 text-white dark:text-stone-900 rounded-xl text-xs font-bold transition-colors"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{cooksnapPhoto ? (isEn ? 'Post Cooksnap' : 'Gửi Cooksnap') : (isEn ? 'Post' : 'Gửi')}</span>
+                  {cooksnapPhoto ? (isEn ? 'Post Cooksnap' : 'Gửi Cooksnap') : (isEn ? 'Post' : 'Gửi')}
                 </button>
               </div>
             </form>

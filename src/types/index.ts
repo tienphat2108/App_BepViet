@@ -144,6 +144,10 @@ export interface Recipe {
   comments: RecipeComment[];
   isCustom?: boolean;
   isApproved?: boolean;
+  /** Thông tin nguồn khi người dùng lưu bản tùy chỉnh cá nhân từ công thức gốc. */
+  forkedFromId?: string;
+  forkedFromTitle?: string;
+  customAdjustments?: string[];
   tags: string[];
   /** Set on dishes imported automatically by the daily world-dish / GitHub / live RSS recipe sync. */
   source?: {
@@ -405,6 +409,7 @@ export interface UserDietaryProfile {
   householdSize: number;
   regionPreference: Region;
   excludedAllergens: string[];
+  dislikedIngredients?: string[];
   dietGoal: MealDietPreset;
   monthlyBudgetVnd: number;
   kitchenAppliances: KitchenAppliance[];
@@ -664,4 +669,36 @@ export interface PublicPerson {
   streakDays?: number;
   dishesCooked?: number;
   role?: UserRole;
+}
+
+export interface SharedRecipeCard {
+  recipeId: string;
+  title: string;
+  titleEn?: string;
+  image?: string;
+  calories: number;
+  cookTimeMinutes?: number;
+}
+
+export interface GroupChatMessage {
+  id: string;
+  senderKey: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+  sharedRecipe?: SharedRecipeCard;
+}
+
+export interface ChatGroupMember {
+  key: string;
+  name: string;
+  avatar?: string;
+}
+
+export interface ChatGroup {
+  id: string;
+  name: string;
+  createdAt: string;
+  members: ChatGroupMember[];
+  messages: GroupChatMessage[];
 }
