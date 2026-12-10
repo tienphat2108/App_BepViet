@@ -1104,6 +1104,33 @@ export const GOAL_LABELS: Record<
 
 export const MEAL_KCAL_SPLIT = { sang: 0.25, trua: 0.4, toi: 0.3, phu: 0.05 } as const;
 
+/**
+ * Đề xuất mục tiêu cân nặng theo chuẩn BMI WHO Châu Á (18.5 - 22.9):
+ * - BMI >= 23 (thừa cân / béo phì) -> giảm cân
+ * - BMI < 18.5 (nhẹ cân / gầy) -> tăng cân
+ * - 18.5 <= BMI < 23 (bình thường) -> giữ cân
+ */
+export function getRecommendedGoalForBmi(bmi: number): UserHealthProfile['goal'] {
+  if (!Number.isFinite(bmi) || bmi <= 0) return 'maintain';
+  if (bmi >= 23) return 'lose';
+  if (bmi < 18.5) return 'gain';
+  return 'maintain';
+}
+
+export function getRecommendedTargetWeightForHeight(
+  weight: number,
+  heightCm: number,
+  goal: UserHealthProfile['goal'],
+): number {
+  if (!Number.isFinite(heightCm) || heightCm <= 0) return weight;
+  const hM = heightCm / 100;
+  const minHealthy = Math.round(18.5 * hM * hM * 10) / 10;
+  const maxHealthy = Math.round(22.9 * hM * hM * 10) / 10;
+  if (goal === 'lose') return Math.min(weight, maxHealthy);
+  if (goal === 'gain') return Math.max(weight, minHealthy);
+  return weight;
+}
+
 export interface SafetyNote {
   vi: string;
   en: string;

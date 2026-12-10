@@ -347,18 +347,15 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                 : 'Tự động nhận diện món ăn và ước tính khẩu phần trong ảnh của bạn.'}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
-                {isPhone ? <Smartphone className="w-3 h-3" /> : <Monitor className="w-3 h-3" />}
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
                 {isPhone
                   ? isEn ? 'Phone: camera + upload' : 'Điện thoại: chụp + tải ảnh'
                   : isEn ? 'PC: upload only' : 'Máy tính: chỉ tải ảnh'}
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
-                <ShieldCheck className="w-3 h-3" />
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
                 {isEn ? 'AI-powered · Google Gemini' : 'Ước tính bởi AI · Google Gemini'}
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
-                <CheckCircle2 className="w-3 h-3" />
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
                 {status === 'ready'
                   ? isEn ? 'Ready' : 'Sẵn sàng'
                   : status === 'checking'

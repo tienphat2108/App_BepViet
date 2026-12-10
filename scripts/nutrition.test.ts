@@ -5,6 +5,8 @@ import {
   calculateHealthMetrics,
   getExerciseAdvice,
   getNutritionStrategy,
+  getRecommendedGoalForBmi,
+  getRecommendedTargetWeightForHeight,
   suggestBodyTypeMeals,
 } from '../src/utils/nutrition';
 import type { Recipe } from '../src/types';
@@ -213,4 +215,15 @@ test('auto menu returns null when the Vietnamese dish catalog is missing', () =>
   const foreignOnly = LOCAL_CATALOG.map((dish) => ({ ...dish, countryCode: 'IT' }));
   const plan = suggestBodyTypeMeals({ bmi: 24, targetDailyCalories: 1800, calorieDelta: 0 }, 'maintain', foreignOnly);
   assert.equal(plan, null);
+});
+
+test('BMI automatically recommends lose for overweight/obese, gain for underweight, and maintain for normal', () => {
+  assert.equal(getRecommendedGoalForBmi(39.1), 'lose');
+  assert.equal(getRecommendedGoalForBmi(23.0), 'lose');
+  assert.equal(getRecommendedGoalForBmi(17.2), 'gain');
+  assert.equal(getRecommendedGoalForBmi(20.5), 'maintain');
+
+  assert.equal(getRecommendedTargetWeightForHeight(100, 160, 'lose'), 58.6);
+  assert.equal(getRecommendedTargetWeightForHeight(42, 165, 'gain'), 50.4);
+  assert.equal(getRecommendedTargetWeightForHeight(56, 165, 'maintain'), 56);
 });

@@ -358,10 +358,10 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   const warnReached = !isOver && rawPercent >= calorieWarnPercent;
 
   const macroRows = [
-    { key: 'protein', vi: 'Đạm', en: 'Protein', icon: Beef, consumed: summary.protein, target: macroTargets.protein, bar: 'bg-rose-500', chip: 'bg-rose-500/10 text-rose-600 dark:text-rose-400' },
-    { key: 'carbs', vi: 'Tinh bột', en: 'Carbs', icon: Wheat, consumed: summary.carbs, target: macroTargets.carbs, bar: 'bg-amber-500', chip: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
-    { key: 'fat', vi: 'Chất béo', en: 'Fat', icon: Droplets, consumed: summary.fat, target: macroTargets.fat, bar: 'bg-sky-500', chip: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
-    { key: 'fiber', vi: 'Chất xơ', en: 'Fiber', icon: Leaf, consumed: summary.fiber, target: macroTargets.fiber, bar: 'bg-emerald-500', chip: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
+    { key: 'protein', vi: 'Đạm', en: 'Protein', consumed: summary.protein, target: macroTargets.protein, bar: 'bg-rose-500' },
+    { key: 'carbs', vi: 'Tinh bột', en: 'Carbs', consumed: summary.carbs, target: macroTargets.carbs, bar: 'bg-amber-500' },
+    { key: 'fat', vi: 'Chất béo', en: 'Fat', consumed: summary.fat, target: macroTargets.fat, bar: 'bg-sky-500' },
+    { key: 'fiber', vi: 'Chất xơ', en: 'Fiber', consumed: summary.fiber, target: macroTargets.fiber, bar: 'bg-stone-500' },
   ];
 
   const showFlash = (message: string) => {
@@ -632,16 +632,10 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {macroRows.map((row) => {
           const percent = row.target > 0 ? Math.min(100, (row.consumed / row.target) * 100) : 0;
-          const Icon = row.icon;
           return (
             <div key={row.key} className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 shadow-xs">
-              <div className="flex items-center gap-2">
-                <span className={`w-8 h-8 rounded-xl flex items-center justify-center ${row.chip}`}>
-                  <Icon className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-bold text-stone-700 dark:text-stone-200">{isEn ? row.en : row.vi}</span>
-              </div>
-              <div className="mt-2.5 flex items-baseline gap-1">
+              <span className="block text-xs font-bold text-stone-700 dark:text-stone-200">{isEn ? row.en : row.vi}</span>
+              <div className="mt-2 flex items-baseline gap-1">
                 <span className="text-lg font-black tabular-nums text-stone-900 dark:text-stone-100">{row.consumed}</span>
                 <span className="text-[11px] text-stone-400 tabular-nums">/ {row.target} g</span>
               </div>
@@ -1108,17 +1102,8 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
               </div>
             )}
 
-            {/* Provenance + live sync */}
-            <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[10px] text-stone-400 leading-relaxed flex items-start gap-1.5 min-w-0">
-                <Database className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>
-                  {isEn
-                    ? `Open Food Facts (ODbL) · ${outcome?.catalogCount ?? 0} products + Vietnamese food table · updated ${formatDateTime(outcome?.fetchedAt ?? null, true)}`
-                    : `Open Food Facts (ODbL) · ${outcome?.catalogCount ?? 0} sản phẩm + bảng món Việt · cập nhật ${formatDateTime(outcome?.fetchedAt ?? null, false)}`}
-                  {outcome && outcome.liveCount > 0 ? (isEn ? ` · ${outcome.liveCount} live results` : ` · ${outcome.liveCount} kết quả trực tiếp`) : ''}
-                </span>
-              </p>
+            {/* Live sync */}
+            <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={handleSync}

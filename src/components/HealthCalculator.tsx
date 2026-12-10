@@ -20,7 +20,6 @@ import {
   Award,
   Zap,
   Info,
-  Target,
   TrendingDown,
   TrendingUp,
   CalendarClock,
@@ -33,10 +32,11 @@ import {
 import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
 import { UserHealthProfile, Language, Recipe, MealCombo, ShoppingItem, WeightChangePace, PortionPreset, DailyMealPlan } from '../types';
-import { calculateHealthMetrics, comboTotalCalories, PACE_OPTIONS, GOAL_LABELS, getNutritionStrategy, GAIN_TRAINING_FOCUS, suggestBodyTypeMeals } from '../utils/nutrition';
+import { calculateHealthMetrics, comboTotalCalories, PACE_OPTIONS, GOAL_LABELS, getNutritionStrategy, GAIN_TRAINING_FOCUS, suggestBodyTypeMeals, getRecommendedGoalForBmi, getRecommendedTargetWeightForHeight } from '../utils/nutrition';
 import { getTranslation } from '../utils/i18n';
 import { estimateIngredientPriceVnd } from '../utils/shopping';
 import { CalorieTracker } from './CalorieTracker';
+import { BodyTypeGuideSection } from './BodyTypeGuideSection';
 import { dateKey } from '../services/foodApi';
 import { getIsoWeekKey } from '../utils/gamificationSync';
 import {
@@ -92,9 +92,23 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   const [weight, setWeight] = useState<number>(healthProfile.weight);
   const [height, setHeight] = useState<number>(healthProfile.height);
   const [activity, setActivity] = useState<UserHealthProfile['activityLevel']>(healthProfile.activityLevel);
-  const [goal, setGoal] = useState<UserHealthProfile['goal']>(healthProfile.goal);
+  const initialBmi =
+    healthProfile.height > 0
+      ? Math.round((healthProfile.weight / ((healthProfile.height / 100) ** 2)) * 10) / 10
+      : healthProfile.bmi;
+  const initialRecommendedGoal = getRecommendedGoalForBmi(initialBmi);
+  const initialGoal: UserHealthProfile['goal'] =
+    healthProfile.goal === 'maintain' && initialRecommendedGoal !== 'maintain'
+      ? initialRecommendedGoal
+      : healthProfile.goal;
+  const [goal, setGoal] = useState<UserHealthProfile['goal']>(initialGoal);
   const [pace, setPace] = useState<WeightChangePace>(healthProfile.pace || 'steady');
-  const [targetWeight, setTargetWeight] = useState<number>(healthProfile.targetWeight ?? healthProfile.weight);
+  const [targetWeight, setTargetWeight] = useState<number>(() => {
+    if (healthProfile.targetWeight && healthProfile.targetWeight !== healthProfile.weight) {
+      return healthProfile.targetWeight;
+    }
+    return getRecommendedTargetWeightForHeight(healthProfile.weight, healthProfile.height, initialGoal);
+  });
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Weight Loss Interactive State
@@ -115,15 +129,63 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
     onKitchenActivity?.();
   };
 
+  const applyBodyMetricsChange = (nextWeight: number, nextHeight: number) => {
+    setWeight(nextWeight);
+    setHeight(nextHeight);
+    if (!Number.isFinite(nextWeight) || !Number.isFinite(nextHeight) || nextWeight < 25 || nextHeight < 100) {
+      return { nextGoal: goal, nextTargetWeight: targetWeight };
+    }
+    const nextBmi = Math.round((nextWeight / ((nextHeight / 100) ** 2)) * 10) / 10;
+    const nextRecommendedGoal = getRecommendedGoalForBmi(nextBmi);
+    const prevBmi =
+      weight >= 25 && height >= 100
+        ? Math.round((weight / ((height / 100) ** 2)) * 10) / 10
+        : nextBmi;
+    const prevRecommendedGoal = getRecommendedGoalForBmi(prevBmi);
+
+    if (
+      nextRecommendedGoal !== prevRecommendedGoal ||
+      (goal === 'maintain' && nextRecommendedGoal !== 'maintain')
+    ) {
+      const autoTarget = getRecommendedTargetWeightForHeight(nextWeight, nextHeight, nextRecommendedGoal);
+      setGoal(nextRecommendedGoal);
+      setTargetWeight(autoTarget);
+      return { nextGoal: nextRecommendedGoal, nextTargetWeight: autoTarget };
+    }
+    if (goal === 'maintain') {
+      setTargetWeight(nextWeight);
+      return { nextGoal: goal, nextTargetWeight: nextWeight };
+    }
+    return { nextGoal: goal, nextTargetWeight: targetWeight };
+  };
+
+  const handleGoalChange = (nextGoal: UserHealthProfile['goal']) => {
+    setGoal(nextGoal);
+    setTargetWeight((prev) => {
+      if (nextGoal === 'lose' && (!Number.isFinite(prev) || prev >= weight)) {
+        return getRecommendedTargetWeightForHeight(weight, height, 'lose');
+      }
+      if (nextGoal === 'gain' && (!Number.isFinite(prev) || prev <= weight)) {
+        return getRecommendedTargetWeightForHeight(weight, height, 'gain');
+      }
+      if (nextGoal === 'maintain') {
+        return weight;
+      }
+      return prev;
+    });
+  };
+
   const handleSyncedWeightUpdate = (newWeightKg: number) => {
-    setWeight(newWeightKg);
-    const updatedMetrics = calculateHealthMetrics(gender, age, newWeightKg, height, activity, goal, {
+    const { nextGoal, nextTargetWeight } = applyBodyMetricsChange(newWeightKg, height);
+    const updatedMetrics = calculateHealthMetrics(gender, age, newWeightKg, height, activity, nextGoal, {
       pace,
-      targetWeight,
+      targetWeight: nextTargetWeight,
     });
     onUpdateProfile({
       ...healthProfile,
       weight: newWeightKg,
+      goal: nextGoal,
+      targetWeight: nextTargetWeight,
       bmi: updatedMetrics.bmi,
       bmr: updatedMetrics.bmr,
       tdee: updatedMetrics.tdee,
@@ -185,16 +247,16 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
     [calculated.bmi, calculated.targetDailyCalories, calculated.calorieDelta, goal, recipes],
   );
   const strategyToneClass: Record<string, string> = {
-    emerald: 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900',
-    amber: 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900',
-    rose: 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900',
-    sky: 'bg-sky-50/80 dark:bg-sky-950/30 border-sky-200 dark:border-sky-900',
+    emerald: 'bg-stone-50/90 dark:bg-stone-900/70 border-stone-200 dark:border-stone-800',
+    amber: 'bg-stone-50/90 dark:bg-stone-900/70 border-stone-200 dark:border-stone-800',
+    rose: 'bg-stone-50/90 dark:bg-stone-900/70 border-stone-200 dark:border-stone-800',
+    sky: 'bg-stone-50/90 dark:bg-stone-900/70 border-stone-200 dark:border-stone-800',
   };
   const strategyDotClass: Record<string, string> = {
-    emerald: 'text-emerald-600 dark:text-emerald-400',
-    amber: 'text-amber-600 dark:text-amber-400',
-    rose: 'text-rose-600 dark:text-rose-400',
-    sky: 'text-sky-600 dark:text-sky-400',
+    emerald: 'text-stone-500 dark:text-stone-400',
+    amber: 'text-stone-500 dark:text-stone-400',
+    rose: 'text-stone-500 dark:text-stone-400',
+    sky: 'text-stone-500 dark:text-stone-400',
   };
 
   const goToHubTab = (tab: 'log' | 'menus' | 'exercise' | 'lifestyle') => {
@@ -626,7 +688,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 min="30"
                 max="180"
                 value={weight}
-                onChange={(e) => setWeight(Number(e.target.value))}
+                onChange={(e) => applyBodyMetricsChange(Number(e.target.value), height)}
                 className="w-full px-3 py-2 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 font-bold focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
             </div>
@@ -640,7 +702,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 min="120"
                 max="220"
                 value={height}
-                onChange={(e) => setHeight(Number(e.target.value))}
+                onChange={(e) => applyBodyMetricsChange(weight, Number(e.target.value))}
                 className="w-full px-3 py-2 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 font-bold focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
             </div>
@@ -689,7 +751,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             <select
               id="health-goal"
               value={goal}
-              onChange={(e) => setGoal(e.target.value as any)}
+              onChange={(e) => handleGoalChange(e.target.value as UserHealthProfile['goal'])}
               className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none font-medium"
             >
               <option value="lose">{t.goalLose}</option>
@@ -758,7 +820,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               <button
                 type="button"
                 onClick={() => setTargetWeight(goal === 'gain' ? calculated.healthyWeightRange.min : calculated.healthyWeightRange.max)}
-                className="shrink-0 px-3 min-h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition-colors"
+                className="shrink-0 px-3 min-h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
               >
                 {isEn ? 'Healthy mark' : 'Mốc khỏe mạnh'}
               </button>
@@ -861,8 +923,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 </p>
               </div>
               <div className="flex flex-col items-end gap-1.5">
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-white/70 dark:bg-stone-900/70 border border-amber-200 dark:border-amber-800 text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5 text-rose-500" />
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-white/70 dark:bg-stone-900/70 border border-amber-200 dark:border-amber-800 text-stone-700 dark:text-stone-200">
                   {isEn ? GOAL_LABELS[goal].en : GOAL_LABELS[goal].vi}
                 </span>
                 {calculated.calorieDelta !== 0 ? (
@@ -921,6 +982,62 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               </div>
             </div>
 
+            {/* Immediate dish recommendation right inside the top calorie card for underweight / overweight / obese */}
+            {autoMealSuggestion && autoMealCombo && (calculated.bmi >= 23 || calculated.bmi < 18.5) && (
+              <div className="mt-4 rounded-xl bg-white/80 dark:bg-stone-900/75 border border-stone-200/80 dark:border-stone-800 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 block">
+                      {calculated.bmi >= 23
+                        ? isEn ? 'Immediate Fat-Loss Meal Suggestion' : 'Đề Xuất Món Ăn Giảm Cân Ngay Cho Bạn'
+                        : isEn ? 'Immediate Weight-Gain Meal Suggestion' : 'Đề Xuất Món Ăn Tăng Cân Ngay Cho Bạn'}
+                    </span>
+                    <span className="text-xs font-semibold text-stone-800 dark:text-stone-100">
+                      {isEn ? autoMealSuggestion.strategyLabelEn : autoMealSuggestion.strategyLabelVi} · {autoRiceLabel(autoMealSuggestion.riceBowls)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleApplyCombo(autoMealCombo)}
+                      className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[11px] font-semibold transition-colors"
+                    >
+                      {isEn ? 'Apply menu' : 'Áp dụng thực đơn'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddComboToShopping(autoMealCombo)}
+                      className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-[11px] font-semibold transition-colors"
+                    >
+                      {isEn ? 'Grocery list' : 'Gom đi chợ'}
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { label: isEn ? 'Breakfast' : 'Sáng', dish: getDish(autoMealSuggestion.breakfast.dishId), kcal: autoMealSuggestion.breakfast.calories },
+                    { label: isEn ? 'Lunch main' : 'Trưa (mặn)', dish: getDish(autoMealSuggestion.lunch.main.dishId), kcal: autoMealSuggestion.lunch.calories },
+                    { label: isEn ? 'Dinner main' : 'Tối (mặn)', dish: getDish(autoMealSuggestion.dinner.main.dishId), kcal: autoMealSuggestion.dinner.calories },
+                  ].map((item) => item.dish ? (
+                    <button
+                      key={`${item.label}-${item.dish.id}`}
+                      type="button"
+                      onClick={() => onSelectRecipe?.(item.dish!)}
+                      className="rounded-lg bg-stone-50 dark:bg-stone-800/70 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200/70 dark:border-stone-700/70 px-2.5 py-2 text-left transition-colors"
+                    >
+                      <span className="flex items-center justify-between text-[10px] text-stone-500 dark:text-stone-400">
+                        <span className="font-semibold uppercase">{item.label}</span>
+                        <span className="tabular-nums">~{item.kcal} kcal</span>
+                      </span>
+                      <span className="block text-xs font-semibold text-stone-900 dark:text-stone-100 truncate mt-0.5">
+                        {isEn ? item.dish.titleEn || item.dish.title : item.dish.title}
+                      </span>
+                    </button>
+                  ) : null)}
+                </div>
+              </div>
+            )}
+
             {/* Macro grams */}
             <div className="mt-4">
               <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block mb-2">
@@ -928,17 +1045,15 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { label: isEn ? 'Protein' : 'Đạm', grams: calculated.macroTargets.protein, kcal: calculated.macroCalories.protein, icon: Beef, bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
-                  { label: isEn ? 'Carbs' : 'Tinh bột', grams: calculated.macroTargets.carbs, kcal: calculated.macroCalories.carbs, icon: Wheat, bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
-                  { label: isEn ? 'Fat' : 'Chất béo', grams: calculated.macroTargets.fat, kcal: calculated.macroCalories.fat, icon: Droplets, bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400' },
-                  { label: isEn ? 'Fiber' : 'Chất xơ', grams: calculated.macroTargets.fiber, kcal: 0, icon: Leaf, bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400' },
+                  { label: isEn ? 'Protein' : 'Đạm', grams: calculated.macroTargets.protein, kcal: calculated.macroCalories.protein, bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
+                  { label: isEn ? 'Carbs' : 'Tinh bột', grams: calculated.macroTargets.carbs, kcal: calculated.macroCalories.carbs, bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
+                  { label: isEn ? 'Fat' : 'Chất béo', grams: calculated.macroTargets.fat, kcal: calculated.macroCalories.fat, bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400' },
+                  { label: isEn ? 'Fiber' : 'Chất xơ', grams: calculated.macroTargets.fiber, kcal: 0, bar: 'bg-stone-500', text: 'text-stone-700 dark:text-stone-300' },
                 ].map((macro) => {
-                  const Icon = macro.icon;
                   const share = calculated.targetDailyCalories > 0 ? Math.min(100, (macro.kcal / calculated.targetDailyCalories) * 100) : 0;
                   return (
                     <div key={macro.label} className="rounded-xl bg-white/70 dark:bg-stone-900/60 border border-stone-200/70 dark:border-stone-800 px-3 py-2.5">
-                      <span className={`flex items-center gap-1.5 text-[10px] font-bold ${macro.text}`}>
-                        <Icon className="w-3 h-3" />
+                      <span className={`block text-[10px] font-bold ${macro.text}`}>
                         {macro.label}
                       </span>
                       <span className="block text-base font-black text-stone-800 dark:text-stone-100 tabular-nums mt-0.5">
@@ -968,11 +1083,10 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             {/* Nutrition strategy by body type */}
             <div className={`mt-4 rounded-2xl border p-4 ${strategyToneClass[nutritionStrategy.tone]}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h5 className="text-[11px] font-black uppercase tracking-wider text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Plan for your body type' : 'Phân bổ theo thể trạng'}</span>
+                <h5 className="text-[11px] font-black uppercase tracking-wider text-stone-700 dark:text-stone-200">
+                  {isEn ? 'Plan for your body type' : 'Phân bổ theo thể trạng'}
                 </h5>
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/80 dark:bg-stone-900/70 text-stone-700 dark:text-stone-200 border border-white/60 dark:border-stone-700">
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-200 dark:border-stone-700">
                   {isEn ? nutritionStrategy.labelEn : nutritionStrategy.labelVi}
                 </span>
               </div>
@@ -1019,57 +1133,124 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             )}
 
             {/* Nutritional Doctor Advice */}
-            <div className="mt-4 pt-4 border-t border-amber-200/60 dark:border-amber-800/40 text-xs sm:text-sm text-stone-700 dark:text-stone-300 leading-relaxed flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>
-                {isEn ? calculated.bmiClassification.adviceEn : calculated.bmiClassification.adviceVi}
-              </span>
+            <div className="mt-4 pt-4 border-t border-stone-200/80 dark:border-stone-800 text-xs sm:text-sm text-stone-700 dark:text-stone-300 leading-relaxed">
+              {isEn ? calculated.bmiClassification.adviceEn : calculated.bmiClassification.adviceVi}
             </div>
           </div>
 
-          {/* Traditional Vietnamese Meal Macro Distribution */}
-          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs">
-            <h4 className="font-bold text-sm text-stone-900 dark:text-stone-100 mb-3 flex items-center gap-2">
-              <Apple className="w-4 h-4 text-emerald-500" />
-              <span>{t.mealCalorieSplit}</span>
-            </h4>
+          {/* Traditional Vietnamese Meal Macro Distribution + Live Suggested Dishes */}
+          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-sm text-stone-900 dark:text-stone-100">
+                {t.mealCalorieSplit}
+              </h4>
+              {autoMealSuggestion && (
+                <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+                  {autoRiceLabel(autoMealSuggestion.riceBowls)} / {isEn ? 'day' : 'ngày'}
+                </span>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
               <div className="p-3 bg-stone-50 dark:bg-stone-800 rounded-xl">
                 <span className="text-[11px] text-stone-500 block">{t.splitBreakfast}</span>
                 <span className="text-base font-bold text-stone-800 dark:text-stone-200 tabular-nums mt-0.5 block">
-                  ~{breakfastKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
+                  ~{autoMealSuggestion ? autoMealSuggestion.breakfast.calories : breakfastKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-400 block mt-0.5">{isEn ? 'Small pho, porridge, tofu' : 'Phở nhỏ, cháo, đậu hũ'}</span>
+                <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5 line-clamp-2">
+                  {(() => {
+                    const dish = autoMealSuggestion ? getDish(autoMealSuggestion.breakfast.dishId) : undefined;
+                    if (dish) return isEn ? dish.titleEn || dish.title : dish.title;
+                    return isEn ? 'Small pho, porridge, tofu' : 'Phở nhỏ, cháo, đậu hũ';
+                  })()}
+                </span>
               </div>
 
               <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200/50 dark:border-amber-900/50">
                 <span className="text-[11px] text-amber-700 dark:text-amber-400 block font-semibold">{t.splitLunch}</span>
                 <span className="text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5 block">
-                  ~{lunchKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
+                  ~{autoMealSuggestion ? autoMealSuggestion.lunch.calories : lunchKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-500 block mt-0.5">{isEn ? '1 main, 1 soup, 1 stir-fry' : '1 Mặn, 1 Canh, 1 Xào'}</span>
+                <span className="text-[10px] text-stone-600 dark:text-stone-300 block mt-0.5 line-clamp-2">
+                  {(() => {
+                    const dish = autoMealSuggestion ? getDish(autoMealSuggestion.lunch.main.dishId) : undefined;
+                    if (dish) return `${isEn ? dish.titleEn || dish.title : dish.title} + ${autoRiceLabel(autoMealSuggestion!.lunch.riceBowls)}`;
+                    return isEn ? '1 main, 1 soup, 1 stir-fry' : '1 Mặn, 1 Canh, 1 Xào';
+                  })()}
+                </span>
               </div>
 
               <div className="p-3 bg-stone-50 dark:bg-stone-800 rounded-xl">
                 <span className="text-[11px] text-stone-500 block">{t.splitDinner}</span>
                 <span className="text-base font-bold text-stone-800 dark:text-stone-200 tabular-nums mt-0.5 block">
-                  ~{dinnerKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
+                  ~{autoMealSuggestion ? autoMealSuggestion.dinner.calories : dinnerKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-400 block mt-0.5">{isEn ? 'Steamed fish, sour soup, greens' : 'Cá hấp, canh chua, rau luộc'}</span>
+                <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5 line-clamp-2">
+                  {(() => {
+                    const dish = autoMealSuggestion ? getDish(autoMealSuggestion.dinner.main.dishId) : undefined;
+                    if (dish) return `${isEn ? dish.titleEn || dish.title : dish.title} + ${autoRiceLabel(autoMealSuggestion!.dinner.riceBowls)}`;
+                    return isEn ? 'Steamed fish, sour soup, greens' : 'Cá hấp, canh chua, rau luộc';
+                  })()}
+                </span>
               </div>
 
               <div className="p-3 bg-stone-50 dark:bg-stone-800 rounded-xl">
                 <span className="text-[11px] text-stone-500 block">{t.splitSnack}</span>
                 <span className="text-base font-bold text-stone-800 dark:text-stone-200 tabular-nums mt-0.5 block">
-                  ~{snackKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
+                  ~{autoMealSuggestion ? autoMealSuggestion.snacks.reduce((sum, s) => sum + s.calories, 0) : snackKcal} <span className="text-[10px] font-normal text-stone-400">kcal</span>
                 </span>
-                <span className="text-[10px] text-stone-400 block mt-0.5">{isEn ? 'Pomelo, watermelon, guava' : 'Bưởi, dưa hấu, ổi'}</span>
+                <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5 line-clamp-2">
+                  {autoMealSuggestion && autoMealSuggestion.snacks.length > 0
+                    ? autoMealSuggestion.snacks.map((s) => (isEn ? s.labelEn : s.labelVi)).join(', ')
+                    : isEn ? 'Pomelo, guava, cucumber (if hungry)' : 'Ổi, bưởi, dưa leo (nếu đói)'}
+                </span>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* STANDARD MEAL & EXERCISE GUIDE BY BODY TYPE (UNDERWEIGHT / NORMAL / OVERWEIGHT) */}
+      <BodyTypeGuideSection
+        gender={gender}
+        age={age}
+        weight={weight}
+        height={height}
+        activity={activity}
+        currentBmi={calculated.bmi}
+        recipes={recipes}
+        completedDays={completedDays}
+        onToggleWorkoutDay={handleToggleWorkoutDay}
+        onApplyCombo={handleApplyCombo}
+        onAddComboToShopping={handleAddComboToShopping}
+        onSelectRecipe={onSelectRecipe}
+        onApplyGoal={(nextGoal) => {
+          const nextTargetWeight = getRecommendedTargetWeightForHeight(weight, height, nextGoal);
+          setGoal(nextGoal);
+          setTargetWeight(nextTargetWeight);
+          const updatedMetrics = calculateHealthMetrics(gender, age, weight, height, activity, nextGoal, {
+            pace,
+            targetWeight: nextTargetWeight,
+          });
+          onUpdateProfile({
+            ...healthProfile,
+            gender,
+            age,
+            weight,
+            height,
+            activityLevel: activity,
+            goal: nextGoal,
+            pace,
+            targetWeight: nextTargetWeight,
+            bmi: updatedMetrics.bmi,
+            bmr: updatedMetrics.bmr,
+            tdee: updatedMetrics.tdee,
+            targetDailyCalories: updatedMetrics.targetDailyCalories,
+            macroTargets: updatedMetrics.macroTargets,
+          });
+        }}
+        language={language}
+      />
 
       {/* NUTRITION HUB: FOOD LOG + MEAL PLANS + EXERCISE + LIFESTYLE */}
       <div id="weight-loss-hub" className="space-y-6 pt-4">
@@ -1096,50 +1277,46 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             <button
               onClick={() => setActiveTab('log')}
               aria-pressed={activeTab === 'log'}
-              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${
+              className={`px-3.5 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center ${
                 activeTab === 'log'
-                  ? 'bg-white dark:bg-stone-900 text-rose-600 shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
-              <NotebookPen className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Calorie Log' : 'Nhật Ký Calo'}</span>
+              {isEn ? 'Calorie Log' : 'Nhật Ký Calo'}
             </button>
             <button
               onClick={() => setActiveTab('menus')}
               aria-pressed={activeTab === 'menus'}
-              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${
+              className={`px-3.5 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center ${
                 activeTab === 'menus'
-                  ? 'bg-white dark:bg-stone-900 text-amber-600 shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
-              <Apple className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Meal Plans' : 'Thực Đơn'}</span>
+              {isEn ? 'Meal Plans' : 'Thực Đơn'}
             </button>
             <button
               onClick={() => setActiveTab('exercise')}
               aria-pressed={activeTab === 'exercise'}
-              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${
+              className={`px-3.5 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center ${
                 activeTab === 'exercise'
-                  ? 'bg-white dark:bg-stone-900 text-rose-600 shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
-              <Dumbbell className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Workouts' : 'Lịch Tập'}</span>
+              {isEn ? 'Workouts' : 'Lịch Tập'}
             </button>
             <button
               onClick={() => setActiveTab('lifestyle')}
               aria-pressed={activeTab === 'lifestyle'}
-              className={`px-3 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${
+              className={`px-3.5 min-h-10 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center ${
                 activeTab === 'lifestyle'
-                  ? 'bg-white dark:bg-stone-900 text-emerald-600 shadow-xs'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Habits' : 'Thói Quen'}</span>
+              {isEn ? 'Habits' : 'Thói Quen'}
             </button>
           </div>
         </div>
@@ -1198,16 +1375,14 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         onClick={() => handleApplyCombo(autoMealCombo)}
-                        className="flex-1 sm:flex-initial px-4 min-h-10 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-1.5"
+                        className="flex-1 sm:flex-initial px-4 min-h-10 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center justify-center"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{isEn ? 'Apply This Plan' : 'Áp Dụng Gợi Ý Này'}</span>
                       </button>
                       <button
                         onClick={() => handleAddComboToShopping(autoMealCombo)}
-                        className="flex-1 sm:flex-initial px-3.5 min-h-10 bg-white/80 hover:bg-white dark:bg-stone-900/70 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 border border-black/5"
+                        className="flex-1 sm:flex-initial px-3.5 min-h-10 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-bold transition-colors flex items-center justify-center border border-stone-300 dark:border-stone-700"
                       >
-                        <ShoppingCart className="w-3.5 h-3.5" />
                         <span>{isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}</span>
                       </button>
                     </div>
@@ -1339,16 +1514,14 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleApplyCombo(selectedCombo)}
-                    className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
+                    className="px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold shadow-xs transition-colors"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Apply To Today\'s Menu' : 'Áp Dụng Vào Thực Đơn Hôm Nay'}</span>
                   </button>
                   <button
                     onClick={() => handleAddComboToShopping(selectedCombo)}
-                    className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                    className="px-3.5 py-2 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-xl text-xs font-bold transition-colors"
                   >
-                    <ShoppingCart className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}</span>
                   </button>
                 </div>
@@ -1729,13 +1902,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleAddSteps(1000)}
-                    className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-lg text-xs font-bold"
+                    className="px-3 py-1.5 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700 rounded-lg text-xs font-bold transition-colors"
                   >
                     {isEn ? '+1,000 steps' : '+1,000 bước'}
                   </button>
                   <button
                     onClick={() => handleAddSteps(2500)}
-                    className="px-3 py-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-xs font-bold"
+                    className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-lg text-xs font-bold transition-colors"
                   >
                     {isEn ? '+2,500 steps' : '+2,500 bước'}
                   </button>
@@ -1818,13 +1991,12 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
                       <button
                         onClick={() => handleToggleWorkoutDay(item.dayVi)}
-                        className={`self-end sm:self-auto px-3 py-1.5 rounded-lg text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-1.5 shrink-0 ${
+                        className={`self-end sm:self-auto px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                           isDone
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-600 hover:border-emerald-500'
+                            ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
+                            : 'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'
                         }`}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{isDone ? (isEn ? 'Done (+30 XP)' : 'Đã Xong (+30 XP)') : (isEn ? 'Check In' : 'Điểm Danh Tập')}</span>
                       </button>
                     </div>
@@ -1856,9 +2028,8 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               {/* Habit Summary Strip */}
               <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-heading font-semibold text-sm sm:text-base text-stone-900 dark:text-stone-100 flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                    <span>{isEn ? 'Daily Habit Check-In' : 'Điểm Danh Thói Quen Hằng Ngày'}</span>
+                  <h3 className="font-heading font-semibold text-sm sm:text-base text-stone-900 dark:text-stone-100">
+                    {isEn ? 'Daily Habit Check-In' : 'Điểm Danh Thói Quen Hằng Ngày'}
                   </h3>
                   <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
                     {isEn
@@ -1867,12 +2038,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums">
-                  <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">
+                  <span className="px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-900 dark:text-stone-100">
                     {isEn ? `Today: ${doneTodayCount}/${habits.length}` : `Hôm nay: ${doneTodayCount}/${habits.length}`}
                   </span>
-                  <span className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 inline-flex items-center gap-1">
-                    <Flame className="w-3.5 h-3.5 text-orange-500" />
-                    <span>{isEn ? `Best streak: ${bestStreak}d` : `Chuỗi dài nhất: ${bestStreak} ngày`}</span>
+                  <span className="px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-200">
+                    {isEn ? `Best streak: ${bestStreak}d` : `Chuỗi dài nhất: ${bestStreak} ngày`}
                   </span>
                   <span className="px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200">
                     {isEn ? `7d rate: ${rate7d}%` : `7 ngày: ${rate7d}%`}
@@ -1891,7 +2061,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                       key={habitId}
                       className={`rounded-2xl border p-5 shadow-xs flex flex-col justify-between gap-4 transition-colors ${
                         isDoneToday
-                          ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800'
+                          ? 'bg-stone-50 dark:bg-stone-800/70 border-stone-400 dark:border-stone-600'
                           : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800'
                       }`}
                     >
@@ -1899,11 +2069,11 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                         <div
                           className={`w-9 h-9 rounded-xl font-black text-sm flex items-center justify-center shrink-0 ${
                             isDoneToday
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                              ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                              : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300'
                           }`}
                         >
-                          {isDoneToday ? <CheckCircle2 className="w-5 h-5" /> : idx + 1}
+                          {idx + 1}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
@@ -1911,9 +2081,8 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                               {isEn ? tip.titleEn : tip.titleVi}
                             </h4>
                             {streak > 0 && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 text-[10px] font-bold tabular-nums">
-                                <Flame className="w-3 h-3" />
-                                <span>{streak} {isEn ? 'd' : 'ngày'}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-[10px] font-bold tabular-nums">
+                                {streak} {isEn ? 'd' : 'ngày'}
                               </span>
                             )}
                           </div>
@@ -1933,9 +2102,9 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                                 title={`${d.shortLabel}: ${done ? (isEn ? 'Done' : 'Đã xong') : (isEn ? 'Not yet' : 'Chưa điểm danh')}`}
                                 className={`w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-bold ${
                                   done
-                                    ? 'bg-emerald-500 text-white'
+                                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                                     : d.key === todayStr
-                                      ? 'border border-dashed border-amber-400 text-stone-400'
+                                      ? 'border border-dashed border-stone-400 text-stone-400'
                                       : 'bg-stone-100 dark:bg-stone-800 text-stone-400'
                                 }`}
                               >
@@ -1949,22 +2118,19 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                           type="button"
                           onClick={() => handleToggleHabit(habitId)}
                           aria-pressed={isDoneToday}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors shrink-0 ${
                             isDoneToday
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                              : 'bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700'
+                              ? 'bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900'
+                              : 'bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700'
                           }`}
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>
-                            {isDoneToday
-                              ? isEn
-                                ? 'Done today'
-                                : 'Đã xong hôm nay'
-                              : isEn
-                                ? 'Check in'
-                                : 'Điểm danh'}
-                          </span>
+                          {isDoneToday
+                            ? isEn
+                              ? 'Done today'
+                              : 'Đã xong hôm nay'
+                            : isEn
+                              ? 'Check in'
+                              : 'Điểm danh'}
                         </button>
                       </div>
                     </div>
