@@ -1,0 +1,80 @@
+-- ============================================================
+-- Bếp Việt - Bảng đăng ký Thông báo đẩy Web Push (Supabase)
+-- Chạy tệp này trong SQL Editor của Supabase sau schema.sql.
+-- Yêu cầu thêm biến môi trường:
+--   Frontend: VITE_WEB_PUSH_PUBLIC_KEY (VAPID public key, base64url)
+--   Edge Function: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, CRON_SECRET
+-- ============================================================
+
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  endpoint text not null,
+  p256dh text not null,
+  auth text not null,
+  topics jsonb not null default '{"cooking":true,"community":true,"news":true,"water":false}'::jsonb,
+  quiet_hours jsonb not null default '{"enabled":false,"from":"22:00","to":"06:00"}'::jsonb,
+  reminder_times jsonb not null default '{"breakfastTime":"07:00","lunchTime":"11:30","dinnerTime":"17:30"}'::jsonb,
+  timezone text not null default 'Asia/Ho_Chi_Minh',
+  language text not null default 'vi',
+  user_agent text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint push_subscriptions_user_endpoint_unique unique (user_id, endpoint),
+  constraint push_subscriptions_endpoint_https check (endpoint ~ '^https://' and char_length(endpoint) between 16 and 2048),
+  constraint push_subscriptions_p256dh_len check (char_length(p256dh) between 16 and 256),
+  constraint push_subscriptions_auth_len check (char_length(auth) between 8 and 128),
+  constraint push_subscriptions_language_valid check (language in ('vi', 'en')),
+  constraint push_subscriptions_tz_len check (char_length(timezone) between 1 and 64),
+  constraint push_subscriptions_ua_len check (char_length(user_agent) <= 256)
+);
+
+create index if not exists idx_push_subscriptions_user_updated
+  on public.push_subscriptions (user_id, updated_at desc);
+
+alter table public.push_subscriptions enable row level security;
+alter table public.push_subscriptions force row level security;
+
+drop policy if exists "push_subscriptions_select_own" on public.push_subscriptions;
+create policy "push_subscriptions_select_own"
+  on public.push_subscriptions for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "push_subscriptions_insert_own" on public.push_subscriptions;
+create policy "push_subscriptions_insert_own"
+  on public.push_subscriptions for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "push_subscriptions_update_own" on public.push_subscriptions;
+create policy "push_subscriptions_update_own"
+  on public.push_subscriptions for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "push_subscriptions_delete_own" on public.push_subscriptions;
+create policy "push_subscriptions_delete_own"
+  on public.push_subscriptions for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+revoke all on public.push_subscriptions from anon;
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+create or replace function public.push_subscriptions_touch()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  new.updated_at := pg_catalog.now();
+  return new;
+end;
+$$;
+
+drop trigger if exists push_subscriptions_touch on public.push_subscriptions;
+create trigger push_subscriptions_touch
+  before insert or update on public.push_subscriptions
+  for each row execute function public.push_subscriptions_touch();

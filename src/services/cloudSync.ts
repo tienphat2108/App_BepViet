@@ -4,9 +4,9 @@ import { normalizeUserRole } from '../utils/roles';
 import { loadUser } from './storage';
 import { PRIVACY_VERSION, clearConsent, readConsent, saveConsent } from '../data/privacy';
 
-const env = import.meta.env;
-const SUPABASE_URL = ((env.VITE_SUPABASE_URL as string | undefined) ?? '').trim();
-const SUPABASE_ANON_KEY = ((env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '').trim();
+const env = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {});
+const SUPABASE_URL = (env.VITE_SUPABASE_URL ?? '').trim();
+const SUPABASE_ANON_KEY = (env.VITE_SUPABASE_ANON_KEY ?? '').trim();
 
 export const isCloudConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 

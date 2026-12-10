@@ -146,7 +146,7 @@ export default defineConfig(({ mode }) => {
         devOptions: { enabled: false },
         registerType: 'prompt',
         injectRegister: false,
-        includeAssets: ['icons/*.png', 'icons/favicon.ico', 'icons/icon.svg'],
+        includeAssets: ['icons/*.png', 'icons/favicon.ico', 'icons/icon.svg', 'sw-push.js'],
         manifest: {
           name: 'Bếp Việt - Cẩm Nang Nấu Ăn & Dinh Dưỡng',
           short_name: 'Bếp Việt',
@@ -172,6 +172,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // Nạp thêm trình xử lý sự kiện Web Push nền (public/sw-push.js).
+          importScripts: ['/sw-push.js'],
           // App shell: HTML, JS, CSS, font, âm thanh, icon. Ảnh món để runtime cache.
           globPatterns: ['**/*.{js,css,html,woff2,ico,svg,webmanifest,mp3}'],
           navigateFallback: 'index.html',

@@ -28,7 +28,6 @@ import {
   HardDrive,
   FileJson,
   Send,
-  ShieldCheck,
   KeyRound,
   UserRound,
   ChevronRight,
@@ -39,6 +38,14 @@ import { useModalA11y } from '../hooks/useModalA11y';
 import { DEFAULT_PREFERENCES, FONT_SCALE_PX } from '../services/preferences';
 import { playSound, setSoundEnabled } from '../services/sound';
 import { notify, notificationPermission, requestNotificationPermission } from '../services/notifications';
+import {
+  getWebPushStatus,
+  sendTestPushNotification,
+  subscribeWebPush,
+  syncWebPushPreferences,
+  unsubscribeWebPush,
+  type WebPushStatus,
+} from '../services/webPush';
 import {
   clearWaterReminderSchedule,
   ensureWaterReminderSchedule,
@@ -292,6 +299,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const isEn = language === 'en';
   const [section, setSection] = useState<SettingsSectionId>(initialSection ?? (authed ? 'account' : 'display'));
   const [permission, setPermission] = useState(notificationPermission());
+  const [pushStatus, setPushStatus] = useState<WebPushStatus | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNotice, setPushNotice] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, boolean>>({});
   const [nextWaterAt, setNextWaterAt] = useState<number | null>(() =>
     prefs.notifications.water ? ensureWaterReminderSchedule() : getNextWaterReminderAt(),
@@ -340,6 +350,78 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }, 30_000);
     return () => window.clearInterval(id);
   }, [prefs.notifications.water]);
+
+  useEffect(() => {
+    if (section !== 'notifications') return;
+    let active = true;
+    void getWebPushStatus().then((st) => {
+      if (active) {
+        setPushStatus(st);
+        setPermission(st.permission);
+      }
+    });
+    return () => { active = false; };
+  }, [section]);
+
+  useEffect(() => {
+    if (!pushStatus?.subscribed) return;
+    void syncWebPushPreferences({
+      topics: prefs.notifications,
+      quietHours: prefs.quietHours,
+      reminders,
+      language,
+    });
+  }, [pushStatus?.subscribed, prefs.notifications, prefs.quietHours, reminders, language]);
+
+  const handleToggleWebPush = async () => {
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      if (pushStatus?.subscribed) {
+        const next = await unsubscribeWebPush();
+        setPushStatus(next);
+        setPushNotice(isEn ? 'Background push notifications disabled.' : 'Đã tắt thông báo đẩy nền trên thiết bị này.');
+      } else {
+        const result = await subscribeWebPush({
+          topics: prefs.notifications,
+          quietHours: prefs.quietHours,
+          reminders,
+          language,
+        });
+        setPushStatus(result.status);
+        setPermission(result.status.permission);
+        if (result.ok) {
+          setPushNotice(
+            result.status.syncedToCloud
+              ? isEn
+                ? 'Background push enabled and synced to your account.'
+                : 'Đã bật thông báo đẩy nền và đồng bộ với tài khoản Supabase.'
+              : isEn
+                ? 'Background push enabled on this device.'
+                : 'Đã bật thông báo đẩy nền trên thiết bị này.',
+          );
+        } else if (result.reason === 'denied') {
+          setPushNotice(isEn ? 'Browser blocked notification permission.' : 'Trình duyệt đang chặn quyền thông báo. Hãy mở lại trong cài đặt trang web.');
+        } else if (result.reason === 'missing-vapid') {
+          setPushNotice(
+            isEn
+              ? 'Server VAPID public key (VITE_WEB_PUSH_PUBLIC_KEY) is not configured yet. In-app reminders still work.'
+              : 'Chưa cấu hình khóa công khai VAPID (VITE_WEB_PUSH_PUBLIC_KEY) trên bản triển khai. Nhắc lịch trong app vẫn hoạt động bình thường.',
+          );
+        } else if (result.reason === 'no-sw') {
+          setPushNotice(
+            isEn
+              ? 'Service Worker is only active in production PWA builds.'
+              : 'Service Worker chỉ hoạt động trên bản dựng PWA chính thức (production/HTTPS).',
+          );
+        } else {
+          setPushNotice(isEn ? 'Could not enable push notifications right now.' : 'Không thể bật thông báo đẩy lúc này. Vui lòng thử lại sau.');
+        }
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const patch = (partial: Partial<AppPreferences>) => onUpdatePrefs((prev) => ({ ...prev, ...partial }));
 
@@ -751,24 +833,71 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {section === 'notifications' && (
             <>
-              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700">
-                <p className="text-[11px] text-stone-600 dark:text-stone-300 min-w-0 truncate">
-                  {permission === 'granted'
-                    ? isEn ? 'Browser notifications: allowed' : 'Thông báo trình duyệt: đã cho phép'
-                    : permission === 'denied'
-                      ? isEn ? 'Browser blocked - in-app notices still show' : 'Trình duyệt đã chặn - vẫn hiện thông báo trong app'
-                      : permission === 'unsupported'
-                        ? isEn ? 'This browser has no system notifications' : 'Trình duyệt không có thông báo hệ thống'
-                        : isEn ? 'Browser permission not granted yet' : 'Chưa cấp quyền thông báo trình duyệt'}
-                </p>
-                {permission === 'default' && (
-                  <button
-                    type="button"
-                    onClick={async () => setPermission(await requestNotificationPermission())}
-                    className="shrink-0 min-h-9 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[11px] font-bold"
-                  >
-                    {isEn ? 'Allow' : 'Cho phép'}
-                  </button>
+              <div className="rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                      {isEn ? 'Background Push Notifications (Web Push)' : 'Thông báo đẩy nền (Web Push)'}
+                    </p>
+                    <p className="text-[11px] text-stone-600 dark:text-stone-300 mt-0.5">
+                      {pushStatus?.subscribed
+                        ? pushStatus.syncedToCloud
+                          ? isEn
+                            ? 'Active & synced to Supabase for meal reminders and expiring fridge alerts.'
+                            : 'Đang bật và đã đồng bộ Supabase (nhắc giờ nấu, uống nước, đồ tủ lạnh sắp hết hạn).'
+                          : isEn
+                            ? 'Active on this device.'
+                            : 'Đang bật trên thiết bị này.'
+                        : permission === 'denied'
+                          ? isEn ? 'Browser blocked - in-app notices still show.' : 'Trình duyệt đã chặn - vẫn hiện thông báo trong app.'
+                          : permission === 'unsupported'
+                            ? isEn ? 'This browser does not support system push notifications.' : 'Trình duyệt hiện tại không hỗ trợ thông báo đẩy hệ thống.'
+                            : isEn
+                              ? 'Receive meal, hydration, and fridge expiry reminders even when the tab is closed.'
+                              : 'Nhận nhắc giờ nấu ăn, uống nước và đồ tủ lạnh sắp hết hạn ngay cả khi đã đóng tab.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {permission === 'default' && !pushStatus?.vapidConfigured && (
+                      <button
+                        type="button"
+                        onClick={async () => setPermission(await requestNotificationPermission())}
+                        className="min-h-9 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[11px] font-bold hover:opacity-90 transition-opacity"
+                      >
+                        {isEn ? 'Allow' : 'Cho phép'}
+                      </button>
+                    )}
+                    {pushStatus?.supported && permission !== 'denied' && (
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={() => void handleToggleWebPush()}
+                        className="min-h-9 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[11px] font-bold disabled:opacity-50 hover:opacity-90 transition-opacity"
+                      >
+                        {pushBusy
+                          ? (isEn ? 'Updating...' : 'Đang xử lý...')
+                          : pushStatus.subscribed
+                            ? (isEn ? 'Turn off push' : 'Tắt đẩy nền')
+                            : (isEn ? 'Enable push' : 'Bật đẩy nền')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void sendTestPushNotification(language).then(() => {
+                          setPushNotice(isEn ? 'Test notification sent.' : 'Đã gửi thông báo đẩy kiểm thử.');
+                        });
+                      }}
+                      className="min-h-9 px-3 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-[11px] font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                    >
+                      {isEn ? 'Test' : 'Gửi thử'}
+                    </button>
+                  </div>
+                </div>
+                {pushNotice && (
+                  <p className="text-[11px] font-medium text-stone-700 dark:text-stone-300 pt-2 border-t border-stone-200/80 dark:border-stone-700/80">
+                    {pushNotice}
+                  </p>
                 )}
               </div>
 

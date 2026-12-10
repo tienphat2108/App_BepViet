@@ -461,6 +461,7 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_onboarding_done_v1',
     'bepviet_reminders_v1',
     'bepviet_water_reminder_next_at_v1',
+    'bepviet_web_push_v1',
     'bepviet_lang_v1',
     'bepviet_theme_v1',
     'bepviet_prefs_v1',
