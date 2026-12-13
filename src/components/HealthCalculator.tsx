@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -1560,7 +1561,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                       <div className="flex items-center justify-between p-3.5 bg-stone-50 dark:bg-stone-800/60 rounded-xl border border-stone-200 dark:border-stone-700/60 hover:border-amber-400 transition-colors">
                         <div className="flex items-center gap-3">
                           <img loading="lazy" decoding="async"
-                            src={dish.image}
+                            src={resolveLocalImage(dish.image)}
                             alt={dish.title}
                             className="w-14 h-14 rounded-lg object-cover"
                           />
@@ -1615,7 +1616,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                           <div>
                             <div className="relative mb-2">
                               <img loading="lazy" decoding="async"
-                                src={dish.image}
+                                src={resolveLocalImage(dish.image)}
                                 alt={isEn ? dish.titleEn : dish.title}
                                 className="w-full h-28 rounded-lg object-cover"
                               />
@@ -1677,7 +1678,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                           <div>
                             <div className="relative mb-2">
                               <img loading="lazy" decoding="async"
-                                src={dish.image}
+                                src={resolveLocalImage(dish.image)}
                                 alt={isEn ? dish.titleEn : dish.title}
                                 className="w-full h-28 rounded-lg object-cover"
                               />

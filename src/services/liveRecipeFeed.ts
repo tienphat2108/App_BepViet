@@ -80,12 +80,12 @@ const LIVE_ADMIN_AUTHOR: Recipe['author'] = {
 };
 
 const FALLBACK_IMAGES: Record<RecipeCategory, string> = {
-  man: '/images/dishes/beef-bourguignon-france.jpg',
-  canh: '/images/dishes/tom-yum-goong-thailand.jpg',
-  xao: '/images/dishes/thai-pineapple-rice-thailand.jpg',
-  chay: '/images/dishes/dau-phu-sot-ca-chua.jpg',
-  sang: '/images/dishes/pho-bo-ha-noi.jpg',
-  trang_mieng: '/images/dishes/che-khuc-bach.jpg',
+  man: '/images/dishes/beef-bourguignon-france-960w.webp',
+  canh: '/images/dishes/tom-yum-goong-thailand-960w.webp',
+  xao: '/images/dishes/thai-pineapple-rice-thailand-960w.webp',
+  chay: '/images/dishes/dau-phu-sot-ca-chua-960w.webp',
+  sang: '/images/dishes/pho-bo-ha-noi-960w.webp',
+  trang_mieng: '/images/dishes/che-khuc-bach-960w.webp',
 };
 
 function stripHtml(raw: string): string {

@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { 
@@ -37,14 +38,14 @@ interface CreateRecipeModalProps {
 }
 
 const COVER_PRESETS = [
-  { label: 'Thịt kho', url: '/images/dishes/thit-kho-tau.jpg' },
-  { label: 'Sườn xào', url: '/images/dishes/suon-xao-chua-ngot.jpg' },
-  { label: 'Cá hấp', url: '/images/dishes/ca-hap-gung-hanh.jpg' },
-  { label: 'Canh chua', url: '/images/dishes/canh-chua-ca-loc.jpg' },
-  { label: 'Rau xào', url: '/images/dishes/rau-muong-xao-toi.jpg' },
-  { label: 'Phở bò', url: '/images/dishes/pho-bo-ha-noi.jpg' },
-  { label: 'Đậu phụ', url: '/images/dishes/dau-phu-sot-ca-chua.jpg' },
-  { label: 'Chè ngon', url: '/images/dishes/che-khuc-bach.jpg' },
+  { label: 'Thịt kho', url: '/images/dishes/thit-kho-tau-960w.webp' },
+  { label: 'Sườn xào', url: '/images/dishes/suon-xao-chua-ngot-960w.webp' },
+  { label: 'Cá hấp', url: '/images/dishes/ca-hap-gung-hanh-960w.webp' },
+  { label: 'Canh chua', url: '/images/dishes/canh-chua-ca-loc-960w.webp' },
+  { label: 'Rau xào', url: '/images/dishes/rau-muong-xao-toi-960w.webp' },
+  { label: 'Phở bò', url: '/images/dishes/pho-bo-ha-noi-960w.webp' },
+  { label: 'Đậu phụ', url: '/images/dishes/dau-phu-sot-ca-chua-960w.webp' },
+  { label: 'Chè ngon', url: '/images/dishes/che-khuc-bach-960w.webp' },
 ];
 
 export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
@@ -79,7 +80,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   const [calories, setCalories] = useState(() => initialRecipe?.calories ?? 320);
   const [difficulty, setDifficulty] = useState<Difficulty>(() => initialRecipe?.difficulty ?? 'medium');
   const [region, setRegion] = useState<Region>(() => initialRecipe?.region ?? 'all');
-  const [image, setImage] = useState(() => initialRecipe?.image || '/images/dishes/thit-kho-tau.jpg');
+  const [image, setImage] = useState(() => initialRecipe?.image || '/images/dishes/thit-kho-tau-960w.webp');
   const [showImportBox, setShowImportBox] = useState(false);
   const [rawImportText, setRawImportText] = useState('');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
@@ -537,7 +538,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             {/* Cover preview & quick preset strip */}
             <div className="flex items-center gap-3 overflow-x-auto pb-1">
               <img
-                src={image}
+                src={resolveLocalImage(image)}
                 alt={title || 'Cover'}
                 className="w-16 h-12 rounded-xl object-cover border border-stone-200 dark:border-stone-700 shrink-0"
               />

@@ -157,7 +157,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/rau-muong-xao-toi.jpg',
+    image: '/images/dishes/rau-muong-xao-toi-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-vegetables-being-stir-fried-in-a-pan-43403-large.mp4',
     tags: ['món xào', 'rau muống', 'nhanh gọn', 'dễ làm'],
     author: {
@@ -284,7 +284,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 26,
     difficulty: 'medium',
     region: 'bac',
-    image: '/images/dishes/suon-xao-chua-ngot.jpg',
+    image: '/images/dishes/suon-xao-chua-ngot-960w.webp',
     videoPreviewUrl: 'https://assets.mixkit.co/videos/preview/mixkit-stirring-food-in-a-pan-43407-large.mp4',
     tags: ['món mặn', 'sườn heo', 'chua ngọt', 'món ngon mỗi ngày'],
     author: {
@@ -348,7 +348,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 2,
     difficulty: 'easy',
     region: 'bac',
-    image: '/images/dishes/canh-nga-nau-chua.jpg',
+    image: '/images/dishes/canh-nga-nau-chua-960w.webp',
     tags: ['món canh', 'ngao', 'thanh nhiệt', 'dễ nấu'],
     author: {
       name: 'Bếp Nhà Trang',
@@ -408,7 +408,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 5,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/muc-xao-can-toi-tay.jpg',
+    image: '/images/dishes/muc-xao-can-toi-tay-960w.webp',
     tags: ['món xào', 'hải sản', 'mực tươi', 'giàu đạm'],
     author: {
       name: 'Bếp Trưởng Lâm',
@@ -469,7 +469,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 22,
     difficulty: 'medium',
     region: 'all',
-    image: '/images/dishes/bo-luc-lac-xao-khoai.jpg',
+    image: '/images/dishes/bo-luc-lac-xao-khoai-960w.webp',
     tags: ['món mặn', 'thịt bò', 'cao cấp', 'giàu protein'],
     author: {
       name: 'MasterChef Việt',
@@ -523,7 +523,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'medium',
     region: 'nam',
-    image: '/images/dishes/canh-kho-qua-nhoi-thit.jpg',
+    image: '/images/dishes/canh-kho-qua-nhoi-thit-960w.webp',
     tags: ['món canh', 'khổ qua', 'thanh nhiệt', 'ít béo'],
     author: {
       name: 'Cô Ba Sài Gòn',
@@ -577,7 +577,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 11,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/dau-phu-sot-ca-chua.jpg',
+    image: '/images/dishes/dau-phu-sot-ca-chua-960w.webp',
     tags: ['món chay', 'đậu hũ', 'bình dân', 'tiết kiệm'],
     author: {
       name: 'Bếp Mẹ Bông',
@@ -631,7 +631,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 6,
     difficulty: 'medium',
     region: 'nam',
-    image: '/images/dishes/che-buoi-an-giang.jpg',
+    image: '/images/dishes/che-buoi-an-giang-960w.webp',
     tags: ['tráng miệng', 'chè bưởi', 'ngọt mát', 'đặc sản'],
     author: {
       name: 'Cô Ba Sài Gòn',
@@ -740,7 +740,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 3,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/ca-hap-gung-hanh.jpg',
+    image: '/images/dishes/ca-hap-gung-hanh-960w.webp',
     tags: ['giảm cân', 'món hấp', 'cá tươi', 'ít dầu mỡ', 'món mặn'],
     author: {
       name: 'HLV Dinh Dưỡng An',
@@ -793,7 +793,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 2,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/canh-bi-dao-tom-thit.jpg',
+    image: '/images/dishes/canh-bi-dao-tom-thit-960w.webp',
     tags: ['giảm cân', 'canh bí đao', 'thanh nhiệt', 'đốt mỡ', 'món canh'],
     author: {
       name: 'Bếp Mẹ Bông',

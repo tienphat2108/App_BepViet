@@ -144,7 +144,9 @@ interface AreaInfo {
 
 /** TheMealDB `strArea` → ISO country code, Vietnamese label and cuisine zone. */
 const AREA_INFO: Record<string, AreaInfo> = {
+  algerian: { code: 'DZ', vi: 'Algeria', zone: 'all' },
   american: { code: 'US', vi: 'Mỹ (USA)', zone: 'americas' },
+  argentine: { code: 'AR', vi: 'Argentina', zone: 'americas' },
   argentinian: { code: 'AR', vi: 'Argentina', zone: 'americas' },
   australian: { code: 'AU', vi: 'Úc', zone: 'western' },
   austrian: { code: 'AT', vi: 'Áo', zone: 'western' },
@@ -186,11 +188,13 @@ const AREA_INFO: Record<string, AreaInfo> = {
   portuguese: { code: 'PT', vi: 'Bồ Đào Nha', zone: 'western' },
   romanian: { code: 'RO', vi: 'Romania', zone: 'western' },
   russian: { code: 'RU', vi: 'Nga', zone: 'western' },
+  'saudi arabian': { code: 'SA', vi: 'Ả Rập Xê Út', zone: 'all' },
   serbian: { code: 'RS', vi: 'Serbia', zone: 'western' },
   slovakian: { code: 'SK', vi: 'Slovakia', zone: 'western' },
   spanish: { code: 'ES', vi: 'Tây Ban Nha', zone: 'western' },
   swedish: { code: 'SE', vi: 'Thụy Điển', zone: 'western' },
   swiss: { code: 'CH', vi: 'Thụy Sĩ', zone: 'western' },
+  syrian: { code: 'SY', vi: 'Syria', zone: 'all' },
   thai: { code: 'TH', vi: 'Thái Lan', zone: 'asia_southeast' },
   tunisian: { code: 'TN', vi: 'Tunisia', zone: 'all' },
   turkish: { code: 'TR', vi: 'Thổ Nhĩ Kỳ', zone: 'all' },
@@ -259,7 +263,10 @@ const COUNTRY_ALIASES: Record<string, string> = {
 function resolveCountry(meal: MealDbMeal): { label: string; code: string; zone: CuisineZone } {
   const areaKey = normalizeDishName(meal.strArea || '');
   const countryKey = normalizeDishName(meal.strCountry || '');
-  const info = AREA_INFO[areaKey] || AREA_INFO[COUNTRY_ALIASES[countryKey] || ''];
+  const info =
+    AREA_INFO[areaKey] ||
+    AREA_INFO[COUNTRY_ALIASES[areaKey] || ''] ||
+    AREA_INFO[COUNTRY_ALIASES[countryKey] || ''];
   const known = info ? COUNTRIES.find((c) => c.code === info.code) : undefined;
   const label = known?.name || info?.vi || meal.strCountry || meal.strArea || 'Quốc tế';
   return {
@@ -506,32 +513,32 @@ const CUISINE_TO_AREA: Record<string, string> = {
 
 const FALLBACK_IMAGES_BY_CATEGORY: Record<RecipeCategory, string[]> = {
   man: [
-    '/images/dishes/beef-bourguignon-france.jpg',
-    '/images/dishes/japanese-beef-curry-japan.jpg',
-    '/images/dishes/moussaka-greece.jpg',
-    '/images/dishes/ca-hap-gung-hanh.jpg',
+    '/images/dishes/beef-bourguignon-france-960w.webp',
+    '/images/dishes/japanese-beef-curry-japan-960w.webp',
+    '/images/dishes/moussaka-greece-960w.webp',
+    '/images/dishes/ca-hap-gung-hanh-960w.webp',
   ],
   canh: [
-    '/images/dishes/tom-yum-goong-thailand.jpg',
-    '/images/dishes/french-onion-soup-france.jpg',
-    '/images/dishes/kimchi-jjigae-korea.jpg',
+    '/images/dishes/tom-yum-goong-thailand-960w.webp',
+    '/images/dishes/french-onion-soup-france-960w.webp',
+    '/images/dishes/kimchi-jjigae-korea-960w.webp',
   ],
   xao: [
-    '/images/dishes/thai-pineapple-rice-thailand.jpg',
-    '/images/dishes/nasi-goreng-indonesia.jpg',
-    '/images/dishes/bo-luc-lac-xao-khoai.jpg',
+    '/images/dishes/thai-pineapple-rice-thailand-960w.webp',
+    '/images/dishes/nasi-goreng-indonesia-960w.webp',
+    '/images/dishes/bo-luc-lac-xao-khoai-960w.webp',
   ],
   chay: [
-    '/images/dishes/dau-phu-sot-ca-chua.jpg',
-    '/images/dishes/rau-muong-xao-toi.jpg',
+    '/images/dishes/dau-phu-sot-ca-chua-960w.webp',
+    '/images/dishes/rau-muong-xao-toi-960w.webp',
   ],
   sang: [
-    '/images/dishes/pho-bo-ha-noi.jpg',
-    '/images/dishes/pizza-margherita-italy.jpg',
+    '/images/dishes/pho-bo-ha-noi-960w.webp',
+    '/images/dishes/pizza-margherita-italy-960w.webp',
   ],
   trang_mieng: [
-    '/images/dishes/che-khuc-bach.jpg',
-    '/images/dishes/che-buoi-an-giang.jpg',
+    '/images/dishes/che-khuc-bach-960w.webp',
+    '/images/dishes/che-buoi-an-giang-960w.webp',
   ],
 };
 

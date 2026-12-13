@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Clock, Flame, Search, X } from 'lucide-react';
@@ -163,7 +164,7 @@ export const DishPickerModal: React.FC<DishPickerModalProps> = ({
                   <img
                     loading="lazy"
                     decoding="async"
-                    src={dish.image}
+                    src={resolveLocalImage(dish.image)}
                     alt={title}
                     referrerPolicy="no-referrer"
                     className="w-14 h-14 rounded-xl object-cover shrink-0"

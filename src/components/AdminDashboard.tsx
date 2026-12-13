@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -1035,7 +1036,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   <div className="flex items-center gap-4 min-w-0">
                     <img loading="lazy" decoding="async"
-                      src={r.image}
+                      src={resolveLocalImage(r.image)}
                       alt={r.title}
                       className="w-16 h-16 rounded-2xl object-cover shrink-0 ring-1 ring-stone-200 dark:ring-stone-700"
                     />

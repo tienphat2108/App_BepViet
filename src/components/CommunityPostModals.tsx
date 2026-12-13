@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Beef,
@@ -107,7 +108,7 @@ export const PostPreviewModal: React.FC<PostPreviewModalProps> = ({
         {hasImage ? (
           <div className="relative h-40 bg-stone-100 dark:bg-stone-800">
             <img
-              src={recipe.image}
+              src={resolveLocalImage(recipe.image)}
               alt={title || description.slice(0, 60)}
               loading="lazy"
               decoding="async"
@@ -436,7 +437,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
           {hasImage && (
             <div className="rounded-2xl overflow-hidden aspect-[16/10] bg-stone-100 dark:bg-stone-800">
               <img
-                src={recipe.image}
+                src={resolveLocalImage(recipe.image)}
                 alt={title || description.slice(0, 60)}
                 loading="lazy"
                 decoding="async"
@@ -786,7 +787,7 @@ export const HiddenPostsModal: React.FC<HiddenPostsModalProps> = ({ hiddenRecipe
               className="flex items-center gap-3 p-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60"
             >
               <img
-                src={r.image}
+                src={resolveLocalImage(r.image)}
                 alt={isEn && r.titleEn ? r.titleEn : r.title}
                 loading="lazy"
                 decoding="async"

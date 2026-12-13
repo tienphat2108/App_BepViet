@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -738,7 +739,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
             <img
               loading="lazy"
               decoding="async"
-              src={dish.image}
+              src={resolveLocalImage(dish.image)}
               alt={title}
               referrerPolicy="no-referrer"
               className="w-16 h-16 rounded-xl object-cover shrink-0 group-hover:scale-[1.03] transition-transform"
@@ -1595,7 +1596,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
               <img
                 loading="lazy"
                 decoding="async"
-                src={activePlan.breakfast.image}
+                src={resolveLocalImage(activePlan.breakfast.image)}
                 alt={isEn && activePlan.breakfast.titleEn ? activePlan.breakfast.titleEn : activePlan.breakfast.title}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"

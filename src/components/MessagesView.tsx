@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Search, Trash2 } from 'lucide-react';
 import type {
@@ -627,7 +628,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                               <div className="flex items-center gap-3 p-2.5">
                                 {msg.sharedRecipe.image && (
                                   <img
-                                    src={msg.sharedRecipe.image}
+                                    src={resolveLocalImage(msg.sharedRecipe.image)}
                                     alt={msg.sharedRecipe.title}
                                     className="w-14 h-14 rounded-lg object-cover shrink-0 bg-stone-200 dark:bg-stone-800"
                                   />

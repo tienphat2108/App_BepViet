@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock3,
@@ -427,7 +428,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                     >
                       <div className="h-[88px] overflow-hidden rounded-lg bg-stone-700">
                         <img
-                          src={dish.image}
+                          src={resolveLocalImage(dish.image)}
                           alt=""
                           loading="eager"
                           decoding="async"
@@ -476,7 +477,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                 <div className="flex items-start gap-3 sm:gap-4">
                   <div className="relative shrink-0">
                     <img
-                      src={spin.winner.image}
+                      src={resolveLocalImage(spin.winner.image)}
                       alt=""
                       referrerPolicy="no-referrer"
                       className="h-20 w-20 rounded-xl border border-amber-300/40 object-cover sm:h-24 sm:w-24"

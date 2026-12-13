@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
 import {
   Archive,
@@ -309,7 +310,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                       <img
                         loading="lazy"
                         decoding="async"
-                        src={recipe.image}
+                        src={resolveLocalImage(recipe.image)}
                         alt={title}
                         referrerPolicy="no-referrer"
                         className="w-14 h-14 rounded-xl object-cover shrink-0 group-hover:scale-[1.03] transition-transform"

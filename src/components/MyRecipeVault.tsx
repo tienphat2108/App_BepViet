@@ -1,3 +1,4 @@
+import { resolveLocalImage } from '../assets/images';
 import React, { useState, useMemo } from 'react';
 import { 
   Lock, 
@@ -513,7 +514,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                 {/* Image and Top Badges */}
                 <div className="relative aspect-[4/3] overflow-hidden bg-stone-100 dark:bg-stone-800">
                   <img loading="lazy" decoding="async"
-                    src={recipe.image}
+                    src={resolveLocalImage(recipe.image)}
                     alt={recipe.title}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
