@@ -225,7 +225,7 @@ function writeStoredCatalog(payload: CatalogPayload): boolean {
 
 async function loadBundledCatalog(): Promise<CatalogPayload | null> {
   try {
-    const module = await import('../data/foodCatalog.json');
+    const module = await import('../data/foodCatalog.json', { with: { type: 'json' } });
     return module.default as unknown as CatalogPayload;
   } catch {
     return null;
