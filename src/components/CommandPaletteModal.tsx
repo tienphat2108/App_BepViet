@@ -23,6 +23,7 @@ interface CommandPaletteModalProps {
   onSelectRecipe: (recipe: Recipe) => void;
   onSelectTab: (tab: string) => void;
   onOpenCase: () => void;
+  onOpenWorldAtlas?: () => void;
   onOpenOnboarding: () => void;
   onOpenSettings: () => void;
   onToggleTheme: () => void;
@@ -52,6 +53,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onSelectRecipe,
   onSelectTab,
   onOpenCase,
+  onOpenWorldAtlas,
   onOpenOnboarding,
   onOpenSettings,
   onToggleTheme,
@@ -150,6 +152,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     }
 
     const kitchen: CommandPaletteAction[] = [
+      ...(onOpenWorldAtlas
+        ? [
+            {
+              id: 'act-world-atlas',
+              group: 'kitchen' as const,
+              title: isEn ? 'World Food Atlas & Passport (51 countries)' : 'Bản đồ & Hộ chiếu ẩm thực 51 quốc gia',
+              subtitle: isEn ? 'Explore dishes by continent and track stamped countries' : 'Khám phá món theo châu lục và mở khóa tem quốc gia đã nấu',
+              keywords: 'ban do ho chieu the gioi quoc gia atlas passport world',
+              onSelect: run(onOpenWorldAtlas),
+            },
+          ]
+        : []),
       {
         id: 'act-random-case',
         group: 'kitchen',
@@ -200,6 +214,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onClose,
     onSelectTab,
     onOpenCase,
+    onOpenWorldAtlas,
     onOpenOnboarding,
     onOpenSettings,
     onToggleTheme,

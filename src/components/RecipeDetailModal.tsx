@@ -34,6 +34,12 @@ import {
 } from '../utils/cookingHelpers';
 import { formatIngredientAmount, formatIngredientUnit } from '../utils/recipeLocalization';
 import {
+  buildRecipePrintHtml,
+  exportRecipeCardPng,
+  printHtmlDocument,
+} from '../utils/exportPrintAndCard';
+import { buildDishPairings } from '../utils/dishPairings';
+import {
   compressCooksnapImage,
   COOKSNAP_REWARD_XP,
   getCollectionsForRecipe,
@@ -66,6 +72,9 @@ interface RecipeDetailModalProps {
   existingCustomFork?: Recipe;
   onOpenCustomFork?: (fork: Recipe) => void;
   onAddToMealPlan?: (recipe: Recipe, slot: 'breakfast' | 'lunch.man' | 'dinner.man') => void;
+  allRecipes?: Recipe[];
+  onSelectRelatedRecipe?: (recipe: Recipe) => void;
+  onApplyTrioToMealPlan?: (trio: { man: Recipe; canh: Recipe; xao: Recipe }, meal: 'lunch' | 'dinner') => void;
   personalNote?: string;
   onSavePersonalNote?: (recipeId: string, note: string) => void;
   onOpenPhotoVerification?: (recipe: Recipe) => void;
@@ -98,6 +107,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   existingCustomFork,
   onOpenCustomFork,
   onAddToMealPlan,
+  allRecipes,
+  onSelectRelatedRecipe,
+  onApplyTrioToMealPlan,
   personalNote = '',
   onSavePersonalNote,
   onOpenPhotoVerification,
@@ -124,6 +136,13 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [exportingCard, setExportingCard] = useState(false);
+  const [appliedTrioMsg, setAppliedTrioMsg] = useState<string | null>(null);
+
+  const pairing = useMemo(
+    () => (allRecipes && allRecipes.length >= 3 ? buildDishPairings(recipe, allRecipes) : null),
+    [recipe, allRecipes],
+  );
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [downloadNoticeTone, setDownloadNoticeTone] = useState<'info' | 'success' | 'warning'>('info');
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -1283,6 +1302,105 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận hoặc ảnh Cooksnap!
               </p>
             )}
+            {/* Culinary Pairing: 3-Dish Meal Trio & Drink Recommendation */}
+            {pairing && pairing.companions.length > 0 && (
+              <section
+                aria-label={isEn ? 'Suggested side dishes and drink pairing' : 'Gợi ý ghép mâm 3 món và đồ uống'}
+                className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 space-y-4"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-50">
+                      {isEn ? 'Suggested 3-dish pairing & drink' : 'Gợi ý ghép mâm 3 món & đồ uống hợp vị'}
+                    </h4>
+                    <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
+                      {isEn
+                        ? `Balanced meal combo: ~${pairing.trioCalories} kcal / serving`
+                        : `Mâm 3 món cân bằng: ~${pairing.trioCalories} kcal / khẩu phần`}
+                    </p>
+                  </div>
+                  {appliedTrioMsg && (
+                    <span role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      {appliedTrioMsg}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {pairing.companions.map((comp) => {
+                    const compTitle = isEn && comp.recipe.titleEn ? comp.recipe.titleEn : comp.recipe.title;
+                    return (
+                      <button
+                        key={comp.recipe.id}
+                        type="button"
+                        onClick={() => onSelectRelatedRecipe?.(comp.recipe)}
+                        className="text-left p-3 rounded-xl bg-stone-50 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 hover:border-stone-400 dark:hover:border-stone-600 transition-colors flex items-start gap-3"
+                      >
+                        <img
+                          src={resolveLocalImage(comp.recipe.image)}
+                          srcSet={localImageSrcSet(comp.recipe.image)}
+                          sizes="56px"
+                          alt={compTitle}
+                          loading="lazy"
+                          className="w-14 h-14 rounded-lg object-cover shrink-0 bg-stone-200 dark:bg-stone-800"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            {isEn ? comp.roleLabelEn : comp.roleLabelVi}
+                          </span>
+                          <span className="block text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 line-clamp-1">
+                            {compTitle}
+                          </span>
+                          <span className="block text-[11px] text-stone-500 dark:text-stone-400 line-clamp-2">
+                            {isEn ? comp.reasonEn : comp.reasonVi}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-xl bg-stone-50 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 px-3.5 py-2.5 text-xs">
+                  <span className="font-semibold text-stone-900 dark:text-stone-100">
+                    {isEn ? 'Drink pairing: ' : 'Đồ uống hợp vị: '}
+                  </span>
+                  <span className="text-stone-700 dark:text-stone-200">
+                    {isEn ? pairing.drink.nameEn : pairing.drink.nameVi}
+                  </span>
+                  <span className="block text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                    {isEn ? pairing.drink.reasonEn : pairing.drink.reasonVi}
+                  </span>
+                </div>
+
+                {pairing.trio && onApplyTrioToMealPlan && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onApplyTrioToMealPlan(pairing.trio!, 'dinner');
+                        setAppliedTrioMsg(isEn ? 'Applied to tonight dinner' : 'Đã ghép vào mâm Tối hôm nay');
+                        window.setTimeout(() => setAppliedTrioMsg(null), 3000);
+                      }}
+                      className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold hover:opacity-90 transition-opacity"
+                    >
+                      {isEn ? 'Apply 3-dish combo to Dinner' : 'Ghép mâm Tối hôm nay (3 món)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onApplyTrioToMealPlan(pairing.trio!, 'lunch');
+                        setAppliedTrioMsg(isEn ? 'Applied to today lunch' : 'Đã ghép vào mâm Trưa hôm nay');
+                        window.setTimeout(() => setAppliedTrioMsg(null), 3000);
+                      }}
+                      className="h-9 px-3.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-xs font-medium hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                    >
+                      {isEn ? 'Apply to Lunch' : 'Ghép mâm Trưa'}
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
+
             {/* Personal Private Kitchen Note + Quick Actions (Fork / Add to Today Menu) */}
             {(onSavePersonalNote || onForkRecipe || onAddToMealPlan) && (
               <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700/80 space-y-3">
@@ -1370,13 +1488,40 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
         </div>
 
         {/* Modal Bottom CTA Bar */}
-        <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/40 flex items-center justify-between gap-4">
-          <button
-            onClick={onClose}
-            className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
-          >
-            {isEn ? 'Close' : 'Đóng'}
-          </button>
+        <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/40 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
+            >
+              {isEn ? 'Close' : 'Đóng'}
+            </button>
+            <button
+              type="button"
+              disabled={exportingCard}
+              onClick={async () => {
+                setExportingCard(true);
+                try {
+                  await exportRecipeCardPng(recipe, { servings, language });
+                } finally {
+                  setExportingCard(false);
+                }
+              }}
+              className="px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition-colors disabled:opacity-50"
+            >
+              {exportingCard
+                ? (isEn ? 'Exporting...' : 'Đang xuất...')
+                : (isEn ? 'Save PNG card' : 'Tải thẻ ảnh')}
+            </button>
+            <button
+              type="button"
+              onClick={() => printHtmlDocument(buildRecipePrintHtml(recipe, { servings, language }))}
+              className="px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition-colors"
+            >
+              {isEn ? 'Print A4' : 'In bản A4'}
+            </button>
+          </div>
 
           <div className="flex items-center gap-2">
             {onOpenPhotoVerification && (

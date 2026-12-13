@@ -11,7 +11,8 @@ import {
   Trash2,
   ShoppingCart,
 } from 'lucide-react';
-import type { AisleType, Language, PantryItem, PantryZone, Recipe, RecipePantryMatch } from '../types';
+import type { AisleType, Language, PantryItem, PantryZone, Recipe, RecipePantryMatch, ShoppingItem } from '../types';
+import { PantryScannerPanel } from './PantryScannerPanel';
 import {
   QUICK_PANTRY_PRESETS,
   addDaysToIsoDate,
@@ -30,6 +31,7 @@ interface PantrySectionProps {
   assumeBasicStaples: boolean;
   onToggleAssumeBasicStaples: (next: boolean) => void;
   onAddItems: (items: PantryItem[]) => void;
+  onRecordReceiptSpend?: (items: ShoppingItem[]) => void;
   onUpdateItem: (id: string, patch: Partial<PantryItem>) => void;
   onDeleteItem: (id: string) => void;
   onRestockToShopping?: (item: PantryItem) => void;
@@ -50,6 +52,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
   assumeBasicStaples,
   onToggleAssumeBasicStaples,
   onAddItems,
+  onRecordReceiptSpend,
   onUpdateItem,
   onDeleteItem,
   onRestockToShopping,
@@ -236,6 +239,12 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
 
   return (
     <div className="space-y-5">
+      <PantryScannerPanel
+        language={language}
+        onImportPantryItems={onAddItems}
+        onRecordReceiptSpend={onRecordReceiptSpend}
+      />
+
       {/* Rescue Expiring Food Banner (<= 3 days) */}
       {rescuePlan.expiringItems.length > 0 && (
         <div className="rounded-2xl border border-amber-300/90 dark:border-amber-800 bg-gradient-to-br from-amber-50 via-orange-50/60 to-white dark:from-amber-950/40 dark:via-stone-900 dark:to-stone-900 p-4 sm:p-5 shadow-xs space-y-4">

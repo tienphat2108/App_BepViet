@@ -30,6 +30,28 @@ test.describe('Bếp Việt core E2E flows', () => {
     await page.keyboard.press('Escape');
     await expect(cmdDialog).toBeHidden();
 
+    // Kiểm tra Bản đồ & Hộ chiếu ẩm thực 51 quốc gia từ ô Bento
+    await page.getByRole('button', { name: /Bản đồ món/i }).click();
+    const atlasDialog = page.getByRole('dialog', { name: /Bản đồ và Hộ chiếu ẩm thực thế giới/i });
+    await expect(atlasDialog).toBeVisible();
+    await atlasDialog.getByPlaceholder(/Tìm theo tên quốc gia/i).fill('Pháp');
+    await expect(atlasDialog.getByRole('button', { name: /Pháp \(France\)/i })).toBeVisible();
+    await atlasDialog.getByRole('button', { name: /Đóng bản đồ ẩm thực/i }).click();
+    await expect(atlasDialog).toBeHidden();
+
+    // Kiểm tra so sánh 2 món ăn cạnh nhau
+    const compareButtons = page.getByRole('button', { name: 'So sánh', exact: true });
+    await compareButtons.nth(0).click();
+    await compareButtons.nth(0).click();
+    await page.getByRole('button', { name: /So sánh ngay \(2\/3\)/i }).click();
+    const compareDialog = page.getByRole('dialog', { name: /So sánh món ăn cạnh nhau/i });
+    await expect(compareDialog).toBeVisible();
+    await expect(compareDialog.getByText(/Chỉ số đường huyết \(GI\)/i)).toBeVisible();
+    await expect(compareDialog.getByText(/Chi phí dự tính \/ phần/i)).toBeVisible();
+    await compareDialog.getByRole('button', { name: /Đóng bảng so sánh/i }).click();
+    await expect(compareDialog).toBeHidden();
+    await page.getByRole('button', { name: 'Xóa', exact: true }).click();
+
     // Kiểm tra bộ lọc cơm nhà thực tế
     const onePotBtn = page.getByRole('button', { name: /Nấu 1 nồi/i });
     await onePotBtn.click();
@@ -61,6 +83,17 @@ test.describe('Bếp Việt core E2E flows', () => {
     await householdTab.scrollIntoViewIfNeeded();
     await householdTab.click();
     await expect(householdTab).toHaveAttribute('aria-selected', 'true');
+
+    // Kiểm tra gợi ý ghép mâm 3 món & đồ uống hợp vị + ghép 1 chạm vào Thực đơn
+    const pairBtn = dialog.getByRole('button', { name: /Ghép mâm Tối hôm nay \(3 món\)/i });
+    await pairBtn.scrollIntoViewIfNeeded();
+    await expect(dialog.getByText(/Đồ uống hợp vị:/i)).toBeVisible();
+    await pairBtn.click();
+    await expect(dialog.getByText(/Đã ghép vào mâm Tối hôm nay/i)).toBeVisible();
+
+    // Nút xuất thẻ ảnh PNG và in bản A4 công thức
+    await expect(dialog.getByRole('button', { name: /Tải thẻ ảnh/i })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /In bản A4/i })).toBeVisible();
 
     // Mở chế độ nấu ăn rảnh tay & kiểm tra danh sách chuẩn bị trước bước 1
     await dialog.getByRole('button', { name: /Bắt Đầu Nấu/i }).first().click();
@@ -113,6 +146,24 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.getByText(/Danh Sách Đi Chợ Cả Tuần Theo Quầy/i)).toBeHidden();
     await page.getByRole('button', { name: /Xem bảng đi chợ/i }).click();
     await expect(page.getByText(/Danh Sách Đi Chợ Cả Tuần Theo Quầy/i)).toBeVisible();
+
+    // Kiểm tra nút xuất thẻ ảnh PNG và in bản A4 thực đơn 7 ngày
+    await expect(page.getByRole('button', { name: /Tải thẻ ảnh/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /In bản A4/i })).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Tải thẻ ảnh/i }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^thuc-don-7-ngay-.*\.png$/);
+
+    // Chuyển sang chế độ Nấu tiệc / Mâm cỗ (6 - 20 người) và kiểm tra đổi số khách + lịch sơ chế
+    await page.getByRole('tab', { name: /Nấu tiệc \/ Mâm cỗ/i }).click();
+    await expect(page.getByText(/Chi phí bình quân \/ người/i)).toBeVisible();
+    await page.getByRole('button', { name: '12 người', exact: true }).click();
+    await expect(page.getByText(/Tổng dự toán \(12 người\)/i)).toBeVisible();
+    await page.getByRole('button', { name: /Lịch sơ chế song song/i }).click();
+    await expect(page.getByText(/Nấu song song cả mâm: Mâm cỗ 12 người/i)).toBeVisible();
+    await page.keyboard.press('Escape');
   });
 
   test('4. Shopping list adds item, switches By Aisle vs By Dish, and opens Virtual Fridge', async ({ page }) => {
@@ -132,6 +183,24 @@ test.describe('Bếp Việt core E2E flows', () => {
     // Mở tab Tủ Lạnh
     await page.getByRole('tab', { name: /Tủ lạnh/i }).first().click();
     await expect(page.getByText(/Tủ Lạnh Của Tôi/i)).toBeVisible();
+
+    // Kiểm tra quét mã vạch sản phẩm siêu thị (không cần AI) -> tự vào danh sách nhập Tủ Lạnh
+    await page.getByRole('button', { name: /Quét mã vạch/i }).click();
+    const barcodeDialog = page.getByRole('dialog', { name: /Quét \/ Tra Mã Vạch Sản Phẩm/i });
+    await expect(barcodeDialog).toBeVisible();
+    await barcodeDialog.getByPlaceholder(/Nhập số mã vạch/i).fill('8801073114814');
+    await barcodeDialog.getByRole('button', { name: /Tra cứu/i }).click();
+    await expect(barcodeDialog).toBeHidden();
+    await expect(page.getByText(/Đã quét mã vạch/i)).toBeVisible();
+
+    // Kiểm tra dán nhanh hóa đơn -> tách giá 110.000 đ -> nhập vào Tủ Lạnh Ảo & Sổ chi tiêu
+    await page.getByRole('button', { name: /Dán hóa đơn \/ ghi chú/i }).click();
+    await page.locator('#pantry-receipt-text').fill('Thịt ba chỉ 500g 85.000đ\nCà chua bi 500g 25k');
+    await page.getByRole('button', { name: /Tách nguyên liệu & giá/i }).click();
+    await expect(page.getByText(/Ghi 110\.000 đ vào Sổ chi tiêu/i)).toBeVisible();
+    await page.getByRole('button', { name: /Nhập 2 món vào Tủ lạnh/i }).click();
+    await expect(page.getByText(/Đã nhập 2 món vào Tủ Lạnh Ảo/i)).toBeVisible();
+    await expect(page.getByText('Cà chua bi').first()).toBeVisible();
   });
 
   test('5. Health calculator auto-switches BMI 39.1 to Lose Weight with immediate meal suggestions and 7-day workouts', async ({ page }) => {

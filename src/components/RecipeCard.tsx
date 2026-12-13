@@ -14,10 +14,12 @@ interface RecipeCardProps {
   isFavorite: boolean;
   isDownloaded?: boolean;
   isOfflineMarked?: boolean;
+  isCompared?: boolean;
   pantryMatch?: RecipePantryMatch;
   hasPantryItems?: boolean;
   onToggleFavorite: (recipeId: string) => void;
   onToggleDownload?: (recipe: Recipe) => void;
+  onToggleCompare?: (recipeId: string) => void;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe) => void;
   language: Language;
@@ -28,10 +30,12 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   isFavorite,
   isDownloaded,
   isOfflineMarked,
+  isCompared = false,
   pantryMatch,
   hasPantryItems = false,
   onToggleFavorite,
   onToggleDownload,
+  onToggleCompare,
   onSelectRecipe,
   onStartCooking,
   language,
@@ -234,12 +238,28 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
             </span>
           </div>
 
-          <button
-            onClick={() => onStartCooking(recipe)}
-            className="shrink-0 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors flex items-center gap-1.5"
-          >
-            <span>{isEn ? 'Cook' : 'Nấu ngay'}</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onToggleCompare && (
+              <button
+                type="button"
+                aria-pressed={isCompared}
+                onClick={() => onToggleCompare(recipe.id)}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                  isCompared
+                    ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                    : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                }`}
+              >
+                {isCompared ? (isEn ? 'Selected' : 'Đã chọn') : (isEn ? 'Compare' : 'So sánh')}
+              </button>
+            )}
+            <button
+              onClick={() => onStartCooking(recipe)}
+              className="px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg transition-colors flex items-center gap-1.5"
+            >
+              <span>{isEn ? 'Cook' : 'Nấu ngay'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </article>

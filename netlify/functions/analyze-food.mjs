@@ -28,13 +28,29 @@ if (!AUTH_ENABLED) {
   );
 }
 
-const PROMPT = `Bạn là chuyên gia dinh dưỡng Việt Nam. Nhìn ảnh và nhận diện món ăn trong khung hình.
+const PROMPT_MEAL = `Bạn là chuyên gia dinh dưỡng Việt Nam. Nhìn ảnh và nhận diện món ăn trong khung hình.
 Ưu tiên tên món Việt Nam (ví dụ "Cơm tấm sườn bì chả", "Phở bò", "Thịt kho trứng").
 Ước lượng khối lượng phần ăn NHÌN THẤY trong ảnh (gram), năng lượng, đạm, tinh bột, béo và chất xơ (fiber) cho đúng phần đó.
 Nếu ảnh là mâm cơm nhiều món, chọn món chiếm nhiều nhất làm dishName và liệt kê các món còn lại trong mảng items (mỗi món có name, grams, calories, protein, carbs, fat, fiber) cũng như trong note.
 Nếu ảnh không phải món ăn, đặt confidence thấp và ghi rõ trong note.
 Trả về JSON đúng schema. Mọi con số là ước tính, không phải số đo chính xác.
 Chỉ dùng thông tin nhìn thấy trong ảnh; không suy đoán nguyên liệu không quan sát được.`;
+
+const PROMPT_PANTRY = `Bạn là trợ lý quản lý tủ lạnh Việt Nam. Nhìn ảnh tủ lạnh hoặc rổ nguyên liệu và liệt kê TẤT CẢ thực phẩm/nguyên liệu nhìn thấy rõ trong ảnh vào mảng items (tối đa 15 mục).
+Mỗi mục trong items gồm name (tên nguyên liệu tiếng Việt ngắn gọn, ví dụ "Trứng gà", "Cà chua", "Thịt ba chỉ"), grams (ước lượng gram, nếu không rõ ghi 250).
+Đặt dishName = "Nguyên liệu tủ lạnh", grams = tổng gram ước tính, calories/protein/carbs/fat = 0, confidence theo độ rõ của ảnh.
+Chỉ liệt kê thực phẩm thật sự thấy trong ảnh; không suy đoán. Trả về JSON đúng schema.`;
+
+const PROMPT_RECEIPT = `Bạn là trợ lý đọc hóa đơn siêu thị Việt Nam. Đọc các dòng thực phẩm/nguyên liệu nấu ăn có trong ảnh hóa đơn và trả về vào mảng items (tối đa 15 mục, bỏ qua túi nilon, phí vận chuyển, khuyến mãi).
+Mỗi mục trong items gồm name (tên nguyên liệu gọn gàng tiếng Việt), grams (khối lượng ước lượng gram, nếu chỉ có số lượng ghi 250), priceVnd (giá tiền VNĐ của dòng đó đọc được từ hóa đơn, số nguyên).
+Đặt dishName = "Hóa đơn siêu thị", grams = 500, calories/protein/carbs/fat = 0, confidence theo độ rõ chữ trên hóa đơn.
+Chỉ đọc thông tin có trên hóa đơn; không tự bịa mặt hàng. Trả về JSON đúng schema.`;
+
+function resolvePromptForMode(mode) {
+  if (mode === 'pantry') return PROMPT_PANTRY;
+  if (mode === 'receipt') return PROMPT_RECEIPT;
+  return PROMPT_MEAL;
+}
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -218,8 +234,9 @@ function normalizeAnalysis(raw) {
   };
 }
 
-async function analyzeWithGemini(apiKey, image) {
+async function analyzeWithGemini(apiKey, image, mode = 'meal') {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
+  const promptText = resolvePromptForMode(mode);
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -227,7 +244,7 @@ async function analyzeWithGemini(apiKey, image) {
       contents: [
         {
           role: 'user',
-          parts: [{ text: PROMPT }, { inline_data: { mime_type: image.mimeType, data: image.base64 } }],
+          parts: [{ text: promptText }, { inline_data: { mime_type: image.mimeType, data: image.base64 } }],
         },
       ],
       generationConfig: {
@@ -324,8 +341,10 @@ export default async (request, context) => {
     return json(413, { ok: false, code: 'invalid', error: 'Ảnh quá lớn. Chọn ảnh nhỏ hơn 8 MB.' });
   }
 
+  const mode = body?.mode === 'pantry' || body?.mode === 'receipt' ? body.mode : 'meal';
+
   try {
-    const result = await analyzeWithGemini(process.env.GEMINI_API_KEY, image);
+    const result = await analyzeWithGemini(process.env.GEMINI_API_KEY, image, mode);
     return json(result.status, result.body);
   } catch (error) {
     console.error('Gemini vision request failed', error?.name || 'error');

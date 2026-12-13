@@ -45,6 +45,7 @@ interface ShoppingListViewProps {
   initialSubTab?: 'shopping' | 'pantry';
   kitchenFinance?: KitchenFinanceStore;
   onUpdateMonthlyBudget?: (budgetVnd: number) => void;
+  onRecordReceiptSpend?: (items: ShoppingItem[]) => void;
   language: Language;
 }
 
@@ -72,6 +73,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   initialSubTab = 'shopping',
   kitchenFinance,
   onUpdateMonthlyBudget,
+  onRecordReceiptSpend,
   language,
 }) => {
   const t = getTranslation(language);
@@ -534,6 +536,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           assumeBasicStaples={assumeBasicStaples}
           onToggleAssumeBasicStaples={onToggleAssumeBasicStaples}
           onAddItems={onAddPantryItems}
+          onRecordReceiptSpend={onRecordReceiptSpend}
           onUpdateItem={onUpdatePantryItem}
           onDeleteItem={onDeletePantryItem}
           onRestockToShopping={(item) => {

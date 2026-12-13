@@ -1,5 +1,18 @@
 import { getCloudClient, isCloudConfigured } from './cloudSync';
 
+export type FoodVisionMode = 'meal' | 'pantry' | 'receipt';
+
+export interface FoodVisionDetectedItem {
+  name: string;
+  grams?: number;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  priceVnd?: number;
+}
+
 export interface FoodVisionAnalysis {
   dishName: string;
   nameEn?: string;
@@ -8,8 +21,10 @@ export interface FoodVisionAnalysis {
   protein: number;
   carbs: number;
   fat: number;
+  fiber?: number;
   confidence: number;
   note?: string;
+  items?: FoodVisionDetectedItem[];
 }
 
 export type FoodVisionErrorCode =
@@ -140,7 +155,11 @@ async function cloudAccessToken(): Promise<string | null> {
   }
 }
 
-export async function analyzeFoodPhoto(dataUrl: string, consent: boolean): Promise<FoodVisionAnalysis> {
+export async function analyzeFoodPhoto(
+  dataUrl: string,
+  consent: boolean,
+  mode: FoodVisionMode = 'meal',
+): Promise<FoodVisionAnalysis> {
   if (!consent) {
     throw new FoodVisionError('invalid', 'Bạn cần tích ô đồng ý trước khi gửi ảnh.');
   }
@@ -153,7 +172,7 @@ export async function analyzeFoodPhoto(dataUrl: string, consent: boolean): Promi
     response = await fetch(ENDPOINT, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ image: dataUrl, consent: true }),
+      body: JSON.stringify({ image: dataUrl, consent: true, mode }),
       signal: AbortSignal.timeout(45000),
     });
   } catch (error) {

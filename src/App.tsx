@@ -246,6 +246,9 @@ const PrivacyPolicyModal = React.lazy(() =>
 const CaseOpeningModal = React.lazy(() =>
   import('./components/CaseOpeningModal').then((m) => ({ default: m.CaseOpeningModal }))
 );
+const WorldFoodAtlasModal = React.lazy(() =>
+  import('./components/WorldFoodAtlasModal').then((m) => ({ default: m.WorldFoodAtlasModal }))
+);
 
 const ViewFallback = () => (
   <div className="py-10 space-y-4" role="status" aria-live="polite">
@@ -441,6 +444,20 @@ export default function App() {
   };
   const [isOpenPolicy, setIsOpenPolicy] = useState(false);
   const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
+  const [isOpenWorldAtlas, setIsOpenWorldAtlas] = useState(false);
+
+  const cookedRecipeIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const entry of user.cookingHistory ?? []) {
+      if (entry.recipeId) ids.add(entry.recipeId);
+    }
+    for (const sub of submissions) {
+      if (sub.status === 'approved' && isSubmissionOwnedByUser(sub, user) && sub.recipeId) {
+        ids.add(sub.recipeId);
+      }
+    }
+    return Array.from(ids);
+  }, [user, submissions]);
 
   // Global Cmd+K / Ctrl+K shortcut for Command Palette
   useEffect(() => {
@@ -2144,6 +2161,7 @@ export default function App() {
             shoppingCount={shoppingList.length}
             onSelectTab={selectTab}
             onOpenCommandPalette={() => setIsOpenCommandPalette(true)}
+            onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
             onOpenCase={openCase}
             onOpenOnboarding={() => setIsOpenOnboarding(true)}
             onToggleFavorite={toggleFavorite}
@@ -2266,6 +2284,9 @@ export default function App() {
                 kitchenFinance={kitchenFinance}
                 onUpdateMonthlyBudget={(budgetVnd) =>
                   setKitchenFinance((prev) => ({ ...prev, monthlyBudgetVnd: budgetVnd }))
+                }
+                onRecordReceiptSpend={(boughtItems) =>
+                  setKitchenFinance((prev) => recordMarketTripSpend(prev, boughtItems))
                 }
                 language={language}
               />
@@ -2511,6 +2532,33 @@ export default function App() {
             )}
             onOpenCustomFork={(fork) => setSelectedRecipeForDetail(fork)}
             onAddToMealPlan={(r, slot) => handleAssignDishToTodayMenu(r, slot)}
+            allRecipes={catalogRecipes}
+            onSelectRelatedRecipe={(related) => setSelectedRecipeForDetail(related)}
+            onApplyTrioToMealPlan={(trio, meal) => {
+              setMealPlan((prev) => ({
+                ...prev,
+                [meal]: {
+                  man: trio.man,
+                  canh: trio.canh,
+                  xao: trio.xao,
+                },
+              }));
+              notify('cooking', {
+                titleVi: meal === 'dinner' ? 'Đã ghép mâm Tối 3 món' : 'Đã ghép mâm Trưa 3 món',
+                titleEn: meal === 'dinner' ? '3-dish dinner applied' : '3-dish lunch applied',
+                bodyVi: `${trio.man.title}, ${trio.canh.title} và ${trio.xao.title} đã vào Thực đơn hôm nay.`,
+                bodyEn: `${trio.man.titleEn || trio.man.title}, ${trio.canh.titleEn || trio.canh.title} and ${trio.xao.titleEn || trio.xao.title} added to today's menu.`,
+                tone: 'success',
+                action: {
+                  labelVi: 'Mở Thực đơn',
+                  labelEn: 'Open Menu',
+                  onClick: () => {
+                    setSelectedRecipeForDetail(null);
+                    setCurrentTab('daily-menu');
+                  },
+                },
+              });
+            }}
             personalNote={user.recipeNotes?.[selectedRecipeForDetail.id] ?? ''}
             onSavePersonalNote={authed ? handleSavePersonalNote : undefined}
             onOpenPhotoVerification={(r) => {
@@ -2693,6 +2741,25 @@ export default function App() {
           />
         )}
 
+        {/* 7b. World Food Atlas & Culinary Passport (51 countries) */}
+        {isOpenWorldAtlas && (
+          <WorldFoodAtlasModal
+            open={isOpenWorldAtlas}
+            onClose={() => setIsOpenWorldAtlas(false)}
+            recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
+            cookedRecipeIds={cookedRecipeIds}
+            language={language}
+            onSelectRecipe={(recipe) => {
+              setIsOpenWorldAtlas(false);
+              setSelectedRecipeForDetail(recipe);
+            }}
+            onStartCooking={(recipe) => {
+              setIsOpenWorldAtlas(false);
+              startCooking(recipe);
+            }}
+          />
+        )}
+
         {/* 8. Community post: quick preview (long-press) */}
         {previewPost && (
           <PostPreviewModal
@@ -2793,6 +2860,7 @@ export default function App() {
         hasAdminAccess={hasAdminAccess}
         onSelectRecipe={openRecipeDetail}
         onSelectTab={selectTab}
+        onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
         onOpenCase={openCase}
         onOpenOnboarding={() => setIsOpenOnboarding(true)}
         onOpenSettings={() => openSettings()}

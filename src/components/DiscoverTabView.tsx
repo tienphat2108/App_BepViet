@@ -1,13 +1,19 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import type { Language, PantryItem, Recipe, RecipePantryMatch, User } from '../types';
 import type { WeatherMood } from '../utils/vnCalendar';
 import { HERO_FEAST } from '../assets/images';
 import { getTranslation } from '../utils/i18n';
+import { MAX_COMPARE_RECIPES, toggleCompareRecipeId } from '../utils/recipeCompare';
 import { SmartSearch } from './SmartSearch';
 import { RecipeCard } from './RecipeCard';
 import { PaginationBar } from './PaginationBar';
 import { SeasonalContextBanner } from './SeasonalContextBanner';
 import { ProgressRing } from './ui/ProgressRing';
+
+const RecipeCompareModal = React.lazy(() =>
+  import('./RecipeCompareModal').then((m) => ({ default: m.RecipeCompareModal })),
+);
 
 interface DiscoverPaginationState {
   topAnchorRef: React.RefObject<HTMLDivElement | null>;
@@ -46,6 +52,7 @@ interface DiscoverTabViewProps {
   shoppingCount: number;
   onSelectTab: (tab: string) => void;
   onOpenCommandPalette: () => void;
+  onOpenWorldAtlas: () => void;
   onOpenCase: () => void;
   onOpenOnboarding: () => void;
   onToggleFavorite: (id: string) => void;
@@ -83,6 +90,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
   shoppingCount,
   onSelectTab,
   onOpenCommandPalette,
+  onOpenWorldAtlas,
   onOpenCase,
   onOpenOnboarding,
   onToggleFavorite,
@@ -94,6 +102,17 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
   const isEn = language === 'en';
   const targetKcal = Math.max(1200, user.healthProfile.targetDailyCalories || 2000);
   const menuProgressPct = Math.min(100, Math.round((todayMenuCalories / targetKcal) * 100));
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+
+  const comparedRecipes = useMemo(() => {
+    const byId = new Map(publicRecipes.map((r) => [r.id, r]));
+    return compareIds.map((id) => byId.get(id)).filter((r): r is Recipe => Boolean(r));
+  }, [compareIds, publicRecipes]);
+
+  const handleToggleCompare = (recipeId: string) => {
+    setCompareIds((prev) => toggleCompareRecipeId(prev, recipeId).nextIds);
+  };
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-300">
@@ -211,14 +230,19 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
             </div>
 
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 dark:border-stone-800 text-center">
-              <div className="py-1">
+              <button
+                type="button"
+                onClick={onOpenWorldAtlas}
+                title={isEn ? 'Open World Food Atlas (51 countries)' : 'Mở Bản đồ & Hộ chiếu ẩm thực 51 quốc gia'}
+                className="py-1 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+              >
                 <span className="block text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {publicRecipes.length}
                 </span>
-                <span className="block text-[10px] text-stone-500 dark:text-stone-400">
-                  {isEn ? 'Recipes' : 'Công thức'}
+                <span className="block text-[10px] text-amber-700 dark:text-amber-400 font-medium">
+                  {isEn ? 'World Atlas' : 'Bản đồ món'}
                 </span>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={onOpenPantry}
@@ -298,10 +322,12 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
                 isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
                 isDownloaded={cachedOfflineRecipeIds.has(recipe.id)}
                 isOfflineMarked={downloadedRecipeIds.includes(recipe.id)}
+                isCompared={compareIds.includes(recipe.id)}
                 pantryMatch={pantryMatchMap.get(recipe.id)}
                 hasPantryItems={pantryItems.length > 0}
                 onToggleFavorite={onToggleFavorite}
                 onToggleDownload={onToggleDownload}
+                onToggleCompare={handleToggleCompare}
                 onSelectRecipe={onSelectRecipe}
                 onStartCooking={onStartCooking}
                 language={language}
@@ -344,6 +370,82 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
             Hãy thử gõ nguyên liệu khác hoặc nhấn &quot;Đặt Lại Bộ Lọc&quot; để khám phá thêm món ngon.
           </p>
         </div>
+      )}
+
+      {/* Floating side-by-side comparison tray (1 - 3 dishes) */}
+      {comparedRecipes.length > 0 && (
+        <div
+          role="region"
+          aria-label={isEn ? 'Selected dishes for comparison' : 'Danh sách món đang chọn so sánh'}
+          className="fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-2rem)] max-w-2xl rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border border-stone-800 dark:border-stone-300 shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {comparedRecipes.map((r) => (
+              <span
+                key={r.id}
+                className="inline-flex items-center gap-1.5 max-w-[160px] px-2.5 py-1 rounded-lg bg-white/10 dark:bg-stone-900/10 text-xs font-medium"
+              >
+                <span className="truncate">{isEn && r.titleEn ? r.titleEn : r.title}</span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleCompare(r.id)}
+                  aria-label={isEn ? `Remove ${r.title}` : `Bỏ ${r.title}`}
+                  className="opacity-70 hover:opacity-100 shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+            {comparedRecipes.length < 2 && (
+              <span className="text-xs opacity-75">
+                {isEn ? 'Pick 1 more dish to compare' : 'Chọn thêm ít nhất 1 món để so sánh'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setCompareIds([]);
+                setIsCompareOpen(false);
+              }}
+              className="h-8 px-2.5 rounded-lg text-xs font-medium opacity-80 hover:opacity-100 transition-opacity"
+            >
+              {isEn ? 'Clear' : 'Xóa'}
+            </button>
+            <button
+              type="button"
+              disabled={comparedRecipes.length < 2}
+              onClick={() => setIsCompareOpen(true)}
+              className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors"
+            >
+              {isEn
+                ? `Compare (${comparedRecipes.length}/${MAX_COMPARE_RECIPES})`
+                : `So sánh ngay (${comparedRecipes.length}/${MAX_COMPARE_RECIPES})`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isCompareOpen && comparedRecipes.length > 0 && (
+        <React.Suspense fallback={null}>
+          <RecipeCompareModal
+            open={isCompareOpen}
+            recipes={comparedRecipes}
+            pantryMatchMap={pantryMatchMap}
+            hasPantryItems={pantryItems.length > 0}
+            language={language}
+            onRemoveRecipe={(id) => {
+              const next = compareIds.filter((item) => item !== id);
+              setCompareIds(next);
+              if (next.length === 0) setIsCompareOpen(false);
+            }}
+            onSelectRecipe={onSelectRecipe}
+            onStartCooking={onStartCooking}
+            onClose={() => setIsCompareOpen(false)}
+          />
+        </React.Suspense>
       )}
     </div>
   );
