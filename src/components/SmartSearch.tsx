@@ -380,7 +380,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Phím tắt nhanh: nhấn '/' (khi không đang gõ chữ) hoặc Ctrl+K / Cmd+K để nhảy thẳng vào ô tìm món
+  // Phím tắt nhanh: nhấn '/' (khi không đang gõ chữ) để nhảy thẳng vào ô lọc món (Ctrl+K dành cho Command Palette)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -389,13 +389,6 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
         Boolean(target?.isContentEditable);
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-        return;
-      }
 
       if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
@@ -440,7 +433,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         />
         {!searchTerm && (
           <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[10px] font-semibold text-stone-400 absolute right-14 pointer-events-none select-none">
-            Ctrl K
+            /
           </kbd>
         )}
         {searchTerm && (

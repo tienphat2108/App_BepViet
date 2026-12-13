@@ -55,7 +55,7 @@ import {
   selectWeeklyChallenges,
 } from './utils/gamificationSync';
 import { reviewSubmission } from './utils/submissionReview';
-import { generateDailyMealPlan, MEAL_PLANNER_VERSION, setRecipeSlot, type MealSlotKey } from './utils/mealRandomizer';
+import { calculateDailyMealPlanCalories, generateDailyMealPlan, MEAL_PLANNER_VERSION, setRecipeSlot, type MealSlotKey } from './utils/mealRandomizer';
 import {
   createRecipeCollection,
   deleteRecipeCollection,
@@ -165,6 +165,7 @@ import { AppFooter } from './components/AppFooter';
 import { InAppNoticeStack } from './components/InAppNoticeStack';
 import { FloatingTimersBar } from './components/FloatingTimersBar';
 import { KitchenOnboardingModal } from './components/KitchenOnboardingModal';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { cacheOfflineRecipeImage, loadOfflineDownloads, removeOfflineRecipeImage, requestOfflineStoragePersistence, saveOfflineDownloads } from './services/offlineDownloads';
 import { loadShoppingForUser, saveShoppingForUser } from './services/shoppingList';
 import { loadPantryForUser, savePantryForUser } from './services/pantry';
@@ -419,6 +420,7 @@ export default function App() {
     recipe: Recipe | null;
   }>({ mode: 'create', recipe: null });
   const [isOpenOnboarding, setIsOpenOnboarding] = useState(false);
+  const [isOpenCommandPalette, setIsOpenCommandPalette] = useState(false);
   const [weatherMood, setWeatherMood] = useState<WeatherMood>('auto');
   const {
     kitchenTimers,
@@ -439,6 +441,20 @@ export default function App() {
   };
   const [isOpenPolicy, setIsOpenPolicy] = useState(false);
   const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
+
+  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setIsOpenCommandPalette((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
+
+  const todayMenuCalories = useMemo(() => calculateDailyMealPlanCalories(mealPlan).total, [mealPlan]);
   const [authIntent, setAuthIntent] = useState<'default' | 'recovery'>('default');
   const [authed, setAuthed] = useState<boolean>(() => loadAuthSession());
   // Trang đăng nhập mở theo yêu cầu (null = đang xem app với tư cách khách hoặc thành viên)
@@ -2066,6 +2082,7 @@ export default function App() {
           onOpenLogin={openLogin}
           onOpenRegister={openRegister}
           onOpenSettings={() => openSettings()}
+          onOpenCommandPalette={() => setIsOpenCommandPalette(true)}
           onOpenCreateRecipe={openCreateRecipe}
           isAdmin={hasAdminAccess}
           isOffline={isOffline}
@@ -2123,6 +2140,10 @@ export default function App() {
             cachedOfflineRecipeIds={cachedOfflineRecipeIds}
             downloadedRecipeIds={downloadedRecipeIds}
             discoverPagination={discoverPagination}
+            todayMenuCalories={todayMenuCalories}
+            shoppingCount={shoppingList.length}
+            onSelectTab={selectTab}
+            onOpenCommandPalette={() => setIsOpenCommandPalette(true)}
             onOpenCase={openCase}
             onOpenOnboarding={() => setIsOpenOnboarding(true)}
             onToggleFavorite={toggleFavorite}
@@ -2761,6 +2782,22 @@ export default function App() {
         language={language}
         onComplete={handleCompleteOnboarding}
         onClose={() => setIsOpenOnboarding(false)}
+      />
+
+      <CommandPaletteModal
+        open={isOpenCommandPalette}
+        onClose={() => setIsOpenCommandPalette(false)}
+        language={language}
+        theme={theme}
+        recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
+        hasAdminAccess={hasAdminAccess}
+        onSelectRecipe={openRecipeDetail}
+        onSelectTab={selectTab}
+        onOpenCase={openCase}
+        onOpenOnboarding={() => setIsOpenOnboarding(true)}
+        onOpenSettings={() => openSettings()}
+        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
       />
 
       <FloatingTimersBar

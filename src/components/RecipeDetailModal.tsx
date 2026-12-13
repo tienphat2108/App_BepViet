@@ -341,18 +341,21 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               className="w-full h-full object-cover"
             />
           ) : (
-            <img loading="eager" decoding="async"
+            <img
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
               src={resolveLocalImage(recipe.image)}
               srcSet={localImageSrcSet(recipe.image)}
               sizes="(min-width: 896px) 896px, 100vw"
               alt={title}
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover opacity-90"
+              className="w-full h-full object-cover opacity-100"
             />
           )}
 
-          {/* Scrim Overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/30 pointer-events-none" />
+          {/* Scrim Overlay: tập trung ở mép dưới để giữ ảnh món sáng rõ */}
+          <div className="absolute inset-0 bg-gradient-to-t from-stone-950/82 via-stone-950/15 to-transparent pointer-events-none" />
 
           {/* Close & Action Buttons */}
           <div className="absolute top-4 right-4 flex items-center gap-2 z-10">

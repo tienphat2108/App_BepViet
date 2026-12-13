@@ -31,7 +31,7 @@ export const AnimatedNavPill: React.FC<{
     layoutId={layoutId}
     transition={MOTION_SPRING}
     aria-hidden="true"
-    className={`absolute inset-0 rounded-full bg-amber-100 ring-1 ring-amber-300/60 dark:bg-amber-950/75 dark:ring-amber-800/60 shadow-xs ${className}`}
+    className={`absolute inset-0 rounded-full bg-stone-900 dark:bg-stone-100 shadow-xs ${className}`}
   />
 );
 

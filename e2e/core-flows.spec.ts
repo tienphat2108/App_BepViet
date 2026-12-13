@@ -17,6 +17,19 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(firstCardImg).toBeVisible();
     await expect.poll(async () => firstCardImg.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 
+    // Kiểm tra Editorial Bento Grid & ProgressRing mục tiêu hôm nay
+    await expect(page.getByText(/Mâm cơm hôm nay/i)).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: /Thực đơn hôm nay đạt/i })).toBeVisible();
+
+    // Kiểm tra Command Palette (Ctrl+K): mở bằng phím tắt, lọc món và đóng bằng Escape
+    await page.keyboard.press('Control+k');
+    const cmdDialog = page.getByRole('dialog', { name: /Bảng tìm kiếm và điều hướng nhanh/i });
+    await expect(cmdDialog).toBeVisible();
+    await cmdDialog.getByRole('combobox').fill('pho');
+    await expect(cmdDialog.getByRole('option', { name: /Phở/i }).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(cmdDialog).toBeHidden();
+
     // Kiểm tra bộ lọc cơm nhà thực tế
     const onePotBtn = page.getByRole('button', { name: /Nấu 1 nồi/i });
     await onePotBtn.click();

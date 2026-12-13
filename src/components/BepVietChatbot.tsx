@@ -71,7 +71,7 @@ export interface BepVietChatbotProps {
 
 const POS_STORAGE_KEY = 'bepviet_chatbot_pos_v1';
 const HISTORY_STORAGE_KEY = 'bepviet_chatbot_history_persisted_v1';
-const BTN_SIZE = 56;
+const BTN_SIZE = 48;
 const MARGIN = 12;
 const DRAG_THRESHOLD = 6;
 
@@ -82,7 +82,7 @@ function getViewport() {
 
 function getSafeInsets(vw: number) {
   let top = MARGIN;
-  let bottom = vw < 1024 ? 84 : 20;
+  let bottom = vw < 1024 ? 72 : 16;
 
   if (typeof document !== 'undefined') {
     const header = document.querySelector('header');
@@ -97,7 +97,7 @@ function getSafeInsets(vw: number) {
       if (bottomNav) {
         const rect = bottomNav.getBoundingClientRect();
         if (rect.height > 0) {
-          bottom = Math.max(bottom, Math.round(rect.height) + 14);
+          bottom = Math.max(bottom, Math.round(rect.height) + 8);
         }
       }
     }

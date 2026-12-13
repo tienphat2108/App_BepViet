@@ -36,6 +36,7 @@ interface HeaderProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
   onOpenSettings: () => void;
+  onOpenCommandPalette?: () => void;
   onOpenCreateRecipe: () => void;
   isAdmin: boolean;
   isOffline: boolean;
@@ -55,6 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLogin,
   onOpenRegister,
   onOpenSettings,
+  onOpenCommandPalette,
   onOpenCreateRecipe,
   isAdmin,
   isOffline,
@@ -151,6 +153,21 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Zone 2: Controls & Primary Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Quick Command Palette Trigger (Ctrl+K) */}
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                onClick={onOpenCommandPalette}
+                title={isEn ? 'Quick search & commands (Ctrl+K)' : 'Tìm nhanh & điều hướng (Ctrl+K)'}
+                className="hidden md:inline-flex items-center gap-2 h-9 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/70 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-600 dark:text-stone-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
+              >
+                <span>{isEn ? 'Quick search' : 'Tìm nhanh'}</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[10px] font-semibold text-stone-500 dark:text-stone-400">
+                  Ctrl K
+                </kbd>
+              </button>
+            )}
+
             {/* Language Switch */}
             <button
               onClick={onToggleLanguage}
@@ -252,7 +269,7 @@ export const Header: React.FC<HeaderProps> = ({
                   aria-current={isActive ? 'page' : undefined}
                   className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 ${
                     isActive
-                      ? 'text-amber-800 dark:text-amber-200'
+                      ? 'text-white dark:text-stone-900'
                       : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100'
                   }`}
                 >
