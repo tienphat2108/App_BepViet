@@ -1,16 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Cloud,
-  CloudOff,
-  RefreshCw,
-  LogIn,
-  Trash2,
-  ShieldCheck,
-  Loader2,
-  Check,
-  AlertTriangle,
-  UserCog,
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type { Language } from '../types';
 import {
   SYNC_KEYS,
@@ -100,32 +89,23 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
   return (
     <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <span
-            className={`w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0 ${
-              status.configured ? 'bg-sky-600' : 'bg-stone-500'
-            }`}
-          >
-            {status.configured ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
-              {isEn ? 'Account sync' : 'Đồng bộ tài khoản'}
-            </p>
-            <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">
-              {!status.configured
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
+            {isEn ? 'Account sync' : 'Đồng bộ tài khoản'}
+          </p>
+          <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">
+            {!status.configured
+              ? isEn
+                ? 'Data is saved directly on this device and every feature works normally.'
+                : 'Dữ liệu được lưu trực tiếp trên thiết bị và mọi tính năng đều hoạt động bình thường.'
+              : status.signedIn
                 ? isEn
-                  ? 'Data is saved directly on this device and every feature works normally.'
-                  : 'Dữ liệu được lưu trực tiếp trên thiết bị và mọi tính năng đều hoạt động bình thường.'
-                : status.signedIn
-                  ? isEn
-                    ? `Signed in as ${status.email ?? ''} · ${roleLabel} · Last sync: ${lastSync}`
-                    : `Đang đăng nhập ${status.email ?? ''} · ${roleLabel} · Đồng bộ lần cuối: ${lastSync}`
-                  : isEn
-                    ? 'Sign in to bring your meal plan, calorie log and custom recipes to another device.'
-                    : 'Đăng nhập để mang thực đơn, nhật ký calo và công thức tự tạo sang thiết bị khác.'}
-            </p>
-          </div>
+                  ? `Signed in as ${status.email ?? ''} · ${roleLabel} · Last sync: ${lastSync}`
+                  : `Đang đăng nhập ${status.email ?? ''} · ${roleLabel} · Đồng bộ lần cuối: ${lastSync}`
+                : isEn
+                  ? 'Sign in to bring your meal plan, calorie log and custom recipes to another device.'
+                  : 'Đăng nhập để mang thực đơn, nhật ký calo và công thức tự tạo sang thiết bị khác.'}
+          </p>
         </div>
         {status.signedIn && (
           <span className="shrink-0 px-2 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[10px] font-bold uppercase tracking-wide">
@@ -144,15 +124,14 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
                 disabled={busy || status.syncing}
                 className="min-h-10 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
               >
-                {busy || status.syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                {(busy || status.syncing) && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {isEn ? 'Sync now' : 'Đồng bộ ngay'}
               </button>
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center gap-1.5 hover:border-sky-500 transition-colors"
+                className="min-h-10 px-3.5 rounded-xl border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 text-xs font-bold hover:border-sky-500 transition-colors"
               >
-                <UserCog className="w-3.5 h-3.5" />
                 {isEn ? 'Manage account' : 'Quản lý tài khoản'}
               </button>
             </>
@@ -160,9 +139,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
             <button
               type="button"
               onClick={onOpenAuth}
-              className="min-h-10 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="min-h-10 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors"
             >
-              <LogIn className="w-3.5 h-3.5" />
               {isEn ? 'Sign in / Register' : 'Đăng nhập / Đăng ký'}
             </button>
           )}
@@ -188,9 +166,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
 
       {status.error === 'consent-required' && (
         <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 flex flex-wrap items-center gap-2">
-          <p className="flex-1 min-w-[12rem] text-[11px] font-bold text-amber-800 dark:text-amber-200 flex items-start gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>{cloudErrorMessage('consent-required', language)}</span>
+          <p className="flex-1 min-w-[12rem] text-[11px] font-bold text-amber-800 dark:text-amber-200">
+            {cloudErrorMessage('consent-required', language)}
           </p>
           <button
             type="button"
@@ -203,8 +180,7 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
       )}
 
       {result && (
-        <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-          <Check className="w-3.5 h-3.5 shrink-0" />
+        <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
           <span className="flex-1">{result}</span>
           {needReload && (
             <button
@@ -219,8 +195,7 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
       )}
 
       {error && error !== 'consent-required' && (
-        <p role="alert" className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+        <p role="alert" className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
           {cloudErrorMessage(error, language)}
         </p>
       )}
@@ -236,9 +211,8 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
                 setError(null);
                 setResult(null);
               }}
-              className="min-h-10 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 hover:border-rose-400 text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="min-h-10 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 hover:border-rose-400 text-xs font-bold transition-colors"
             >
-              <Trash2 className="w-3.5 h-3.5" />
               {isEn ? 'Delete account & cloud data' : 'Xóa tài khoản & dữ liệu đám mây'}
             </button>
           ) : (
@@ -264,7 +238,7 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
                   onClick={() => void handleDelete()}
                   className="min-h-10 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
                 >
-                  {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {isEn ? 'Delete permanently' : 'Xóa vĩnh viễn'}
                 </button>
                 <button

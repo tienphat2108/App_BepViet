@@ -1,18 +1,4 @@
 import React, { useState } from 'react';
-import { 
-  Trophy, 
-  Flame, 
-  Award, 
-  CheckCircle2, 
-  Clock, 
-  Zap, 
-  Medal, 
-  ChevronRight,
-  Camera,
-  ShieldCheck,
-  Star,
-  XCircle
-} from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
 import { User, Challenge, Badge, LeaderboardUser, DishVerificationSubmission, Language } from '../types';
@@ -103,9 +89,8 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
           <div className="flex items-center gap-4 sm:gap-6 bg-black/20 backdrop-blur-md p-4 rounded-2xl border border-white/10">
             <div className="text-center px-2">
               <span className="text-xs text-amber-200 block">{isEn ? 'Kitchen Streak' : 'Chuỗi Bếp'}</span>
-              <div className="flex items-center justify-center gap-1 mt-1 text-2xl sm:text-3xl font-black text-amber-300">
-                <Flame className="w-6 h-6 fill-current text-orange-400" />
-                <span className="tabular-nums">{user.streakDays}</span>
+              <div className="mt-1 text-2xl sm:text-3xl font-black text-amber-300 tabular-nums">
+                {user.streakDays}
               </div>
               <span className="text-[10px] text-amber-200">{isEn ? 'days in a row' : 'ngày liên tiếp'}</span>
             </div>
@@ -114,9 +99,8 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
             <div className="text-center px-2">
               <span className="text-xs text-amber-200 block">{isEn ? 'Experience' : 'Kinh Nghiệm'}</span>
-              <div className="flex items-center justify-center gap-1 mt-1 text-2xl sm:text-3xl font-black text-white">
-                <Zap className="w-6 h-6 fill-current text-yellow-300" />
-                <span className="tabular-nums">{user.xpPoints.toLocaleString()}</span>
+              <div className="mt-1 text-2xl sm:text-3xl font-black text-white tabular-nums">
+                {user.xpPoints.toLocaleString()}
               </div>
               <span className="text-[10px] text-amber-200">{isEn ? 'XP points' : 'điểm XP'}</span>
             </div>
@@ -125,9 +109,8 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
             <div className="text-center px-2">
               <span className="text-xs text-amber-200 block">{isEn ? 'Badges' : 'Huy Hiệu'}</span>
-              <div className="flex items-center justify-center gap-1 mt-1 text-2xl sm:text-3xl font-black text-amber-300">
-                <Award className="w-6 h-6" />
-                <span className="tabular-nums">{user.unlockedBadgeIds.length}</span>
+              <div className="mt-1 text-2xl sm:text-3xl font-black text-amber-300 tabular-nums">
+                {user.unlockedBadgeIds.length}
               </div>
               <span className="text-[10px] text-amber-200">{isEn ? 'unlocked' : 'đã mở khóa'}</span>
             </div>
@@ -140,12 +123,9 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
         {/* Weekly Challenges */}
         <div className="lg:col-span-7 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-stone-100 dark:border-stone-800">
-            <div className="flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-amber-500" />
-              <h3 className="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100">
-                {t.weeklyChallengesTitle}
-              </h3>
-            </div>
+            <h3 className="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100">
+              {t.weeklyChallengesTitle}
+            </h3>
             <span className="text-xs text-stone-400">
               {isEn ? 'Auto-rotates every Monday' : 'Tự xoay vòng mỗi thứ Hai'}
             </span>
@@ -185,9 +165,8 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                           {ch.currentCount}/{ch.targetCount}
                         </strong>
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] shrink-0 whitespace-nowrap">
-                        <Clock className="w-3 h-3 text-stone-400 shrink-0" />
-                        <span>{ch.daysRemaining} {t.daysLeft}</span>
+                      <span className="text-[11px] shrink-0 whitespace-nowrap tabular-nums">
+                        {ch.daysRemaining} {t.daysLeft}
                       </span>
                     </div>
 
@@ -203,17 +182,15 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
                   <div className="flex justify-end pt-1">
                     {ch.isCompleted ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>{t.completed}</span>
+                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        {t.completed}
                       </span>
                     ) : canClaim ? (
                       <button
                         onClick={() => handleClaim(ch)}
-                        className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm ring-2 ring-amber-400/50 transition-colors flex items-center gap-1.5"
+                        className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm ring-2 ring-amber-400/50 transition-colors"
                       >
-                        <Award className="w-3.5 h-3.5" />
-                        <span>{t.claimBadge}</span>
+                        {t.claimBadge}
                       </button>
                     ) : (
                       <span className="text-xs text-stone-400 italic">
@@ -230,9 +207,8 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
         {/* Badges Trophy Showcase */}
         <div className="lg:col-span-5 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs space-y-4">
           <div className="pb-3 border-b border-stone-100 dark:border-stone-800">
-            <h3 className="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
-              <Award className="w-5 h-5 text-amber-500" />
-              <span>Huy Hiệu Đầu Bếp ({user.unlockedBadgeIds.length}/{badges.length})</span>
+            <h3 className="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100">
+              Huy Hiệu Đầu Bếp ({user.unlockedBadgeIds.length}/{badges.length})
             </h3>
           </div>
 
@@ -242,15 +218,21 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
               return (
                 <div
                   key={b.id}
-                  className={`p-3.5 rounded-2xl border text-center transition-[color,background-color,border-color,box-shadow,transform] ${
+                  className={`p-3.5 rounded-2xl border text-left transition-[color,background-color,border-color,box-shadow,transform] ${
                     isUnlocked
                       ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60'
-                      : 'bg-stone-50 dark:bg-stone-800/40 border-stone-200/50 dark:border-stone-800 opacity-50 grayscale'
+                      : 'bg-stone-50 dark:bg-stone-800/40 border-stone-200/50 dark:border-stone-800 opacity-55'
                   }`}
                 >
-                  <div className="w-10 h-10 mx-auto mb-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                    <Award className="w-5 h-5" />
-                  </div>
+                  <span
+                    className={`inline-block mb-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                      isUnlocked
+                        ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
+                        : 'bg-stone-200/70 dark:bg-stone-800 text-stone-500 dark:text-stone-400'
+                    }`}
+                  >
+                    {isUnlocked ? (isEn ? 'Unlocked' : 'Đã đạt') : (isEn ? 'Locked' : 'Chưa mở')}
+                  </span>
                   <h5 className="font-bold text-xs text-stone-900 dark:text-stone-100 truncate">
                     {isEn ? b.titleEn : b.title}
                   </h5>
@@ -268,12 +250,9 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
       <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100 dark:border-stone-800">
           <div>
-            <div className="flex items-center gap-2">
-              <Camera className="w-5 h-5 text-amber-500" />
-              <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
-                Nhật Ký Món Nấu & Ảnh Đã Duyệt Nhận Điểm
-              </h3>
-            </div>
+            <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
+              Nhật Ký Món Nấu & Ảnh Đã Duyệt Nhận Điểm
+            </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
               Tất cả món ăn đều phải chụp ảnh và qua kiểm duyệt thẩm định của Hội Đồng Bếp Trưởng mới được cộng điểm BXH
             </p>
@@ -341,27 +320,23 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                     alt={sub.recipeTitle}
                     className="w-full h-full object-cover"
                   />
-                  <div className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md backdrop-blur-sm text-[10px] font-black uppercase flex items-center gap-1 shadow-xs ${
+                  <div className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md backdrop-blur-sm text-[10px] font-black uppercase shadow-xs ${
                     sub.status === 'approved'
                       ? 'bg-emerald-600/95 text-white'
                       : sub.status === 'pending'
                       ? 'bg-amber-500/95 text-stone-950'
                       : 'bg-rose-600/95 text-white'
                   }`}>
-                    {sub.status === 'approved' ? <CheckCircle2 className="w-3 h-3" /> : sub.status === 'pending' ? <Clock className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                    <span>
-                      {sub.status === 'approved'
-                        ? `Đã duyệt (+${sub.xpAwarded} XP)`
-                        : sub.status === 'pending'
-                        ? 'Đang chờ duyệt'
-                        : 'Bị từ chối'}
-                    </span>
+                    {sub.status === 'approved'
+                      ? `Đã duyệt (+${sub.xpAwarded} XP)`
+                      : sub.status === 'pending'
+                      ? 'Đang chờ duyệt'
+                      : 'Bị từ chối'}
                   </div>
 
                   {sub.status === 'approved' && (
-                    <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-amber-300 text-[11px] font-bold flex items-center gap-1">
-                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                      <span>{sub.score}/10</span>
+                    <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-amber-300 text-[11px] font-bold tabular-nums">
+                      {sub.score}/10
                     </div>
                   )}
                 </div>
@@ -432,9 +407,8 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
       <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="font-heading font-semibold text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
-              <Medal className="w-5 h-5 text-amber-500" />
-              <span>{t.leaderboardTitle}</span>
+            <h3 className="font-heading font-semibold text-lg text-stone-900 dark:text-stone-100">
+              {t.leaderboardTitle}
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
               {t.leaderboardSubtitle}
@@ -519,9 +493,8 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
               <div className="flex items-center gap-6 shrink-0">
                 <div className="text-right">
-                  <div className="flex items-center gap-1 text-xs text-orange-500 font-semibold justify-end">
-                    <Flame className="w-3.5 h-3.5 fill-current" />
-                    <span>{item.streakDays} ngày</span>
+                  <div className="text-xs text-orange-600 dark:text-orange-400 font-semibold tabular-nums">
+                    {item.streakDays} ngày
                   </div>
                   <span className="text-xs font-bold text-stone-800 dark:text-stone-200 tabular-nums">
                     {item.xp.toLocaleString()} XP

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, BadgeCheck, CalendarClock, ChefHat, Flame, Globe, Heart, Lock, MapPin, MessageCircle, Phone, Settings2, Share2, ShieldCheck, Store, TrendingUp, Check, X, Users, UserCheck, UserMinus, UserRound, Clock } from 'lucide-react';
 import { FriendRequest, FriendState, Language, ReactionType, Recipe, SharedPost, User, VerificationRecord } from '../types';
 import { EditableAvatar } from './UserAvatar';
 import { CommunityPostCard } from './CommunityPostCard';
@@ -197,10 +196,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   ];
 
   const stats = [
-    { icon: Award, label: `${user.xpPoints.toLocaleString()} XP`, tint: 'text-amber-600 dark:text-amber-400' },
-    { icon: TrendingUp, label: `Lvl ${user.level}`, tint: 'text-emerald-600 dark:text-emerald-400' },
-    { icon: Flame, label: `${user.streakDays} ${isEn ? 'day streak' : 'ngày chuỗi'}`, tint: 'text-orange-600 dark:text-orange-400' },
-    { icon: ChefHat, label: `${user.dishesCookedCount} ${isEn ? 'dishes cooked' : 'món đã nấu'}`, tint: 'text-rose-600 dark:text-rose-400' },
+    `${user.xpPoints.toLocaleString()} XP`,
+    `Lvl ${user.level}`,
+    `${user.streakDays} ${isEn ? 'day streak' : 'ngày chuỗi'}`,
+    `${user.dishesCookedCount} ${isEn ? 'dishes cooked' : 'món đã nấu'}`,
   ];
 
   const verificationApproved = verificationRecord?.status === 'approved';
@@ -269,8 +268,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <VerifiedBadge kind={verificationRecord?.kind} language={language} size="md" />
                     )}
                     {user.role === 'admin' ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                        <ShieldCheck className="w-3 h-3" /> Admin
+                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider">
+                        Admin
                       </span>
                     ) : !verificationApproved ? (
                       <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold uppercase">
@@ -285,43 +284,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAccountSettings}
-                    className="shrink-0 min-h-9 px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:border-amber-400 dark:hover:border-amber-600 hover:text-amber-700 dark:hover:text-amber-300 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors inline-flex items-center gap-1.5"
+                    className="shrink-0 min-h-9 px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:border-amber-400 dark:hover:border-amber-600 hover:text-amber-700 dark:hover:text-amber-300 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors"
                   >
-                    <Settings2 className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Account settings' : 'Chỉnh sửa hồ sơ'}</span>
+                    {isEn ? 'Account settings' : 'Chỉnh sửa hồ sơ'}
                   </button>
                 )}
               </div>
 
               {(user.phone || user.city) && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-600 dark:text-stone-300">
-                  {user.city && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <span>{user.city}</span>
-                    </span>
-                  )}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-600 dark:text-stone-300">
+                  {user.city && <span>{user.city}</span>}
+                  {user.city && user.phone && <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>}
                   {user.phone && (
                     <span
-                      className="inline-flex items-center gap-1.5 tabular-nums text-stone-500 dark:text-stone-400"
+                      className="tabular-nums text-stone-500 dark:text-stone-400"
                       title={isEn ? 'Only visible to you' : 'Chỉ hiển thị với riêng bạn'}
                     >
-                      <Phone className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                      <span>{user.phone}</span>
-                      <Lock className="w-3 h-3 text-stone-400 shrink-0" aria-hidden="true" />
+                      {user.phone} ({isEn ? 'private' : 'riêng tư'})
                     </span>
                   )}
                 </div>
               )}
 
               <div className="flex flex-wrap gap-2">
-                {stats.map((stat) => (
+                {stats.map((label) => (
                   <span
-                    key={stat.label}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 text-[11px] font-semibold text-stone-700 dark:text-stone-300"
+                    key={label}
+                    className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 text-[11px] font-semibold text-stone-700 dark:text-stone-300 tabular-nums"
                   >
-                    <stat.icon className={`w-3.5 h-3.5 ${stat.tint}`} />
-                    <span className="tabular-nums">{stat.label}</span>
+                    {label}
                   </span>
                 ))}
               </div>
@@ -337,9 +328,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAccountSettings}
-                    className="w-full px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors flex items-center justify-center gap-1.5"
+                    className="w-full px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                   >
-                    <Settings2 className="w-3.5 h-3.5" />
                     {isEn
                       ? 'Complete your profile (phone, city, short bio...)'
                       : 'Hoàn thiện hồ sơ (số điện thoại, khu vực, giới thiệu...)'}
@@ -354,20 +344,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Verification & monthly plan - quản trị viên đã có huy hiệu vai trò, chỉ hiện khi còn hồ sơ cũ để hủy */}
       {(user.role === 'user' || verificationRecord) && user.email && (
         <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-4 sm:p-5 space-y-3">
-          <div className="flex items-start gap-3">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                verificationRecord?.kind === 'restaurant' && verificationApproved
-                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
-                  : 'bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400'
-              }`}
-            >
-              {verificationRecord?.kind === 'restaurant' && verificationApproved ? (
-                <Store className="w-5 h-5" />
-              ) : (
-                <BadgeCheck className="w-5 h-5" />
-              )}
-            </span>
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
                 {isEn ? 'Verification & monthly plan' : 'Xác minh & gói tháng'}
@@ -412,20 +389,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </p>
                 </div>
               </div>
-              <p className="text-[10px] text-stone-400 dark:text-stone-500 leading-relaxed flex items-start gap-1.5">
-                <CalendarClock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>
-                  {planStatus.state === 'active'
-                    ? `${isEn ? 'Plan active until' : 'Gói hoạt động đến'} ${planUntilLabel} (${planStatus.daysLeft} ${
-                        isEn ? 'days left' : 'ngày còn lại'
-                      }). `
-                    : isEn
-                      ? 'Plan expired, waiting for admin renewal. '
-                      : 'Gói đã hết hạn, chờ quản trị viên gia hạn. '}
-                  {isEn
-                    ? 'Estimated engagement stats for preview.'
-                    : 'Số liệu ước tính theo lượt tương tác.'}
-                </span>
+              <p className="text-[10px] text-stone-400 dark:text-stone-500 leading-relaxed">
+                {planStatus.state === 'active'
+                  ? `${isEn ? 'Plan active until' : 'Gói hoạt động đến'} ${planUntilLabel} (${planStatus.daysLeft} ${
+                      isEn ? 'days left' : 'ngày còn lại'
+                    }). `
+                  : isEn
+                    ? 'Plan expired, waiting for admin renewal. '
+                    : 'Gói đã hết hạn, chờ quản trị viên gia hạn. '}
+                {isEn
+                  ? 'Estimated engagement stats for preview.'
+                  : 'Số liệu ước tính theo lượt tương tác.'}
               </p>
             </>
           )}
@@ -470,8 +444,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {tab === 'shares' && (
         <div className="space-y-5">
           {timelineItems.length === 0 ? (
-            <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center space-y-3">
-              <Share2 className="w-10 h-10 text-stone-300 dark:text-stone-700 mx-auto" />
+            <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-8 text-center space-y-3">
               <h3 className="text-sm font-bold text-stone-700 dark:text-stone-300">
                 {isEn ? 'No shared or community posts yet' : 'Chưa có bài chia sẻ hay bài cộng đồng nào'}
               </h3>
@@ -536,8 +509,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {tab === 'recipes' && (
         <div className="space-y-4">
           {myRecipes.length === 0 ? (
-            <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center space-y-3">
-              <ChefHat className="w-10 h-10 text-stone-300 dark:text-stone-700 mx-auto" />
+            <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-8 text-center space-y-3">
               <h3 className="text-sm font-bold text-stone-700 dark:text-stone-300">
                 {isEn ? 'You have not posted a dish yet' : 'Bạn chưa đăng món nào'}
               </h3>
@@ -584,14 +556,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {visibleMyRecipes.map((recipe) => (
                     <div key={recipe.id} className="relative">
                       <span
-                        className={`pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md ${
+                        className={`pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md ${
                           recipe.isPrivate
                             ? 'bg-stone-900/80 text-stone-100 border border-white/15'
                             : 'bg-emerald-600/90 text-white border border-white/20'
                         }`}
                       >
-                        {recipe.isPrivate ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
-                        <span>{recipe.isPrivate ? (isEn ? 'Private' : 'Riêng tư') : isEn ? 'Public' : 'Công khai'}</span>
+                        {recipe.isPrivate ? (isEn ? 'Private' : 'Riêng tư') : isEn ? 'Public' : 'Công khai'}
                       </span>
                       <RecipeCard
                         recipe={recipe}
@@ -614,8 +585,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {tab === 'favorites' && (
         <div>
           {favoriteRecipes.length === 0 ? (
-            <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center space-y-3">
-              <Heart className="w-10 h-10 text-stone-300 dark:text-stone-700 mx-auto" />
+            <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-8 text-center space-y-3">
               <h3 className="text-sm font-bold text-stone-700 dark:text-stone-300">
                 {isEn ? 'No favorites yet' : 'Chưa có món yêu thích'}
               </h3>
@@ -650,7 +620,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {friends.incoming.length > 0 && (
             <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-5 space-y-3">
               <h3 className="text-sm font-bold text-stone-800 dark:text-stone-200 flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 {isEn ? 'Friend requests' : 'Lời mời kết bạn'}
                 <span className="px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold tabular-nums">
                   {friends.incoming.length}
@@ -702,8 +671,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           {friends.outgoing.length > 0 && (
             <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-stone-800 dark:text-stone-200 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <h3 className="text-sm font-bold text-stone-800 dark:text-stone-200">
                 {isEn ? 'Sent requests' : 'Lời mời đã gửi'}
               </h3>
               {friends.outgoing.map((request) => (
@@ -744,7 +712,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-5 space-y-3">
             <h3 className="text-sm font-bold text-stone-800 dark:text-stone-200 flex items-center gap-2">
-              <Users className="w-4 h-4 text-amber-600 dark:text-amber-400" />
               {isEn ? 'Your friends' : 'Bạn bè của bạn'}
               <span className="px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-[10px] tabular-nums text-stone-600 dark:text-stone-300">
                 {friends.friends.length}
@@ -752,7 +719,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </h3>
             {friends.friends.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 p-8 text-center space-y-3">
-                <Users className="w-9 h-9 text-stone-300 dark:text-stone-700 mx-auto" />
                 <p className="text-xs text-stone-500 dark:text-stone-400 max-w-sm mx-auto">
                   {isEn
                     ? 'No friends yet. Open a cook’s page from the Community or the leaderboard and send a request.'
@@ -818,24 +784,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         {onMessageFriend && (
                           <button
                             onClick={() => onMessageFriend(friend.key)}
-                            className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors"
                           >
-                            <MessageCircle className="w-3 h-3" />
                             {isEn ? 'Message' : 'Nhắn tin'}
                           </button>
                         )}
                         <button
                           onClick={() => onOpenPerson(friend.key)}
-                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
                         >
-                          <UserRound className="w-3 h-3" />
                           {isEn ? 'View page' : 'Xem trang'}
                         </button>
                         <button
                           onClick={() => setRemovingFriendKey(friend.key)}
-                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                         >
-                          <UserMinus className="w-3 h-3" />
                           {isEn ? 'Unfriend' : 'Hủy kết bạn'}
                         </button>
                       </span>

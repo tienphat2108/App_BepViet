@@ -1,7 +1,7 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Clock, Flame, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import type { Language, MealCuisinePreference, MealSlotKey, Recipe } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { isVietnameseRecipe } from '../utils/mealRandomizer';
@@ -175,22 +175,19 @@ export const DishPickerModal: React.FC<DishPickerModalProps> = ({
                         {title}
                       </span>
                       {isSelected && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold inline-flex items-center gap-1 shrink-0">
-                          <Check className="w-3 h-3" />
-                          <span>{isEn ? 'Current' : 'Đang chọn'}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold shrink-0">
+                          {isEn ? 'Current' : 'Đang chọn'}
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-                      <span className="font-semibold text-stone-700 dark:text-stone-200 inline-flex items-center gap-1">
-                        <Flame className="w-3 h-3 text-orange-500" />
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                      <span className="font-semibold text-stone-700 dark:text-stone-200">
                         {dish.calories} kcal
                       </span>
+                      <span>·</span>
                       <span>{dish.protein}g {isEn ? 'protein' : 'đạm'}</span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {dish.prepTimeMinutes + dish.cookTimeMinutes}p
-                      </span>
+                      <span>·</span>
+                      <span>{dish.prepTimeMinutes + dish.cookTimeMinutes}p</span>
                       <span
                         className={`font-semibold ${
                           Math.abs(diff) <= 150

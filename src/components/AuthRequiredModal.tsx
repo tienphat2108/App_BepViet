@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Lock, UserPlus, UtensilsCrossed } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -46,10 +46,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
           >
             <X className="w-4 h-4" />
           </button>
-          <span className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/25">
-            <Lock className="w-6 h-6" />
-          </span>
-          <h2 className="mt-3 text-lg font-heading font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
+          <h2 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-50 tracking-tight pr-6">
             {isEn ? 'Sign in to continue' : 'Cần đăng nhập để tiếp tục'}
           </h2>
           <p className="mt-1.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
@@ -68,18 +65,16 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
           <button
             type="button"
             onClick={onOpenRegister}
-            className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+            className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-sm font-semibold transition-colors flex items-center justify-center"
           >
-            <UserPlus className="w-4 h-4 shrink-0" />
-            <span>{isEn ? 'Create a free account' : 'Tạo tài khoản miễn phí'}</span>
+            {isEn ? 'Create a free account' : 'Tạo tài khoản miễn phí'}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2 text-xs font-semibold text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 transition-colors flex items-center justify-center gap-1.5"
+            className="w-full py-2 text-xs font-semibold text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 transition-colors flex items-center justify-center"
           >
-            <UtensilsCrossed className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Keep browsing as guest' : 'Tiếp tục xem với tư cách khách'}</span>
+            {isEn ? 'Keep browsing as guest' : 'Tiếp tục xem với tư cách khách'}
           </button>
         </div>
       </div>

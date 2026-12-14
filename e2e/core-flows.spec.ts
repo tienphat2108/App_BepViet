@@ -268,5 +268,26 @@ test.describe('Bếp Việt core E2E flows', () => {
 
     const mobileNav = page.locator('[data-mobile-bottom-nav="true"]');
     await expect(mobileNav).toBeVisible();
+
+    // Kiểm tra 5 nút điều hướng đáy căn đều trái-phải và cân giữa trên-dưới (không bị đẩy lệch lên trên)
+    const alignment = await mobileNav.evaluate((nav) => {
+      const navRect = nav.getBoundingClientRect();
+      const navMidY = navRect.top + navRect.height / 2;
+      const buttons = Array.from(nav.querySelectorAll('button'));
+      const iconTops = buttons.map((b) => b.querySelector('svg')?.getBoundingClientRect().top ?? 0);
+      const labelBottoms = buttons.map((b) => b.querySelector('span:last-of-type')?.getBoundingClientRect().bottom ?? 0);
+      const contentMids = iconTops.map((top, i) => (top + labelBottoms[i]) / 2);
+      const widths = buttons.map((b) => b.getBoundingClientRect().width);
+      return {
+        count: buttons.length,
+        maxIconSpread: Math.max(...iconTops) - Math.min(...iconTops),
+        maxVerticalOffset: Math.max(...contentMids.map((m) => Math.abs(m - navMidY))),
+        maxWidthSpread: Math.max(...widths) - Math.min(...widths),
+      };
+    });
+    expect(alignment.count).toBe(5);
+    expect(alignment.maxIconSpread).toBeLessThanOrEqual(1.5);
+    expect(alignment.maxVerticalOffset).toBeLessThanOrEqual(2);
+    expect(alignment.maxWidthSpread).toBeLessThanOrEqual(1.5);
   });
 });

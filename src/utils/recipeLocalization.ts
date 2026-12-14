@@ -1633,8 +1633,15 @@ export function needsRecipeLocalization(recipe: Recipe): boolean {
  * - Đảm bảo `titleEn`, `descriptionEn`, `ingredients[].nameEn`, `steps[].instructionEn` là tiếng Anh sạch, không chứa chuỗi kỹ thuật.
  * - Không làm thay đổi công thức tiếng Việt đã được biên soạn sẵn.
  */
+const localizedRecipeCache = new WeakMap<Recipe, Recipe>();
+
 export function localizeRecipe(recipe: Recipe): Recipe {
-  if (!needsRecipeLocalization(recipe)) return recipe;
+  const cached = localizedRecipeCache.get(recipe);
+  if (cached) return cached;
+  if (!needsRecipeLocalization(recipe)) {
+    localizedRecipeCache.set(recipe, recipe);
+    return recipe;
+  }
 
   const originalTitleEn = (recipe.titleEn || recipe.title || '').trim();
   const titleVi = hasVietnameseText(recipe.title)
@@ -1678,7 +1685,7 @@ export function localizeRecipe(recipe: Recipe): Recipe {
     (tag) => !/^(themealdb|github)$/i.test(tag.trim()),
   );
 
-  return {
+  const result: Recipe = {
     ...recipe,
     title: titleVi,
     titleEn,
@@ -1688,4 +1695,7 @@ export function localizeRecipe(recipe: Recipe): Recipe {
     steps: localizedSteps,
     tags: cleanedTags.length > 0 ? cleanedTags : [recipe.country || 'Quốc tế'],
   };
+  localizedRecipeCache.set(recipe, result);
+  localizedRecipeCache.set(result, result);
+  return result;
 }

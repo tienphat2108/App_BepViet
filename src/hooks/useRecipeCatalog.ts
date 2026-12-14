@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Recipe, RecipeComment, SystemUserAccount, VerificationRecord } from '../types';
 import { CORE_VIETNAMESE_RECIPES } from '../data/coreRecipes';
 import {
@@ -82,8 +82,10 @@ export function useRecipeCatalog({
       import('../data/extendedRecipes')
         .then((mod) => {
           if (!active) return;
-          setExtendedRecipes(mod.EXTENDED_RECIPES);
-          setExtendedCatalogReady(true);
+          startTransition(() => {
+            setExtendedRecipes(mod.EXTENDED_RECIPES);
+            setExtendedCatalogReady(true);
+          });
         })
         .catch(() => {
           if (active) setExtendedCatalogReady(true);
@@ -94,7 +96,7 @@ export function useRecipeCatalog({
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof w.requestIdleCallback === 'function') {
-      const idleId = w.requestIdleCallback(load, { timeout: 150 });
+      const idleId = w.requestIdleCallback(load, { timeout: 500 });
       return () => {
         active = false;
         w.cancelIdleCallback?.(idleId);

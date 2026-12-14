@@ -6,30 +6,7 @@ import {
   Monitor,
   Volume2,
   VolumeX,
-  Type,
-  Contrast,
-  Wind,
-  Bell,
-  BellRing,
-  Droplets,
-  MoonStar,
-  UtensilsCrossed,
-  Users,
-  Flame,
-  Database,
-  Download,
-  Upload,
-  Trash2,
-  Undo2,
-  RefreshCw,
-  Check,
-  AlertTriangle,
   Loader2,
-  HardDrive,
-  FileJson,
-  Send,
-  KeyRound,
-  UserRound,
   ChevronRight,
 } from 'lucide-react';
 import type { AppPreferences, FontScale, Language, NotificationCategory, Recipe, ReminderSettings, ThemeMode, User } from '../types';
@@ -97,12 +74,12 @@ interface SettingsModalProps {
   onOpenPrivacy: () => void;
 }
 
-const SECTIONS: { id: SettingsSectionId; vi: string; en: string; icon: React.ElementType }[] = [
-  { id: 'account', vi: 'Tài khoản', en: 'Account', icon: UserRound },
-  { id: 'display', vi: 'Hiển thị', en: 'Display', icon: Sun },
-  { id: 'cooking', vi: 'Nấu ăn', en: 'Cooking', icon: UtensilsCrossed },
-  { id: 'notifications', vi: 'Thông báo', en: 'Notifications', icon: Bell },
-  { id: 'data', vi: 'Dữ liệu', en: 'Data', icon: Database },
+const SECTIONS: { id: SettingsSectionId; vi: string; en: string }[] = [
+  { id: 'account', vi: 'Tài khoản', en: 'Account' },
+  { id: 'display', vi: 'Hiển thị', en: 'Display' },
+  { id: 'cooking', vi: 'Nấu ăn', en: 'Cooking' },
+  { id: 'notifications', vi: 'Thông báo', en: 'Notifications' },
+  { id: 'data', vi: 'Dữ liệu', en: 'Data' },
 ];
 
 const FONT_OPTIONS: { id: FontScale; vi: string; en: string }[] = [
@@ -112,15 +89,13 @@ const FONT_OPTIONS: { id: FontScale; vi: string; en: string }[] = [
   { id: 'xl', vi: 'Rất lớn', en: 'X-Large' },
 ];
 
-const CATEGORY_META: { id: NotificationCategory; vi: string; en: string; descVi: string; descEn: string; icon: React.ElementType; tint: string }[] = [
+const CATEGORY_META: { id: NotificationCategory; vi: string; en: string; descVi: string; descEn: string }[] = [
   {
     id: 'cooking',
     vi: 'Nấu Ăn & Dinh Dưỡng',
     en: 'Cooking & Nutrition',
     descVi: 'Nhắc giờ nấu ba bữa sáng, trưa, tối trong ngày.',
     descEn: 'Meal-time reminders for breakfast, lunch, and dinner.',
-    icon: UtensilsCrossed,
-    tint: 'bg-amber-500',
   },
   {
     id: 'water',
@@ -128,8 +103,6 @@ const CATEGORY_META: { id: NotificationCategory; vi: string; en: string; descVi:
     en: 'Water reminder every 2 hours',
     descVi: 'Hoạt động độc lập: cứ đúng 2 tiếng gửi một thông báo nhắc bạn uống nước.',
     descEn: 'Runs independently: sends a hydration reminder every 2 hours.',
-    icon: Droplets,
-    tint: 'bg-sky-600',
   },
   {
     id: 'community',
@@ -137,8 +110,6 @@ const CATEGORY_META: { id: NotificationCategory; vi: string; en: string; descVi:
     en: 'Community Activity',
     descVi: 'Báo khi món bạn gửi được duyệt hoặc bị từ chối.',
     descEn: 'Alerts when your submitted dish is approved or rejected.',
-    icon: Users,
-    tint: 'bg-emerald-500',
   },
   {
     id: 'news',
@@ -146,8 +117,6 @@ const CATEGORY_META: { id: NotificationCategory; vi: string; en: string; descVi:
     en: 'News & Updates',
     descVi: 'Báo khi dữ liệu món ăn hoặc thực phẩm mới được đồng bộ.',
     descEn: 'Alerts when recipe or food data finishes syncing.',
-    icon: BellRing,
-    tint: 'bg-sky-500',
   },
 ];
 
@@ -200,16 +169,12 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
 }
 
 function Row({
-  icon: Icon,
-  tint,
   title,
   desc,
   checked,
   onChange,
   children,
 }: {
-  icon: React.ElementType;
-  tint: string;
   title: string;
   desc: string;
   checked: boolean;
@@ -219,14 +184,9 @@ function Row({
   return (
     <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <span className={`w-9 h-9 rounded-xl ${tint} text-white flex items-center justify-center shrink-0`}>
-            <Icon className="w-4 h-4" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{title}</p>
-            <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">{desc}</p>
-          </div>
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{title}</p>
+          <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">{desc}</p>
         </div>
         <Switch checked={checked} onChange={onChange} label={title} />
       </div>
@@ -600,7 +560,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="px-4 sm:px-5 pt-3 border-b border-stone-200 dark:border-stone-800">
           <div className="flex flex-wrap gap-1.5 pb-3" role="tablist" aria-label={isEn ? 'Settings sections' : 'Các nhóm cài đặt'}>
             {SECTIONS.map((item) => {
-              const Icon = item.icon;
               const active = section === item.id;
               return (
                 <button
@@ -608,13 +567,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(item.id)}
-                  className={`shrink-0 min-h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                  className={`shrink-0 min-h-9 px-3.5 rounded-xl text-xs font-bold flex items-center transition-colors ${
                     active
                       ? 'bg-amber-600 text-white shadow-xs'
                       : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
                   {isEn ? item.en : item.vi}
                 </button>
               );
@@ -669,9 +627,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     id: option.id,
                     title: `${FONT_SCALE_PX[option.id]}px`,
                     label: (
-                      <span className="flex flex-col items-center leading-tight gap-0.5">
-                        <Type style={{ width: 10 + FONT_OPTIONS.indexOf(option) * 2, height: 10 + FONT_OPTIONS.indexOf(option) * 2 }} />
-                        <span>{isEn ? option.en : option.vi}</span>
+                      <span style={{ fontSize: `${11 + FONT_OPTIONS.indexOf(option) * 1.5}px` }}>
+                        {isEn ? option.en : option.vi}
                       </span>
                     ),
                   }))}
@@ -684,8 +641,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <Row
-                icon={Contrast}
-                tint="bg-stone-700 dark:bg-stone-500"
                 title={isEn ? 'High contrast' : 'Tương phản cao'}
                 desc={isEn ? 'Darken secondary text and borders for reading from across the kitchen.' : 'Chữ phụ và viền đậm hơn để nhìn rõ khi đứng xa bếp.'}
                 checked={prefs.contrast === 'high'}
@@ -693,8 +648,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
 
               <Row
-                icon={Wind}
-                tint="bg-teal-600"
                 title={isEn ? 'Reduce motion' : 'Giảm chuyển động'}
                 desc={isEn ? 'Turn off confetti and animations; scrolling jumps instantly.' : 'Tắt confetti và hiệu ứng chuyển động; cuộn nhảy tức thì.'}
                 checked={prefs.reduceMotion}
@@ -702,10 +655,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
 
               <Row
-                icon={prefs.sound ? Volume2 : VolumeX}
-                tint="bg-rose-500"
                 title={isEn ? 'Feedback sounds' : 'Âm phản hồi'}
-                desc={isEn ? 'A short chime when you log food, check in a workout, or a timer ends.' : ' Chuông ngắn khi ghi món ăn, điểm danh tập hoặc hết giờ nấu.'}
+                desc={isEn ? 'A short chime when you log food, check in a workout, or a timer ends.' : 'Chuông ngắn khi ghi món ăn, điểm danh tập hoặc hết giờ nấu.'}
                 checked={prefs.sound}
                 onChange={(sound) => {
                   patch({ sound });
@@ -716,9 +667,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => playSound('complete')}
-                  className="min-h-10 px-3 rounded-xl bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-xs font-bold text-stone-700 dark:text-stone-100 flex items-center gap-1.5 transition-colors"
+                  className="min-h-10 px-3 rounded-xl bg-stone-100 dark:bg-stone-700 hover:bg-stone-200 dark:hover:bg-stone-600 text-xs font-bold text-stone-700 dark:text-stone-100 transition-colors"
                 >
-                  <Volume2 className="w-3.5 h-3.5" />
                   {isEn ? 'Play a sample chime' : 'Nghe thử chuông mẫu'}
                 </button>
               </Row>
@@ -730,9 +680,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setSoundEnabled(DEFAULT_PREFERENCES.sound);
                   playSound('tap');
                 }}
-                className="min-h-10 px-3 rounded-xl text-xs font-bold text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center gap-1.5 transition-colors"
+                className="min-h-10 px-3 rounded-xl text-xs font-bold text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
                 {isEn ? 'Reset all preferences to defaults' : 'Đưa mọi cài đặt về mặc định'}
               </button>
             </>
@@ -762,16 +711,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0">
-                      <Flame className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Over-target warning' : 'Cảnh báo vượt mục tiêu calo'}</p>
-                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                        {isEn ? 'Warn me once the day reaches this share of my target.' : 'Báo cho tôi khi ngày chạm mức này của mục tiêu.'}
-                      </p>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Over-target warning' : 'Cảnh báo vượt mục tiêu calo'}</p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn ? 'Warn me once the day reaches this share of my target.' : 'Báo cho tôi khi ngày chạm mức này của mục tiêu.'}
+                    </p>
                   </div>
                   <span className="shrink-0 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-sm font-black tabular-nums">
                     {prefs.calorieWarnPercent}%
@@ -796,16 +740,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-indigo-500 text-white flex items-center justify-center shrink-0">
-                      <Users className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Default servings per recipe' : 'Số người ăn mặc định'}</p>
-                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                        {isEn ? 'Recipe details and cooking mode open at this many servings.' : 'Chi tiết món và chế độ nấu mở sẵn ở mức khẩu phần này.'}
-                      </p>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Default servings per recipe' : 'Số người ăn mặc định'}</p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn ? 'Recipe details and cooking mode open at this many servings.' : 'Chi tiết món và chế độ nấu mở sẵn ở mức khẩu phần này.'}
+                    </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -902,13 +841,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {CATEGORY_META.map((meta) => {
-                const Icon = meta.icon;
                 const enabled = prefs.notifications[meta.id];
                 return (
                   <Row
                     key={meta.id}
-                    icon={Icon}
-                    tint={meta.tint}
                     title={isEn ? meta.en : meta.vi}
                     desc={isEn ? meta.descEn : meta.descVi}
                     checked={enabled}
@@ -964,8 +900,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           {isEn ? 'Send a test' : 'Gửi thử'}
                         </button>
                         {testResult[meta.id] && (
-                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                            <Check className="w-3 h-3" />
+                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                             {isEn ? 'Sent - check the corner toast' : 'Đã gửi - xem góc màn hình'}
                           </span>
                         )}
@@ -980,27 +915,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => setSection('account')}
                 className="w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 hover:border-amber-400 dark:hover:border-amber-700 p-4 flex items-center justify-between gap-3 text-left transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
-                    <KeyRound className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                      {isEn ? 'Password change reminder' : 'Nhắc đổi mật khẩu định kỳ'}
-                    </p>
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                      {isEn
-                        ? `Active every ${prefs.passwordReminderMonths} month${prefs.passwordReminderMonths === 2 ? 's' : ''} · Manage in Account`
-                        : `Đang bật mỗi ${prefs.passwordReminderMonths} tháng · Chỉnh trong mục Tài khoản`}
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                    {isEn ? 'Password change reminder' : 'Nhắc đổi mật khẩu định kỳ'}
+                  </p>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                    {isEn
+                      ? `Active every ${prefs.passwordReminderMonths} month${prefs.passwordReminderMonths === 2 ? 's' : ''} · Manage in Account`
+                      : `Đang bật mỗi ${prefs.passwordReminderMonths} tháng · Chỉnh trong mục Tài khoản`}
+                  </p>
                 </div>
                 <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
               </button>
 
               <Row
-                icon={MoonStar}
-                tint="bg-indigo-600"
                 title={isEn ? 'Quiet hours' : 'Khung giờ yên lặng'}
                 desc={isEn ? 'No reminders inside this window; it may cross midnight.' : 'Không nhắc trong khoảng này; có thể vắt qua nửa đêm.'}
                 checked={prefs.quietHours.enabled}
@@ -1033,16 +961,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-9 h-9 rounded-xl bg-stone-700 dark:bg-stone-500 text-white flex items-center justify-center">
-                      <HardDrive className="w-4 h-4" />
-                    </span>
-                    <div>
-                      <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Storage used' : 'Dung lượng lưu trữ'}</p>
-                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                        {isEn ? `${usage.keyCount} items measured on this device` : `Đo thật ${usage.keyCount} mục trên thiết bị này`}
-                      </p>
-                    </div>
+                  <div>
+                    <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Storage used' : 'Dung lượng lưu trữ'}</p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn ? `${usage.keyCount} items measured on this device` : `Đo thật ${usage.keyCount} mục trên thiết bị này`}
+                    </p>
                   </div>
                   <span className="text-lg font-black tabular-nums text-stone-900 dark:text-stone-100">{formatBytes(usage.totalBytes, language)}</span>
                 </div>
@@ -1093,9 +1016,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={startPrefetch}
-                      className="shrink-0 min-h-10 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+                      className="shrink-0 min-h-10 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors"
                     >
-                      <Download className="w-3.5 h-3.5" />
                       {isEn ? 'Download all' : 'Tải tất cả'}
                     </button>
                   )}
@@ -1112,8 +1034,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
                 {prefetchDone && (
-                  <p className={`text-[11px] font-bold flex items-center gap-1.5 ${prefetchDone.failed ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                    <Check className="w-3.5 h-3.5" />
+                  <p className={`text-[11px] font-bold ${prefetchDone.failed ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                     {isEn
                       ? `Cached ${prefetchDone.ok} images${prefetchDone.failed ? `, ${prefetchDone.failed} failed` : ''}.`
                       : `Đã lưu ${prefetchDone.ok} ảnh${prefetchDone.failed ? `, ${prefetchDone.failed} ảnh lỗi` : ''}.`}
@@ -1161,7 +1082,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                     className="min-h-10 px-3 rounded-xl border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
                   >
-                    <span className="inline-flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" />{isEn ? 'Delete saved images' : 'Xóa ảnh đã lưu'}</span>
+                    {isEn ? 'Delete saved images' : 'Xóa ảnh đã lưu'}
                   </button>
                 )}
               </div>
@@ -1171,17 +1092,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={handleExport}
-                  className="min-h-12 px-4 rounded-2xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                  className="min-h-12 px-4 rounded-2xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-bold flex items-center justify-center transition-colors"
                 >
-                  <FileJson className="w-4 h-4" />
                   {isEn ? 'Download backup file' : 'Tải xuống tệp sao lưu'}
                 </button>
                 <button
                   type="button"
                   onClick={handlePickFile}
-                  className="min-h-12 px-4 rounded-2xl border border-stone-300 dark:border-stone-600 hover:border-amber-500 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                  className="min-h-12 px-4 rounded-2xl border border-stone-300 dark:border-stone-600 hover:border-amber-500 text-stone-700 dark:text-stone-200 text-xs font-bold flex items-center justify-center transition-colors"
                 >
-                  <Upload className="w-4 h-4" />
                   {isEn ? 'Restore from backup file' : 'Khôi phục từ tệp sao lưu'}
                 </button>
                 <input
@@ -1195,8 +1114,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }}
                 />
               </div>
-              {exportInfo && <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><Check className="w-3.5 h-3.5" />{exportInfo}</p>}
-              {importError && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />{importError}</p>}
+              {exportInfo && <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">{exportInfo}</p>}
+              {importError && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{importError}</p>}
 
               {pendingImport && (
                 <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4">
@@ -1231,8 +1150,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
 
               <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-rose-50/50 dark:bg-rose-950/20 p-4">
-                <p className="text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
-                  <Trash2 className="w-4 h-4 text-rose-600" />
+                <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
                   {isEn ? 'Delete data by group' : 'Xóa dữ liệu theo nhóm'}
                 </p>
                 <p className="mt-1 text-[11px] text-stone-600 dark:text-stone-300">
@@ -1279,8 +1197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {isEn ? `Deleted ${resetDone.keys} items.` : `Đã xóa ${resetDone.keys} mục.`}
                     </p>
                     <div className="flex gap-2">
-                      <button type="button" onClick={handleUndoReset} className="min-h-10 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-bold flex items-center gap-1.5">
-                        <Undo2 className="w-3.5 h-3.5" />
+                      <button type="button" onClick={handleUndoReset} className="min-h-10 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-bold">
                         {isEn ? 'Undo' : 'Hoàn tác'}
                       </button>
                       <button type="button" onClick={() => window.location.reload()} className="min-h-10 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-200">

@@ -247,45 +247,49 @@ export const Header: React.FC<HeaderProps> = ({
       aria-label={isEn ? 'Primary sections' : 'Điều hướng chính'}
       className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-stone-200 dark:border-stone-800 bg-white/98 dark:bg-stone-900/98 backdrop-blur-md safe-bottom"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-5 items-stretch h-14 w-full">
         {tabBarItems.map((item) => {
           const isActive = currentTab === item.id;
           const Icon = item.icon;
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-1 py-2 min-h-14 text-[11px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
+              className={`flex flex-col items-center justify-center gap-1 h-full w-full px-1 text-[11px] font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
                 isActive
                   ? 'text-amber-700 dark:text-amber-400'
                   : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
               }`}
             >
-              <Icon className={`w-5 h-5 ${isActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
-              <span className="leading-tight text-center line-clamp-2 px-1">{item.label}</span>
+              <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0">
+                <Icon className={`w-5 h-5 ${isActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+              </span>
+              <span className="leading-none text-center truncate max-w-full">{item.label}</span>
             </button>
           );
         })}
         <button
+          type="button"
           onClick={() => setIsMoreOpen(true)}
           aria-expanded={isMoreOpen}
           aria-haspopup="dialog"
-          className={`flex flex-col items-center justify-center gap-1 py-2 min-h-14 text-[11px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
+          className={`flex flex-col items-center justify-center gap-1 h-full w-full px-1 text-[11px] font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
             isMoreActive
               ? 'text-amber-700 dark:text-amber-400'
               : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
           }`}
         >
-          <div className="relative">
+          <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0">
             <MoreHorizontal className="w-5 h-5" />
             {unreadMessages > 0 && (
               <span className="absolute -top-1 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
                 {unreadMessages > 99 ? '99+' : unreadMessages}
               </span>
             )}
-          </div>
-          <span className="leading-tight text-center line-clamp-2 px-1">{isEn ? 'More' : 'Thêm'}</span>
+          </span>
+          <span className="leading-none text-center truncate max-w-full">{isEn ? 'More' : 'Thêm'}</span>
         </button>
       </div>
     </nav>

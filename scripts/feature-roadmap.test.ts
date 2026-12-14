@@ -11,7 +11,14 @@ import {
 } from '../src/utils/gamificationSync';
 import { parseRawRecipeText } from '../src/utils/recipeImporter';
 import { buildMultiDishTimeline } from '../src/utils/mealTimeline';
-import { getSeasonalContext, solarToLunar } from '../src/utils/vnCalendar';
+import {
+  detectHolidayForDate,
+  findNearestHoliday,
+  getSeasonalContext,
+  recipeMatchesWeatherMood,
+  solarToLunar,
+  VIETNAMESE_HOLIDAYS,
+} from '../src/utils/vnCalendar';
 import {
   incrementHomeMealCount,
   recordMarketTripSpend,
@@ -150,6 +157,34 @@ test('Vietnamese lunar calendar and seasonal context produce valid lunar dates o
   assert.ok(lunar.month >= 1 && lunar.month <= 12);
   const ctx = getSeasonalContext(new Date(2026, 11, 7));
   assert.ok(ctx.seasonalProduceVi.length >= 4);
+});
+
+test('Vietnamese lunar and solar holidays detect accurately and match recipes across all 8 holidays', () => {
+  assert.equal(detectHolidayForDate(new Date(2026, 11, 24))?.id, 'giang_sinh');
+  assert.equal(detectHolidayForDate(new Date(2026, 2, 8))?.id, 'ngay_le_yeu_thuong');
+  assert.equal(detectHolidayForDate(new Date(2026, 9, 20))?.id, 'ngay_le_yeu_thuong');
+  assert.equal(detectHolidayForDate(new Date(2026, 8, 2))?.id, 'ngay_le_sum_hop');
+  assert.equal(detectHolidayForDate(new Date(2027, 0, 1))?.id, 'tet_duong_lich');
+  // 14/02/2026 rơi vào 27 tháng Chạp nên ưu tiên Tết Nguyên Đán
+  assert.equal(detectHolidayForDate(new Date(2026, 1, 14))?.id, 'tet_nguyen_dan');
+  // 06/02/2027 là Mùng 1 Tết Nguyên Đán (Đinh Mùi)
+  assert.equal(detectHolidayForDate(new Date(2027, 1, 6))?.id, 'tet_nguyen_dan');
+
+  const upcoming = findNearestHoliday(new Date(2026, 11, 14), 14);
+  assert.equal(upcoming?.holiday.id, 'giang_sinh');
+  assert.ok(upcoming && upcoming.daysUntil > 0 && upcoming.daysUntil <= 14);
+
+  const christmasCtx = getSeasonalContext(new Date(2026, 11, 24));
+  assert.equal(christmasCtx.activeHoliday?.id, 'giang_sinh');
+  assert.equal(christmasCtx.recommendedMood, 'holiday:giang_sinh');
+
+  for (const holiday of VIETNAMESE_HOLIDAYS) {
+    const matches = INITIAL_RECIPES.filter((r) => recipeMatchesWeatherMood(r, holiday.mood));
+    assert.ok(
+      matches.length >= 5,
+      `Expected >= 5 recipes matching holiday ${holiday.id}, got ${matches.length}`,
+    );
+  }
 });
 
 test('collectShoppingItemsFromPlans scales by householdSize and subtracts pantry items', () => {

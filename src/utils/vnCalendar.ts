@@ -11,7 +11,44 @@ export interface LunarDateInfo {
   labelEn: string;
 }
 
-export type WeatherMood = 'auto' | 'rainy_cool' | 'hot_sunny' | 'vegetarian_lunar' | 'weekend_feast';
+export type HolidayId =
+  | 'tet_nguyen_dan'
+  | 'tet_duong_lich'
+  | 'ngay_le_yeu_thuong'
+  | 'ngay_le_sum_hop'
+  | 'doan_ngo'
+  | 'vu_lan'
+  | 'trung_thu'
+  | 'giang_sinh';
+
+export type WeatherMood =
+  | 'auto'
+  | 'rainy_cool'
+  | 'hot_sunny'
+  | 'vegetarian_lunar'
+  | 'weekend_feast'
+  | `holiday:${HolidayId}`;
+
+export interface HolidayDefinition {
+  id: HolidayId;
+  mood: `holiday:${HolidayId}`;
+  nameVi: string;
+  nameEn: string;
+  shortVi: string;
+  shortEn: string;
+  dateHintVi: string;
+  dateHintEn: string;
+  headlineVi: string;
+  headlineEn: string;
+  featuredDishesVi: string[];
+  featuredDishesEn: string[];
+}
+
+export interface HolidayMatch {
+  holiday: HolidayDefinition;
+  /** 0 = đang trong dịp lễ hôm nay; > 0 = còn N ngày nữa tới lễ. */
+  daysUntil: number;
+}
 
 export interface SeasonalContext {
   lunar: LunarDateInfo;
@@ -25,6 +62,192 @@ export interface SeasonalContext {
   headlineEn: string;
   subtitleVi: string;
   subtitleEn: string;
+  activeHoliday: HolidayDefinition | null;
+  upcomingHoliday: HolidayMatch | null;
+}
+
+export const VIETNAMESE_HOLIDAYS: HolidayDefinition[] = [
+  {
+    id: 'tet_nguyen_dan',
+    mood: 'holiday:tet_nguyen_dan',
+    nameVi: 'Tết Nguyên Đán & Tất Niên',
+    nameEn: 'Lunar New Year (Tet)',
+    shortVi: 'Tết Nguyên Đán',
+    shortEn: 'Tet Holiday',
+    dateHintVi: '23/12 - 5/1 ÂL',
+    dateHintEn: 'Lunar 23/12 - 5/1',
+    headlineVi: 'Mâm cỗ Tết cổ truyền - đậm vị sum vầy đầu năm',
+    headlineEn: 'Traditional Tet feast - festive classics for family reunions',
+    featuredDishesVi: ['Thịt kho tàu', 'Canh khổ qua nhồi thịt', 'Nem rán / Chả giò', 'Gà luộc', 'Xôi gấc'],
+    featuredDishesEn: ['Caramel braised pork', 'Stuffed bitter melon soup', 'Crispy spring rolls', 'Poached chicken', 'Sticky rice'],
+  },
+  {
+    id: 'tet_duong_lich',
+    mood: 'holiday:tet_duong_lich',
+    nameVi: 'Tết Dương Lịch (1/1)',
+    nameEn: "New Year's Day (Jan 1)",
+    shortVi: 'Tết Dương Lịch',
+    shortEn: 'New Year',
+    dateHintVi: '31/12 - 1/1',
+    dateHintEn: 'Dec 31 - Jan 1',
+    headlineVi: 'Tiệc đón năm mới - món nướng, lẩu nóng và khai vị gọn nhẹ',
+    headlineEn: 'New Year celebration - hotpot, grilled mains and easy party dishes',
+    featuredDishesVi: ['Lẩu nóng', 'Sườn nướng BBQ', 'Bò bít tết', 'Cánh gà chiên nước mắm', 'Tráng miệng'],
+    featuredDishesEn: ['Hotpot', 'BBQ ribs', 'Steak', 'Crispy glazed chicken wings', 'Desserts'],
+  },
+  {
+    id: 'ngay_le_yeu_thuong',
+    mood: 'holiday:ngay_le_yeu_thuong',
+    nameVi: 'Lễ 14/2, 8/3 & 20/10',
+    nameEn: "Valentine's & Women's Day",
+    shortVi: '14/2 · 8/3 · 20/10',
+    shortEn: '14/2 · 8/3 · 20/10',
+    dateHintVi: '14/2, 8/3, 20/10',
+    dateHintEn: 'Feb 14, Mar 8, Oct 20',
+    headlineVi: 'Bữa tối ấm áp dịp 14/2, 8/3, 20/10 - tinh tế mà dễ nấu tại nhà',
+    headlineEn: 'Special dinner for loved ones - restaurant-style dishes made at home',
+    featuredDishesVi: ['Cá hồi áp chảo', 'Mì Ý sốt kem / tôm bơ tỏi', 'Bò lúc lắc', 'Salad tươi', 'Tiramisu'],
+    featuredDishesEn: ['Pan-seared salmon', 'Garlic butter shrimp pasta', 'Shaking beef', 'Fresh salad', 'Tiramisu'],
+  },
+  {
+    id: 'ngay_le_sum_hop',
+    mood: 'holiday:ngay_le_sum_hop',
+    nameVi: 'Giỗ Tổ 10/3, 30/4 & Quốc Khánh 2/9',
+    nameEn: 'National & Family Gathering Holidays',
+    shortVi: 'Giỗ Tổ · 30/4 · 2/9',
+    shortEn: 'National Holidays',
+    dateHintVi: '10/3 ÂL · 30/4 · 2/9',
+    dateHintEn: 'Lunar 10/3 · Apr 30 · Sep 2',
+    headlineVi: 'Kỳ nghỉ lễ dài ngày - gợi ý mâm đãi cả nhà và tiệc cuối tuần',
+    headlineEn: 'Long-weekend holiday feast - generous Vietnamese favorites for 4-6',
+    featuredDishesVi: ['Phở bò / Bún bò', 'Gỏi cuốn tôm thịt', 'Sườn xào chua ngọt', 'Bò kho', 'Lẩu hải sản'],
+    featuredDishesEn: ['Beef Pho / Bun Bo', 'Fresh spring rolls', 'Sweet & sour ribs', 'Beef stew', 'Seafood hotpot'],
+  },
+  {
+    id: 'doan_ngo',
+    mood: 'holiday:doan_ngo',
+    nameVi: 'Tết Đoan Ngọ (5/5 ÂL)',
+    nameEn: 'Dragon Boat / Doan Ngo (Lunar 5/5)',
+    shortVi: 'Tết Đoan Ngọ',
+    shortEn: 'Doan Ngo (5/5)',
+    dateHintVi: '5/5 Âm lịch',
+    dateHintEn: 'Lunar 5/5',
+    headlineVi: 'Tết Đoan Ngọ 5/5 Âm lịch - món vịt, bánh xèo và chè giải nhiệt',
+    headlineEn: 'Doan Ngo Festival - duck classics, crispy crepes and cooling sweets',
+    featuredDishesVi: ['Vịt om sấu / Vịt nấu chao', 'Bánh xèo giòn', 'Gỏi vịt bắp cải', 'Chè giải nhiệt', 'Canh chua'],
+    featuredDishesEn: ['Braised duck', 'Vietnamese crispy crepes', 'Duck cabbage salad', 'Sweet soup', 'Sour soup'],
+  },
+  {
+    id: 'vu_lan',
+    mood: 'holiday:vu_lan',
+    nameVi: 'Lễ Vu Lan (15/7 ÂL)',
+    nameEn: 'Vu Lan Festival (Lunar 15/7)',
+    shortVi: 'Lễ Vu Lan',
+    shortEn: 'Vu Lan (15/7)',
+    dateHintVi: '15/7 Âm lịch',
+    dateHintEn: 'Lunar 15/7',
+    headlineVi: 'Mùa Vu Lan báo hiếu - ưu tiên mâm cơm chay thanh đạm, nhẹ bụng',
+    headlineEn: 'Vu Lan filial piety season - peaceful, wholesome vegetarian meals',
+    featuredDishesVi: ['Đậu hũ sốt cà / kho nấm', 'Canh nấm rau củ', 'Rau củ xào thập cẩm', 'Gỏi cuốn chay', 'Chè hạt sen'],
+    featuredDishesEn: ['Braised tofu & mushrooms', 'Mushroom vegetable soup', 'Mixed stir-fry', 'Veggie rolls', 'Lotus sweet soup'],
+  },
+  {
+    id: 'trung_thu',
+    mood: 'holiday:trung_thu',
+    nameVi: 'Tết Trung Thu (15/8 ÂL)',
+    nameEn: 'Mid-Autumn Festival (Lunar 15/8)',
+    shortVi: 'Tết Trung Thu',
+    shortEn: 'Mid-Autumn',
+    dateHintVi: '15/8 Âm lịch',
+    dateHintEn: 'Lunar 15/8',
+    headlineVi: 'Đêm rằm Trung Thu - mâm cơm đoàn viên và món tráng miệng phá cỗ',
+    headlineEn: 'Mid-Autumn reunion - cozy family mains and festive sweet treats',
+    featuredDishesVi: ['Gà nướng / Sườn nướng', 'Lẩu nấm / Lẩu thái', 'Gỏi gà xé phay', 'Chè & bánh ngọt', 'Trà hoa quả'],
+    featuredDishesEn: ['Roast chicken / ribs', 'Mushroom hotpot', 'Shredded chicken salad', 'Sweet treats', 'Fruit tea'],
+  },
+  {
+    id: 'giang_sinh',
+    mood: 'holiday:giang_sinh',
+    nameVi: 'Lễ Giáng Sinh (24-25/12)',
+    nameEn: 'Christmas (Dec 24-25)',
+    shortVi: 'Giáng Sinh',
+    shortEn: 'Christmas',
+    dateHintVi: '24-25/12',
+    dateHintEn: 'Dec 24-25',
+    headlineVi: 'Tiệc Giáng Sinh ấm cúng - món Âu dễ làm, gà nướng và bánh ngọt',
+    headlineEn: 'Cozy Christmas dinner - roasted chicken, pasta, steaks and bakes',
+    featuredDishesVi: ['Gà nướng mật ong / bơ tỏi', 'Bò bít tết', 'Mì Ý sốt kem / bò bằm', 'Súp bí đỏ', 'Bánh quy / Tiramisu'],
+    featuredDishesEn: ['Roast chicken', 'Seared steak', 'Creamy pasta', 'Pumpkin soup', 'Cookies / Tiramisu'],
+  },
+];
+
+const HOLIDAY_BY_ID = new Map<HolidayId, HolidayDefinition>(VIETNAMESE_HOLIDAYS.map((h) => [h.id, h]));
+
+export function getHolidayById(id: HolidayId): HolidayDefinition | undefined {
+  return HOLIDAY_BY_ID.get(id);
+}
+
+export function extractHolidayId(mood: WeatherMood): HolidayId | null {
+  if (!mood.startsWith('holiday:')) return null;
+  const id = mood.slice('holiday:'.length) as HolidayId;
+  return HOLIDAY_BY_ID.has(id) ? id : null;
+}
+
+/** Kiểm tra một ngày cụ thể có rơi vào cửa sổ dịp lễ lớn nào không (ưu tiên khớp cả Âm lịch & Dương lịch). */
+export function detectHolidayForDate(date: Date, lunar: LunarDateInfo = solarToLunar(date)): HolidayDefinition | null {
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+
+  // 1. Lễ Âm lịch Việt Nam
+  if ((lunar.month === 12 && lunar.day >= 23) || (lunar.month === 1 && lunar.day <= 5)) {
+    return HOLIDAY_BY_ID.get('tet_nguyen_dan')!;
+  }
+  if (lunar.month === 3 && (lunar.day === 9 || lunar.day === 10)) {
+    return HOLIDAY_BY_ID.get('ngay_le_sum_hop')!;
+  }
+  if (lunar.month === 5 && (lunar.day === 4 || lunar.day === 5)) {
+    return HOLIDAY_BY_ID.get('doan_ngo')!;
+  }
+  if (lunar.month === 7 && lunar.day >= 13 && lunar.day <= 15) {
+    return HOLIDAY_BY_ID.get('vu_lan')!;
+  }
+  if (lunar.month === 8 && lunar.day >= 12 && lunar.day <= 15) {
+    return HOLIDAY_BY_ID.get('trung_thu')!;
+  }
+
+  // 2. Lễ Dương lịch phổ biến
+  if ((m === 12 && d >= 30) || (m === 1 && d <= 2)) {
+    return HOLIDAY_BY_ID.get('tet_duong_lich')!;
+  }
+  if (m === 12 && d >= 20 && d <= 25) {
+    return HOLIDAY_BY_ID.get('giang_sinh')!;
+  }
+  if (
+    (m === 2 && d >= 12 && d <= 14) ||
+    (m === 3 && d >= 6 && d <= 8) ||
+    (m === 10 && d >= 18 && d <= 20)
+  ) {
+    return HOLIDAY_BY_ID.get('ngay_le_yeu_thuong')!;
+  }
+  if ((m === 4 && d >= 29) || (m === 5 && d <= 1) || (m === 8 && d === 31) || (m === 9 && d <= 2)) {
+    return HOLIDAY_BY_ID.get('ngay_le_sum_hop')!;
+  }
+
+  return null;
+}
+
+/** Tìm dịp lễ gần nhất trong N ngày tới (mặc định 14 ngày) để gợi ý chuẩn bị thực đơn sớm. */
+export function findNearestHoliday(date: Date = new Date(), lookaheadDays = 14): HolidayMatch | null {
+  const base = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  for (let offset = 0; offset <= lookaheadDays; offset++) {
+    const probe = new Date(base);
+    probe.setDate(base.getDate() + offset);
+    const match = detectHolidayForDate(probe);
+    if (match) {
+      return { holiday: match, daysUntil: offset };
+    }
+  }
+  return null;
 }
 
 // Thuật toán quy đổi Dương lịch -> Âm lịch Việt Nam (múi giờ UTC+7, thuật toán thiên văn Hồ Ngọc Đức gọn nhẹ, chạy 100% offline).
@@ -192,6 +415,8 @@ export function getSeasonalContext(date: Date = new Date()): SeasonalContext {
   const quarter = month <= 3 ? 1 : month <= 6 ? 2 : month <= 9 ? 3 : 4;
   const season = SEASONAL_PRODUCE_BY_QUARTER[quarter];
   const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+  const activeHoliday = detectHolidayForDate(date, lunar);
+  const upcomingHoliday = activeHoliday ? { holiday: activeHoliday, daysUntil: 0 } : findNearestHoliday(date, 14);
 
   let recommendedMood: WeatherMood = 'hot_sunny';
   let headlineVi = 'Gợi ý cơm nhà đúng mùa hôm nay';
@@ -199,7 +424,13 @@ export function getSeasonalContext(date: Date = new Date()): SeasonalContext {
   let subtitleVi = `Nguyên liệu đang rộ mùa giá tốt: ${season.vi.slice(0, 4).join(', ')}.`;
   let subtitleEn = `Peak-season value ingredients: ${season.en.slice(0, 4).join(', ')}.`;
 
-  if (lunar.isMung1 || lunar.isRam) {
+  if (activeHoliday) {
+    recommendedMood = activeHoliday.mood;
+    headlineVi = activeHoliday.headlineVi;
+    headlineEn = activeHoliday.headlineEn;
+    subtitleVi = `Gợi ý dịp ${activeHoliday.nameVi}: ${activeHoliday.featuredDishesVi.slice(0, 4).join(', ')}.`;
+    subtitleEn = `Ideas for ${activeHoliday.nameEn}: ${activeHoliday.featuredDishesEn.slice(0, 4).join(', ')}.`;
+  } else if (lunar.isMung1 || lunar.isRam) {
     recommendedMood = 'vegetarian_lunar';
     headlineVi = lunar.isMung1
       ? 'Hôm nay Mùng 1 Âm lịch - gợi ý mâm chay thanh tịnh'
@@ -241,15 +472,21 @@ export function getSeasonalContext(date: Date = new Date()): SeasonalContext {
     headlineEn,
     subtitleVi,
     subtitleEn,
+    activeHoliday,
+    upcomingHoliday,
   };
 }
 
 export function recipeMatchesWeatherMood(recipe: Recipe, mood: WeatherMood): boolean {
   if (mood === 'auto') return true;
-  const text = `${recipe.title} ${recipe.description} ${(recipe.tags || []).join(' ')}`.toLowerCase();
+  const text = `${recipe.title} ${recipe.titleEn || ''} ${recipe.description} ${(recipe.tags || []).join(' ')}`.toLowerCase();
 
-  if (mood === 'vegetarian_lunar') {
-    return recipe.category === 'chay' || /chay|đậu hũ|đậu phụ|nấm|rau/.test(text) && !/(thịt|cá|tôm|bò|gà|sườn|mực|cua)/.test(text);
+  if (mood === 'vegetarian_lunar' || mood === 'holiday:vu_lan') {
+    return (
+      recipe.category === 'chay' ||
+      (/chay|đậu hũ|đậu phụ|nấm|rau|tofu|vegetarian/.test(text) &&
+        !/(thịt|cá|tôm|bò|gà|sườn|mực|cua|heo|vịt|pork|beef|chicken|fish|shrimp)/.test(text))
+    );
   }
   if (mood === 'rainy_cool') {
     return (
@@ -267,6 +504,42 @@ export function recipeMatchesWeatherMood(recipe: Recipe, mood: WeatherMood): boo
   }
   if (mood === 'weekend_feast') {
     return recipe.servings >= 4 || recipe.difficulty !== 'easy' || /(kho tàu|phở|bún|lẩu|nướng|sườn|bò|gà)/.test(text);
+  }
+  if (mood === 'holiday:tet_nguyen_dan') {
+    return /(kho tàu|kho trứng|khổ qua|nem rán|chả giò|gà luộc|gà hấp|xôi|bò kho|canh măng|giò|bánh chưng|thịt đông|gỏi|thịt kho|cá kho|chả lụa)/.test(text);
+  }
+  if (mood === 'holiday:tet_duong_lich') {
+    return /(lẩu|nướng|bbq|bít tết|steak|cánh gà|gà chiên|tôm|bò lúc lắc|sườn|pizza|bánh|chè|tiramisu)/.test(text);
+  }
+  if (mood === 'holiday:ngay_le_yeu_thuong') {
+    return (
+      recipe.category === 'trang_mieng' ||
+      /(cá hồi|salmon|tôm|shrimp|bít tết|steak|mì ý|pasta|bò lúc lắc|salad|tiramisu|bánh|sô cô la|chocolate|kem|sinh tố|bơ tỏi)/.test(text)
+    );
+  }
+  if (mood === 'holiday:ngay_le_sum_hop') {
+    return (
+      recipe.servings >= 4 ||
+      /(phở|bún bò|bún chả|lẩu|nướng|gỏi cuốn|chả giò|sườn|bò kho|cà ri|tôm|cá kho|thịt kho)/.test(text)
+    );
+  }
+  if (mood === 'holiday:doan_ngo') {
+    return (
+      recipe.category === 'trang_mieng' ||
+      /(vịt|duck|bánh xèo|chè|canh chua|nộm|gỏi|bún|bánh cuốn|cuốn)/.test(text)
+    );
+  }
+  if (mood === 'holiday:trung_thu') {
+    return (
+      recipe.category === 'trang_mieng' ||
+      /(lẩu|nướng|gà|sườn|chè|bánh|hạt sen|cốm|gỏi|trà|nước ép|sinh tố)/.test(text)
+    );
+  }
+  if (mood === 'holiday:giang_sinh') {
+    return (
+      recipe.cuisineZone === 'western' ||
+      /(bít tết|steak|pasta|mì ý|pizza|gà nướng|roast|súp|soup|salad|tiramisu|bánh quy|cookie|lasagna|gratin|bơ tỏi|sườn nướng|phô mai|cheese)/.test(text)
+    );
   }
   return true;
 }

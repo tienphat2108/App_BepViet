@@ -1,10 +1,7 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Clock3,
-  Flame,
   RotateCw,
-  Dices,
   Volume2,
   VolumeX,
   X,
@@ -355,8 +352,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
           )}
         </div>
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-amber-300">
-            <Dices className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-amber-300">
             {isEn ? 'Lucky Dish Case' : 'Rương Món Ngon'}
           </span>
           <h2 className="mt-2 text-2xl font-heading font-semibold tracking-tight text-white sm:text-3xl">
@@ -440,15 +436,11 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                       <h4 className="mt-1 line-clamp-2 text-[11px] font-bold leading-tight text-white">
                         {isEn && dish.titleEn ? dish.titleEn : dish.title}
                       </h4>
-                      <div className="mt-auto flex items-center justify-between pt-1 text-[10px] font-medium text-stone-400">
-                        <span className="inline-flex items-center gap-0.5">
-                          <Flame className="h-3 w-3 text-orange-400" />
-                          {dish.calories}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5">
-                          <Clock3 className="h-3 w-3" />
+                      <div className="mt-auto flex items-center justify-between pt-1 text-[10px] font-medium text-stone-400 tabular-nums">
+                        <span>{dish.calories} kcal</span>
+                        <span>
                           {dish.prepTimeMinutes + dish.cookTimeMinutes}
-                          {isEn ? 'm' : "'"}
+                          {isEn ? 'm' : 'p'}
                         </span>
                       </div>
                     </div>
@@ -495,15 +487,13 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                     <h3 className="mt-1.5 line-clamp-2 text-lg font-heading font-semibold leading-snug text-white sm:text-2xl">
                       {winnerTitle}
                     </h3>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-300">
-                      <span className="inline-flex items-center gap-1">
-                        <Flame className="h-3.5 w-3.5 text-orange-400" />
-                        {spin.winner.calories} kcal
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock3 className="h-3.5 w-3.5 text-sky-400" />
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-300 tabular-nums">
+                      <span>{spin.winner.calories} kcal</span>
+                      <span aria-hidden="true" className="text-stone-500">·</span>
+                      <span>
                         {spin.winner.prepTimeMinutes + spin.winner.cookTimeMinutes} {isEn ? 'min' : 'phút'}
                       </span>
+                      <span aria-hidden="true" className="text-stone-500">·</span>
                       <span>
                         {spin.winner.servings} {isEn ? 'servings' : 'phần'}
                       </span>

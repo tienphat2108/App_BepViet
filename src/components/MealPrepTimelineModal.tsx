@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Check, Timer, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 import type { Language, Recipe } from '../types';
 import { buildMultiDishTimeline } from '../utils/mealTimeline';
@@ -120,8 +120,7 @@ export const MealPrepTimelineModal: React.FC<MealPrepTimelineModalProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                        <Clock className="w-3 h-3" />
+                      <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
                         +{item.minuteMark}p
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-medium">
@@ -146,10 +145,9 @@ export const MealPrepTimelineModal: React.FC<MealPrepTimelineModalProps> = ({
                           item.recipeTitle
                         )
                       }
-                      className="shrink-0 h-8 px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors tabular-nums"
+                      className="shrink-0 h-8 px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold inline-flex items-center hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors tabular-nums"
                     >
-                      <Timer className="w-3.5 h-3.5" />
-                      <span>{Math.round(item.timerSeconds / 60)}p</span>
+                      {isEn ? `Timer ${Math.round(item.timerSeconds / 60)}m` : `Hẹn ${Math.round(item.timerSeconds / 60)}p`}
                     </button>
                   )}
                 </div>

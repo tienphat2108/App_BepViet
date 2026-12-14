@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Wallet, Leaf, PiggyBank, Pencil, Check } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import type { AisleType, Language } from '../types';
 import { summarizeMonthlyFinance, type KitchenFinanceStore } from '../services/kitchenFinance';
 
@@ -41,12 +41,9 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
       className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Wallet className="w-4 h-4 text-amber-600" />
-          <h3 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-50">
-            {isEn ? `Kitchen budget (${summary.monthKey})` : `Ngân sách bếp tháng ${summary.monthKey}`}
-          </h3>
-        </div>
+        <h3 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-50">
+          {isEn ? `Kitchen budget (${summary.monthKey})` : `Ngân sách bếp tháng ${summary.monthKey}`}
+        </h3>
 
         {editingBudget ? (
           <div className="flex items-center gap-1.5">
@@ -61,10 +58,9 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
             <button
               type="button"
               onClick={saveBudget}
-              className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+              className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center"
             >
-              <Check className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Save' : 'Lưu'}</span>
+              {isEn ? 'Save' : 'Lưu'}
             </button>
           </div>
         ) : (
@@ -111,10 +107,9 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
       {/* 2 tangible financial value highlights */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200">
-            <Leaf className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Zero-waste food rescued' : 'Giải cứu thực phẩm sắp hết hạn'}</span>
-          </div>
+          <p className="text-xs font-medium text-emerald-800 dark:text-emerald-200">
+            {isEn ? 'Zero-waste food rescued' : 'Giải cứu thực phẩm sắp hết hạn'}
+          </p>
           <p className="mt-1 text-base font-semibold text-stone-900 dark:text-stone-50 tabular-nums">
             {summary.rescuedSavingsVnd.toLocaleString('vi-VN')} đ
           </p>
@@ -126,10 +121,9 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
         </div>
 
         <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-200">
-            <PiggyBank className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Estimated home-cooking savings' : 'Ước tính tiết kiệm nhờ nấu cơm nhà'}</span>
-          </div>
+          <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
+            {isEn ? 'Estimated home-cooking savings' : 'Ước tính tiết kiệm nhờ nấu cơm nhà'}
+          </p>
           <p className="mt-1 text-base font-semibold text-stone-900 dark:text-stone-50 tabular-nums">
             {summary.estimatedEatingOutSavingsVnd.toLocaleString('vi-VN')} đ
           </p>

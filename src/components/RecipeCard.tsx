@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Heart, ChefHat, Download, Check } from 'lucide-react';
 import { Recipe, Language, RecipePantryMatch } from '../types';
 import { localImageSrcSet, resolveLocalImage } from '../assets/images';
@@ -25,7 +25,37 @@ interface RecipeCardProps {
   language: Language;
 }
 
-export const RecipeCard: React.FC<RecipeCardProps> = ({
+const CATEGORY_LABELS_VI: Record<string, string> = {
+  man: 'Món Mặn',
+  canh: 'Món Canh',
+  xao: 'Món Xào',
+  chay: 'Món Chay',
+  sang: 'Ăn Sáng',
+  trang_mieng: 'Tráng Miệng',
+};
+
+const CATEGORY_LABELS_EN: Record<string, string> = {
+  man: 'Savory Braised',
+  canh: 'Soup',
+  xao: 'Stir-fry',
+  chay: 'Vegetarian',
+  sang: 'Breakfast',
+  trang_mieng: 'Dessert',
+};
+
+const DIFFICULTY_LABELS_VI: Record<string, string> = {
+  easy: 'Dễ',
+  medium: 'Vừa',
+  hard: 'Kỳ công',
+};
+
+const DIFFICULTY_LABELS_EN: Record<string, string> = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Master',
+};
+
+export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   recipe,
   isFavorite,
   isDownloaded,
@@ -49,24 +79,18 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   useEffect(() => {
     setImgFailed(false);
   }, [resolvedImage]);
-  const keyIngredients = getRecipeKeyIngredientsPreview(recipe, language, 4);
-  const practicalTags = getRecipePracticalTags(recipe);
-  const primaryPractical = PRACTICAL_MEAL_TAG_OPTIONS.find((opt) => opt.id === practicalTags[0]);
 
-  const categoryLabels: Record<string, string> = {
-    man: isEn ? 'Savory Braised' : 'Món Mặn',
-    canh: isEn ? 'Soup' : 'Món Canh',
-    xao: isEn ? 'Stir-fry' : 'Món Xào',
-    chay: isEn ? 'Vegetarian' : 'Món Chay',
-    sang: isEn ? 'Breakfast' : 'Ăn Sáng',
-    trang_mieng: isEn ? 'Dessert' : 'Tráng Miệng',
-  };
+  const { keyIngredients, practicalTags, primaryPractical } = useMemo(() => {
+    const tags = getRecipePracticalTags(recipe);
+    return {
+      keyIngredients: getRecipeKeyIngredientsPreview(recipe, language, 4),
+      practicalTags: tags,
+      primaryPractical: PRACTICAL_MEAL_TAG_OPTIONS.find((opt) => opt.id === tags[0]),
+    };
+  }, [recipe, language]);
 
-  const difficultyLabels: Record<string, string> = {
-    easy: isEn ? 'Easy' : 'Dễ',
-    medium: isEn ? 'Medium' : 'Vừa',
-    hard: isEn ? 'Master' : 'Kỳ công',
-  };
+  const categoryLabels = isEn ? CATEGORY_LABELS_EN : CATEGORY_LABELS_VI;
+  const difficultyLabels = isEn ? DIFFICULTY_LABELS_EN : DIFFICULTY_LABELS_VI;
 
   return (
     <article className="group card-interactive bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
@@ -263,4 +287,5 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
       </div>
     </article>
   );
-};
+});
+RecipeCard.displayName = 'RecipeCard';

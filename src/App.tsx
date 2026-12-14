@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { startTransition, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   UtensilsCrossed,
   Award,
@@ -1556,30 +1556,40 @@ export default function App() {
       requireAuth(vi, en);
       return;
     }
-    setCurrentTab(tab);
+    startTransition(() => {
+      setCurrentTab(tab);
+    });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
   // Chế độ trải nghiệm mở (Quick Win #1): khách xem tự do chi tiết công thức và dùng thử Chế độ nấu.
-  const openRecipeDetail = (recipe: Recipe) => {
+  const openRecipeDetail = useCallback((recipe: Recipe) => {
     setSelectedRecipeForDetail(recipe);
-  };
-  const startCooking = (recipe: Recipe, servingsOverride?: number) => {
+  }, []);
+  const startCooking = useCallback((recipe: Recipe, servingsOverride?: number) => {
     setCookingServings(servingsOverride);
     setSelectedRecipeForCooking(recipe);
-  };
+  }, []);
   const openPreviewPost = (recipe: Recipe) => {
     if (requireAuth(
       'Đăng nhập để xem toàn bộ bài viết và bình luận cộng đồng.',
       'Sign in to view the full post and community comments.'
     )) setPreviewPost(recipe);
   };
-  const toggleFavorite = (recipeId: string) => {
+  const toggleFavoriteImplRef = useRef<(recipeId: string) => void>(() => {});
+  toggleFavoriteImplRef.current = (recipeId: string) => {
     if (requireAuth(
       'Đăng nhập để lưu món yêu thích vào hồ sơ của bạn.',
       'Sign in to save favorites to your profile.'
     )) handleToggleFavorite(recipeId);
   };
-  const toggleDownload = async (recipeOrId: Recipe | string, action?: 'remove' | 'download'): Promise<boolean | undefined> => {
+  const toggleFavorite = useCallback((recipeId: string) => {
+    toggleFavoriteImplRef.current(recipeId);
+  }, []);
+
+  const toggleDownloadImplRef = useRef<
+    (recipeOrId: Recipe | string, action?: 'remove' | 'download') => Promise<boolean | undefined>
+  >(async () => undefined);
+  toggleDownloadImplRef.current = async (recipeOrId: Recipe | string, action?: 'remove' | 'download') => {
     if (!requireAuth(
       'Đăng nhập để tải công thức xem ngoại tuyến.',
       'Sign in to download recipes for offline viewing.'
@@ -1590,6 +1600,11 @@ export default function App() {
       : 'download');
     return handleToggleDownloadOffline(recipeOrId, resolvedAction);
   };
+  const toggleDownload = useCallback(
+    (recipeOrId: Recipe | string, action?: 'remove' | 'download') =>
+      toggleDownloadImplRef.current(recipeOrId, action),
+    [],
+  );
   const openCreateRecipe = () => {
     if (requireAuth(
       'Đăng nhập để đăng món ngon của bạn lên cộng đồng.',

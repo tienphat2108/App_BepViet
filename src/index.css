@@ -402,9 +402,9 @@ button {
   background: rgba(198, 139, 92, 0.7);
 }
 
-/* Keeps the mobile tab bar clear of the iOS notch / Android gesture strip */
+/* Keeps the mobile tab bar clear of the iOS notch / Android gesture strip without shifting non-notch layouts upward */
 .safe-bottom {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* viewport-fit=cover lets the page run under the status bar in standalone mode */

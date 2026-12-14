@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { startTransition, useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
 import { motion } from 'motion/react';
 import {
   Search,
@@ -54,6 +54,46 @@ interface SmartSearchProps {
   weatherMood?: WeatherMood;
 }
 
+interface RecipeSearchEntry {
+  fullText: string;
+  ingredientNames: string[];
+  applianceText: string;
+}
+
+// Lưu đệm chỉ mục tìm kiếm và giá ước tính theo tham chiếu mảng recipes để chuyển tab qua lại tức thì.
+const recipeCostCache = new WeakMap<Recipe[], Map<string, number>>();
+const recipeSearchIndexCache = new WeakMap<Recipe[], Map<string, RecipeSearchEntry>>();
+
+function getRecipeCostMap(recipes: Recipe[]): Map<string, number> {
+  const cached = recipeCostCache.get(recipes);
+  if (cached) return cached;
+  const map = new Map<string, number>();
+  for (const r of recipes) map.set(r.id, estimateRecipeCostVnd(r));
+  recipeCostCache.set(recipes, map);
+  return map;
+}
+
+function getRecipeSearchIndex(recipes: Recipe[]): Map<string, RecipeSearchEntry> {
+  const cached = recipeSearchIndexCache.get(recipes);
+  if (cached) return cached;
+  const map = new Map<string, RecipeSearchEntry>();
+  for (const r of recipes) {
+    const ingredientNames = r.ingredients.map((i) => normalizeIngredientName(i.name));
+    const fullText =
+      normalizeIngredientName(
+        `${r.title} ${r.titleEn || ''} ${r.description} ${r.country || ''} ${(r.tags || []).join(' ')}`
+      ) +
+      ' ' +
+      ingredientNames.join(' ');
+    const applianceText = normalizeIngredientName(
+      `${r.title} ${r.description} ${(r.tags || []).join(' ')} ${r.steps.map((s) => s.instruction).join(' ')}`
+    );
+    map.set(r.id, { fullText, ingredientNames, applianceText });
+  }
+  recipeSearchIndexCache.set(recipes, map);
+  return map;
+}
+
 const COMMON_PANTRY_INGREDIENTS = [
   'Thịt heo', 'Thịt bò', 'Cá', 'Tôm', 'Mực', 
   'Trứng', 'Đậu phụ', 'Cà chua', 'Rau muống', 
@@ -81,6 +121,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const pantryAlerts = useMemo(() => countExpiringPantryItems(pantryItems), [pantryItems]);
 
   const [searchTerm, setSearchTerm] = useState('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
   const [selectedRegion, setSelectedRegion] = useState<string>(initialRegion || 'all');
@@ -120,11 +161,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     if (initialRegion && initialRegion !== 'all') setSelectedRegion(initialRegion);
   }, [initialRegion]);
 
-  const recipeCostMap = useMemo(() => {
-    const map = new Map<string, number>();
-    recipes.forEach((r) => map.set(r.id, estimateRecipeCostVnd(r)));
-    return map;
-  }, [recipes]);
+  const recipeCostMap = useMemo(() => getRecipeCostMap(recipes), [recipes]);
+  const recipeSearchIndex = useMemo(() => getRecipeSearchIndex(recipes), [recipes]);
 
   const toggleAllergen = (key: AllergenKey) => {
     setExcludedAllergens((prev) =>
@@ -221,6 +259,10 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
   // Perform filtration
   const filtered = useMemo(() => {
+    const normalizedQuery = deferredSearchTerm.trim() ? normalizeIngredientName(deferredSearchTerm) : '';
+    const normalizedSelectedIngredients =
+      selectedIngredients.length > 0 ? selectedIngredients.map((ing) => normalizeIngredientName(ing)) : [];
+
     const matched = recipes.filter((r) => {
       // Cook from pantry mode: chi giu mon co it nhat 1 nguyen lieu trong tu lanh khop.
       if (cookFromPantryOnly && pantryItems.length > 0 && pantryMatchMap) {
@@ -228,16 +270,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         if (!match || match.pantryMatchedCount === 0) return false;
       }
       // Keyword search (hỗ trợ gõ không dấu tiếng Việt, VD: "thit kho" = "Thịt kho")
-      if (searchTerm.trim()) {
-        const query = normalizeIngredientName(searchTerm);
-        const titleMatch =
-          normalizeIngredientName(r.title).includes(query) ||
-          Boolean(r.titleEn && normalizeIngredientName(r.titleEn).includes(query));
-        const descMatch = normalizeIngredientName(r.description).includes(query);
-        const countryMatch = Boolean(r.country && normalizeIngredientName(r.country).includes(query));
-        const tagMatch = r.tags.some((tag) => normalizeIngredientName(tag).includes(query));
-        const ingMatch = r.ingredients.some((i) => normalizeIngredientName(i.name).includes(query));
-        if (!titleMatch && !descMatch && !countryMatch && !tagMatch && !ingMatch) return false;
+      if (normalizedQuery) {
+        const indexed = recipeSearchIndex.get(r.id);
+        if (!indexed || !indexed.fullText.includes(normalizedQuery)) return false;
       }
 
       // Seasonal / Weather mood filter
@@ -247,9 +282,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
       // Kitchen appliance filter
       if (selectedAppliance !== 'all') {
-        const hay = normalizeIngredientName(
-          `${r.title} ${r.description} ${(r.tags || []).join(' ')} ${r.steps.map((s) => s.instruction).join(' ')}`
-        );
+        const hay = recipeSearchIndex.get(r.id)?.applianceText || '';
         if (selectedAppliance === 'air_fryer' && !/(noi chien khong dau|air fry|nuong)/.test(hay)) return false;
         if (selectedAppliance === 'rice_cooker' && !/(noi com dien|chao|xoi|hap)/.test(hay)) return false;
         if (selectedAppliance === 'single_stove' && (r.prepTimeMinutes + r.cookTimeMinutes > 35 || r.difficulty === 'hard')) return false;
@@ -302,17 +335,13 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
       if (r.calories > maxCalories) return false;
 
       // Smart ingredient matching (AND = đủ tất cả, OR = có ít nhất 1)
-      if (selectedIngredients.length > 0) {
-        const checkMatch = (userIng: string) => {
-          const norm = normalizeIngredientName(userIng);
-          return r.ingredients.some((recipeIng) =>
-            normalizeIngredientName(recipeIng.name).includes(norm)
-          );
-        };
+      if (normalizedSelectedIngredients.length > 0) {
+        const indexedIngs = recipeSearchIndex.get(r.id)?.ingredientNames || [];
+        const checkMatch = (norm: string) => indexedIngs.some((name) => name.includes(norm));
         const hasMatchedIng =
           ingredientMatchMode === 'and'
-            ? selectedIngredients.every(checkMatch)
-            : selectedIngredients.some(checkMatch);
+            ? normalizedSelectedIngredients.every(checkMatch)
+            : normalizedSelectedIngredients.some(checkMatch);
         if (!hasMatchedIng) return false;
       }
 
@@ -369,7 +398,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     return matched;
   }, [
     recipes,
-    searchTerm,
+    recipeSearchIndex,
+    deferredSearchTerm,
     selectedCategory,
     selectedDifficulty,
     selectedRegion,
@@ -394,9 +424,17 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     pantryMatchMap,
   ]);
 
-  // Notify parent on change
+  // Notify parent on change (non-blocking so search input stays responsive)
+  const prevFilteredRef = useRef<Recipe[] | null>(null);
   React.useEffect(() => {
-    onFilteredResults(filtered);
+    const prev = prevFilteredRef.current;
+    if (prev && prev.length === filtered.length && prev.every((item, idx) => item === filtered[idx])) {
+      return;
+    }
+    prevFilteredRef.current = filtered;
+    startTransition(() => {
+      onFilteredResults(filtered);
+    });
   }, [filtered, onFilteredResults]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);

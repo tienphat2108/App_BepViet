@@ -4,18 +4,13 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  CloudOff,
-  Cookie,
   Loader2,
   Minus,
-  Moon,
   Plus,
   RefreshCw,
   ScanBarcode,
   Search,
-  Sun,
   Trash2,
-  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import type {
@@ -36,7 +31,7 @@ import type {
 import { FOOD_CATEGORY_LABELS } from '../data/foods';
 import { portionGrams } from '../services/preferences';
 import { playSound } from '../services/sound';
-import { CATEGORY_ICON_META, resolveFoodIcon } from '../utils/foodIcons';
+import { resolveFoodIcon } from '../utils/foodIcons';
 import { FoodPhotoScanner } from './FoodPhotoScanner';
 import { WellnessTrendsPanel } from './WellnessTrendsPanel';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
@@ -88,11 +83,11 @@ interface CalorieTrackerProps {
   onOpenPrivacy?: () => void;
 }
 
-const MEALS: { id: MealSlot; vi: string; en: string; shortVi: string; shortEn: string; icon: React.ElementType; bar: string; text: string }[] = [
-  { id: 'sang', vi: 'Bữa sáng', en: 'Breakfast', shortVi: 'Sáng', shortEn: 'Morning', icon: Sun, bar: 'bg-amber-400', text: 'text-amber-600 dark:text-amber-400' },
-  { id: 'trua', vi: 'Bữa trưa', en: 'Lunch', shortVi: 'Trưa', shortEn: 'Lunch', icon: UtensilsCrossed, bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
-  { id: 'toi', vi: 'Bữa tối', en: 'Dinner', shortVi: 'Tối', shortEn: 'Dinner', icon: Moon, bar: 'bg-violet-500', text: 'text-violet-600 dark:text-violet-400' },
-  { id: 'phu', vi: 'Bữa phụ', en: 'Snacks', shortVi: 'Phụ', shortEn: 'Snacks', icon: Cookie, bar: 'bg-sky-400', text: 'text-sky-600 dark:text-sky-400' },
+const MEALS: { id: MealSlot; vi: string; en: string; shortVi: string; shortEn: string; bar: string; text: string }[] = [
+  { id: 'sang', vi: 'Bữa sáng', en: 'Breakfast', shortVi: 'Sáng', shortEn: 'Morning', bar: 'bg-amber-400', text: 'text-amber-600 dark:text-amber-400' },
+  { id: 'trua', vi: 'Bữa trưa', en: 'Lunch', shortVi: 'Trưa', shortEn: 'Lunch', bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
+  { id: 'toi', vi: 'Bữa tối', en: 'Dinner', shortVi: 'Tối', shortEn: 'Dinner', bar: 'bg-violet-500', text: 'text-violet-600 dark:text-violet-400' },
+  { id: 'phu', vi: 'Bữa phụ', en: 'Snacks', shortVi: 'Phụ', shortEn: 'Snacks', bar: 'bg-sky-400', text: 'text-sky-600 dark:text-sky-400' },
 ];
 
 const SOURCES: { id: FoodSource | 'all'; vi: string; en: string }[] = [
@@ -765,25 +760,21 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
               <div>
                 <span className="block text-xs font-bold text-stone-600 dark:text-stone-300 mb-2">{isEn ? 'Meal' : 'Bữa ăn'}</span>
                 <div className="grid grid-cols-4 gap-1.5">
-                  {MEALS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setMeal(item.id)}
-                        aria-pressed={meal === item.id}
-                        className={`min-h-11 px-1 rounded-xl text-[11px] font-bold border flex flex-col items-center justify-center gap-1 transition-colors ${
-                          meal === item.id
-                            ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
-                            : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-stone-400'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span className="leading-tight text-center">{isEn ? item.shortEn : item.shortVi}</span>
-                      </button>
-                    );
-                  })}
+                  {MEALS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setMeal(item.id)}
+                      aria-pressed={meal === item.id}
+                      className={`min-h-10 px-2 rounded-xl text-xs font-bold border flex items-center justify-center transition-colors ${
+                        meal === item.id
+                          ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-stone-400'
+                      }`}
+                    >
+                      <span className="leading-tight text-center">{isEn ? item.shortEn : item.shortVi}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -983,16 +974,13 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 type="button"
                 onClick={() => setCategory('all')}
                 aria-pressed={category === 'all'}
-                className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors flex items-center gap-1.5 ${
+                className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors ${
                   category === 'all' ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-rose-300'
                 }`}
               >
-                <UtensilsCrossed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 {isEn ? 'All groups' : 'Tất cả nhóm'}
               </button>
               {(Object.keys(FOOD_CATEGORY_LABELS) as FoodCategory[]).map((key) => {
-                const meta = CATEGORY_ICON_META[key];
-                const Icon = meta.icon;
                 const active = category === key;
                 return (
                   <button
@@ -1000,11 +988,10 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                     type="button"
                     onClick={() => setCategory(key)}
                     aria-pressed={active}
-                    className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors flex items-center gap-1.5 ${
+                    className={`shrink-0 px-3 min-h-9 rounded-full text-[11px] font-bold border transition-colors ${
                       active ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-rose-300'
                     }`}
                   >
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-white' : meta.tint}`} aria-hidden="true" />
                     {isEn ? FOOD_CATEGORY_LABELS[key].en : FOOD_CATEGORY_LABELS[key].vi}
                   </button>
                 );
@@ -1017,7 +1004,6 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                   ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-200'
                   : 'bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-200'
               }`}>
-                <CloudOff className="w-4 h-4 shrink-0 mt-0.5" />
                 <span className="flex-1">{isEn ? outcome.notice.en : outcome.notice.vi}</span>
                 {isLiveSearchMuted() && (
                   <button type="button" onClick={retryLive} className="shrink-0 font-bold underline underline-offset-2 hover:no-underline">
@@ -1142,12 +1128,11 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
           <div className="space-y-3">
             {MEALS.map((item) => {
               const mealEntries = entries.filter((entry) => entry.meal === item.id);
-              const Icon = item.icon;
               const mealCalories = mealEntries.reduce((total, entry) => total + entry.calories, 0);
               return (
                 <div key={item.id} className="rounded-xl border border-stone-100 dark:border-stone-800 overflow-hidden">
                   <div className="px-3 py-2 bg-stone-50 dark:bg-stone-800/60 flex items-center gap-2">
-                    <Icon className={`w-3.5 h-3.5 ${item.text}`} />
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${item.bar}`} aria-hidden="true" />
                     <span className="text-xs font-bold text-stone-700 dark:text-stone-200">{isEn ? item.en : item.vi}</span>
                     <span className="ml-auto text-[11px] font-black tabular-nums text-stone-500 dark:text-stone-400">{mealCalories} kcal</span>
                     {mealEntries.length > 0 && (

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Language, PantryItem, Recipe, RecipePantryMatch, User } from '../types';
 import type { WeatherMood } from '../utils/vnCalendar';
@@ -63,7 +63,7 @@ interface DiscoverTabViewProps {
 }
 
 /** Tab Khám phá: Hero, gợi ý theo mùa/âm lịch, tìm kiếm thông minh và lưới công thức có phân trang. */
-export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
+export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   language,
   authed,
   user,
@@ -107,14 +107,19 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
 
+  const favoriteIdSet = useMemo(() => new Set(user.favoriteRecipeIds), [user.favoriteRecipeIds]);
+  const downloadedIdSet = useMemo(() => new Set(downloadedRecipeIds), [downloadedRecipeIds]);
+  const compareIdSet = useMemo(() => new Set(compareIds), [compareIds]);
+
   const comparedRecipes = useMemo(() => {
+    if (compareIds.length === 0) return [];
     const byId = new Map(publicRecipes.map((r) => [r.id, r]));
     return compareIds.map((id) => byId.get(id)).filter((r): r is Recipe => Boolean(r));
   }, [compareIds, publicRecipes]);
 
-  const handleToggleCompare = (recipeId: string) => {
+  const handleToggleCompare = useCallback((recipeId: string) => {
     setCompareIds((prev) => toggleCompareRecipeId(prev, recipeId).nextIds);
-  };
+  }, []);
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-300">
@@ -332,10 +337,10 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
               <RecipeCard
                 key={recipe.id}
                 recipe={recipe}
-                isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
+                isFavorite={favoriteIdSet.has(recipe.id)}
                 isDownloaded={cachedOfflineRecipeIds.has(recipe.id)}
-                isOfflineMarked={downloadedRecipeIds.includes(recipe.id)}
-                isCompared={compareIds.includes(recipe.id)}
+                isOfflineMarked={downloadedIdSet.has(recipe.id)}
+                isCompared={compareIdSet.has(recipe.id)}
                 pantryMatch={pantryMatchMap.get(recipe.id)}
                 hasPantryItems={pantryItems.length > 0}
                 onToggleFavorite={onToggleFavorite}
@@ -462,4 +467,5 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
       )}
     </div>
   );
-};
+});
+DiscoverTabView.displayName = 'DiscoverTabView';
