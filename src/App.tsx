@@ -56,6 +56,7 @@ import {
 } from './utils/gamificationSync';
 import { reviewSubmission } from './utils/submissionReview';
 import { calculateDailyMealPlanCalories, generateDailyMealPlan, MEAL_PLANNER_VERSION, setRecipeSlot, type MealSlotKey } from './utils/mealRandomizer';
+import { decodeDailyPlanShareParam, decodeFeastShareParam } from './utils/planShareUrl';
 import {
   createRecipeCollection,
   deleteRecipeCollection,
@@ -248,6 +249,9 @@ const CaseOpeningModal = React.lazy(() =>
 );
 const WorldFoodAtlasModal = React.lazy(() =>
   import('./components/WorldFoodAtlasModal').then((m) => ({ default: m.WorldFoodAtlasModal }))
+);
+const KitchenHandbookModal = React.lazy(() =>
+  import('./components/KitchenHandbookModal').then((m) => ({ default: m.KitchenHandbookModal }))
 );
 
 const ViewFallback = () => (
@@ -445,6 +449,61 @@ export default function App() {
   const [isOpenPolicy, setIsOpenPolicy] = useState(false);
   const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
   const [isOpenWorldAtlas, setIsOpenWorldAtlas] = useState(false);
+  const [isOpenHandbook, setIsOpenHandbook] = useState(false);
+  const [sharedFeastState, setSharedFeastState] = useState<{ guestCount: number; recipes: Recipe[] } | null>(null);
+  const shareUrlHydratedRef = useRef(false);
+
+  // Tự mở thực đơn / mâm tiệc khi người dùng vào bằng link chia sẻ ?plan=... hoặc ?feast=...
+  useEffect(() => {
+    if (shareUrlHydratedRef.current || catalogRecipes.length === 0) return;
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const planParam = params.get('plan');
+    const feastParam = params.get('feast');
+    if (!planParam && !feastParam) {
+      shareUrlHydratedRef.current = true;
+      return;
+    }
+    if (!extendedCatalogReady && catalogRecipes.length < 100) return;
+    shareUrlHydratedRef.current = true;
+
+    if (feastParam) {
+      const decoded = decodeFeastShareParam(feastParam, catalogRecipes);
+      if (decoded) {
+        setSharedFeastState(decoded);
+        setCurrentTab('daily-menu');
+        params.delete('feast');
+        const nextQuery = params.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
+      }
+      return;
+    }
+
+    if (planParam) {
+      const decoded = decodeDailyPlanShareParam(planParam, catalogRecipes);
+      if (decoded) {
+        setMealPlan((prev) => ({
+          ...prev,
+          householdSize: decoded.householdSize,
+          breakfast: decoded.slots.breakfast ?? prev.breakfast,
+          lunch: {
+            man: decoded.slots.lunchMan ?? prev.lunch.man,
+            canh: decoded.slots.lunchCanh ?? prev.lunch.canh,
+            xao: decoded.slots.lunchXao ?? prev.lunch.xao,
+          },
+          dinner: {
+            man: decoded.slots.dinnerMan ?? prev.dinner.man,
+            canh: decoded.slots.dinnerCanh ?? prev.dinner.canh,
+            xao: decoded.slots.dinnerXao ?? prev.dinner.xao,
+          },
+        }));
+        setCurrentTab('daily-menu');
+        params.delete('plan');
+        const nextQuery = params.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
+      }
+    }
+  }, [catalogRecipes, extendedCatalogReady]);
 
   const cookedRecipeIds = useMemo(() => {
     const ids = new Set<string>();
@@ -2162,6 +2221,7 @@ export default function App() {
             onSelectTab={selectTab}
             onOpenCommandPalette={() => setIsOpenCommandPalette(true)}
             onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
+            onOpenHandbook={() => setIsOpenHandbook(true)}
             onOpenCase={openCase}
             onOpenOnboarding={() => setIsOpenOnboarding(true)}
             onToggleFavorite={toggleFavorite}
@@ -2227,6 +2287,7 @@ export default function App() {
                   setCurrentTab('discover');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
+                initialSharedFeast={sharedFeastState}
                 language={language}
               />
             </div>
@@ -2398,6 +2459,7 @@ export default function App() {
                 onVerificationChange={() => setVerificationVersion((value) => value + 1)}
                 onOpenPrivacy={() => setIsOpenPolicy(true)}
                 onOpenAccountSettings={() => openSettings('account')}
+                kitchenFinance={kitchenFinance}
               />
             </div>
           )}
@@ -2760,6 +2822,15 @@ export default function App() {
           />
         )}
 
+        {isOpenHandbook && (
+          <KitchenHandbookModal
+            open={isOpenHandbook}
+            onClose={() => setIsOpenHandbook(false)}
+            onStartTimer={(label, seconds) => handlePinBackgroundTimer(label, seconds)}
+            language={language}
+          />
+        )}
+
         {/* 8. Community post: quick preview (long-press) */}
         {previewPost && (
           <PostPreviewModal
@@ -2861,6 +2932,7 @@ export default function App() {
         onSelectRecipe={openRecipeDetail}
         onSelectTab={selectTab}
         onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
+        onOpenHandbook={() => setIsOpenHandbook(true)}
         onOpenCase={openCase}
         onOpenOnboarding={() => setIsOpenOnboarding(true)}
         onOpenSettings={() => openSettings()}

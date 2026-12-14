@@ -23,6 +23,7 @@ export const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ language }) =>
     setUpdating(true);
     try {
       await updateServiceWorker(true);
+      window.setTimeout(() => window.location.reload(), 600);
     } catch {
       setUpdating(false);
     }
@@ -32,7 +33,7 @@ export const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ language }) =>
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-24 lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 z-[80] sm:w-96 rounded-2xl border border-white/10 dark:border-stone-900/10 bg-stone-900/95 dark:bg-stone-100/95 text-white dark:text-stone-900 shadow-2xl backdrop-blur-md p-4 animate-in slide-in-from-bottom-3 motion-reduce:animate-none"
+      className="fixed top-20 left-1/2 -translate-x-1/2 z-[65] w-[calc(100vw-24px)] sm:w-96 rounded-2xl border border-white/10 dark:border-stone-900/10 bg-stone-900/95 dark:bg-stone-100/95 text-white dark:text-stone-900 shadow-2xl backdrop-blur-md p-4 animate-in slide-in-from-top-3 motion-reduce:animate-none"
     >
       <div className="flex items-start gap-3">
         <span className="shrink-0 w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center">

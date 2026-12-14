@@ -52,12 +52,27 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(compareDialog).toBeHidden();
     await page.getByRole('button', { name: 'Xóa', exact: true }).click();
 
-    // Kiểm tra bộ lọc cơm nhà thực tế
+    // Kiểm tra Sổ Tay Mẹo Bếp & Quy Đổi (Mục 1) từ ô Truy cập nhanh
+    await page.getByRole('button', { name: /Sổ tay quy đổi/i }).click();
+    const handbookDialog = page.getByRole('dialog', { name: /Sổ tay mẹo bếp và quy đổi định lượng/i });
+    await expect(handbookDialog).toBeVisible();
+    await handbookDialog.getByRole('tab', { name: /Bảng bấm giờ nhanh/i }).click();
+    await expect(handbookDialog.getByText(/Trứng luộc lòng đào/i)).toBeVisible();
+    await handbookDialog.getByRole('button', { name: /Đóng sổ tay mẹo bếp/i }).click();
+    await expect(handbookDialog).toBeHidden();
+
+    // Kiểm tra bộ lọc cơm nhà thực tế & bảo vệ dinh dưỡng gia đình (Mục 4)
     const onePotBtn = page.getByRole('button', { name: /Nấu 1 nồi/i });
     await onePotBtn.click();
     await expect(onePotBtn).toHaveAttribute('aria-pressed', 'true');
     await onePotBtn.click();
     await expect(onePotBtn).toHaveAttribute('aria-pressed', 'false');
+
+    const lowGiBtn = page.getByRole('button', { name: /Đường huyết GI thấp/i });
+    await lowGiBtn.click();
+    await expect(lowGiBtn).toHaveAttribute('aria-pressed', 'true');
+    await lowGiBtn.click();
+    await expect(lowGiBtn).toHaveAttribute('aria-pressed', 'false');
 
     // Kiểm tra phím tắt '/' nhảy thẳng vào ô tìm món
     await page.keyboard.press('/');
@@ -156,14 +171,24 @@ test.describe('Bếp Việt core E2E flows', () => {
     ]);
     expect(download.suggestedFilename()).toMatch(/^thuc-don-7-ngay-.*\.png$/);
 
+    // Kiểm tra nút chia sẻ link thực đơn (Mục 5) và chế độ Cơm hộp 5 ngày (Mục 3)
+    await expect(page.getByRole('button', { name: /Chia sẻ link/i })).toBeVisible();
+
     // Chuyển sang chế độ Nấu tiệc / Mâm cỗ (6 - 20 người) và kiểm tra đổi số khách + lịch sơ chế
     await page.getByRole('tab', { name: /Nấu tiệc \/ Mâm cỗ/i }).click();
     await expect(page.getByText(/Chi phí bình quân \/ người/i)).toBeVisible();
     await page.getByRole('button', { name: '12 người', exact: true }).click();
     await expect(page.getByText(/Tổng dự toán \(12 người\)/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Sao chép link tiệc/i })).toBeVisible();
     await page.getByRole('button', { name: /Lịch sơ chế song song/i }).click();
     await expect(page.getByText(/Nấu song song cả mâm: Mâm cỗ 12 người/i)).toBeVisible();
     await page.keyboard.press('Escape');
+
+    // Chuyển sang chế độ Sơ chế cuối tuần / Cơm hộp 5 ngày (Mục 3)
+    await page.getByRole('tab', { name: /Cơm hộp 5 ngày/i }).click();
+    await expect(page.getByText(/Thời gian nấu gộp Chủ Nhật/i)).toBeVisible();
+    await expect(page.getByText(/Ngăn mát/i).first()).toBeVisible();
+    await expect(page.getByText(/Ngăn đông/i).first()).toBeVisible();
   });
 
   test('4. Shopping list adds item, switches By Aisle vs By Dish, and opens Virtual Fridge', async ({ page }) => {

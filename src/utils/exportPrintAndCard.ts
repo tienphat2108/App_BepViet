@@ -208,6 +208,8 @@ export function printHtmlDocument(html: string): boolean {
   if (typeof document === 'undefined') return false;
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
+  // Chặn thực thi script bên trong khung in A4 (phòng thủ nhiều lớp bên cạnh escapeHtml).
+  iframe.setAttribute('sandbox', 'allow-same-origin allow-modals');
   iframe.style.position = 'fixed';
   iframe.style.width = '0';
   iframe.style.height = '0';

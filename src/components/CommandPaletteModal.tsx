@@ -24,6 +24,7 @@ interface CommandPaletteModalProps {
   onSelectTab: (tab: string) => void;
   onOpenCase: () => void;
   onOpenWorldAtlas?: () => void;
+  onOpenHandbook?: () => void;
   onOpenOnboarding: () => void;
   onOpenSettings: () => void;
   onToggleTheme: () => void;
@@ -54,6 +55,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onSelectTab,
   onOpenCase,
   onOpenWorldAtlas,
+  onOpenHandbook,
   onOpenOnboarding,
   onOpenSettings,
   onToggleTheme,
@@ -172,6 +174,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         keywords: 'hom nay an gi quay ngau nhien random lucky',
         onSelect: run(onOpenCase),
       },
+      ...(onOpenHandbook
+        ? [
+            {
+              id: 'act-handbook',
+              group: 'kitchen' as const,
+              title: isEn ? 'Kitchen Handbook & Unit Converter' : 'Sổ tay mẹo bếp & quy đổi định lượng',
+              subtitle: isEn ? 'g/ml/cup converter, air-fryer timers and storage tips' : 'Quy đổi g/ml/chén, bấm giờ luộc/nồi chiên và mẹo bảo quản',
+              keywords: 'so tay meo bep quy doi don vi gram ml nhiet do bam gio handbook converter',
+              onSelect: run(onOpenHandbook),
+            },
+          ]
+        : []),
       {
         id: 'act-onboarding',
         group: 'kitchen',
@@ -215,6 +229,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onSelectTab,
     onOpenCase,
     onOpenWorldAtlas,
+    onOpenHandbook,
     onOpenOnboarding,
     onOpenSettings,
     onToggleTheme,

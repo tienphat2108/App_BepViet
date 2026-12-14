@@ -30,6 +30,11 @@ import {
   type PracticalMealTag,
   type RecipeSortOption,
 } from '../utils/cookingHelpers';
+import {
+  DIETARY_GUARD_OPTIONS,
+  recipeMatchesDietaryGuard,
+  type DietaryGuardMode,
+} from '../utils/dietaryGuard';
 import { MOTION_SPRING } from './ui/MotionPrimitives';
 
 interface SmartSearchProps {
@@ -95,6 +100,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const [excludedDislikes, setExcludedDislikes] = useState<string[]>(() => initialDislikes);
   const [customDislikeInput, setCustomDislikeInput] = useState('');
   const [selectedPracticalTags, setSelectedPracticalTags] = useState<PracticalMealTag[]>([]);
+  const [selectedGuards, setSelectedGuards] = useState<DietaryGuardMode[]>([]);
   const [budgetTier, setBudgetTier] = useState<BudgetTier>('all');
 
   useEffect(() => {
@@ -143,6 +149,12 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const togglePracticalTag = (tag: PracticalMealTag) => {
     setSelectedPracticalTags((prev) =>
       prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+    );
+  };
+
+  const toggleDietaryGuard = (mode: DietaryGuardMode) => {
+    setSelectedGuards((prev) =>
+      prev.includes(mode) ? prev.filter((item) => item !== mode) : [...prev, mode]
     );
   };
 
@@ -200,6 +212,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     setExcludedDislikes([]);
     setCustomDislikeInput('');
     setSelectedPracticalTags([]);
+    setSelectedGuards([]);
     setBudgetTier('all');
     onToggleCookFromPantry?.(false);
   };
@@ -319,6 +332,11 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         if (!matchesAllTags) return false;
       }
 
+      if (selectedGuards.length > 0) {
+        const matchesAllGuards = selectedGuards.every((mode) => recipeMatchesDietaryGuard(r, mode));
+        if (!matchesAllGuards) return false;
+      }
+
       // Budget tier filter
       if (budgetTier !== 'all') {
         const cost = recipeCostMap.get(r.id) ?? 0;
@@ -365,6 +383,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     excludedAllergens,
     excludedDislikes,
     selectedPracticalTags,
+    selectedGuards,
     budgetTier,
     sortBy,
     recipeCostMap,
@@ -561,6 +580,27 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                 }`}
               >
                 {isEn ? tag.labelEn : tag.labelVi}
+              </motion.button>
+            );
+          })}
+          {DIETARY_GUARD_OPTIONS.map((guard) => {
+            const active = selectedGuards.includes(guard.id);
+            return (
+              <motion.button
+                key={guard.id}
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={MOTION_SPRING}
+                aria-pressed={active}
+                title={isEn ? guard.hintEn : guard.hintVi}
+                onClick={() => toggleDietaryGuard(guard.id)}
+                className={`h-8 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                  active
+                    ? 'bg-emerald-700 dark:bg-emerald-600 border-emerald-700 dark:border-emerald-600 text-white font-semibold'
+                    : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:border-emerald-500 dark:hover:border-emerald-500 hover:bg-stone-100 dark:hover:bg-stone-800'
+                }`}
+              >
+                {isEn ? guard.labelEn : guard.labelVi}
               </motion.button>
             );
           })}

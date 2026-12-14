@@ -7,6 +7,8 @@ import { ConfirmHidePostModal } from './CommunityPostModals';
 import { RecipeCard } from './RecipeCard';
 import { VerifiedBadge } from './VerifiedBadge';
 import { VerificationModal } from './VerificationModal';
+import { MonthlyInsightsPanel } from './MonthlyInsightsPanel';
+import type { KitchenFinanceStore } from '../services/kitchenFinance';
 import { isRecipeOwnedBy } from '../utils/recipeOwnership';
 import { isNonRecipeCommunityPost, isVisibleInCommunityFeed } from '../utils/communityPosts';
 import { formatTimeAgo } from '../utils/time';
@@ -105,9 +107,10 @@ interface ProfileViewProps {
   onVerificationChange: () => void;
   onOpenPrivacy: () => void;
   onOpenAccountSettings?: () => void;
+  kitchenFinance?: KitchenFinanceStore;
 }
 
-type ProfileTab = 'shares' | 'recipes' | 'favorites' | 'friends';
+type ProfileTab = 'shares' | 'recipes' | 'favorites' | 'friends' | 'insights';
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
@@ -143,6 +146,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onVerificationChange,
   onOpenPrivacy,
   onOpenAccountSettings,
+  kitchenFinance,
 }) => {
   const isEn = language === 'en';
   const [tab, setTab] = useState<ProfileTab>('shares');
@@ -189,6 +193,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     { id: 'recipes', label: isEn ? 'My recipes' : 'Công thức của tôi', count: myRecipes.length },
     { id: 'favorites', label: isEn ? 'Favorites' : 'Yêu thích', count: favoriteRecipes.length },
     { id: 'friends', label: isEn ? 'Friends' : 'Bạn bè', count: friends.friends.length },
+    { id: 'insights', label: isEn ? 'Monthly Report' : 'Tổng kết tháng', count: user.dishesCookedCount || 0 },
   ];
 
   const stats = [
@@ -841,6 +846,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {tab === 'insights' && (
+        <MonthlyInsightsPanel
+          user={user}
+          recipes={recipes}
+          kitchenFinance={kitchenFinance}
+          language={language}
+          onSelectRecipe={onSelectRecipe}
+        />
       )}
 
       {verificationOpen && (

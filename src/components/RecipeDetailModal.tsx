@@ -39,6 +39,7 @@ import {
   printHtmlDocument,
 } from '../utils/exportPrintAndCard';
 import { buildDishPairings } from '../utils/dishPairings';
+import { getRecipeFamilyNotices } from '../utils/dietaryGuard';
 import {
   compressCooksnapImage,
   COOKSNAP_REWARD_XP,
@@ -129,6 +130,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const t = getTranslation(language);
   const isEn = language === 'en';
   const glycemicInsight = useMemo(() => estimateRecipeGlycemicIndex(recipe), [recipe]);
+  const familyNotices = useMemo(() => getRecipeFamilyNotices(recipe), [recipe]);
   const goalMatchInsight = useMemo(
     () => computeRecipeGoalMatch(recipe, healthProfile ?? currentUser?.healthProfile),
     [recipe, healthProfile, currentUser?.healthProfile]
@@ -459,19 +461,20 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             </button>
           </div>
 
-          {/* Video Toggle Button if available */}
+          {/* Video Toggle Button (top-left so it never collides with hero title/meta on 390px mobile) */}
           {recipe.videoPreviewUrl && (
             <button
+              type="button"
               onClick={() => setIsPlayingVideo(!isPlayingVideo)}
-              className="absolute bottom-4 right-4 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg transition-[color,background-color,border-color,box-shadow,transform]"
+              className="absolute top-4 left-4 px-3 py-1.5 rounded-xl bg-amber-600/95 hover:bg-amber-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md backdrop-blur-sm transition-colors"
             >
-              {isPlayingVideo ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              <span>{isPlayingVideo ? 'Dừng Video' : 'Xem Video Hướng Dẫn'}</span>
+              {isPlayingVideo ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isPlayingVideo ? (isEn ? 'Stop video' : 'Dừng video') : (isEn ? 'Video' : 'Xem video')}</span>
             </button>
           )}
 
           {/* Title on Scrim */}
-          <div className="absolute bottom-4 left-4 sm:left-6 right-36 text-white">
+          <div className="absolute bottom-4 left-4 sm:left-6 right-4 sm:right-6 text-white">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-xs tracking-wide">
                 {recipe.country || 'Việt Nam'}
@@ -776,6 +779,19 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {familyNotices.length > 0 && (
+                <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/25 px-3.5 py-2.5 space-y-1 text-xs text-stone-700 dark:text-stone-200">
+                  {familyNotices.map((notice, idx) => (
+                    <p key={`${notice.mode}-${idx}`}>
+                      <strong className="text-amber-800 dark:text-amber-300">
+                        {isEn ? 'Family note: ' : 'Lưu ý gia đình: '}
+                      </strong>
+                      {isEn ? notice.textEn : notice.textVi}
+                    </p>
+                  ))}
+                </div>
+              )}
               <p className="text-[11px] text-stone-500 dark:text-stone-400">
                 {isEn ? goalMatchInsight.reasonEn : goalMatchInsight.reasonVi}{' '}
                 <span className="text-stone-400 dark:text-stone-500">
@@ -1488,7 +1504,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
         </div>
 
         {/* Modal Bottom CTA Bar */}
-        <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/40 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 sm:p-5 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1508,7 +1524,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   setExportingCard(false);
                 }
               }}
-              className="px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition-colors disabled:opacity-50"
+              className="px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition-colors disabled:opacity-50 whitespace-nowrap"
             >
               {exportingCard
                 ? (isEn ? 'Exporting...' : 'Đang xuất...')
@@ -1517,7 +1533,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <button
               type="button"
               onClick={() => printHtmlDocument(buildRecipePrintHtml(recipe, { servings, language }))}
-              className="px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition-colors"
+              className="px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition-colors whitespace-nowrap"
             >
               {isEn ? 'Print A4' : 'In bản A4'}
             </button>
@@ -1526,22 +1542,24 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           <div className="flex items-center gap-2">
             {onOpenPhotoVerification && (
               <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onOpenPhotoVerification(recipe);
                 }}
-                className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center border border-stone-200 dark:border-stone-700"
+                className="flex-1 sm:flex-none justify-center px-3.5 py-2.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-semibold transition-colors flex items-center border border-stone-200 dark:border-stone-700 whitespace-nowrap"
               >
-                <span>{isEn ? 'Submit Photo for Review' : 'Gửi Ảnh Duyệt Điểm'}</span>
+                <span>{isEn ? 'Submit Photo' : 'Gửi ảnh duyệt'}</span>
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 onStartCooking(recipe, servings);
               }}
-              className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center"
+              className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-colors flex items-center whitespace-nowrap"
             >
               <span>{t.startCooking}</span>
             </button>

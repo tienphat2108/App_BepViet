@@ -12,6 +12,156 @@ export interface ParsedImportedRecipe {
   difficulty: Difficulty;
   ingredients: Ingredient[];
   steps: CookingStep[];
+  videoUrl?: string;
+}
+
+const VIDEO_PROMO_LINE_RE = /^(?:#\S+|đăng ký kênh|subscribe|follow|kênh tiktok|fanpage|liên hệ quảng cáo|link mua|shopee|lazada|tiki|music:|nhạc nền)/i;
+const SAFE_VIDEO_URL_RE = /^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/|tiktok\.com\/)/i;
+
+function parseIsoDurationMinutes(raw: unknown): number | null {
+  if (typeof raw !== 'string') return null;
+  const match = raw.trim().match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (!match) return null;
+  const days = Number(match[1] || 0);
+  const hours = Number(match[2] || 0);
+  const mins = Number(match[3] || 0);
+  const secs = Number(match[4] || 0);
+  const total = days * 1440 + hours * 60 + mins + Math.round(secs / 60);
+  return total > 0 && total <= 480 ? total : null;
+}
+
+function flattenJsonLdInstructions(raw: unknown): string[] {
+  if (!raw) return [];
+  if (typeof raw === 'string') {
+    return raw
+      .split(/\r?\n+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(raw)) {
+    return raw.flatMap((entry) => flattenJsonLdInstructions(entry));
+  }
+  if (typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    if (Array.isArray(obj.itemListElement)) return flattenJsonLdInstructions(obj.itemListElement);
+    if (typeof obj.text === 'string' && obj.text.trim()) return [obj.text.trim()];
+    if (typeof obj.name === 'string' && obj.name.trim()) return [obj.name.trim()];
+  }
+  return [];
+}
+
+function findSchemaRecipeNode(parsed: unknown): Record<string, unknown> | null {
+  if (!parsed) return null;
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      const found = findSchemaRecipeNode(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof parsed === 'object') {
+    const obj = parsed as Record<string, unknown>;
+    const rawType = obj['@type'];
+    const types = Array.isArray(rawType) ? rawType : [rawType];
+    if (types.some((t) => typeof t === 'string' && t.toLowerCase() === 'recipe')) {
+      return obj;
+    }
+    if (obj['@graph']) return findSchemaRecipeNode(obj['@graph']);
+  }
+  return null;
+}
+
+/** Phân tích công thức chuẩn schema.org/Recipe từ JSON-LD hoặc đoạn HTML dán từ blog nấu ăn. */
+export function parseJsonLdRecipe(rawInput: string): ParsedImportedRecipe | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  const candidates: string[] = [];
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    candidates.push(trimmed);
+  }
+  const scriptRe = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = scriptRe.exec(trimmed)) !== null) {
+    if (match[1]?.trim()) candidates.push(match[1].trim());
+  }
+
+  for (const jsonText of candidates) {
+    try {
+      const parsed = JSON.parse(jsonText);
+      const node = findSchemaRecipeNode(parsed);
+      if (!node) continue;
+
+      const title = typeof node.name === 'string' ? node.name.trim().slice(0, 120) : '';
+      if (!title) continue;
+
+      const description =
+        typeof node.description === 'string'
+          ? node.description.trim().slice(0, 260)
+          : `Công thức ${title} nhập từ chuẩn JSON-LD.`;
+
+      const yieldRaw = Array.isArray(node.recipeYield) ? node.recipeYield[0] : node.recipeYield;
+      const yieldMatch = String(yieldRaw ?? '').match(/(\d+)/);
+      const servings = yieldMatch ? Math.min(20, Math.max(1, Number(yieldMatch[1]))) : 4;
+
+      const nutrition = (node.nutrition ?? {}) as Record<string, unknown>;
+      const calMatch = String(nutrition.calories ?? '').match(/(\d{2,4})/);
+      const calories = calMatch ? Math.min(2500, Math.max(50, Number(calMatch[1]))) : 380;
+
+      const rawIngredients = Array.isArray(node.recipeIngredient) ? node.recipeIngredient : [];
+      const ingredients = rawIngredients
+        .map((line) => parseIngredientLine(String(line ?? '')))
+        .filter((item): item is Ingredient => item !== null);
+
+      const stepTexts = flattenJsonLdInstructions(node.recipeInstructions);
+      const steps: CookingStep[] = stepTexts.map((instruction, idx) => ({
+        stepNumber: idx + 1,
+        instruction,
+        instructionEn: instruction,
+        timerSeconds: extractTimerSecondsFromStep(instruction),
+      }));
+
+      const prepTimeMinutes = parseIsoDurationMinutes(node.prepTime) ?? Math.min(45, Math.max(10, ingredients.length * 2));
+      const cookTimeMinutes = parseIsoDurationMinutes(node.cookTime) ?? 25;
+      const difficulty: Difficulty =
+        steps.length >= 6 || cookTimeMinutes >= 45
+          ? 'hard'
+          : steps.length <= 3 && cookTimeMinutes <= 20
+            ? 'easy'
+            : 'medium';
+
+      const videoObj = (node.video ?? {}) as Record<string, unknown>;
+      const candidateVideo = typeof videoObj.contentUrl === 'string'
+        ? videoObj.contentUrl
+        : typeof videoObj.embedUrl === 'string'
+          ? videoObj.embedUrl
+          : undefined;
+      const videoUrl = candidateVideo && SAFE_VIDEO_URL_RE.test(candidateVideo) ? candidateVideo : undefined;
+
+      return {
+        title,
+        description,
+        category: guessCategory(title, `${description} ${rawIngredients.join(' ')}`),
+        servings,
+        prepTimeMinutes,
+        cookTimeMinutes,
+        calories,
+        difficulty,
+        ingredients:
+          ingredients.length > 0
+            ? ingredients
+            : [{ name: '', amount: '200', unit: 'g', aisle: 'vegetable' }],
+        steps:
+          steps.length > 0
+            ? steps
+            : [{ stepNumber: 1, instruction: '', instructionEn: '' }],
+        ...(videoUrl ? { videoUrl } : {}),
+      };
+    } catch {
+      // Thử khối JSON-LD kế tiếp nếu có nhiều thẻ script.
+    }
+  }
+  return null;
 }
 
 const KNOWN_UNITS = [
@@ -94,14 +244,22 @@ function parseIngredientLine(rawLine: string): Ingredient | null {
 }
 
 /**
- * Phân tích văn bản công thức thô (dán từ Facebook, Zalo, TikTok, blog) thành công thức có cấu trúc.
+ * Phân tích văn bản công thức thô (dán từ Facebook, Zalo, mô tả YouTube/TikTok, blog hoặc JSON-LD) thành công thức có cấu trúc.
  */
 export function parseRawRecipeText(rawInput: string): ParsedImportedRecipe {
+  const fromJsonLd = parseJsonLdRecipe(rawInput);
+  if (fromJsonLd) return fromJsonLd;
+
+  const detectedVideoUrl = rawInput
+    .split(/\s+/)
+    .map((tok) => tok.trim().replace(/[),.]+$/, ''))
+    .find((tok) => SAFE_VIDEO_URL_RE.test(tok));
+
   const lines = rawInput
     .replace(/\r\n/g, '\n')
     .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+    .map((line) => line.trim().replace(/^\d{1,2}:\d{2}(?::\d{2})?\s*[-\u2013|]?\s*/, '').trim())
+    .filter((line) => Boolean(line) && !VIDEO_PROMO_LINE_RE.test(line));
 
   if (lines.length === 0) {
     return {
@@ -213,5 +371,6 @@ export function parseRawRecipeText(rawInput: string): ParsedImportedRecipe {
       steps.length > 0
         ? steps
         : [{ stepNumber: 1, instruction: '', instructionEn: '' }],
+    ...(detectedVideoUrl ? { videoUrl: detectedVideoUrl } : {}),
   };
 }

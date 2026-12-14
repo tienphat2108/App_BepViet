@@ -83,6 +83,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   const [image, setImage] = useState(() => initialRecipe?.image || '/images/dishes/thit-kho-tau-960w.webp');
   const [showImportBox, setShowImportBox] = useState(false);
   const [rawImportText, setRawImportText] = useState('');
+  const [importedVideoUrl, setImportedVideoUrl] = useState<string | undefined>(initialRecipe?.videoPreviewUrl);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [selectedTastePresets, setSelectedTastePresets] = useState<TastePresetId[]>([]);
 
@@ -140,6 +141,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     setDifficulty(parsed.difficulty);
     setIngredients(parsed.ingredients);
     setSteps(parsed.steps.map((s) => ({ ...s, timerSeconds: s.timerSeconds ?? 0 })));
+    if (parsed.videoUrl) setImportedVideoUrl(parsed.videoUrl);
     setShowImportBox(false);
     setRawImportText('');
     setImportFeedback(
@@ -265,6 +267,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       countryCode: initialRecipe?.countryCode,
       cuisineZone: initialRecipe?.cuisineZone,
       image,
+      ...(importedVideoUrl ? { videoPreviewUrl: importedVideoUrl } : {}),
       ingredients: safeIngredients,
       steps: safeSteps,
       author: {
@@ -505,8 +508,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                   onChange={(e) => setRawImportText(e.target.value)}
                   placeholder={
                     isEn
-                      ? 'Paste recipe text here (Title, Ingredients, Steps)...'
-                      : 'Dán công thức copy từ Facebook / Zalo / TikTok vào đây (Tên món, Nguyên liệu, Cách làm)...'
+                      ? 'Paste recipe text, YouTube/TikTok description, or schema.org JSON-LD here...'
+                      : 'Dán công thức từ Facebook, Zalo, mô tả video YouTube/TikTok hoặc mã JSON-LD blog nấu ăn vào đây...'
                   }
                   className="w-full p-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs"
                 />

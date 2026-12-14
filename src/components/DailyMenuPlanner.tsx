@@ -49,11 +49,13 @@ import { DishPickerModal } from './DishPickerModal';
 import { MealPrepTimelineModal } from './MealPrepTimelineModal';
 import { FamilyKitchenPanel } from './FamilyKitchenPanel';
 import { FeastModePanel } from './FeastModePanel';
+import { BatchPrepPanel } from './BatchPrepPanel';
 import {
   buildWeeklyMenuPrintHtml,
   exportWeeklyMenuCardPng,
   printHtmlDocument,
 } from '../utils/exportPrintAndCard';
+import { buildPlanShareUrl, encodeDailyPlanShareParam } from '../utils/planShareUrl';
 import type { FamilyKitchenState } from '../services/familyKitchen';
 
 interface DailyMenuPlannerProps {
@@ -78,6 +80,7 @@ interface DailyMenuPlannerProps {
   dietaryProfile?: UserDietaryProfile;
   onEditKitchenProfile?: () => void;
   onBrowseMatchingRecipes?: () => void;
+  initialSharedFeast?: { guestCount: number; recipes: Recipe[] } | null;
   language: Language;
 }
 
@@ -156,17 +159,30 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   dietaryProfile,
   onEditKitchenProfile,
   onBrowseMatchingRecipes,
+  initialSharedFeast,
   language,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
   const todayKey = useMemo(() => getTodayWeekdayKey(), []);
 
-  const [viewMode, setViewMode] = useState<'today' | 'week' | 'feast'>('today');
+  const [viewMode, setViewMode] = useState<'today' | 'week' | 'feast' | 'batch'>(() =>
+    initialSharedFeast ? 'feast' : 'today',
+  );
+
+  useEffect(() => {
+    if (initialSharedFeast) setViewMode('feast');
+  }, [initialSharedFeast]);
   const [selectedWeekday, setSelectedWeekday] = useState<WeekdayKey>(todayKey);
   const [householdSize, setHouseholdSize] = useState<number>(() =>
     Math.min(8, Math.max(1, plan.householdSize ?? defaultHouseholdSize))
   );
+
+  useEffect(() => {
+    if (typeof plan.householdSize === 'number' && plan.householdSize >= 1) {
+      setHouseholdSize(Math.min(8, Math.max(1, plan.householdSize)));
+    }
+  }, [plan.householdSize]);
   const [subtractPantryOnExport, setSubtractPantryOnExport] = useState(true);
   const [prioritizeExpiring, setPrioritizeExpiring] = useState(true);
   const [weeklyBudgetVnd, setWeeklyBudgetVnd] = useState<number>(() =>
@@ -912,27 +928,35 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-2xl sm:text-3xl font-heading font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
-                {viewMode === 'feast'
+                {viewMode === 'batch'
                   ? isEn
-                    ? 'Family Feast & Banquet Mode (6 - 20 Guests)'
-                    : 'Chế Độ Nấu Tiệc / Mâm Cỗ Gia Đình (6 - 20 Người)'
-                  : viewMode === 'week'
+                    ? 'Sunday Batch Prep & 5-Day Lunchboxes'
+                    : 'Sơ Chế Cuối Tuần / Cơm Hộp 5 Ngày (T2 - T6)'
+                  : viewMode === 'feast'
                     ? isEn
-                      ? 'Weekly Meal Planner (Mon - Sun)'
-                      : 'Thực Đơn Cả Tuần (T2 - CN)'
-                    : t.dailyMenuTitle}
+                      ? 'Family Feast & Banquet Mode (6 - 20 Guests)'
+                      : 'Chế Độ Nấu Tiệc / Mâm Cỗ Gia Đình (6 - 20 Người)'
+                    : viewMode === 'week'
+                      ? isEn
+                        ? 'Weekly Meal Planner (Mon - Sun)'
+                        : 'Thực Đơn Cả Tuần (T2 - CN)'
+                      : t.dailyMenuTitle}
               </h2>
             </div>
             <p className="mt-1.5 text-stone-600 dark:text-stone-400 text-sm leading-relaxed">
-              {viewMode === 'feast'
+              {viewMode === 'batch'
                 ? isEn
-                  ? 'Compose a 5-8 dish banquet for 6 to 20 guests, estimate per-person cost, plan parallel prep, and export scaled groceries.'
-                  : 'Phối mâm 5 - 8 món cho 6 đến 20 khách, dự toán chi phí bình quân theo người, xem lịch sơ chế song song và gom nguyên liệu đi chợ.'
-                : viewMode === 'week'
+                  ? 'Cook once on Sunday for 3 - 5 office lunchboxes with fridge/freezer split, reheat tips, and consolidated groceries.'
+                  : 'Nấu gộp một buổi Chủ Nhật cho 3 - 5 hộp cơm văn phòng T2 - T6, chia sẵn ngăn mát/ngăn đông và mẹo hâm nóng không bị khô.'
+                : viewMode === 'feast'
                   ? isEn
-                    ? 'Plan all 7 days aligned with your TDEE, pin favorites, swap any slot manually, and export the full week to Grocery List.'
-                    : 'Lập thực đơn 7 ngày bám sát TDEE, ghim giữ món yêu thích, chọn món thủ công và gom toàn bộ nguyên liệu cả tuần sang Đi Chợ.'
-                  : t.dailyMenuSubtitle}
+                    ? 'Compose a 5-8 dish banquet for 6 to 20 guests, estimate per-person cost, plan parallel prep, and export scaled groceries.'
+                    : 'Phối mâm 5 - 8 món cho 6 đến 20 khách, dự toán chi phí bình quân theo người, xem lịch sơ chế song song và gom nguyên liệu đi chợ.'
+                  : viewMode === 'week'
+                    ? isEn
+                      ? 'Plan all 7 days aligned with your TDEE, pin favorites, swap any slot manually, and export the full week to Grocery List.'
+                      : 'Lập thực đơn 7 ngày bám sát TDEE, ghim giữ món yêu thích, chọn món thủ công và gom toàn bộ nguyên liệu cả tuần sang Đi Chợ.'
+                    : t.dailyMenuSubtitle}
             </p>
           </div>
 
@@ -982,9 +1006,22 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
               >
                 {isEn ? 'Feast / Banquet' : 'Nấu tiệc / Mâm cỗ'}
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'batch'}
+                onClick={() => setViewMode('batch')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  viewMode === 'batch'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
+                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                }`}
+              >
+                {isEn ? '5-Day Prep' : 'Cơm hộp 5 ngày'}
+              </button>
             </div>
 
-            {viewMode !== 'feast' && (
+            {viewMode !== 'feast' && viewMode !== 'batch' && (
             <div
               role="group"
               aria-label={isEn ? 'Cuisine preference' : 'Gu ẩm thực'}
@@ -1020,7 +1057,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         </div>
 
         {/* Diet Preset Chips + Primary Actions */}
-        {viewMode !== 'feast' && (
+        {viewMode !== 'feast' && viewMode !== 'batch' && (
         <div className="pt-4 border-t border-stone-100 dark:border-stone-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={isEn ? 'Diet presets' : 'Chế độ ăn'}>
             {MEAL_DIET_PRESETS.map((preset) => {
@@ -1072,6 +1109,32 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                   : `Gom cả tuần (${weeklyShoppingSummary.netItems.length} món)`
                 : t.addMenuToShopping}
             </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const encoded = encodeDailyPlanShareParam(activePlan, householdSize);
+                const shareUrl = buildPlanShareUrl(window.location.href, 'plan', encoded);
+                try {
+                  if (!navigator.clipboard) throw new Error('no-clipboard');
+                  await navigator.clipboard.writeText(shareUrl);
+                  showShoppingFlash(
+                    isEn
+                      ? 'Copied shareable menu link. Anyone can open it without signing in.'
+                      : 'Đã sao chép link chia sẻ thực đơn. Gửi qua Zalo/Messenger để cả nhà xem ngay không cần đăng nhập.',
+                  );
+                } catch {
+                  showShoppingFlash(
+                    isEn
+                      ? 'Could not copy automatically. Copy the URL from your browser bar.'
+                      : 'Trình duyệt chặn tự động sao chép. Hãy cấp quyền bộ nhớ tạm rồi thử lại.',
+                  );
+                }
+              }}
+              className="h-9 px-3.5 border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl font-medium text-xs transition-colors"
+            >
+              {isEn ? 'Copy link' : 'Chia sẻ link'}
+            </button>
           </div>
         </div>
         )}
@@ -1091,8 +1154,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         )}
       </AnimatePresence>
 
-      {viewMode === 'feast' ? (
-        <FeastModePanel
+      {viewMode === 'batch' ? (
+        <BatchPrepPanel
           recipes={recipes}
           pantryItems={pantryItems}
           assumeBasicStaples={assumeBasicStaples}
@@ -1100,6 +1163,26 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           onSelectRecipe={onSelectRecipe}
           onStartCooking={onStartCooking}
           onOpenTimeline={(label, dishes) => setTimelineState({ label, dishes })}
+          onExportShopping={(items, count) => {
+            onAddIngredientsToShopping(items);
+            showShoppingFlash(
+              isEn
+                ? `Added ${items.length} ingredients for ${count} lunchboxes to Grocery List.`
+                : `Đã gom ${items.length} nguyên liệu cho ${count} hộp cơm tuần sang Đi Chợ.`,
+            );
+          }}
+        />
+      ) : viewMode === 'feast' ? (
+        <FeastModePanel
+          recipes={recipes}
+          pantryItems={pantryItems}
+          assumeBasicStaples={assumeBasicStaples}
+          language={language}
+          initialSharedFeast={initialSharedFeast}
+          onSelectRecipe={onSelectRecipe}
+          onStartCooking={onStartCooking}
+          onOpenTimeline={(label, dishes) => setTimelineState({ label, dishes })}
+          onShareLinkCopied={(msg) => showShoppingFlash(msg)}
           onExportShopping={(items, guests, count) => {
             onAddIngredientsToShopping(items);
             showShoppingFlash(
@@ -1278,9 +1361,13 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
               </div>
               <span className="text-[11px] text-stone-500 dark:text-stone-400 block tabular-nums">
                 {weeklyShoppingSummary.subtractedCount > 0
-                  ? isEn
-                    ? `Auto-subtracted ${weeklyShoppingSummary.subtractedCount} fridge items (~${weeklyShoppingSummary.savedByPantryVnd.toLocaleString('en-US')} VND)`
-                    : `Đã trừ ${weeklyShoppingSummary.subtractedCount} món có sẵn trong Tủ lạnh (~${weeklyShoppingSummary.savedByPantryVnd.toLocaleString('vi-VN')} đ)`
+                  ? pantryItems.length > 0
+                    ? isEn
+                      ? `Auto-subtracted ${weeklyShoppingSummary.subtractedCount} fridge & staple items (~${weeklyShoppingSummary.savedByPantryVnd.toLocaleString('en-US')} VND)`
+                      : `Đã trừ ${weeklyShoppingSummary.subtractedCount} món sẵn có trong Tủ lạnh & gia vị cơ bản (~${weeklyShoppingSummary.savedByPantryVnd.toLocaleString('vi-VN')} đ)`
+                    : isEn
+                      ? `Auto-subtracted ${weeklyShoppingSummary.subtractedCount} basic kitchen staples (~${weeklyShoppingSummary.savedByPantryVnd.toLocaleString('en-US')} VND)`
+                      : `Đã trừ ${weeklyShoppingSummary.subtractedCount} gia vị cơ bản có sẵn trong bếp (~${weeklyShoppingSummary.savedByPantryVnd.toLocaleString('vi-VN')} đ)`
                   : isEn
                     ? 'Grouped into 5 market aisles for one trip'
                     : 'Chia sẵn theo 5 quầy chợ để đi 1 lần'}

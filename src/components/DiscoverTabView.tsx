@@ -53,6 +53,7 @@ interface DiscoverTabViewProps {
   onSelectTab: (tab: string) => void;
   onOpenCommandPalette: () => void;
   onOpenWorldAtlas: () => void;
+  onOpenHandbook?: () => void;
   onOpenCase: () => void;
   onOpenOnboarding: () => void;
   onToggleFavorite: (id: string) => void;
@@ -91,6 +92,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
   onSelectTab,
   onOpenCommandPalette,
   onOpenWorldAtlas,
+  onOpenHandbook,
   onOpenCase,
   onOpenOnboarding,
   onToggleFavorite,
@@ -212,9 +214,20 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
           {/* Tile 2: Quick Command Launcher & Pantry/Shopping Pulse */}
           <div className="rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-5 flex flex-col justify-between gap-3.5 shadow-xs">
             <div className="space-y-2">
-              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400 dark:text-stone-500">
-                {isEn ? 'Quick Launcher' : 'Truy cập nhanh'}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400 dark:text-stone-500">
+                  {isEn ? 'Quick Launcher' : 'Truy cập nhanh'}
+                </span>
+                {onOpenHandbook && (
+                  <button
+                    type="button"
+                    onClick={onOpenHandbook}
+                    className="text-[11px] font-medium text-amber-700 dark:text-amber-400 hover:underline"
+                  >
+                    {isEn ? 'Handbook & Converter' : 'Sổ tay quy đổi'}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
@@ -372,12 +385,12 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = ({
         </div>
       )}
 
-      {/* Floating side-by-side comparison tray (1 - 3 dishes) */}
+      {/* Floating side-by-side comparison tray (top below header on mobile to avoid timer/FAB overlap, bottom center on desktop) */}
       {comparedRecipes.length > 0 && (
         <div
           role="region"
           aria-label={isEn ? 'Selected dishes for comparison' : 'Danh sách món đang chọn so sánh'}
-          className="fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-2rem)] max-w-2xl rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border border-stone-800 dark:border-stone-300 shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+          className="fixed top-[72px] lg:top-auto lg:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-2rem)] max-w-2xl rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border border-stone-800 dark:border-stone-300 shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
         >
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             {comparedRecipes.map((r) => (

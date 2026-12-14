@@ -11,16 +11,19 @@ import {
   type FeastSlot,
   type FeastStyle,
 } from '../utils/feastPlanner';
+import { buildPlanShareUrl, encodeFeastShareParam } from '../utils/planShareUrl';
 
 interface FeastModePanelProps {
   recipes: Recipe[];
   pantryItems: PantryItem[];
   assumeBasicStaples: boolean;
   language: Language;
+  initialSharedFeast?: { guestCount: number; recipes: Recipe[] } | null;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe) => void;
   onOpenTimeline: (label: string, dishes: Recipe[]) => void;
   onExportShopping: (items: ShoppingItem[], guestCount: number, dishCount: number) => void;
+  onShareLinkCopied?: (message: string) => void;
 }
 
 const GUEST_PRESETS = [6, 8, 10, 12, 15, 20];
@@ -38,20 +41,51 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
   pantryItems,
   assumeBasicStaples,
   language,
+  initialSharedFeast,
   onSelectRecipe,
   onStartCooking,
   onOpenTimeline,
   onExportShopping,
+  onShareLinkCopied,
 }) => {
   const isEn = language === 'en';
-  const [guestCount, setGuestCount] = useState(10);
-  const [dishCount, setDishCount] = useState(6);
+  const [guestCount, setGuestCount] = useState(() => initialSharedFeast?.guestCount ?? 10);
+  const [dishCount, setDishCount] = useState(() =>
+    initialSharedFeast ? Math.min(8, Math.max(5, initialSharedFeast.recipes.length)) : 6,
+  );
   const [style, setStyle] = useState<FeastStyle>('traditional_vn');
   const [seed, setSeed] = useState(1);
   const [subtractPantry, setSubtractPantry] = useState(true);
-  const [slots, setSlots] = useState<FeastSlot[]>(() =>
-    buildFeastMenu(recipes, { guestCount: 10, dishCount: 6, style: 'traditional_vn', seed: 1 }).slots,
-  );
+  const [slots, setSlots] = useState<FeastSlot[]>(() => {
+    if (initialSharedFeast && initialSharedFeast.recipes.length >= 2) {
+      return initialSharedFeast.recipes.map((recipe, idx) => ({
+        id: `shared-${idx}-${recipe.id}`,
+        role: recipe.category === 'canh' ? 'soup' : recipe.category === 'xao' ? 'stir_fry' : recipe.category === 'trang_mieng' ? 'dessert' : 'main',
+        labelVi: `Món mâm tiệc ${idx + 1}`,
+        labelEn: `Banquet dish ${idx + 1}`,
+        recipe,
+        pinned: true,
+      }));
+    }
+    return buildFeastMenu(recipes, { guestCount: 10, dishCount: 6, style: 'traditional_vn', seed: 1 }).slots;
+  });
+
+  // Đồng bộ mâm tiệc chia sẻ nếu link ?feast=... nạp xong sau lần render đầu.
+  useEffect(() => {
+    if (!initialSharedFeast || initialSharedFeast.recipes.length < 2) return;
+    setGuestCount(initialSharedFeast.guestCount);
+    setDishCount(Math.min(8, Math.max(5, initialSharedFeast.recipes.length)));
+    setSlots(
+      initialSharedFeast.recipes.map((recipe, idx) => ({
+        id: `shared-${idx}-${recipe.id}`,
+        role: recipe.category === 'canh' ? 'soup' : recipe.category === 'xao' ? 'stir_fry' : recipe.category === 'trang_mieng' ? 'dessert' : 'main',
+        labelVi: `Món mâm tiệc ${idx + 1}`,
+        labelEn: `Banquet dish ${idx + 1}`,
+        recipe,
+        pinned: true,
+      })),
+    );
+  }, [initialSharedFeast]);
 
   // Giữ danh sách mâm luôn đầy đủ nếu danh mục công thức vừa nạp thêm.
   useEffect(() => {
@@ -286,6 +320,31 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
               className="h-9 px-3.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
             >
               {isEn ? 'Parallel prep timeline' : 'Lịch sơ chế song song'}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const encoded = encodeFeastShareParam(slots, guestCount);
+                const shareUrl = buildPlanShareUrl(window.location.href, 'feast', encoded);
+                try {
+                  if (!navigator.clipboard) throw new Error('no-clipboard');
+                  await navigator.clipboard.writeText(shareUrl);
+                  onShareLinkCopied?.(
+                    isEn
+                      ? `Copied share link for ${guestCount}-guest feast (${slots.length} dishes).`
+                      : `Đã sao chép link mâm tiệc ${guestCount} người (${slots.length} món) để gửi Zalo/Messenger.`,
+                  );
+                } catch {
+                  onShareLinkCopied?.(
+                    isEn
+                      ? 'Could not copy automatically. Please allow clipboard permission.'
+                      : 'Trình duyệt chặn sao chép tự động. Hãy cấp quyền bộ nhớ tạm rồi thử lại.',
+                  );
+                }
+              }}
+              className="h-9 px-3.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+            >
+              {isEn ? 'Copy share link' : 'Sao chép link tiệc'}
             </button>
             <button
               type="button"
