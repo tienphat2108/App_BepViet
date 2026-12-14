@@ -154,13 +154,16 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
       {/* Content Area */}
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
         <div>
-          {/* Single-line metadata row so sibling card titles always align */}
-          <div className="flex items-center gap-x-2 text-xs text-stone-500 dark:text-stone-400 mb-2 overflow-hidden whitespace-nowrap">
+          {/* Single-line editorial metadata row (static tags: plain typography separated by middots, no pill chrome) */}
+          <div className="flex items-center gap-x-1.5 text-xs text-stone-500 dark:text-stone-400 mb-2 overflow-hidden whitespace-nowrap">
             <span className="font-semibold text-amber-700 dark:text-amber-400 truncate">
               {(recipe.country || 'Việt Nam').replace(/\s*\([^)]*\)$/, '')}
             </span>
+            <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>
             <span className="tabular-nums shrink-0">{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'm' : 'phút'}</span>
+            <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>
             <span className="tabular-nums shrink-0">{recipe.calories} kcal</span>
+            <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>
             <span className="shrink-0">{difficultyLabels[recipe.difficulty]}</span>
           </div>
 
@@ -185,16 +188,12 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           )}
 
           {primaryPractical && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-300">
-                {isEn ? primaryPractical.shortEn : primaryPractical.shortVi}
-              </span>
-              {practicalTags.includes('one_pot') && primaryPractical.id !== 'one_pot' && (
-                <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-300">
-                  {isEn ? 'One-pot' : 'Nấu 1 nồi'}
-                </span>
-              )}
-            </div>
+            <p className="mt-2 text-[11px] font-medium text-stone-500 dark:text-stone-400 truncate">
+              {isEn ? primaryPractical.shortEn : primaryPractical.shortVi}
+              {practicalTags.includes('one_pot') && primaryPractical.id !== 'one_pot'
+                ? ` · ${isEn ? 'One-pot' : 'Nấu 1 nồi'}`
+                : ''}
+            </p>
           )}
 
           {hasPantryItems && pantryMatch && pantryMatch.totalCount > 0 && (

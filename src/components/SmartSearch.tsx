@@ -36,6 +36,7 @@ import {
   type DietaryGuardMode,
 } from '../utils/dietaryGuard';
 import { MOTION_SPRING } from './ui/MotionPrimitives';
+import { useModalA11y } from '../hooks/useModalA11y';
 
 interface SmartSearchProps {
   recipes: Recipe[];
@@ -89,6 +90,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const [maxTime, setMaxTime] = useState<number>(240);
   const [maxCalories, setMaxCalories] = useState<number>(800);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  useModalA11y(showAdvanced, () => setShowAdvanced(false));
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([]);
   const [ingredientMatchMode, setIngredientMatchMode] = useState<'or' | 'and'>('or');
   const [selectedAppliance, setSelectedAppliance] = useState<'all' | KitchenAppliance>('all');
@@ -607,8 +609,40 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         </div>
       </div>
 
+      {/* Slide-Over Filter Drawer (Desktop right drawer / Mobile bottom sheet) */}
+      {showAdvanced && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-xs flex items-end lg:items-stretch lg:justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEn ? 'Advanced recipe filters' : 'Bộ lọc công thức chuyên sâu'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAdvanced(false);
+          }}
+        >
+          <div className="w-full lg:max-w-lg max-h-[88vh] lg:max-h-none lg:h-full bg-[#FAF8F4] dark:bg-[#161412] border-t lg:border-t-0 lg:border-l border-stone-200 dark:border-stone-800 rounded-t-3xl lg:rounded-t-none lg:rounded-l-3xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-stone-900">
+              <div>
+                <h3 className="text-base font-heading font-semibold text-stone-900 dark:text-stone-50">
+                  {isEn ? 'Filters & Cuisines' : 'Bộ lọc & Quốc gia'}
+                </h3>
+                <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                  {isEn ? `${filtered.length} matching recipes` : `${filtered.length} món phù hợp`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdvanced(false)}
+                aria-label={isEn ? 'Close filters' : 'Đóng bộ lọc'}
+                className="w-9 h-9 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
       {/* Geographical Region (Cuisine Zone) Filter Bar */}
-      <div className="mt-4 pt-3.5 border-t border-stone-200/70 dark:border-stone-800/80">
+      <div>
         <div className="mb-2.5">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
             {isEn ? 'Region' : 'Khu vực'}
@@ -730,9 +764,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         </div>
       </div>
 
-      {/* Advanced Filter Collapsible Area */}
-      {showAdvanced && (
-        <div className="mt-5 pt-5 border-t border-stone-100 dark:border-stone-800 space-y-5 animate-in fade-in duration-200">
+      {/* Advanced Filter Controls inside Drawer */}
+      <div className="pt-4 border-t border-stone-200/80 dark:border-stone-800 space-y-5">
           {/* Smart Fridge Ingredient Selector */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -1057,13 +1090,25 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
           </div>
 
           {/* Reset Action */}
-          <div className="flex justify-end pt-2">
-            <button
-              onClick={resetAllFilters}
-              className="text-xs text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 flex items-center gap-1 transition-colors"
-            >
-              <span>{t.clearFilter}</span>
-            </button>
+            </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 flex items-center justify-between gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="h-9 px-3 rounded-xl text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+              >
+                {t.clearFilter}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAdvanced(false)}
+                className="h-9 px-5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold tabular-nums hover:opacity-90 transition-opacity"
+              >
+                {isEn ? `Show ${filtered.length} recipes` : `Xem ${filtered.length} món phù hợp`}
+              </button>
+            </div>
           </div>
         </div>
       )}

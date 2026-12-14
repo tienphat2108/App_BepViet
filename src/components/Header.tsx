@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   UtensilsCrossed,
   Moon,
@@ -22,9 +22,8 @@ import {
 import { useModalA11y } from '../hooks/useModalA11y';
 import { User, Language, ThemeMode } from '../types';
 import { getTranslation } from '../utils/i18n';
-import { prefersReducedMotion } from '../services/preferences';
 import { UserAvatar } from './UserAvatar';
-import { AnimatedBottomSheet, AnimatedNavPill } from './ui/MotionPrimitives';
+import { AnimatedBottomSheet } from './ui/MotionPrimitives';
 import { isAdminRole } from '../utils/roles';
 
 interface HeaderProps {
@@ -104,37 +103,24 @@ export const Header: React.FC<HeaderProps> = ({
 
   const moreItems = navItems.filter((item) => !tabBarItems.some((tab) => tab.id === item.id));
   const isMoreActive = moreItems.some((item) => item.id === currentTab);
-
-  // Thanh nav luôn hiển thị ở mọi khổ màn hình; tự cuộn tab đang chọn vào giữa.
-  const navScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = navScrollRef.current;
-    if (!el) return;
-    const btn = el.querySelector<HTMLElement>(`[data-nav-id="${currentTab}"]`);
-    if (!btn) return;
-    const target = btn.offsetLeft - (el.clientWidth - btn.clientWidth) / 2;
-    el.scrollTo({
-      left: Math.max(0, target),
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
-  }, [currentTab]);
+  const currentNavLabel = navItems.find((item) => item.id === currentTab)?.label || t.appName;
 
   return (
     <>
-    <header className="safe-top sticky top-0 z-40 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border-b border-stone-200 dark:border-stone-800 transition-colors">
+    <header className="safe-top sticky top-0 z-40 bg-[#FAF8F4]/95 dark:bg-[#161412]/95 backdrop-blur-md border-b border-stone-200/80 dark:border-stone-800/90 transition-colors">
       <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-2 sm:gap-4 h-16 min-w-0">
-          {/* Zone 1: Brand Wordmark */}
+        <div className="flex items-center justify-between gap-2 sm:gap-4 h-14 sm:h-16 min-w-0">
+          {/* Zone 1: Brand on mobile/tablet; crisp current section heading on desktop (Sidebar carries brand) */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
               onClick={() => onSelectTab('discover')}
-              className="flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded-xl shrink-0"
+              className="lg:hidden flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded-xl shrink-0"
             >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-600 flex items-center justify-center text-white shadow-xs transition-colors group-hover:bg-amber-700">
-                <UtensilsCrossed className="w-5 h-5" />
+              <div className="w-9 h-9 shrink-0 rounded-xl bg-amber-600 flex items-center justify-center text-white shadow-xs transition-colors group-hover:bg-amber-700">
+                <UtensilsCrossed className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <span className="text-base sm:text-xl font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 block leading-tight whitespace-nowrap">
+                <span className="text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 block leading-tight whitespace-nowrap">
                   {t.appName}
                 </span>
                 <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:block -mt-0.5 font-medium whitespace-nowrap">
@@ -142,6 +128,10 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
             </button>
+
+            <span className="hidden lg:block text-sm font-heading font-semibold text-stone-900 dark:text-stone-50 tracking-tight truncate">
+              {currentNavLabel}
+            </span>
 
             {isOffline && (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-amber-700 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-300 rounded-md border border-amber-200 dark:border-amber-800/60">
@@ -248,43 +238,6 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
         </div>
-
-        {/* Navigation row: chỉ hiện từ lg trở lên. Trên điện thoại đã có thanh tab
-            dưới đáy + ngăn "Thêm" nên bỏ hàng chip này để tránh trùng lặp. */}
-        <nav
-          aria-label={isEn ? 'Primary navigation' : 'Điều hướng chính'}
-          className="relative border-t border-stone-200 dark:border-stone-800 hidden lg:block"
-        >
-          <div
-            ref={navScrollRef}
-            className="nav-scroll relative flex items-center gap-1 lg:gap-1.5 overflow-x-auto px-1 lg:px-0 py-2 lg:py-2.5"
-          >
-            {navItems.map((item) => {
-              const isActive = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  data-nav-id={item.id}
-                  onClick={() => onSelectTab(item.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 ${
-                    isActive
-                      ? 'text-white dark:text-stone-900'
-                      : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100'
-                  }`}
-                >
-                  {isActive && <AnimatedNavPill />}
-                  <span className="relative z-10">{item.label}</span>
-                  {'badge' in item && item.badge ? (
-                    <span className="relative z-10 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                      {item.badge > 99 ? '99+' : item.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
       </div>
     </header>
 

@@ -55,7 +55,7 @@ export const KitchenHandbookModal: React.FC<KitchenHandbookModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-stone-950/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end lg:items-stretch lg:justify-end bg-stone-950/55 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Kitchen Handbook & Unit Converter' : 'Sổ tay mẹo bếp và quy đổi định lượng'}
@@ -63,7 +63,7 @@ export const KitchenHandbookModal: React.FC<KitchenHandbookModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden">
+      <div className="w-full lg:max-w-xl max-h-[88vh] lg:max-h-none lg:h-full flex flex-col rounded-t-3xl lg:rounded-t-none lg:rounded-l-3xl bg-[#FAF8F4] dark:bg-[#161412] border-t lg:border-t-0 lg:border-l border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden">
         <div className="px-5 sm:px-6 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3 shrink-0">
           <div>
             <h2 className="text-lg sm:text-xl font-heading font-semibold text-stone-900 dark:text-stone-50">

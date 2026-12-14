@@ -350,7 +350,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
-      <div role="dialog" aria-modal="true" aria-label="Chi tiết công thức" className="bg-white dark:bg-stone-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div role="dialog" aria-modal="true" aria-label="Chi tiết công thức" className="bg-white dark:bg-stone-900 w-full max-w-5xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Top Bar */}
         <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-stone-900 overflow-hidden shrink-0">
           {recipe.videoPreviewUrl && isPlayingVideo ? (
@@ -801,8 +801,10 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             </motion.div>
           </div>
 
+          {/* Desktop Split View: sticky Ingredients rail (left 5 cols) + independent Cooking Steps (right 7 cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Ingredients Section */}
-          <div>
+          <div className="lg:col-span-5 lg:sticky lg:top-0 lg:max-h-[calc(85vh-14rem)] lg:overflow-y-auto lg:pr-1">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
                 <span>{t.ingredientsHeader}</span>
@@ -1034,7 +1036,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           </div>
 
           {/* Cooking Steps */}
-          <div>
+          <div className="lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
                 {t.instructionsHeader}
@@ -1100,6 +1102,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 );
               })}
             </div>
+          </div>
           </div>
 
           {/* Comments, Cooksnap & Reviews Section */}

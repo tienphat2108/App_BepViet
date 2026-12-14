@@ -158,6 +158,7 @@ import { useKitchenReminders } from './hooks/useKitchenReminders';
 // Components needed for the first paint stay static; everything behind a tab
 // or a modal is code-split so the entry chunk only carries the catalogue.
 import { Header } from './components/Header';
+import { AppSidebar } from './components/AppSidebar';
 import { GuestBanner } from './components/GuestBanner';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
@@ -450,6 +451,7 @@ export default function App() {
   const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
   const [isOpenWorldAtlas, setIsOpenWorldAtlas] = useState(false);
   const [isOpenHandbook, setIsOpenHandbook] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sharedFeastState, setSharedFeastState] = useState<{ guestCount: number; recipes: Recipe[] } | null>(null);
   const shareUrlHydratedRef = useRef(false);
 
@@ -2138,7 +2140,7 @@ export default function App() {
 
   return (
     <AppMotionProvider reducedMotion={prefs.reduceMotion}>
-    <div className="min-h-screen bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col font-sans transition-colors">
+    <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#141210] text-stone-900 dark:text-stone-100 flex font-sans transition-colors">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:inline-flex focus:items-center focus:min-h-11 focus:px-4 focus:rounded-xl focus:bg-amber-600 focus:text-white focus:text-sm focus:font-bold focus:shadow-xl"
@@ -2146,8 +2148,21 @@ export default function App() {
         {language === 'en' ? 'Skip to main content' : 'Bỏ qua điều hướng, tới nội dung chính'}
       </a>
 
-      {/* Header + dải nhắc khách ghim chung một khối sticky: cuộn lên/xuống
-          đều luôn thấy lời nhắc đăng nhập ngay dưới thanh điều hướng. */}
+      <AppSidebar
+        currentTab={currentTab}
+        onSelectTab={selectTab}
+        onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
+        onOpenHandbook={() => setIsOpenHandbook(true)}
+        user={user}
+        isAdmin={hasAdminAccess}
+        unreadMessages={unreadMessagesCount}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={() => setSidebarCollapsed((v) => !v)}
+        language={language}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+      {/* Header + dải nhắc khách ghim chung một khối sticky */}
       <div className="sticky top-0 z-40">
         <Header
           currentTab={currentTab}
@@ -2537,6 +2552,7 @@ export default function App() {
         onSelectTab={selectTab}
         onOpenPolicy={() => setIsOpenPolicy(true)}
       />
+      </div>
 
       {/* MODALS */}
       <React.Suspense fallback={<ModalFallback />}>

@@ -41,12 +41,12 @@
   --font-body: var(--font-sans);
   --font-display: var(--font-heading);
 
-  /* Color Palette: Canvas & Surfaces */
-  --color-canvas-cream: #FAF7F2;
+  /* Color Palette: Canvas & Surfaces (Editorial Warm Rice Paper & Ceramic Dark) */
+  --color-canvas-cream: #FAF8F4;
   --color-canvas-white: #FFFFFF;
-  --color-canvas-muted: #F3EFEA;
-  --color-canvas-dark: #161412;
-  --color-canvas-dark-surface: #211D1A;
+  --color-canvas-muted: #F2EEE7;
+  --color-canvas-dark: #141210;
+  --color-canvas-dark-surface: #1E1B18;
 
   /* Color Palette: High Contrast Typographic Tokens */
   --color-ink-primary: #1C1917;
@@ -55,16 +55,16 @@
   --color-ink-dark-primary: #FAF8F5;
   --color-ink-dark-secondary: #A8A29E;
 
-  /* Color Palette: Appetite & Action Accents (CTA) - tông đất nung, dịu mắt */
-  --color-cta-orange: #A4633A;
-  --color-cta-orange-hover: #8A4F2F;
-  --color-cta-orange-light: #F5E4D5;
+  /* Color Palette: Appetite & Action Accents (CTA) - đất nung & lá trà dịu */
+  --color-cta-orange: #B84A27;
+  --color-cta-orange-hover: #963B1E;
+  --color-cta-orange-light: #F7E8E1;
   --color-flame-red: #96503F;
   --color-flame-red-hover: #7C4134;
   --color-saffron-gold: #AE7A3F;
   --color-saffron-gold-light: #FBF3EC;
-  --color-fresh-herb: #587747;
-  --color-fresh-herb-light: #E9F1E3;
+  --color-fresh-herb: #3D6B52;
+  --color-fresh-herb-light: #E8F2EC;
 
   /* ============================================================
      HARMONIZED PALETTE OVERRIDES

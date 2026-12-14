@@ -52,14 +52,22 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(compareDialog).toBeHidden();
     await page.getByRole('button', { name: 'Xóa', exact: true }).click();
 
-    // Kiểm tra Sổ Tay Mẹo Bếp & Quy Đổi (Mục 1) từ ô Truy cập nhanh
-    await page.getByRole('button', { name: /Sổ tay quy đổi/i }).click();
+    // Kiểm tra Sổ Tay Mẹo Bếp & Quy Đổi (Side Drawer) từ thanh điều hướng bên trái
+    await page.getByRole('button', { name: /Sổ tay quy đổi/i }).first().click();
     const handbookDialog = page.getByRole('dialog', { name: /Sổ tay mẹo bếp và quy đổi định lượng/i });
     await expect(handbookDialog).toBeVisible();
     await handbookDialog.getByRole('tab', { name: /Bảng bấm giờ nhanh/i }).click();
     await expect(handbookDialog.getByText(/Trứng luộc lòng đào/i)).toBeVisible();
     await handbookDialog.getByRole('button', { name: /Đóng sổ tay mẹo bếp/i }).click();
     await expect(handbookDialog).toBeHidden();
+
+    // Kiểm tra Slide-over Filter Drawer (Bộ lọc & Quốc gia)
+    await page.getByRole('button', { name: /Bộ lọc nâng cao/i }).click();
+    const filterDrawer = page.getByRole('dialog', { name: /Bộ lọc công thức chuyên sâu/i });
+    await expect(filterDrawer).toBeVisible();
+    await expect(filterDrawer.getByText(/Bộ lọc & Quốc gia/i)).toBeVisible();
+    await filterDrawer.getByRole('button', { name: /Đóng bộ lọc/i }).click();
+    await expect(filterDrawer).toBeHidden();
 
     // Kiểm tra bộ lọc cơm nhà thực tế & bảo vệ dinh dưỡng gia đình (Mục 4)
     const onePotBtn = page.getByRole('button', { name: /Nấu 1 nồi/i });
@@ -133,7 +141,7 @@ test.describe('Bếp Việt core E2E flows', () => {
 
   test('3. Daily menu planner renders meals without raw code tokens and supports carry-over dinner to lunch', async ({ page }) => {
     await page.goto('/');
-    await page.locator('header').getByRole('button', { name: /Thực Đơn/i }).click();
+    await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Thực Đơn/i }).click();
 
     await expect(page.getByText(/Bữa Sáng/i).first()).toBeVisible();
     await expect(page.getByText(/Bữa Trưa/i).first()).toBeVisible();
@@ -193,7 +201,7 @@ test.describe('Bếp Việt core E2E flows', () => {
 
   test('4. Shopping list adds item, switches By Aisle vs By Dish, and opens Virtual Fridge', async ({ page }) => {
     await page.goto('/');
-    await page.locator('header').getByRole('button', { name: /Đi Chợ/i }).click();
+    await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Đi Chợ/i }).click();
 
     const nameInput = page.getByLabel('Tên nguyên liệu');
     await nameInput.fill('Thịt bò thăn');
@@ -230,7 +238,7 @@ test.describe('Bếp Việt core E2E flows', () => {
 
   test('5. Health calculator auto-switches BMI 39.1 to Lose Weight with immediate meal suggestions and 7-day workouts', async ({ page }) => {
     await page.goto('/');
-    await page.locator('header').getByRole('button', { name: /Dinh Dưỡng/i }).click();
+    await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Dinh Dưỡng/i }).click();
 
     const weightInput = page.locator('#health-weight');
     const heightInput = page.locator('#health-height');
