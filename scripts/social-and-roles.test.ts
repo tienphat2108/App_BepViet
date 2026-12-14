@@ -115,11 +115,11 @@ test('khi bài viết đã ẩn bị xóa, hiddenPostIds và các liên kết c�
   assert.deepEqual(prunedMissing.hiddenPostIds, []);
 });
 
-test('buildPageRange tạo phân trang gọn đẹp cho danh sách ít và nhiều trang', () => {
+test('buildPageRange tạo phân trang gọn đẹp đủ 7 vị trí cho danh sách nhiều trang', () => {
   assert.deepEqual(buildPageRange(1, 5), [1, 2, 3, 4, 5]);
-  assert.deepEqual(buildPageRange(1, 12), [1, 2, 'ellipsis', 12]);
+  assert.deepEqual(buildPageRange(1, 12), [1, 2, 3, 4, 5, 'ellipsis', 12]);
   assert.deepEqual(buildPageRange(6, 12), [1, 'ellipsis', 5, 6, 7, 'ellipsis', 12]);
-  assert.deepEqual(buildPageRange(12, 12), [1, 'ellipsis', 11, 12]);
+  assert.deepEqual(buildPageRange(12, 12), [1, 'ellipsis', 8, 9, 10, 11, 12]);
 });
 
 test('nguồn món mới toàn cầu (liveRecipeFeed) chuẩn hóa món nấu ăn đúng chuẩn Admin và lọc bỏ tin rác', () => {

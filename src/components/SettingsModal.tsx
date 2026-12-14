@@ -258,6 +258,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const t = getTranslation(language);
   const isEn = language === 'en';
   const [section, setSection] = useState<SettingsSectionId>(initialSection ?? (authed ? 'account' : 'display'));
+  const [draftFontScale, setDraftFontScale] = useState<FontScale>(prefs.fontScale);
+  const [fontScaleSaved, setFontScaleSaved] = useState(false);
   const [permission, setPermission] = useState(notificationPermission());
   const [pushStatus, setPushStatus] = useState<WebPushStatus | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
@@ -286,6 +288,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useModalA11y(true, onClose);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    setDraftFontScale(prefs.fontScale);
+  }, [prefs.fontScale]);
+
+  useEffect(() => {
+    if (!fontScaleSaved) return;
+    const id = window.setTimeout(() => setFontScaleSaved(false), 2400);
+    return () => window.clearTimeout(id);
+  }, [fontScaleSaved]);
 
   const usage = useMemo(() => getStorageUsage(), [usageTick]);
   const maxGroup = Math.max(1, ...usage.groups.map((group) => group.bytes));
@@ -511,6 +523,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   ];
 
   const resolvedDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const hasFontScaleChange = draftFontScale !== prefs.fontScale;
+  const activeFontMeta = FONT_OPTIONS.find((item) => item.id === prefs.fontScale) ?? FONT_OPTIONS[1];
+  const activeFontLabel = isEn ? activeFontMeta.en : activeFontMeta.vi;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain animate-in fade-in duration-200">
@@ -622,7 +637,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div>
                 <FieldLabel>{isEn ? 'Text size' : 'Cỡ chữ'}</FieldLabel>
                 <Segmented
-                  value={prefs.fontScale}
+                  value={draftFontScale}
                   options={FONT_OPTIONS.map((option) => ({
                     id: option.id,
                     title: `${FONT_SCALE_PX[option.id]}px`,
@@ -632,12 +647,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </span>
                     ),
                   }))}
-                  onChange={(fontScale) => patch({ fontScale })}
+                  onChange={(nextScale) => {
+                    setDraftFontScale(nextScale);
+                    setFontScaleSaved(false);
+                  }}
                   label={isEn ? 'Text size' : 'Cỡ chữ'}
                 />
-                <p className="mt-2 px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-semibold">
-                  {isEn ? 'Preview: a warm family meal - 450 kcal per serving.' : 'Xem trước: mâm cơm nhà ấm bụng - 450 kcal mỗi phần.'}
-                </p>
+                <div className="mt-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 overflow-hidden">
+                  <p
+                    style={{ fontSize: `${FONT_SCALE_PX[draftFontScale]}px` }}
+                    className="px-3 py-2.5 text-stone-700 dark:text-stone-200 font-semibold leading-snug transition-[font-size] duration-150"
+                  >
+                    {isEn ? 'Preview: a warm family meal - 450 kcal per serving.' : 'Xem trước: mâm cơm nhà ấm bụng - 450 kcal mỗi phần.'}
+                  </p>
+                  <div className="px-3 py-2 border-t border-stone-200/80 dark:border-stone-700/80 flex flex-wrap items-center justify-between gap-2 bg-white/60 dark:bg-stone-900/40">
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      className={`text-[11px] font-semibold ${
+                        fontScaleSaved
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : hasFontScaleChange
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-stone-500 dark:text-stone-400'
+                      }`}
+                    >
+                      {fontScaleSaved
+                        ? isEn ? 'Text size saved and applied.' : 'Đã lưu và áp dụng cỡ chữ mới.'
+                        : hasFontScaleChange
+                          ? isEn ? 'Preview only - click Save to apply everywhere.' : 'Chỉ đang xem trước - bấm Lưu để áp dụng toàn hệ thống.'
+                          : isEn ? `Active: ${activeFontLabel}` : `Đang dùng: ${activeFontLabel}`}
+                    </span>
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <button
+                        type="button"
+                        disabled={!hasFontScaleChange}
+                        onClick={() => {
+                          setDraftFontScale(prefs.fontScale);
+                          setFontScaleSaved(false);
+                          playSound('tap');
+                        }}
+                        className="min-h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        {isEn ? 'Cancel' : 'Hủy'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!hasFontScaleChange}
+                        onClick={() => {
+                          patch({ fontScale: draftFontScale });
+                          setFontScaleSaved(true);
+                          playSound('success');
+                        }}
+                        className="min-h-8 px-3.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-bold hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        {isEn ? 'Save' : 'Lưu'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <Row
@@ -677,6 +745,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 onClick={() => {
                   onUpdatePrefs(DEFAULT_PREFERENCES);
+                  setDraftFontScale(DEFAULT_PREFERENCES.fontScale);
+                  setFontScaleSaved(false);
                   setSoundEnabled(DEFAULT_PREFERENCES.sound);
                   playSound('tap');
                 }}

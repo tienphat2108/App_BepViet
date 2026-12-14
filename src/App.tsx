@@ -10,7 +10,6 @@ import {
   X,
   Info
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 
 import {
   Recipe,
@@ -161,19 +160,27 @@ import { Header } from './components/Header';
 import { AppSidebar } from './components/AppSidebar';
 import { GuestBanner } from './components/GuestBanner';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
-import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { DiscoverTabView } from './components/DiscoverTabView';
 import { AppFooter } from './components/AppFooter';
 import { InAppNoticeStack } from './components/InAppNoticeStack';
-import { FloatingTimersBar } from './components/FloatingTimersBar';
-import { KitchenOnboardingModal } from './components/KitchenOnboardingModal';
-import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { cacheOfflineRecipeImage, loadOfflineDownloads, removeOfflineRecipeImage, requestOfflineStoragePersistence, saveOfflineDownloads } from './services/offlineDownloads';
 import { loadShoppingForUser, saveShoppingForUser } from './services/shoppingList';
 import { loadPantryForUser, savePantryForUser } from './services/pantry';
-import { AppMotionProvider } from './components/ui/MotionPrimitives';
 import type { SettingsSectionId } from './components/SettingsModal';
 import type { ChatbotAction } from './data/chatbotKnowledge';
+
+const AuthRequiredModal = React.lazy(() =>
+  import('./components/AuthRequiredModal').then((m) => ({ default: m.AuthRequiredModal }))
+);
+const FloatingTimersBar = React.lazy(() =>
+  import('./components/FloatingTimersBar').then((m) => ({ default: m.FloatingTimersBar }))
+);
+const KitchenOnboardingModal = React.lazy(() =>
+  import('./components/KitchenOnboardingModal').then((m) => ({ default: m.KitchenOnboardingModal }))
+);
+const CommandPaletteModal = React.lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
+);
 
 const BepVietChatbot = React.lazy(() =>
   import('./components/BepVietChatbot').then((m) => ({ default: m.BepVietChatbot }))
@@ -1012,7 +1019,7 @@ export default function App() {
             labelVi: 'Mở Sổ tay',
             labelEn: 'Open Vault',
             onClick: () => {
-              setCurrentTab('vault');
+              setCurrentTab('my-recipes');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             },
           },
@@ -1021,11 +1028,13 @@ export default function App() {
       );
     }
     if (!prefersReducedMotion()) {
-      confetti({
-        disableForReducedMotion: true,
-        particleCount: 80,
-        spread: 60,
-        origin: { y: 0.6 },
+      void import('canvas-confetti').then(({ default: fireConfetti }) => {
+        fireConfetti({
+          disableForReducedMotion: true,
+          particleCount: 80,
+          spread: 60,
+          origin: { y: 0.6 },
+        });
       });
     }
   };
@@ -1537,6 +1546,19 @@ export default function App() {
     else openLogin();
   };
   const selectTab = (tab: string) => {
+    const validTabs = new Set([
+      'discover',
+      'my-recipes',
+      'daily-menu',
+      'nutrition',
+      'shopping',
+      'community',
+      'messages',
+      'profile',
+      'challenges',
+      'admin',
+    ]);
+    const targetTab = validTabs.has(tab) ? tab : 'discover';
     const guestGate: Record<string, [string, string]> = {
       profile: [
         'Trang cá nhân lưu món yêu thích, XP và hồ sơ sức khỏe của riêng bạn. Đăng nhập để mở trang này.',
@@ -1551,13 +1573,13 @@ export default function App() {
         'Challenges and the leaderboard are tied to each account’s XP. Sign in to join.',
       ],
     };
-    if (!authed && guestGate[tab]) {
-      const [vi, en] = guestGate[tab];
+    if (!authed && guestGate[targetTab]) {
+      const [vi, en] = guestGate[targetTab];
       requireAuth(vi, en);
       return;
     }
     startTransition(() => {
-      setCurrentTab(tab);
+      setCurrentTab(targetTab);
     });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -2154,7 +2176,6 @@ export default function App() {
   }
 
   return (
-    <AppMotionProvider reducedMotion={prefs.reduceMotion}>
     <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#141210] text-stone-900 dark:text-stone-100 flex font-sans transition-colors">
       <a
         href="#main-content"
@@ -2336,6 +2357,7 @@ export default function App() {
                 onSelectRecipe={openRecipeDetail}
                 onStartCooking={startCooking}
                 onAddIngredientsToShopping={handleAddAllIngredientsToShopping}
+                onSelectTab={selectTab}
                 onAddXP={handleAddXP}
                 mealPlan={mealPlan}
                 onKitchenActivity={handleKitchenActivity}
@@ -2755,6 +2777,31 @@ export default function App() {
               setIsOpenAuth(false);
               openSettings('account');
             }}
+            onOpenKitchenProfile={() => {
+              setIsOpenAuth(false);
+              setIsOpenOnboarding(true);
+            }}
+            onOpenNutrition={() => {
+              setIsOpenAuth(false);
+              selectTab('nutrition');
+            }}
+            onOpenVault={() => {
+              setIsOpenAuth(false);
+              selectTab('my-recipes');
+            }}
+            onOpenChallenges={() => {
+              setIsOpenAuth(false);
+              selectTab('challenges');
+            }}
+            onOpenMessages={() => {
+              setIsOpenAuth(false);
+              selectTab('messages');
+            }}
+            onOpenDataSettings={() => {
+              setIsOpenAuth(false);
+              openSettings('data');
+            }}
+            unreadMessagesCount={unreadMessagesCount}
             onSwitchAccount={handleSwitchAccount}
             onSignOut={handleSignOut}
             language={language}
@@ -2945,43 +2992,49 @@ export default function App() {
         onDismiss={(id) => setNotices((prev) => prev.filter((item) => item.id !== id))}
       />
 
-      <KitchenOnboardingModal
-        open={isOpenOnboarding}
-        initialProfile={user.dietaryProfile}
-        language={language}
-        onComplete={handleCompleteOnboarding}
-        onClose={() => setIsOpenOnboarding(false)}
-      />
-
-      <CommandPaletteModal
-        open={isOpenCommandPalette}
-        onClose={() => setIsOpenCommandPalette(false)}
-        language={language}
-        theme={theme}
-        recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
-        hasAdminAccess={hasAdminAccess}
-        onSelectRecipe={openRecipeDetail}
-        onSelectTab={selectTab}
-        onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
-        onOpenHandbook={() => setIsOpenHandbook(true)}
-        onOpenCase={openCase}
-        onOpenOnboarding={() => setIsOpenOnboarding(true)}
-        onOpenSettings={() => openSettings()}
-        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
-      />
-
-      <FloatingTimersBar
-        timers={kitchenTimers}
-        language={language}
-        onToggleTimer={handleToggleBackgroundTimer}
-        onAdjustTimer={handleAdjustBackgroundTimer}
-        onResetTimer={handleResetBackgroundTimer}
-        onRemoveTimer={handleRemoveBackgroundTimer}
-        onAddCustomTimer={(label, minutes) => handlePinBackgroundTimer(label, minutes * 60)}
-      />
-
       <React.Suspense fallback={null}>
+        {isOpenOnboarding && (
+          <KitchenOnboardingModal
+            open={isOpenOnboarding}
+            initialProfile={user.dietaryProfile}
+            language={language}
+            onComplete={handleCompleteOnboarding}
+            onClose={() => setIsOpenOnboarding(false)}
+          />
+        )}
+
+        {isOpenCommandPalette && (
+          <CommandPaletteModal
+            open={isOpenCommandPalette}
+            onClose={() => setIsOpenCommandPalette(false)}
+            language={language}
+            theme={theme}
+            recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
+            hasAdminAccess={hasAdminAccess}
+            onSelectRecipe={openRecipeDetail}
+            onSelectTab={selectTab}
+            onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
+            onOpenHandbook={() => setIsOpenHandbook(true)}
+            onOpenCase={openCase}
+            onOpenOnboarding={() => setIsOpenOnboarding(true)}
+            onOpenSettings={() => openSettings()}
+            onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
+          />
+        )}
+
+        {kitchenTimers.length > 0 && (
+          <FloatingTimersBar
+            timers={kitchenTimers}
+            language={language}
+            onToggleTimer={handleToggleBackgroundTimer}
+            onAdjustTimer={handleAdjustBackgroundTimer}
+            onResetTimer={handleResetBackgroundTimer}
+            onRemoveTimer={handleRemoveBackgroundTimer}
+            onAddCustomTimer={(label, minutes) => handlePinBackgroundTimer(label, minutes * 60)}
+          />
+        )}
+
         <BepVietChatbot
           language={language}
           recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
@@ -2998,6 +3051,5 @@ export default function App() {
 
       <PwaUpdatePrompt language={language} />
     </div>
-    </AppMotionProvider>
   );
 }

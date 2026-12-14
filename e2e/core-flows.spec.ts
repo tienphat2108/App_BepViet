@@ -82,6 +82,36 @@ test.describe('Bếp Việt core E2E flows', () => {
     await lowGiBtn.click();
     await expect(lowGiBtn).toHaveAttribute('aria-pressed', 'false');
 
+    // Kiểm tra thanh so sánh nằm gọn phía trên lưới món, không che nút So sánh của món kế bên
+    const firstCompareBtn = page.locator('article').nth(0).getByRole('button', { name: /^So sánh$/i });
+    const secondCompareBtn = page.locator('article').nth(1).getByRole('button', { name: /^So sánh$/i });
+    await firstCompareBtn.click();
+    const compareRegion = page.getByRole('region', { name: /Danh sách món đang chọn so sánh/i });
+    await expect(compareRegion).toBeVisible();
+    const [compareBox, secondBtnBox] = await Promise.all([
+      compareRegion.boundingBox(),
+      secondCompareBtn.boundingBox(),
+    ]);
+    expect(compareBox && secondBtnBox).toBeTruthy();
+    expect(compareBox!.y + compareBox!.height).toBeLessThanOrEqual(secondBtnBox!.y + 1);
+    await secondCompareBtn.click();
+    await expect(compareRegion.getByRole('button', { name: /So sánh ngay \(2\/3\)/i })).toBeEnabled();
+
+    // Kiểm tra có thể kéo thanh so sánh sang vị trí khác
+    const beforeDrag = await compareRegion.boundingBox();
+    expect(beforeDrag).toBeTruthy();
+    await page.mouse.move(beforeDrag!.x + 18, beforeDrag!.y + beforeDrag!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(beforeDrag!.x + 138, beforeDrag!.y + 110, { steps: 6 });
+    await page.mouse.up();
+    const afterDrag = await compareRegion.boundingBox();
+    expect(afterDrag).toBeTruthy();
+    expect(Math.abs(afterDrag!.x - beforeDrag!.x)).toBeGreaterThan(40);
+    expect(Math.abs(afterDrag!.y - beforeDrag!.y)).toBeGreaterThan(40);
+
+    await compareRegion.getByRole('button', { name: /^Xóa$/i }).click();
+    await expect(compareRegion).toBeHidden();
+
     // Kiểm tra phím tắt '/' nhảy thẳng vào ô tìm món
     await page.keyboard.press('/');
     const searchInput = page.locator('input[type="text"]').first();
@@ -254,6 +284,21 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.getByRole('tab', { name: /Vừa - Giữ cân/i })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Thừa cân \/ Béo phì - Giảm cân/i })).toBeVisible();
     await expect(page.getByText(/Lịch Tập Thể Dục 7 Ngày/i)).toBeVisible();
+
+    // Bấm "Áp dụng thực đơn này" phải hiện thông báo nổi rõ ràng
+    const applySampleBtn = page.getByRole('button', { name: /^Áp dụng thực đơn này$/i });
+    await applySampleBtn.click();
+    const toast = page.getByRole('status').filter({ hasText: /Đã áp dụng/i });
+    await expect(toast).toBeVisible();
+    await expect(toast.getByRole('button', { name: /Xem Thực Đơn/i })).toBeVisible();
+
+    // Bấm "Gom đi chợ" phải hiện thông báo nổi và khóa nút (chỉ cho gom 1 lần cho bộ thực đơn đó)
+    const bodyGuide = page.getByRole('region', { name: /Đề xuất bữa ăn và lịch tập chuẩn theo thể trạng/i });
+    const shopSampleBtn = bodyGuide.getByRole('button', { name: /^Gom đi chợ$/i });
+    await shopSampleBtn.click();
+    await expect(page.getByRole('status').filter({ hasText: /Đã gom/i })).toBeVisible();
+    const shoppedBtn = bodyGuide.getByRole('button', { name: /^Đã gom đi chợ$/i });
+    await expect(shoppedBtn).toBeDisabled();
   });
 
   test('6. Mobile viewport (390x844) has zero horizontal page overflow and working bottom nav', async ({ page }) => {
@@ -289,5 +334,57 @@ test.describe('Bếp Việt core E2E flows', () => {
     expect(alignment.maxIconSpread).toBeLessThanOrEqual(1.5);
     expect(alignment.maxVerticalOffset).toBeLessThanOrEqual(2);
     expect(alignment.maxWidthSpread).toBeLessThanOrEqual(1.5);
+
+    // Kiểm tra thanh phân trang di động hiện đủ số trang liền kề (không chỉ 1 số giữa) và không tràn ngang
+    const pagerNav = page.getByRole('navigation', { name: /Phân trang danh sách món ăn/i });
+    await pagerNav.scrollIntoViewIfNeeded();
+    await expect(pagerNav).toBeVisible();
+    await expect(pagerNav.getByRole('button', { name: '5', exact: true }).first()).toBeVisible();
+    const jumpSelect = pagerNav.getByLabel(/Chọn nhanh trang/i).first();
+    await jumpSelect.selectOption('15');
+    await expect(pagerNav.getByRole('button', { name: '14', exact: true }).first()).toBeVisible();
+    await expect(pagerNav.getByRole('button', { name: '15', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    await expect(pagerNav.getByRole('button', { name: '16', exact: true }).first()).toBeVisible();
+    await pagerNav.getByRole('button', { name: '16', exact: true }).first().click();
+    await expect(pagerNav.getByRole('button', { name: '16', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    const overflowAfterPage16 = await page.evaluate(
+      () => Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+    );
+    expect(overflowAfterPage16).toBe(0);
+  });
+
+  test('7. Settings text size only changes preview until Save, and Cancel restores without changing root font size', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Cài Đặt/i }).first().click();
+
+    const dialog = page.getByRole('dialog', { name: /Cài Đặt/i });
+    await expect(dialog).toBeVisible();
+
+    const preview = dialog.getByText(/Xem trước: mâm cơm nhà ấm bụng/i);
+    await expect(preview).toBeVisible();
+    const cancelBtn = dialog.getByRole('button', { name: /^Hủy$/i });
+    const saveBtn = dialog.getByRole('button', { name: /^Lưu$/i });
+    await expect(cancelBtn).toBeDisabled();
+    await expect(saveBtn).toBeDisabled();
+
+    // Chọn "Rất lớn": chỉ đổi cỡ chữ phần xem trước (19px), hệ thống ngoài vẫn giữ 16px
+    await dialog.getByRole('button', { name: /^Rất lớn$/i }).click();
+    await expect.poll(() => preview.evaluate((el) => getComputedStyle(el).fontSize)).toBe('19px');
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.fontSize)).toBe('16px');
+    await expect(cancelBtn).toBeEnabled();
+    await expect(saveBtn).toBeEnabled();
+
+    // Bấm Hủy: trả xem trước về 16px, hệ thống vẫn 16px
+    await cancelBtn.click();
+    await expect.poll(() => preview.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.fontSize)).toBe('16px');
+    await expect(saveBtn).toBeDisabled();
+
+    // Chọn lại "Rất lớn" và bấm Lưu: lúc này toàn hệ thống mới đổi sang 19px
+    await dialog.getByRole('button', { name: /^Rất lớn$/i }).click();
+    await saveBtn.click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.fontSize)).toBe('19px');
+    await expect(dialog.getByText(/Đã lưu và áp dụng cỡ chữ mới/i)).toBeVisible();
+    await expect(saveBtn).toBeDisabled();
   });
 });

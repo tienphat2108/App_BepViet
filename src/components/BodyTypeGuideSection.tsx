@@ -21,6 +21,8 @@ interface BodyTypeGuideSectionProps {
   onToggleWorkoutDay: (dayVi: string) => void;
   onApplyCombo: (combo: MealCombo) => void;
   onAddComboToShopping: (combo: MealCombo) => void;
+  isComboApplied?: (combo: MealCombo) => boolean;
+  isComboShopped?: (combo: MealCombo) => boolean;
   onSelectRecipe?: (recipe: Recipe) => void;
   onApplyGoal?: (goal: UserHealthProfile['goal']) => void;
   language: Language;
@@ -142,6 +144,8 @@ export const BodyTypeGuideSection: React.FC<BodyTypeGuideSectionProps> = ({
   onToggleWorkoutDay,
   onApplyCombo,
   onAddComboToShopping,
+  isComboApplied,
+  isComboShopped,
   onSelectRecipe,
   onApplyGoal,
   language,
@@ -378,14 +382,19 @@ export const BodyTypeGuideSection: React.FC<BodyTypeGuideSectionProps> = ({
                     onClick={() => onApplyCombo(guideCombo)}
                     className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
                   >
-                    {isEn ? 'Apply this menu' : 'Áp dụng thực đơn này'}
+                    {isComboApplied?.(guideCombo)
+                      ? isEn ? 'Applied to today' : 'Đã áp dụng thực đơn'
+                      : isEn ? 'Apply this menu' : 'Áp dụng thực đơn này'}
                   </button>
                   <button
                     type="button"
+                    disabled={Boolean(isComboShopped?.(guideCombo))}
                     onClick={() => onAddComboToShopping(guideCombo)}
-                    className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-semibold transition-colors"
+                    className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-semibold transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
                   >
-                    {isEn ? 'Add to grocery' : 'Gom đi chợ'}
+                    {isComboShopped?.(guideCombo)
+                      ? isEn ? 'Added to grocery' : 'Đã gom đi chợ'
+                      : isEn ? 'Add to grocery' : 'Gom đi chợ'}
                   </button>
                 </div>
               </div>

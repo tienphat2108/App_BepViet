@@ -134,10 +134,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
                   ? isEn ? 'Click to finish saving offline copy' : 'Nhấn để hoàn tất lưu xem ngoại tuyến'
                   : isEn ? 'Download to view offline' : 'Tải xuống để xem khi không có internet'
             }
-            className={`absolute top-3 right-12 p-2 rounded-full backdrop-blur-md transition-colors ${
+            className={`absolute top-3 right-12 p-2 rounded-full transition-colors ${
               isDownloaded
                 ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-black/30 hover:bg-black/50 text-white'
+                : 'bg-black/45 hover:bg-black/65 text-white'
             }`}
           >
             {isDownloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
@@ -151,10 +151,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
             onToggleFavorite(recipe.id);
           }}
           aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
-          className={`absolute top-3 right-3 p-2 rounded-full backdrop-blur-md transition-colors ${
+          className={`absolute top-3 right-3 p-2 rounded-full transition-colors ${
             isFavorite
               ? 'bg-rose-500 text-white shadow-sm'
-              : 'bg-black/30 hover:bg-black/50 text-white'
+              : 'bg-black/45 hover:bg-black/65 text-white'
           }`}
         >
           <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
@@ -162,14 +162,14 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
 
         {/* Video guide badge if available */}
         {recipe.videoPreviewUrl && (
-          <div className="absolute bottom-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/60 backdrop-blur-md text-white text-[11px] font-medium">
+          <div className="absolute bottom-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/70 text-white text-[11px] font-medium">
             <span>Video</span>
           </div>
         )}
 
         {/* Single clean category chip on image (country shown in metadata below) */}
         <div className="absolute top-3 left-3">
-          <span className="px-2.5 py-0.5 rounded-md bg-stone-900/75 backdrop-blur-sm text-white/95 text-[11px] font-medium">
+          <span className="px-2.5 py-0.5 rounded-md bg-stone-900/80 text-white/95 text-[11px] font-medium">
             {categoryLabels[recipe.category] || recipe.category}
           </span>
         </div>

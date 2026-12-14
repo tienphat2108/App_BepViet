@@ -7,6 +7,7 @@ import {
 import { User, Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { cloudSignOut, isCloudConfigured } from '../services/cloudSync';
+import { computeUserLevel, XP_PER_LEVEL } from '../utils/gamificationSync';
 import { EditableAvatar } from './UserAvatar';
 
 interface AuthModalProps {
@@ -16,6 +17,13 @@ interface AuthModalProps {
   onNavigateToAdmin?: () => void;
   onOpenProfile?: () => void;
   onOpenAccountSettings?: () => void;
+  onOpenKitchenProfile?: () => void;
+  onOpenNutrition?: () => void;
+  onOpenVault?: () => void;
+  onOpenChallenges?: () => void;
+  onOpenMessages?: () => void;
+  onOpenDataSettings?: () => void;
+  unreadMessagesCount?: number;
   onSwitchAccount: () => void;
   onSignOut: () => void;
   language: Language;
@@ -29,6 +37,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onNavigateToAdmin,
   onOpenProfile,
   onOpenAccountSettings,
+  onOpenKitchenProfile,
+  onOpenNutrition,
+  onOpenVault,
+  onOpenChallenges,
+  onOpenMessages,
+  onOpenDataSettings,
+  unreadMessagesCount = 0,
   onSwitchAccount,
   onSignOut,
   language,
@@ -41,6 +56,80 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useModalA11y(true, onClose);
 
   const isAdmin = user.role === 'admin';
+  const safeXp = Number.isFinite(user.xpPoints) ? Math.max(0, Math.round(user.xpPoints)) : 0;
+  const userLevel = computeUserLevel(safeXp);
+  const xpInLevel = safeXp % XP_PER_LEVEL;
+  const xpPercent = Math.min(100, Math.round((xpInLevel / XP_PER_LEVEL) * 100));
+  const quickStats = [
+    { label: isEn ? 'Level' : 'Cấp độ', value: userLevel },
+    { label: isEn ? 'Cooked' : 'Đã nấu', value: Math.max(0, user.dishesCookedCount || 0) },
+    { label: isEn ? 'Saved' : 'Đã lưu', value: user.favoriteRecipeIds?.length ?? 0 },
+    { label: isEn ? 'Badges' : 'Huy hiệu', value: user.unlockedBadgeIds?.length ?? 0 },
+  ];
+  const dietary = user.dietaryProfile;
+  const regionLabels: Record<string, string> = isEn
+    ? { bac: 'Northern VN', trung: 'Central VN', nam: 'Southern VN', all: 'All regions' }
+    : { bac: 'Miền Bắc', trung: 'Miền Trung', nam: 'Miền Nam', all: 'Cả 3 miền' };
+  const goalLabels: Record<string, string> = isEn
+    ? { lose: 'Lose weight', gain: 'Gain weight', maintain: 'Maintain weight' }
+    : { lose: 'Giảm cân', gain: 'Tăng cân', maintain: 'Giữ cân' };
+  const goalText = goalLabels[user.healthProfile?.goal ?? 'maintain'] ?? (isEn ? 'Maintain weight' : 'Giữ cân');
+  const targetKcal = Math.round(user.healthProfile?.targetDailyCalories || 2000).toLocaleString(isEn ? 'en-US' : 'vi-VN');
+  const budgetLabel =
+    dietary && dietary.monthlyBudgetVnd > 0
+      ? isEn
+        ? `${(dietary.monthlyBudgetVnd / 1_000_000).toFixed(1).replace(/\.0$/, '')}M VND/mo`
+        : `${(dietary.monthlyBudgetVnd / 1_000_000).toFixed(1).replace(/\.0$/, '')} tr/tháng`
+      : null;
+  const savedCount = user.favoriteRecipeIds?.length ?? 0;
+  const createdCount = user.createdRecipeIds?.length ?? 0;
+  const badgesCount = user.unlockedBadgeIds?.length ?? 0;
+  const providerLabels: Record<User['provider'], string> = {
+    email: 'Email',
+    google: 'Google',
+    facebook: 'Facebook',
+    zalo: 'Zalo',
+    apple: 'Apple',
+    x: 'X',
+    instagram: 'Instagram',
+    guest: isEn ? 'Guest' : 'Khách',
+  };
+  const joinedLabel = (() => {
+    if (!user.joinedDate) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(user.joinedDate.trim());
+    if (match) return isEn ? `${match[1]}-${match[2]}-${match[3]}` : `${match[3]}/${match[2]}/${match[1]}`;
+    return user.joinedDate;
+  })();
+  const shortcuts = [
+    onOpenVault && {
+      id: 'vault',
+      title: isEn ? 'Recipe vault' : 'Kho công thức',
+      desc: isEn ? `${savedCount} saved · ${createdCount} own` : `${savedCount} lưu · ${createdCount} tự tạo`,
+      onClick: onOpenVault,
+      badge: 0,
+    },
+    onOpenChallenges && {
+      id: 'challenges',
+      title: isEn ? 'Achievements' : 'Thành tích',
+      desc: isEn ? `${badgesCount} badges · ${user.streakDays}d` : `${badgesCount} huy hiệu · ${user.streakDays} ngày`,
+      onClick: onOpenChallenges,
+      badge: 0,
+    },
+    onOpenMessages && {
+      id: 'messages',
+      title: isEn ? 'Messages' : 'Tin nhắn',
+      desc: isEn ? 'Chats & kitchen groups' : 'Trò chuyện & nhóm bếp',
+      onClick: onOpenMessages,
+      badge: unreadMessagesCount,
+    },
+    onOpenDataSettings && {
+      id: 'data',
+      title: isEn ? 'Backup & data' : 'Sao lưu & Dữ liệu',
+      desc: isEn ? 'Export, import & sync' : 'Xuất, nhập & đồng bộ',
+      onClick: onOpenDataSettings,
+      badge: 0,
+    },
+  ].filter(Boolean) as Array<{ id: string; title: string; desc: string; onClick: () => void; badge: number }>;
 
   const handleSignOut = () => {
     if (cloud) {
@@ -128,9 +217,50 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </span>
                   <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>
                   <span className="whitespace-nowrap">
-                    <strong>{user.xpPoints}</strong> XP
+                    <strong>{safeXp}</strong> XP
                   </span>
                 </div>
+              </div>
+            </div>
+
+            {/* Mục 1: Tiến độ lên cấp & 4 chỉ số bếp nhanh */}
+            <div className="mt-3.5 pt-3 border-t border-stone-200/80 dark:border-stone-700/80 space-y-2.5">
+              <div>
+                <div className="flex items-center justify-between text-[11px] font-semibold text-stone-600 dark:text-stone-300 tabular-nums mb-1">
+                  <span>{isEn ? `Level ${userLevel}` : `Cấp ${userLevel}`}</span>
+                  <span className="text-stone-500 dark:text-stone-400">
+                    {xpInLevel} / {XP_PER_LEVEL} XP
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-valuenow={xpInLevel}
+                  aria-valuemin={0}
+                  aria-valuemax={XP_PER_LEVEL}
+                  aria-label={isEn ? 'Level progress' : 'Tiến độ lên cấp'}
+                  className="h-1.5 w-full rounded-full bg-stone-200/90 dark:bg-stone-700/80 overflow-hidden"
+                >
+                  <div
+                    className="h-full rounded-full bg-amber-600 transition-[width] duration-300"
+                    style={{ width: `${xpPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                {quickStats.map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-xl bg-white/80 dark:bg-stone-900/70 border border-stone-200/70 dark:border-stone-700/70 py-2 px-1 text-center"
+                  >
+                    <p className="text-sm font-extrabold text-stone-900 dark:text-stone-100 tabular-nums leading-tight">
+                      {item.value}
+                    </p>
+                    <p className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 mt-0.5 truncate">
+                      {item.label}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -167,6 +297,99 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           </div>
 
+          {/* Mục 2: Tóm tắt Hồ sơ căn bếp & Mục tiêu dinh dưỡng */}
+          <div className="p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700/80 bg-stone-50 dark:bg-stone-800/60 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-stone-900 dark:text-stone-100">
+                {isEn ? 'Kitchen profile & daily goal' : 'Hồ sơ bếp & Mục tiêu hôm nay'}
+              </p>
+              {onOpenKitchenProfile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenKitchenProfile();
+                  }}
+                  className="text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-2 shrink-0"
+                >
+                  {dietary ? (isEn ? 'Edit kitchen' : 'Chỉnh hồ sơ bếp') : (isEn ? 'Set up now' : 'Thiết lập ngay')}
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+              {dietary ? (
+                <>
+                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-700 text-stone-700 dark:text-stone-200 tabular-nums">
+                    {isEn ? `${dietary.householdSize} people` : `${dietary.householdSize} người ăn`}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-700 text-stone-700 dark:text-stone-200">
+                    {regionLabels[dietary.regionPreference] ?? regionLabels.all}
+                  </span>
+                  {budgetLabel && (
+                    <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-700 text-stone-700 dark:text-stone-200 tabular-nums">
+                      {budgetLabel}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <p className="text-[11px] font-normal text-stone-500 dark:text-stone-400 w-full">
+                  {isEn
+                    ? 'Set household size, region & budget for sharper meal picks.'
+                    : 'Thiết lập số người ăn, khẩu vị vùng miền & ngân sách để gợi ý chuẩn hơn.'}
+                </p>
+              )}
+
+              {onOpenNutrition ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenNutrition();
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/80 transition-colors tabular-nums"
+                >
+                  {goalText} · {targetKcal} {isEn ? 'kcal/day' : 'kcal/ngày'}
+                </button>
+              ) : (
+                <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 tabular-nums">
+                  {goalText} · {targetKcal} {isEn ? 'kcal/day' : 'kcal/ngày'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Mục 3: Lưới lối tắt nhanh 2x2 */}
+          {shortcuts.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              {shortcuts.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    item.onClick();
+                  }}
+                  className="p-3 rounded-2xl border border-stone-200 dark:border-stone-700/80 bg-stone-50 dark:bg-stone-800/60 hover:border-amber-400 dark:hover:border-amber-700 hover:bg-amber-50/40 dark:hover:bg-stone-800 text-left transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <p className="text-xs font-extrabold text-stone-900 dark:text-stone-100 truncate">
+                      {item.title}
+                    </p>
+                    {item.badge > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold tabular-nums leading-none shrink-0">
+                        {item.badge > 99 ? '99+' : item.badge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5 tabular-nums">
+                    {item.desc}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Dedicated Account & Security Settings shortcut */}
           {!isGuestSession && onOpenAccountSettings && (
             <button
@@ -191,13 +414,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </button>
           )}
 
-          {cloud && (
-            <div className="p-3 rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50/70 dark:bg-sky-950/30 text-[11px] leading-snug text-sky-900 dark:text-sky-200">
-              {isEn
-                ? 'Your account is synced. Signing out only clears this device; your data remains saved.'
-                : 'Tài khoản của bạn đang được đồng bộ. Đăng xuất chỉ thoát trên thiết bị này, dữ liệu vẫn được lưu an toàn.'}
+          {/* Mục 4: Trạng thái lưu trữ, nguồn phiên đăng nhập & ngày tham gia */}
+          <div
+            className={`p-3 rounded-2xl border text-[11px] leading-snug space-y-1 ${
+              cloud
+                ? 'border-sky-200 dark:border-sky-900 bg-sky-50/70 dark:bg-sky-950/30 text-sky-900 dark:text-sky-200'
+                : 'border-stone-200 dark:border-stone-700/80 bg-stone-50/90 dark:bg-stone-800/50 text-stone-600 dark:text-stone-300'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+              <span className="inline-flex items-center gap-1.5 font-bold text-stone-800 dark:text-stone-100">
+                <span
+                  aria-hidden="true"
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${cloud ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                />
+                {cloud
+                  ? isEn ? 'Cloud synced' : 'Đang đồng bộ đám mây'
+                  : isEn ? 'Saved on this device' : 'Lưu cục bộ trên thiết bị này'}
+              </span>
+              <span className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 tabular-nums">
+                {providerLabels[user.provider]}
+                {joinedLabel ? ` · ${isEn ? 'Joined' : 'Tham gia'} ${joinedLabel}` : ''}
+              </span>
             </div>
-          )}
+            <p>
+              {cloud
+                ? isEn
+                  ? 'Signing out only clears this device; your recipes and history stay backed up.'
+                  : 'Đăng xuất chỉ thoát trên thiết bị này, dữ liệu bếp vẫn được lưu an toàn.'
+                : isEn
+                  ? 'Stored in this browser. Export a backup anytime in Backup & data before switching devices.'
+                  : 'Dữ liệu bếp được lưu trên trình duyệt này. Nên xuất sao lưu định kỳ trong Sao lưu & Dữ liệu.'}
+            </p>
+          </div>
 
           {/* Session actions */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

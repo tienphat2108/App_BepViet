@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GripHorizontal, X } from 'lucide-react';
 import type { Language, PantryItem, Recipe, RecipePantryMatch, User } from '../types';
 import type { WeatherMood } from '../utils/vnCalendar';
 import { HERO_FEAST } from '../assets/images';
@@ -106,6 +106,89 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   const menuProgressPct = Math.min(100, Math.round((todayMenuCalories / targetKcal) * 100));
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [comparePos, setComparePos] = useState<{ x: number; y: number; width: number } | null>(null);
+  const [draggingCompare, setDraggingCompare] = useState(false);
+  const compareBarRef = useRef<HTMLDivElement | null>(null);
+  const compareDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    width: number;
+    height: number;
+    moved: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (compareIds.length === 0) setComparePos(null);
+  }, [compareIds.length]);
+
+  useEffect(() => {
+    if (!comparePos) return;
+    const onResize = () => {
+      const el = compareBarRef.current;
+      const w = el ? el.offsetWidth : comparePos.width;
+      const h = el ? el.offsetHeight : 56;
+      setComparePos((prev) =>
+        prev
+          ? {
+              x: Math.max(8, Math.min(prev.x, window.innerWidth - w - 8)),
+              y: Math.max(8, Math.min(prev.y, window.innerHeight - h - 8)),
+              width: Math.min(prev.width, window.innerWidth - 16),
+            }
+          : null,
+      );
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [comparePos !== null]);
+
+  const handleComparePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const el = compareBarRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    compareDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      width: Math.min(rect.width, 680, window.innerWidth - 16),
+      height: rect.height,
+      moved: false,
+    };
+  };
+
+  const handleComparePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = compareDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    setDraggingCompare(true);
+    const maxX = Math.max(8, window.innerWidth - drag.width - 8);
+    const maxY = Math.max(8, window.innerHeight - drag.height - 8);
+    setComparePos({
+      x: Math.max(8, Math.min(drag.originX + dx, maxX)),
+      y: Math.max(8, Math.min(drag.originY + dy, maxY)),
+      width: drag.width,
+    });
+  };
+
+  const handleComparePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = compareDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    compareDragRef.current = null;
+    setDraggingCompare(false);
+  };
 
   const favoriteIdSet = useMemo(() => new Set(user.favoriteRecipeIds), [user.favoriteRecipeIds]);
   const downloadedIdSet = useMemo(() => new Set(downloadedRecipeIds), [downloadedRecipeIds]);
@@ -330,6 +413,91 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
 
       {/* Recipe Grid + Responsive Pagination (PC & Mobile) */}
       <div ref={discoverPagination.topAnchorRef} className="scroll-mt-24" />
+      {comparedRecipes.length > 0 && (
+        <div
+          ref={compareBarRef}
+          role="region"
+          aria-label={isEn ? 'Selected dishes for comparison' : 'Danh sách món đang chọn so sánh'}
+          onPointerDown={handleComparePointerDown}
+          onPointerMove={handleComparePointerMove}
+          onPointerUp={handleComparePointerEnd}
+          onPointerCancel={handleComparePointerEnd}
+          onDoubleClick={(e) => {
+            if (!(e.target as HTMLElement).closest('button')) setComparePos(null);
+          }}
+          title={
+            isEn
+              ? 'Drag to move anywhere · Double-click to snap back'
+              : 'Giữ kéo để di chuyển tùy ý · Nhấp đúp để đưa về vị trí cũ'
+          }
+          style={
+            comparePos
+              ? { left: comparePos.x, top: comparePos.y, width: comparePos.width }
+              : undefined
+          }
+          className={`${
+            comparePos
+              ? 'fixed z-30 shadow-2xl'
+              : `sticky ${authed ? 'top-[64px]' : 'top-[98px]'} z-20 w-full shadow-lg`
+          } rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border border-stone-800 dark:border-stone-300 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 touch-none select-none ${
+            draggingCompare ? 'cursor-grabbing ring-2 ring-amber-500/60' : 'cursor-grab'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span
+              aria-hidden="true"
+              className="inline-flex items-center justify-center w-6 h-6 rounded-md text-white/55 dark:text-stone-900/55 shrink-0"
+            >
+              <GripHorizontal className="w-4 h-4" />
+            </span>
+            {comparedRecipes.map((r) => (
+              <span
+                key={r.id}
+                className="inline-flex items-center gap-1.5 max-w-[180px] px-2.5 py-1 rounded-lg bg-white/10 dark:bg-stone-900/10 text-xs font-medium"
+              >
+                <span className="truncate">{isEn && r.titleEn ? r.titleEn : r.title}</span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleCompare(r.id)}
+                  aria-label={isEn ? `Remove ${r.title}` : `Bỏ ${r.title}`}
+                  className="opacity-70 hover:opacity-100 shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+            {comparedRecipes.length < 2 && (
+              <span className="text-xs opacity-75">
+                {isEn ? 'Pick 1 more dish to compare' : 'Chọn thêm ít nhất 1 món để so sánh'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setCompareIds([]);
+                setIsCompareOpen(false);
+              }}
+              className="h-8 px-2.5 rounded-lg text-xs font-medium opacity-80 hover:opacity-100 transition-opacity"
+            >
+              {isEn ? 'Clear' : 'Xóa'}
+            </button>
+            <button
+              type="button"
+              disabled={comparedRecipes.length < 2}
+              onClick={() => setIsCompareOpen(true)}
+              className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors"
+            >
+              {isEn
+                ? `Compare (${comparedRecipes.length}/${MAX_COMPARE_RECIPES})`
+                : `So sánh ngay (${comparedRecipes.length}/${MAX_COMPARE_RECIPES})`}
+            </button>
+          </div>
+        </div>
+      )}
+
       {filteredRecipes.length > 0 ? (
         <div className="space-y-6">
           <div data-reveal-group className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
@@ -387,62 +555,6 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
           <p className="text-xs text-stone-400 mt-1 max-w-md mx-auto">
             Hãy thử gõ nguyên liệu khác hoặc nhấn &quot;Đặt Lại Bộ Lọc&quot; để khám phá thêm món ngon.
           </p>
-        </div>
-      )}
-
-      {/* Floating side-by-side comparison tray (top below header on mobile to avoid timer/FAB overlap, bottom center on desktop) */}
-      {comparedRecipes.length > 0 && (
-        <div
-          role="region"
-          aria-label={isEn ? 'Selected dishes for comparison' : 'Danh sách món đang chọn so sánh'}
-          className="fixed top-[72px] lg:top-auto lg:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-2rem)] max-w-2xl rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border border-stone-800 dark:border-stone-300 shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            {comparedRecipes.map((r) => (
-              <span
-                key={r.id}
-                className="inline-flex items-center gap-1.5 max-w-[160px] px-2.5 py-1 rounded-lg bg-white/10 dark:bg-stone-900/10 text-xs font-medium"
-              >
-                <span className="truncate">{isEn && r.titleEn ? r.titleEn : r.title}</span>
-                <button
-                  type="button"
-                  onClick={() => handleToggleCompare(r.id)}
-                  aria-label={isEn ? `Remove ${r.title}` : `Bỏ ${r.title}`}
-                  className="opacity-70 hover:opacity-100 shrink-0"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-            {comparedRecipes.length < 2 && (
-              <span className="text-xs opacity-75">
-                {isEn ? 'Pick 1 more dish to compare' : 'Chọn thêm ít nhất 1 món để so sánh'}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setCompareIds([]);
-                setIsCompareOpen(false);
-              }}
-              className="h-8 px-2.5 rounded-lg text-xs font-medium opacity-80 hover:opacity-100 transition-opacity"
-            >
-              {isEn ? 'Clear' : 'Xóa'}
-            </button>
-            <button
-              type="button"
-              disabled={comparedRecipes.length < 2}
-              onClick={() => setIsCompareOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors"
-            >
-              {isEn
-                ? `Compare (${comparedRecipes.length}/${MAX_COMPARE_RECIPES})`
-                : `So sánh ngay (${comparedRecipes.length}/${MAX_COMPARE_RECIPES})`}
-            </button>
-          </div>
         </div>
       )}
 

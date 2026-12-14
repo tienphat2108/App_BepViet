@@ -1,12 +1,11 @@
 import { resolveLocalImage } from '../assets/images';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
   Eye,
   Info,
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { prefersReducedMotion } from '../services/preferences';
 import { UserHealthProfile, Language, Recipe, MealCombo, ShoppingItem, WeightChangePace, PortionPreset, DailyMealPlan } from '../types';
 import { calculateHealthMetrics, comboTotalCalories, PACE_OPTIONS, GOAL_LABELS, getNutritionStrategy, GAIN_TRAINING_FOCUS, suggestBodyTypeMeals, getRecommendedGoalForBmi, getRecommendedTargetWeightForHeight } from '../utils/nutrition';
@@ -35,6 +34,7 @@ interface HealthCalculatorProps {
   onSelectRecipe?: (recipe: Recipe) => void;
   onStartCooking?: (recipe: Recipe) => void;
   onAddIngredientsToShopping?: (items: ShoppingItem[]) => void;
+  onSelectTab?: (tab: string) => void;
   onAddXP?: (xp: number, reason: string) => void;
   mealPlan?: DailyMealPlan;
   onKitchenActivity?: () => void;
@@ -52,6 +52,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   onSelectRecipe,
   onStartCooking,
   onAddIngredientsToShopping,
+  onSelectTab,
   onAddXP,
   mealPlan,
   onKitchenActivity,
@@ -90,7 +91,55 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
   // Weight Loss Interactive State
   const [selectedComboId, setSelectedComboId] = useState<string>('combo-1-eat-clean');
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{
+    message: string;
+    tone: 'success' | 'info';
+    actionLabel?: string;
+    targetTab?: string;
+  } | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const [appliedComboKeys, setAppliedComboKeys] = useState<Set<string>>(() => new Set());
+  const [shoppedComboKeys, setShoppedComboKeys] = useState<Set<string>>(() => new Set());
+
+  const getComboSignature = (combo: MealCombo) =>
+    [
+      combo.breakfastDishId,
+      combo.lunchManDishId,
+      combo.lunchCanhDishId,
+      combo.lunchXaoDishId,
+      combo.dinnerManDishId,
+      combo.dinnerCanhDishId,
+      combo.dinnerXaoDishId,
+    ].join('|');
+
+  const isComboApplied = (combo: MealCombo) => appliedComboKeys.has(getComboSignature(combo));
+  const isComboShopped = (combo: MealCombo) => shoppedComboKeys.has(getComboSignature(combo));
+
+  const showNotice = (
+    message: string,
+    opts?: { tone?: 'success' | 'info'; actionLabel?: string; targetTab?: string; durationMs?: number },
+  ) => {
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    setActionNotice({
+      message,
+      tone: opts?.tone ?? 'success',
+      actionLabel: opts?.actionLabel,
+      targetTab: opts?.targetTab,
+    });
+    noticeTimerRef.current = window.setTimeout(() => {
+      setActionNotice(null);
+      noticeTimerRef.current = null;
+    }, opts?.durationMs ?? 5000);
+  };
+
+  const fireSubtleConfetti = (particleCount: number, spread: number, y: number) => {
+    if (prefersReducedMotion()) return;
+    void import('canvas-confetti')
+      .then(({ default: fire }) => {
+        fire({ disableForReducedMotion: true, particleCount, spread, origin: { y } });
+      })
+      .catch(() => {});
+  };
   const [activeTab, setActiveTab] = useState<'log' | 'menus' | 'exercise' | 'lifestyle'>('log');
   const [habitWellness, setHabitWellness] = useState<DailyWellnessData>(() => loadWellnessLog());
   const todayStr = dateKey();
@@ -403,23 +452,44 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
   // Apply combo directly to daily meal planner
   const handleApplyCombo = (combo: MealCombo) => {
     if (onApplyMealCombo) {
+      const sig = getComboSignature(combo);
       onApplyMealCombo(combo);
-      setActionNotice(
+      setAppliedComboKeys((prev) => {
+        const next = new Set(prev);
+        next.add(sig);
+        return next;
+      });
+      showNotice(
         isEn
-          ? `Applied "${combo.titleEn}" to today's menu. Open the Daily Menu tab to see it.`
-          : `Đã áp dụng "${combo.titleVi}" vào Thực Đơn Hôm Nay! Bạn có thể chuyển sang tab "Thực Đơn Hôm Nay" để xem.`,
+          ? `Applied "${combo.titleEn}" to today's menu.`
+          : `Đã áp dụng "${combo.titleVi}" vào Thực Đơn Hôm Nay!`,
+        {
+          tone: 'success',
+          actionLabel: onSelectTab ? (isEn ? 'Open Daily Menu' : 'Xem Thực Đơn') : undefined,
+          targetTab: 'daily-menu',
+        },
       );
-      try {
-        if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 40, spread: 60, origin: { y: 0.7 } });
-      } catch {
-        // ignore
-      }
-      setTimeout(() => setActionNotice(null), 5000);
+      fireSubtleConfetti(40, 60, 0.7);
     }
   };
 
-  // Add all ingredients of this combo to shopping list
+  // Add all ingredients of this combo to shopping list (chỉ cho gom 1 lần với cùng bộ thực đơn để tránh trùng lặp)
   const handleAddComboToShopping = (combo: MealCombo) => {
+    const sig = getComboSignature(combo);
+    if (shoppedComboKeys.has(sig)) {
+      showNotice(
+        isEn
+          ? 'This meal plan was already added to your Grocery List (limited to once per menu).'
+          : 'Thực đơn này đã được gom đi chợ rồi (chỉ gom 1 lần để tránh trùng nguyên liệu).',
+        {
+          tone: 'info',
+          actionLabel: onSelectTab ? (isEn ? 'Open Grocery List' : 'Mở Đi Chợ') : undefined,
+          targetTab: 'shopping',
+        },
+      );
+      return;
+    }
+
     const dishIds = [
       combo.breakfastDishId,
       combo.lunchManDishId,
@@ -450,17 +520,22 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
     if (onAddIngredientsToShopping) {
       onAddIngredientsToShopping(newItems);
-      setActionNotice(
+      setShoppedComboKeys((prev) => {
+        const next = new Set(prev);
+        next.add(sig);
+        return next;
+      });
+      showNotice(
         isEn
-          ? `Added ${newItems.length} ingredients from the ${goalWord.toLowerCase()} menu to your Grocery List.`
-          : `Đã thêm ${newItems.length} nguyên liệu của thực đơn ${goalWord.toLowerCase()} vào Danh Sách Đi Chợ!`,
+          ? `Added ${newItems.length} ingredients to your Grocery List.`
+          : `Đã gom ${newItems.length} nguyên liệu của thực đơn vào Danh Sách Đi Chợ!`,
+        {
+          tone: 'success',
+          actionLabel: onSelectTab ? (isEn ? 'Open Grocery List' : 'Mở Đi Chợ') : undefined,
+          targetTab: 'shopping',
+        },
       );
-      try {
-        if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 35, spread: 50, origin: { y: 0.8 } });
-      } catch {
-        // ignore
-      }
-      setTimeout(() => setActionNotice(null), 5000);
+      fireSubtleConfetti(35, 50, 0.8);
     }
   };
 
@@ -475,17 +550,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
       if (shouldAwardXp && onAddXP) {
         onAddXP(30, isEn ? `Completed ${dayName} workout` : `Hoàn thành buổi tập ${dayName}`);
       }
-      try {
-        if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 50, spread: 70, origin: { y: 0.6 } });
-      } catch {
-        // ignore
-      }
-      setActionNotice(
+      fireSubtleConfetti(50, 70, 0.6);
+      showNotice(
         isEn
           ? `Nice work. ${dayName} workout completed${shouldAwardXp ? ' (+30 XP)' : ''}.`
           : `Tuyệt vời! Bạn đã hoàn thành buổi tập ${dayName}${shouldAwardXp ? ' (+30 XP thưởng)' : ''}!`,
+        { durationMs: 4000 },
       );
-      setTimeout(() => setActionNotice(null), 4000);
     }
   };
 
@@ -518,19 +589,40 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
         </div>
       </div>
 
-      {/* Action Notification Toast */}
+      {/* Floating Action Notification Toast (luôn hiển thị rõ dù đang cuộn sâu trong trang) */}
       {actionNotice && (
-        <div className="bg-amber-500 text-white p-4 rounded-2xl shadow-lg flex items-center justify-between animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
-            <span className="text-xs sm:text-sm font-semibold">{actionNotice}</span>
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-20 left-1/2 -translate-x-1/2 z-[65] w-[calc(100vw-2rem)] max-w-lg px-4 py-3 rounded-2xl shadow-2xl border flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200 ${
+            actionNotice.tone === 'info'
+              ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border-stone-700 dark:border-stone-300'
+              : 'bg-emerald-700 dark:bg-emerald-600 text-white border-emerald-500/40'
+          }`}
+        >
+          <span className="text-xs sm:text-sm font-semibold leading-snug">{actionNotice.message}</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {actionNotice.actionLabel && actionNotice.targetTab && onSelectTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  const tab = actionNotice.targetTab!;
+                  setActionNotice(null);
+                  onSelectTab(tab);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white text-stone-900 hover:bg-stone-100 text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                {actionNotice.actionLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActionNotice(null)}
+              className="text-current/80 hover:text-current text-xs font-bold px-2 py-1 rounded-lg hover:bg-black/15"
+            >
+              {isEn ? 'Close' : 'Đóng'}
+            </button>
           </div>
-          <button
-            onClick={() => setActionNotice(null)}
-            className="text-white/80 hover:text-white text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/10"
-          >
-            {isEn ? 'Close' : 'Đóng'}
-          </button>
         </div>
       )}
 
@@ -957,14 +1049,19 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                       onClick={() => handleApplyCombo(autoMealCombo)}
                       className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[11px] font-semibold transition-colors"
                     >
-                      {isEn ? 'Apply menu' : 'Áp dụng thực đơn'}
+                      {isComboApplied(autoMealCombo)
+                        ? isEn ? 'Applied' : 'Đã áp dụng'
+                        : isEn ? 'Apply menu' : 'Áp dụng thực đơn'}
                     </button>
                     <button
                       type="button"
+                      disabled={isComboShopped(autoMealCombo)}
                       onClick={() => handleAddComboToShopping(autoMealCombo)}
-                      className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-[11px] font-semibold transition-colors"
+                      className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-[11px] font-semibold transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
                     >
-                      {isEn ? 'Grocery list' : 'Gom đi chợ'}
+                      {isComboShopped(autoMealCombo)
+                        ? isEn ? 'Added to grocery' : 'Đã gom đi chợ'
+                        : isEn ? 'Grocery list' : 'Gom đi chợ'}
                     </button>
                   </div>
                 </div>
@@ -1178,6 +1275,8 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
         onToggleWorkoutDay={handleToggleWorkoutDay}
         onApplyCombo={handleApplyCombo}
         onAddComboToShopping={handleAddComboToShopping}
+        isComboApplied={isComboApplied}
+        isComboShopped={isComboShopped}
         onSelectRecipe={onSelectRecipe}
         onApplyGoal={(nextGoal) => {
           const nextTargetWeight = getRecommendedTargetWeightForHeight(weight, height, nextGoal);
@@ -1321,16 +1420,27 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                       </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
+                        type="button"
                         onClick={() => handleApplyCombo(autoMealCombo)}
                         className="flex-1 sm:flex-initial px-4 min-h-10 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center justify-center"
                       >
-                        <span>{isEn ? 'Apply This Plan' : 'Áp Dụng Gợi Ý Này'}</span>
+                        <span>
+                          {isComboApplied(autoMealCombo)
+                            ? isEn ? 'Applied This Plan' : 'Đã Áp Dụng Gợi Ý Này'
+                            : isEn ? 'Apply This Plan' : 'Áp Dụng Gợi Ý Này'}
+                        </span>
                       </button>
                       <button
+                        type="button"
+                        disabled={isComboShopped(autoMealCombo)}
                         onClick={() => handleAddComboToShopping(autoMealCombo)}
-                        className="flex-1 sm:flex-initial px-3.5 min-h-10 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-bold transition-colors flex items-center justify-center border border-stone-300 dark:border-stone-700"
+                        className="flex-1 sm:flex-initial px-3.5 min-h-10 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-bold transition-colors flex items-center justify-center border border-stone-300 dark:border-stone-700 disabled:opacity-55 disabled:cursor-not-allowed"
                       >
-                        <span>{isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}</span>
+                        <span>
+                          {isComboShopped(autoMealCombo)
+                            ? isEn ? 'Added To Grocery' : 'Đã Gom Đi Chợ'
+                            : isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -1459,16 +1569,27 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => handleApplyCombo(selectedCombo)}
                     className="px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold shadow-xs transition-colors"
                   >
-                    <span>{isEn ? 'Apply To Today\'s Menu' : 'Áp Dụng Vào Thực Đơn Hôm Nay'}</span>
+                    <span>
+                      {isComboApplied(selectedCombo)
+                        ? isEn ? 'Applied to Today\'s Menu' : 'Đã áp dụng thực đơn'
+                        : isEn ? 'Apply To Today\'s Menu' : 'Áp Dụng Vào Thực Đơn Hôm Nay'}
+                    </span>
                   </button>
                   <button
+                    type="button"
+                    disabled={isComboShopped(selectedCombo)}
                     onClick={() => handleAddComboToShopping(selectedCombo)}
-                    className="px-3.5 py-2 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-xl text-xs font-bold transition-colors"
+                    className="px-3.5 py-2 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-xl text-xs font-bold transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
                   >
-                    <span>{isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}</span>
+                    <span>
+                      {isComboShopped(selectedCombo)
+                        ? isEn ? 'Added To Grocery' : 'Đã Gom Đi Chợ'
+                        : isEn ? 'Add To Grocery List' : 'Thêm Vào Đi Chợ'}
+                    </span>
                   </button>
                 </div>
               </div>

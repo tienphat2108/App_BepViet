@@ -1,5 +1,4 @@
 import React, { startTransition, useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
-import { motion } from 'motion/react';
 import {
   Search,
   SlidersHorizontal,
@@ -35,7 +34,6 @@ import {
   recipeMatchesDietaryGuard,
   type DietaryGuardMode,
 } from '../utils/dietaryGuard';
-import { MOTION_SPRING } from './ui/MotionPrimitives';
 import { useModalA11y } from '../hooks/useModalA11y';
 
 interface SmartSearchProps {
@@ -606,42 +604,38 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
           {PRACTICAL_MEAL_TAG_OPTIONS.map((tag) => {
             const active = selectedPracticalTags.includes(tag.id);
             return (
-              <motion.button
+              <button
                 key={tag.id}
                 type="button"
-                whileTap={{ scale: 0.98 }}
-                transition={MOTION_SPRING}
                 aria-pressed={active}
                 onClick={() => togglePracticalTag(tag.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                className={`h-8 px-3 rounded-lg text-xs font-medium border active:scale-[0.98] transition-[color,background-color,border-color,transform] ${
                   active
                     ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 font-semibold'
                     : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'
                 }`}
               >
                 {isEn ? tag.labelEn : tag.labelVi}
-              </motion.button>
+              </button>
             );
           })}
           {DIETARY_GUARD_OPTIONS.map((guard) => {
             const active = selectedGuards.includes(guard.id);
             return (
-              <motion.button
+              <button
                 key={guard.id}
                 type="button"
-                whileTap={{ scale: 0.98 }}
-                transition={MOTION_SPRING}
                 aria-pressed={active}
                 title={isEn ? guard.hintEn : guard.hintVi}
                 onClick={() => toggleDietaryGuard(guard.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                className={`h-8 px-3 rounded-lg text-xs font-medium border active:scale-[0.98] transition-[color,background-color,border-color,transform] ${
                   active
                     ? 'bg-emerald-700 dark:bg-emerald-600 border-emerald-700 dark:border-emerald-600 text-white font-semibold'
                     : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:border-emerald-500 dark:hover:border-emerald-500 hover:bg-stone-100 dark:hover:bg-stone-800'
                 }`}
               >
                 {isEn ? guard.labelEn : guard.labelVi}
-              </motion.button>
+              </button>
             );
           })}
         </div>

@@ -1635,6 +1635,13 @@ export function needsRecipeLocalization(recipe: Recipe): boolean {
  */
 const localizedRecipeCache = new WeakMap<Recipe, Recipe>();
 
+/** Đánh dấu danh sách công thức đã được chuẩn hóa song ngữ sẵn (tránh chạy lại regex lúc khởi chạy). */
+export function markRecipesLocalized(recipes: readonly Recipe[]): void {
+  for (const r of recipes) {
+    localizedRecipeCache.set(r, r);
+  }
+}
+
 export function localizeRecipe(recipe: Recipe): Recipe {
   const cached = localizedRecipeCache.get(recipe);
   if (cached) return cached;

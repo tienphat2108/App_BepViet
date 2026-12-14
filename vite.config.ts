@@ -231,9 +231,9 @@ export default defineConfig(({ mode }) => {
           // và giữ cache trình duyệt ổn định giữa các lần cập nhật mã ứng dụng.
           codeSplitting: {
             groups: [
-              { name: 'motion', test: /node_modules[\\/](motion|framer-motion)/ },
-              { name: 'lucide', test: /node_modules[\\/]lucide-react/ },
-              { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)/ },
+              { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
+              { name: 'lucide', test: /node_modules[\\/]lucide-react[\\/]/, priority: 15 },
+              { name: 'motion', test: /node_modules[\\/](motion|framer-motion)[\\/]/, priority: 10 },
             ],
           },
         },
