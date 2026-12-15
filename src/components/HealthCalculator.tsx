@@ -1,5 +1,7 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CustomSelect } from './ui/CustomSelect';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -589,42 +591,45 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
         </div>
       </div>
 
-      {/* Floating Action Notification Toast (luôn hiển thị rõ dù đang cuộn sâu trong trang) */}
-      {actionNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed top-20 left-1/2 -translate-x-1/2 z-[65] w-[calc(100vw-2rem)] max-w-lg px-4 py-3 rounded-2xl shadow-2xl border flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200 ${
-            actionNotice.tone === 'info'
-              ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border-stone-700 dark:border-stone-300'
-              : 'bg-emerald-700 dark:bg-emerald-600 text-white border-emerald-500/40'
-          }`}
-        >
-          <span className="text-xs sm:text-sm font-semibold leading-snug">{actionNotice.message}</span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {actionNotice.actionLabel && actionNotice.targetTab && onSelectTab && (
+      {/* Floating Action Notification Toast (render qua Portal để luôn hiện rõ giữa màn hình dù cuộn sâu) */}
+      {actionNotice &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed top-20 left-1/2 -translate-x-1/2 z-[75] w-[calc(100vw-2rem)] max-w-lg px-4 py-3 rounded-2xl shadow-2xl border flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200 ${
+              actionNotice.tone === 'info'
+                ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border-stone-700 dark:border-stone-300'
+                : 'bg-emerald-700 dark:bg-emerald-600 text-white border-emerald-500/40'
+            }`}
+          >
+            <span className="text-xs sm:text-sm font-semibold leading-snug">{actionNotice.message}</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {actionNotice.actionLabel && actionNotice.targetTab && onSelectTab && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tab = actionNotice.targetTab!;
+                    setActionNotice(null);
+                    onSelectTab(tab);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white text-stone-900 hover:bg-stone-100 text-xs font-bold transition-colors whitespace-nowrap"
+                >
+                  {actionNotice.actionLabel}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  const tab = actionNotice.targetTab!;
-                  setActionNotice(null);
-                  onSelectTab(tab);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-white text-stone-900 hover:bg-stone-100 text-xs font-bold transition-colors whitespace-nowrap"
+                onClick={() => setActionNotice(null)}
+                className="text-current/80 hover:text-current text-xs font-bold px-2 py-1 rounded-lg hover:bg-black/15"
               >
-                {actionNotice.actionLabel}
+                {isEn ? 'Close' : 'Đóng'}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setActionNotice(null)}
-              className="text-current/80 hover:text-current text-xs font-bold px-2 py-1 rounded-lg hover:bg-black/15"
-            >
-              {isEn ? 'Close' : 'Đóng'}
-            </button>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* OVERWEIGHT / OBESITY ALERT BANNER */}
       {isOverweightOrObese && (
@@ -780,18 +785,20 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             <label htmlFor="health-activity" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
               {t.activity}
             </label>
-            <select
+            <CustomSelect<UserHealthProfile['activityLevel']>
               id="health-activity"
+              ariaLabel={t.activity}
               value={activity}
-              onChange={(e) => setActivity(e.target.value as any)}
-              className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
-            >
-              <option value="sedentary">{t.activitySedentary}</option>
-              <option value="light">{t.activityLight}</option>
-              <option value="moderate">{t.activityModerate}</option>
-              <option value="active">{t.activityActive}</option>
-              <option value="very_active">{t.activityVeryActive}</option>
-            </select>
+              onChange={setActivity}
+              options={[
+                { value: 'sedentary', label: t.activitySedentary },
+                { value: 'light', label: t.activityLight },
+                { value: 'moderate', label: t.activityModerate },
+                { value: 'active', label: t.activityActive },
+                { value: 'very_active', label: t.activityVeryActive },
+              ]}
+              buttonClassName="min-h-9 px-3 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+            />
           </div>
 
           {/* Weight Goal */}
@@ -799,16 +806,18 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
             <label htmlFor="health-goal" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1">
               {t.goal}
             </label>
-            <select
+            <CustomSelect<UserHealthProfile['goal']>
               id="health-goal"
+              ariaLabel={t.goal}
               value={goal}
-              onChange={(e) => handleGoalChange(e.target.value as UserHealthProfile['goal'])}
-              className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none font-medium"
-            >
-              <option value="lose">{t.goalLose}</option>
-              <option value="maintain">{t.goalMaintain}</option>
-              <option value="gain">{t.goalGain}</option>
-            </select>
+              onChange={handleGoalChange}
+              options={[
+                { value: 'lose', label: t.goalLose },
+                { value: 'maintain', label: t.goalMaintain },
+                { value: 'gain', label: t.goalGain },
+              ]}
+              buttonClassName="min-h-9 px-3 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+            />
           </div>
 
           {/* Pace: kg/tuần -> kcal/ngày */}

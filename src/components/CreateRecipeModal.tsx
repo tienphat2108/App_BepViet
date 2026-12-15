@@ -1,5 +1,6 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
+import { CustomSelect } from './ui/CustomSelect';
 import { 
   X, 
   Plus, 
@@ -580,18 +581,20 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               <label className="block text-xs font-bold text-stone-700 dark:text-stone-300 mb-1">
                 Phân Loại
               </label>
-              <select
+              <CustomSelect<RecipeCategory>
+                ariaLabel="Phân loại món ăn"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as RecipeCategory)}
-                className="w-full px-3.5 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
-              >
-                <option value="man">Món Mặn (Kho/Rim/Kho quẹt)</option>
-                <option value="canh">Món Canh</option>
-                <option value="xao">Món Xào</option>
-                <option value="chay">Món Chay</option>
-                <option value="sang">Ăn Sáng</option>
-                <option value="trang_mieng">Tráng Miệng</option>
-              </select>
+                onChange={setCategory}
+                options={[
+                  { value: 'man', label: 'Món Mặn (Kho/Rim/Kho quẹt)' },
+                  { value: 'canh', label: 'Món Canh' },
+                  { value: 'xao', label: 'Món Xào' },
+                  { value: 'chay', label: 'Món Chay' },
+                  { value: 'sang', label: 'Ăn Sáng' },
+                  { value: 'trang_mieng', label: 'Tráng Miệng' },
+                ]}
+                buttonClassName="min-h-10 px-3.5 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              />
             </div>
           </div>
 
@@ -652,15 +655,18 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                 Độ khó
               </label>
-              <select
+              <CustomSelect<Difficulty>
+                ariaLabel="Độ khó"
+                size="sm"
                 value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value as Difficulty)}
-                className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
-              >
-                <option value="easy">Dễ</option>
-                <option value="medium">Vừa</option>
-                <option value="hard">Kỳ công</option>
-              </select>
+                onChange={setDifficulty}
+                options={[
+                  { value: 'easy', label: 'Dễ' },
+                  { value: 'medium', label: 'Vừa' },
+                  { value: 'hard', label: 'Kỳ công' },
+                ]}
+                buttonClassName="h-9 px-3 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              />
             </div>
           </div>
 

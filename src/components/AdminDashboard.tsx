@@ -1,6 +1,7 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { CustomSelect } from './ui/CustomSelect';
 import { 
   BadgeCheck,
   CheckCircle2, 
@@ -1374,11 +1375,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {/* 5. RBAC Action: Role Assignment Dropdown */}
                         <td className="py-4 px-4 text-center">
                           <div className="inline-flex items-center">
-                            <select
-                              aria-label="Cấp quyền tài khoản"
+                            <CustomSelect<UserRole>
+                              ariaLabel="Cấp quyền tài khoản"
+                              size="sm"
+                              align="right"
+                              menuMinWidth={150}
                               value={acc.role}
-                              onChange={(e) => {
-                                const newRole = e.target.value as UserRole;
+                              options={[
+                                { value: 'admin', label: 'Admin' },
+                                { value: 'user', label: 'Người Dùng' },
+                              ]}
+                              onChange={(newRole) => {
                                 onUpdateUserRole(acc.id, newRole);
                                 if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 40, spread: 50, origin: { y: 0.6 } });
                                 setRoleChangeSuccessMessage(
@@ -1388,15 +1395,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 );
                                 setTimeout(() => setRoleChangeSuccessMessage(''), 4000);
                               }}
-                              className={`px-3 py-1.5 text-xs font-bold rounded-xl border focus:outline-none transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer ${
+                              buttonClassName={`h-8 px-3 text-xs font-bold rounded-xl border ${
                                 isAccAdmin
                                   ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-800'
                                   : 'bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700'
                               }`}
-                            >
-                              <option value="admin">Admin</option>
-                              <option value="user">Người Dùng</option>
-                            </select>
+                            />
                           </div>
                         </td>
 

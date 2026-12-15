@@ -10,5 +10,6 @@ coverage/
 *.local
 src/dev/*.local.*
 graphify-out/
+.freebuff/
 playwright-report/
 test-results/

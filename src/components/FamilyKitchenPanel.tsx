@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import { CustomSelect } from './ui/CustomSelect';
 import type { ChatGroup, Language, Recipe } from '../types';
 import {
   castPollVote,
@@ -303,18 +304,19 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
             </p>
             <div className="flex items-center gap-2">
               {state.members.length > 1 && (
-                <select
+                <CustomSelect
                   value={activeVoterId}
-                  onChange={(e) => setActiveVoterId(e.target.value)}
-                  aria-label={isEn ? 'Vote as member' : 'Chọn người bình chọn'}
-                  className="h-8 px-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
-                >
-                  {state.members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {isEn ? `Vote as ${m.name}` : `Bình chọn: ${m.name}`}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setActiveVoterId}
+                  ariaLabel={isEn ? 'Vote as member' : 'Chọn người bình chọn'}
+                  size="sm"
+                  align="right"
+                  menuMinWidth={170}
+                  options={state.members.map((m) => ({
+                    value: m.id,
+                    label: isEn ? `Vote as ${m.name}` : `Bình chọn: ${m.name}`,
+                  }))}
+                  buttonClassName="h-8 px-2.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-200"
+                />
               )}
               <button
                 type="button"

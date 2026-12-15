@@ -1,4 +1,6 @@
 import React, { startTransition, useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
+import { createPortal } from 'react-dom';
+import { CustomSelect } from './ui/CustomSelect';
 import {
   Search,
   SlidersHorizontal,
@@ -641,17 +643,19 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         </div>
       </div>
 
-      {/* Slide-Over Filter Drawer (Desktop right drawer / Mobile bottom sheet) */}
-      {showAdvanced && (
-        <div
-          className="fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-xs flex items-end lg:items-stretch lg:justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label={isEn ? 'Advanced recipe filters' : 'Bộ lọc công thức chuyên sâu'}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAdvanced(false);
-          }}
-        >
+      {/* Slide-Over Filter Drawer (Portal ra document.body để luôn phủ lên trên thanh đáy di động ở mọi độ rộng) */}
+      {showAdvanced &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[70] bg-stone-950/55 backdrop-blur-xs flex items-end lg:items-stretch lg:justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label={isEn ? 'Advanced recipe filters' : 'Bộ lọc công thức chuyên sâu'}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowAdvanced(false);
+            }}
+          >
           <div className="w-full lg:max-w-lg max-h-[88vh] lg:max-h-none lg:h-full bg-[#FAF8F4] dark:bg-[#161412] border-t lg:border-t-0 lg:border-l border-stone-200 dark:border-stone-800 rounded-t-3xl lg:rounded-t-none lg:rounded-l-3xl shadow-2xl flex flex-col overflow-hidden">
             <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-stone-900">
               <div>
@@ -927,17 +931,20 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               <label className="block text-xs text-stone-600 dark:text-stone-300 mb-1 font-medium">
                 {isEn ? 'Kitchen appliance' : 'Dụng cụ bếp'}
               </label>
-              <select
+              <CustomSelect<'all' | KitchenAppliance>
+                ariaLabel={isEn ? 'Kitchen appliance' : 'Dụng cụ bếp'}
+                size="sm"
                 value={selectedAppliance}
-                onChange={(e) => setSelectedAppliance(e.target.value as 'all' | KitchenAppliance)}
-                className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-800 dark:text-stone-200 focus:outline-none"
-              >
-                <option value="all">{t.filterAll}</option>
-                <option value="air_fryer">{isEn ? 'Air fryer' : 'Nồi chiên không dầu'}</option>
-                <option value="rice_cooker">{isEn ? 'Rice cooker' : 'Nồi cơm điện'}</option>
-                <option value="single_stove">{isEn ? 'Quick single burner' : 'Bếp đơn / nhanh <= 35p'}</option>
-                <option value="no_oven">{isEn ? 'No oven needed' : 'Không cần lò nướng'}</option>
-              </select>
+                onChange={setSelectedAppliance}
+                options={[
+                  { value: 'all', label: t.filterAll },
+                  { value: 'air_fryer', label: isEn ? 'Air fryer' : 'Nồi chiên không dầu' },
+                  { value: 'rice_cooker', label: isEn ? 'Rice cooker' : 'Nồi cơm điện' },
+                  { value: 'single_stove', label: isEn ? 'Quick single burner' : 'Bếp đơn / nhanh <= 35p' },
+                  { value: 'no_oven', label: isEn ? 'No oven needed' : 'Không cần lò nướng' },
+                ]}
+                buttonClassName="h-9 px-3 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              />
             </div>
 
             {/* Difficulty select */}
@@ -945,16 +952,19 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               <label className="block text-xs text-stone-600 dark:text-stone-300 mb-1 font-medium">
                 {t.difficulty}
               </label>
-              <select
+              <CustomSelect
+                ariaLabel={t.difficulty}
+                size="sm"
                 value={selectedDifficulty}
-                onChange={(e) => setSelectedDifficulty(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-800 dark:text-stone-200 focus:outline-none"
-              >
-                <option value="all">{t.filterAll}</option>
-                <option value="easy">{t.difficultyEasy}</option>
-                <option value="medium">{t.difficultyMedium}</option>
-                <option value="hard">{t.difficultyHard}</option>
-              </select>
+                onChange={setSelectedDifficulty}
+                options={[
+                  { value: 'all', label: t.filterAll },
+                  { value: 'easy', label: t.difficultyEasy },
+                  { value: 'medium', label: t.difficultyMedium },
+                  { value: 'hard', label: t.difficultyHard },
+                ]}
+                buttonClassName="h-9 px-3 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              />
             </div>
 
             {/* Region select */}
@@ -962,16 +972,19 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               <label className="block text-xs text-stone-600 dark:text-stone-300 mb-1 font-medium">
                 Vùng miền Việt Nam
               </label>
-              <select
+              <CustomSelect
+                ariaLabel="Vùng miền Việt Nam"
+                size="sm"
                 value={selectedRegion}
-                onChange={(e) => setSelectedRegion(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-800 dark:text-stone-200 focus:outline-none"
-              >
-                <option value="all">{t.allRegions}</option>
-                <option value="bac">{t.regionBac}</option>
-                <option value="trung">{t.regionTrung}</option>
-                <option value="nam">{t.regionNam}</option>
-              </select>
+                onChange={setSelectedRegion}
+                options={[
+                  { value: 'all', label: t.allRegions },
+                  { value: 'bac', label: t.regionBac },
+                  { value: 'trung', label: t.regionTrung },
+                  { value: 'nam', label: t.regionNam },
+                ]}
+                buttonClassName="h-9 px-3 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              />
             </div>
 
             {/* Country select */}
@@ -979,17 +992,17 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               <label className="block text-xs text-stone-600 dark:text-stone-300 mb-1 font-medium">
                 Quốc gia & Xuất xứ
               </label>
-              <select
+              <CustomSelect
+                ariaLabel="Quốc gia & Xuất xứ"
+                size="sm"
                 value={selectedCountry}
-                onChange={(e) => setSelectedCountry(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-800 dark:text-stone-200 focus:outline-none"
-              >
-                {COUNTRIES.map((ct) => (
-                  <option key={ct.code} value={ct.code}>
-                    {isEn ? ct.nameEn : ct.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedCountry}
+                options={COUNTRIES.map((ct) => ({
+                  value: ct.code,
+                  label: isEn ? ct.nameEn : ct.name,
+                }))}
+                buttonClassName="h-9 px-3 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              />
             </div>
 
             {/* Cuisine Zone select */}
@@ -997,17 +1010,17 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               <label className="block text-xs text-stone-600 dark:text-stone-300 mb-1 font-medium">
                 Vùng ẩm thực thế giới
               </label>
-              <select
+              <CustomSelect
+                ariaLabel="Vùng ẩm thực thế giới"
+                size="sm"
                 value={selectedCuisineZone}
-                onChange={(e) => setSelectedCuisineZone(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-800 dark:text-stone-200 focus:outline-none"
-              >
-                {CUISINE_ZONES.map((zone) => (
-                  <option key={zone.id} value={zone.id}>
-                    {isEn ? zone.nameEn : zone.nameVi}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedCuisineZone}
+                options={CUISINE_ZONES.map((zone) => ({
+                  value: zone.id,
+                  label: isEn ? zone.nameEn : zone.nameVi,
+                }))}
+                buttonClassName="h-9 px-3 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              />
             </div>
           </div>
 
@@ -1125,7 +1138,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             </div>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 py-3.5 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 flex items-center justify-between gap-3 shrink-0 safe-bottom">
               <button
                 type="button"
                 onClick={resetAllFilters}
@@ -1142,8 +1155,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* Result Counter & Active Filter Pills summary */}
       <div className="mt-3 pt-3 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
@@ -1162,20 +1176,24 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
           <div className="relative inline-flex items-center">
             <ArrowUpDown
               aria-hidden="true"
-              className="w-3.5 h-3.5 text-stone-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+              className="w-3.5 h-3.5 text-stone-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 z-10"
             />
-            <select
-              aria-label={isEn ? 'Sort recipes' : 'Sắp xếp món ăn'}
+            <CustomSelect<RecipeSortOption>
+              ariaLabel={isEn ? 'Sort recipes' : 'Sắp xếp món ăn'}
+              size="sm"
+              align="right"
+              menuMinWidth={190}
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as RecipeSortOption)}
-              className="pl-8 pr-3 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-semibold leading-tight text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-500/30 hover:border-amber-400 dark:hover:border-amber-600 transition-colors cursor-pointer"
-            >
-              <option value="default">{isEn ? 'Sort: Default' : 'Sắp xếp: Mặc định'}</option>
-              <option value="fastest">{isEn ? 'Fastest first' : 'Nhanh nhất'}</option>
-              <option value="popular">{isEn ? 'Most loved' : 'Yêu thích cao'}</option>
-              <option value="pantry">{isEn ? 'Best fridge match' : 'Khớp tủ lạnh nhất'}</option>
-              <option value="budget">{isEn ? 'Most affordable' : 'Tiết kiệm nhất'}</option>
-            </select>
+              onChange={setSortBy}
+              options={[
+                { value: 'default', label: isEn ? 'Sort: Default' : 'Sắp xếp: Mặc định' },
+                { value: 'fastest', label: isEn ? 'Fastest first' : 'Nhanh nhất' },
+                { value: 'popular', label: isEn ? 'Most loved' : 'Yêu thích cao' },
+                { value: 'pantry', label: isEn ? 'Best fridge match' : 'Khớp tủ lạnh nhất' },
+                { value: 'budget', label: isEn ? 'Most affordable' : 'Tiết kiệm nhất' },
+              ]}
+              buttonClassName="h-8 pl-8 pr-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-semibold leading-tight text-stone-700 dark:text-stone-200 hover:border-amber-400 dark:hover:border-amber-600"
+            />
           </div>
 
           {cookFromPantryOnly && onOpenPantry && (

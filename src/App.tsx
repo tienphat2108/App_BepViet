@@ -437,6 +437,8 @@ export default function App() {
   });
   const tabMountRef = useRef(false);
   const fromHistoryRef = useRef(false);
+  const currentTabRef = useRef(currentTab);
+  currentTabRef.current = currentTab;
   const [selectedRecipeForCooking, setSelectedRecipeForCooking] = useState<Recipe | null>(null);
   const [cookingServings, setCookingServings] = useState<number | undefined>(undefined);
   const [recipeForVerification, setRecipeForVerification] = useState<Recipe | null>(null);
@@ -1577,6 +1579,7 @@ export default function App() {
       requireAuth(vi, en);
       return;
     }
+    fromHistoryRef.current = false;
     startTransition(() => {
       setCurrentTab(targetTab);
     });
@@ -1893,6 +1896,7 @@ export default function App() {
       const nextTab = rawHash
         ? resolveAllowedTab(rawHash, !authed, isAdminRole(user.role)) ?? 'discover'
         : 'discover';
+      if (nextTab === currentTabRef.current) return;
       fromHistoryRef.current = true;
       startTransition(() => setCurrentTab(nextTab));
     };

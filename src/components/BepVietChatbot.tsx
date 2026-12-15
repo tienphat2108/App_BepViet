@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CustomSelect } from './ui/CustomSelect';
 import {
   ArrowUpRight,
   BookOpen,
@@ -756,19 +757,22 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                     />
                   </div>
                   <div className="flex items-center gap-2">
-                    <select
-                      aria-label={isEn ? 'Optional quick action' : 'Nút mở nhanh kèm theo'}
+                    <CustomSelect<CustomChatbotActionTarget>
+                      ariaLabel={isEn ? 'Optional quick action' : 'Nút mở nhanh kèm theo'}
+                      size="sm"
+                      className="flex-1 min-w-0"
                       value={kbActionTarget}
-                      onChange={(e) => setKbActionTarget(e.target.value as CustomChatbotActionTarget)}
-                      className="flex-1 px-2.5 py-2 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-stone-700 dark:text-stone-200 focus:outline-none"
-                    >
-                      <option value="none">{isEn ? 'No quick button' : 'Không gắn nút mở nhanh'}</option>
-                      <option value="discover">{isEn ? 'Button: Open Discover' : 'Nút: Mở Khám phá'}</option>
-                      <option value="daily-menu">{isEn ? 'Button: Open Menu' : 'Nút: Mở Thực đơn'}</option>
-                      <option value="nutrition">{isEn ? 'Button: Open Nutrition' : 'Nút: Mở Dinh dưỡng'}</option>
-                      <option value="shopping">{isEn ? 'Button: Open Grocery/Fridge' : 'Nút: Mở Đi chợ & Tủ lạnh'}</option>
-                      <option value="settings">{isEn ? 'Button: Open Settings' : 'Nút: Mở Cài đặt'}</option>
-                    </select>
+                      onChange={setKbActionTarget}
+                      options={[
+                        { value: 'none', label: isEn ? 'No quick button' : 'Không gắn nút mở nhanh' },
+                        { value: 'discover', label: isEn ? 'Button: Open Discover' : 'Nút: Mở Khám phá' },
+                        { value: 'daily-menu', label: isEn ? 'Button: Open Menu' : 'Nút: Mở Thực đơn' },
+                        { value: 'nutrition', label: isEn ? 'Button: Open Nutrition' : 'Nút: Mở Dinh dưỡng' },
+                        { value: 'shopping', label: isEn ? 'Button: Open Grocery/Fridge' : 'Nút: Mở Đi chợ & Tủ lạnh' },
+                        { value: 'settings', label: isEn ? 'Button: Open Settings' : 'Nút: Mở Cài đặt' },
+                      ]}
+                      buttonClassName="h-9 px-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-stone-700 dark:text-stone-200"
+                    />
                     <button
                       type="submit"
                       disabled={!kbKeywords.trim() || !kbAnswer.trim()}

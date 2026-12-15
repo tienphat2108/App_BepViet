@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import { CustomSelect } from './ui/CustomSelect';
 import { useModalA11y } from '../hooks/useModalA11y';
 import type { Language } from '../types';
 import {
@@ -120,22 +121,22 @@ export const KitchenHandbookModal: React.FC<KitchenHandbookModalProps> = ({
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="space-y-1 text-xs">
-                    <span className="font-medium text-stone-600 dark:text-stone-400">
+                  <div className="space-y-1 text-xs">
+                    <span className="block font-medium text-stone-600 dark:text-stone-400">
                       {isEn ? 'Ingredient' : 'Loại nguyên liệu'}
                     </span>
-                    <select
+                    <CustomSelect
+                      ariaLabel={isEn ? 'Ingredient' : 'Loại nguyên liệu'}
+                      size="sm"
                       value={ingredientId}
-                      onChange={(e) => setIngredientId(e.target.value)}
-                      className="w-full h-9 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100"
-                    >
-                      {INGREDIENT_DENSITIES.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {isEn ? d.labelEn : d.labelVi}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      onChange={setIngredientId}
+                      options={INGREDIENT_DENSITIES.map((d) => ({
+                        value: d.id,
+                        label: isEn ? d.labelEn : d.labelVi,
+                      }))}
+                      buttonClassName="h-9 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-900 dark:text-stone-100"
+                    />
+                  </div>
 
                   <label className="space-y-1 text-xs">
                     <span className="font-medium text-stone-600 dark:text-stone-400">
@@ -151,39 +152,39 @@ export const KitchenHandbookModal: React.FC<KitchenHandbookModalProps> = ({
                     />
                   </label>
 
-                  <label className="space-y-1 text-xs">
-                    <span className="font-medium text-stone-600 dark:text-stone-400">
+                  <div className="space-y-1 text-xs">
+                    <span className="block font-medium text-stone-600 dark:text-stone-400">
                       {isEn ? 'From unit' : 'Từ đơn vị'}
                     </span>
-                    <select
+                    <CustomSelect<KitchenUnit>
+                      ariaLabel={isEn ? 'From unit' : 'Từ đơn vị'}
+                      size="sm"
                       value={fromUnit}
-                      onChange={(e) => setFromUnit(e.target.value as KitchenUnit)}
-                      className="w-full h-9 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100"
-                    >
-                      {UNIT_KEYS.map((u) => (
-                        <option key={u} value={u}>
-                          {isEn ? KITCHEN_UNIT_LABELS[u].en : KITCHEN_UNIT_LABELS[u].vi}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      onChange={setFromUnit}
+                      options={UNIT_KEYS.map((u) => ({
+                        value: u,
+                        label: isEn ? KITCHEN_UNIT_LABELS[u].en : KITCHEN_UNIT_LABELS[u].vi,
+                      }))}
+                      buttonClassName="h-9 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-900 dark:text-stone-100"
+                    />
+                  </div>
 
-                  <label className="space-y-1 text-xs">
-                    <span className="font-medium text-stone-600 dark:text-stone-400">
+                  <div className="space-y-1 text-xs">
+                    <span className="block font-medium text-stone-600 dark:text-stone-400">
                       {isEn ? 'To unit' : 'Sang đơn vị'}
                     </span>
-                    <select
+                    <CustomSelect<KitchenUnit>
+                      ariaLabel={isEn ? 'To unit' : 'Sang đơn vị'}
+                      size="sm"
                       value={toUnit}
-                      onChange={(e) => setToUnit(e.target.value as KitchenUnit)}
-                      className="w-full h-9 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100"
-                    >
-                      {UNIT_KEYS.map((u) => (
-                        <option key={u} value={u}>
-                          {isEn ? KITCHEN_UNIT_LABELS[u].en : KITCHEN_UNIT_LABELS[u].vi}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      onChange={setToUnit}
+                      options={UNIT_KEYS.map((u) => ({
+                        value: u,
+                        label: isEn ? KITCHEN_UNIT_LABELS[u].en : KITCHEN_UNIT_LABELS[u].vi,
+                      }))}
+                      buttonClassName="h-9 px-3 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-900 dark:text-stone-100"
+                    />
+                  </div>
                 </div>
 
                 <div className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-4 py-3 flex items-baseline justify-between gap-2 tabular-nums">

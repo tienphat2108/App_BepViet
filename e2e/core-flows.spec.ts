@@ -252,11 +252,13 @@ test.describe('Bếp Việt core E2E flows', () => {
     await undoBar.getByRole('button', { name: /^Hoàn tác$/i }).click();
     await expect(page.getByText('Thịt bò thăn').first()).toBeVisible();
 
-    // Kiểm tra đồng bộ URL hash (#shopping) và nút Quay lại của trình duyệt
+    // Kiểm tra đồng bộ URL hash (#shopping), Back/Forward và chuyển sang tab khác sau Back vẫn cập nhật hash đúng
     expect(page.url()).toContain('#shopping');
     await page.goBack();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.goForward();
+    await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Dinh Dưỡng/i }).click();
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#nutrition');
+    await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Đi Chợ/i }).click();
     await expect(page.getByText('Thịt bò thăn').first()).toBeVisible();
 
     // Chuyển chế độ xem Theo món ăn
@@ -297,7 +299,7 @@ test.describe('Bếp Việt core E2E flows', () => {
     await heightInput.fill('160');
 
     // BMI 39.1 phải tự động chuyển mục tiêu sang Giảm cân (không kẹt ở Giữ cân) và hiện ngay đề xuất món ăn
-    await expect(page.locator('#health-goal')).toHaveValue('lose');
+    await expect(page.locator('#health-goal')).toHaveAttribute('data-value', 'lose');
     await expect(page.getByText(/Đề Xuất Món Ăn Giảm Cân Ngay Cho Bạn/i)).toBeVisible();
 
     // Kiểm tra phác đồ 3 thể trạng và lịch tập 7 ngày
@@ -306,11 +308,14 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.getByRole('tab', { name: /Thừa cân \/ Béo phì - Giảm cân/i })).toBeVisible();
     await expect(page.getByText(/Lịch Tập Thể Dục 7 Ngày/i)).toBeVisible();
 
-    // Bấm "Áp dụng thực đơn này" phải hiện thông báo nổi rõ ràng
+    // Bấm "Áp dụng thực đơn này" phải hiện thông báo nổi đúng ngay trong khung nhìn (không bị lệch lên đầu trang)
     const applySampleBtn = page.getByRole('button', { name: /^Áp dụng thực đơn này$/i });
+    await applySampleBtn.scrollIntoViewIfNeeded();
     await applySampleBtn.click();
     const toast = page.getByRole('status').filter({ hasText: /Đã áp dụng/i });
     await expect(toast).toBeVisible();
+    const toastBox = await toast.boundingBox();
+    expect(toastBox && toastBox.y >= 40 && toastBox.y <= 180).toBeTruthy();
     await expect(toast.getByRole('button', { name: /Xem Thực Đơn/i })).toBeVisible();
 
     // Bấm "Gom đi chợ" phải hiện thông báo nổi và khóa nút (chỉ cho gom 1 lần cho bộ thực đơn đó)
@@ -361,8 +366,9 @@ test.describe('Bếp Việt core E2E flows', () => {
     await pagerNav.scrollIntoViewIfNeeded();
     await expect(pagerNav).toBeVisible();
     await expect(pagerNav.getByRole('button', { name: '5', exact: true }).first()).toBeVisible();
-    const jumpSelect = pagerNav.getByLabel(/Chọn nhanh trang/i).first();
-    await jumpSelect.selectOption('15');
+    const jumpSelect = pagerNav.getByRole('combobox', { name: /Chọn nhanh trang/i }).first();
+    await jumpSelect.click();
+    await page.getByRole('option', { name: /^Trang 15\// }).click();
     await expect(pagerNav.getByRole('button', { name: '14', exact: true }).first()).toBeVisible();
     await expect(pagerNav.getByRole('button', { name: '15', exact: true }).first()).toHaveAttribute('aria-current', 'page');
     await expect(pagerNav.getByRole('button', { name: '16', exact: true }).first()).toBeVisible();

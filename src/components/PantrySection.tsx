@@ -1,5 +1,6 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
+import { CustomSelect } from './ui/CustomSelect';
 import {
   ShoppingCart,
   Trash2,
@@ -470,33 +471,31 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
           </div>
 
           <div className="lg:col-span-2 min-w-0">
-            <select
-              aria-label={isEn ? 'Grocery category' : 'Ngành hàng'}
+            <CustomSelect<AisleType>
+              ariaLabel={isEn ? 'Grocery category' : 'Ngành hàng'}
+              className="h-full"
               value={inputAisle}
-              onChange={(e) => handleAisleChange(e.target.value as AisleType)}
-              className="w-full min-w-0 h-full px-2.5 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
-            >
-              {(Object.keys(aisleLabels) as AisleType[]).map((aisle) => (
-                <option key={aisle} value={aisle}>
-                  {isEn ? aisleLabels[aisle].en : aisleLabels[aisle].vi}
-                </option>
-              ))}
-            </select>
+              onChange={handleAisleChange}
+              options={(Object.keys(aisleLabels) as AisleType[]).map((aisle) => ({
+                value: aisle,
+                label: isEn ? aisleLabels[aisle].en : aisleLabels[aisle].vi,
+              }))}
+              buttonClassName="h-full min-h-10 px-2.5 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+            />
           </div>
 
           <div className="lg:col-span-2 min-w-0">
-            <select
-              aria-label={isEn ? 'Storage zone' : 'Ngăn bảo quản'}
+            <CustomSelect<PantryZone>
+              ariaLabel={isEn ? 'Storage zone' : 'Ngăn bảo quản'}
+              className="h-full"
               value={inputZone}
-              onChange={(e) => setInputZone(e.target.value as PantryZone)}
-              className="w-full min-w-0 h-full px-2.5 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
-            >
-              {(['fridge', 'freezer', 'pantry'] as PantryZone[]).map((z) => (
-                <option key={z} value={z}>
-                  {isEn ? zoneLabels[z].en : zoneLabels[z].vi}
-                </option>
-              ))}
-            </select>
+              onChange={setInputZone}
+              options={(['fridge', 'freezer', 'pantry'] as PantryZone[]).map((z) => ({
+                value: z,
+                label: isEn ? zoneLabels[z].en : zoneLabels[z].vi,
+              }))}
+              buttonClassName="h-full min-h-10 px-2.5 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+            />
           </div>
 
           <div className="sm:col-span-2 lg:col-span-2 min-w-0">

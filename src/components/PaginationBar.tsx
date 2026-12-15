@@ -1,6 +1,7 @@
 import React from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Language } from '../types';
+import { CustomSelect } from './ui/CustomSelect';
 
 interface PaginationBarProps {
   currentPage: number;
@@ -67,21 +68,21 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
     );
 
   const jumpSelect = totalPages > 7 ? (
-    <label className="relative inline-flex items-center">
-      <select
-        aria-label={isEn ? 'Jump to page' : 'Chọn nhanh trang'}
-        value={currentPage}
-        onChange={(e) => onPageChange(Number(e.target.value))}
-        className="appearance-none bg-stone-100/90 dark:bg-stone-800/80 hover:bg-stone-200/80 dark:hover:bg-stone-700/80 rounded-lg pl-2.5 pr-6 py-1 text-[11px] font-semibold text-stone-600 dark:text-stone-300 tabular-nums cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-      >
-        {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
-          <option key={page} value={page}>
-            {isEn ? `Page ${page}/${totalPages}` : `Trang ${page}/${totalPages}`}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="w-3 h-3 text-stone-400 dark:text-stone-400 pointer-events-none absolute right-1.5" />
-    </label>
+    <CustomSelect
+      ariaLabel={isEn ? 'Jump to page' : 'Chọn nhanh trang'}
+      size="sm"
+      menuMinWidth={132}
+      value={String(currentPage)}
+      onChange={(next) => onPageChange(Number(next))}
+      options={Array.from({ length: totalPages }, (_, idx) => {
+        const page = idx + 1;
+        return {
+          value: String(page),
+          label: isEn ? `Page ${page}/${totalPages}` : `Trang ${page}/${totalPages}`,
+        };
+      })}
+      buttonClassName="bg-stone-100/90 dark:bg-stone-800/80 hover:bg-stone-200/80 dark:hover:bg-stone-700/80 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-stone-600 dark:text-stone-300 tabular-nums border border-transparent"
+    />
   ) : null;
 
   return (

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Trash2,
@@ -17,6 +18,7 @@ import {
 } from '../utils/shopping';
 import { PantrySection } from './PantrySection';
 import { KitchenBudgetPanel } from './KitchenBudgetPanel';
+import { CustomSelect } from './ui/CustomSelect';
 import type { KitchenFinanceStore } from '../services/kitchenFinance';
 
 interface ShoppingListViewProps {
@@ -682,18 +684,17 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             className="w-full sm:w-32 px-3 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none"
           />
 
-          <select
-            aria-label={isEn ? 'Grocery category' : 'Ngành hàng'}
+          <CustomSelect<AisleType>
+            ariaLabel={isEn ? 'Grocery category' : 'Ngành hàng'}
+            className="w-full sm:w-44"
             value={inputAisle}
-            onChange={(e) => handleAisleChange(e.target.value as AisleType)}
-            className="w-full sm:w-44 px-3 py-2.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200 focus:outline-none"
-          >
-            {aisles.map((a) => (
-              <option key={a} value={a}>
-                {isEn ? aisleTitles[a].labelEn : aisleTitles[a].labelVi}
-              </option>
-            ))}
-          </select>
+            onChange={handleAisleChange}
+            options={aisles.map((a) => ({
+              value: a,
+              label: isEn ? aisleTitles[a].labelEn : aisleTitles[a].labelVi,
+            }))}
+            buttonClassName="h-10 px-3 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+          />
 
           <button
             type="submit"
@@ -890,22 +891,25 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         </>
       )}
 
-      {undoEntry && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-2rem)] max-w-md rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 px-4 py-3 shadow-xl flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
-        >
-          <span className="text-xs font-semibold truncate">{undoEntry.label}</span>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
-            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 transition-colors"
+      {undoEntry &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[75] w-[calc(100%-2rem)] max-w-md rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 px-4 py-3 shadow-xl flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
           >
-            {isEn ? 'Undo' : 'Hoàn tác'}
-          </button>
-        </div>
-      )}
+            <span className="text-xs font-semibold truncate">{undoEntry.label}</span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 transition-colors"
+            >
+              {isEn ? 'Undo' : 'Hoàn tác'}
+            </button>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };
