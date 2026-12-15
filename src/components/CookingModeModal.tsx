@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   X,
   ChevronLeft,
@@ -28,7 +27,6 @@ import {
 } from '../utils/cookingHelpers';
 import { formatIngredientAmount, formatIngredientUnit } from '../utils/recipeLocalization';
 import type { PantryDeductionInput } from '../utils/pantry';
-import { MOTION_EASE, MOTION_SPRING } from './ui/MotionPrimitives';
 
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -146,10 +144,15 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const acquireWakeLock = async () => {
     try {
       const nav = navigator as Navigator & {
-        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void>; addEventListener?: (type: string, cb: () => void) => void }> };
       };
       if (nav.wakeLock) {
-        wakeLockRef.current = await nav.wakeLock.request('screen');
+        const sentinel = await nav.wakeLock.request('screen');
+        // Xóa ref khi hệ điều hành tự nhả Wake Lock lúc chuyển app để quay lại tự xin lại được.
+        sentinel.addEventListener?.('release', () => {
+          if (wakeLockRef.current === sentinel) wakeLockRef.current = null;
+        });
+        wakeLockRef.current = sentinel;
       }
       setStayAwake(true);
     } catch {
@@ -340,15 +343,20 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const handleStepTouchEnd = (event: React.TouchEvent) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || phase !== 'cook') return;
+    if (!start) return;
     const touch = event.changedTouches[0];
     if (!touch) return;
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
-    if (dx < 0 && currentStepIndex < steps.length - 1) {
-      setCurrentStepIndex((prev) => prev + 1);
-    } else if (dx > 0) {
+    if (dx < 0) {
+      if (phase === 'prep') {
+        setPhase('cook');
+        setCurrentStepIndex(0);
+      } else if (currentStepIndex < steps.length - 1) {
+        setCurrentStepIndex((prev) => prev + 1);
+      }
+    } else if (dx > 0 && phase === 'cook') {
       if (currentStepIndex > 0) setCurrentStepIndex((prev) => prev - 1);
       else setPhase('prep');
     }
@@ -468,14 +476,11 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
-      <motion.div
+      <div
         role="dialog"
         aria-modal="true"
         aria-label={isEn ? 'Cooking mode' : 'Chế độ nấu ăn'}
-        initial={{ opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={MOTION_SPRING}
-        className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden"
+        className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200"
       >
         {/* Top Header Bar */}
         <div className="p-4 sm:p-5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
@@ -607,7 +612,11 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         </div>
 
         {/* Main Step Body */}
-        <div className="p-5 sm:p-7 flex-1 overflow-y-auto overscroll-contain space-y-5">
+        <div
+          onTouchStart={handleStepTouchStart}
+          onTouchEnd={handleStepTouchEnd}
+          className="p-5 sm:p-7 flex-1 overflow-y-auto overscroll-contain space-y-5"
+        >
           {voiceFeedback && (
             <div className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-800 dark:text-stone-200 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5">
@@ -624,15 +633,10 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
             </div>
           )}
 
-          <AnimatePresence mode="wait">
             {phase === 'prep' ? (
-              <motion.div
+              <div
                 key="prep-phase"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18, ease: MOTION_EASE }}
-                className="space-y-5"
+                className="space-y-5 animate-in fade-in duration-150"
               >
                 {/* Cookware Checklist */}
                 <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/40 p-4 space-y-3">
@@ -655,21 +659,19 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                     {recipeCookware.map((tool) => {
                       const ready = checkedCookwareIds.includes(tool.id);
                       return (
-                        <motion.button
+                        <button
                           key={tool.id}
                           type="button"
-                          whileTap={{ scale: 0.97 }}
-                          transition={MOTION_SPRING}
                           aria-pressed={ready}
                           onClick={() => toggleCookwareId(tool.id)}
-                          className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-colors ${
+                          className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-[color,background-color,border-color,transform] active:scale-[0.97] ${
                             ready
                               ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
                               : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
                           }`}
                         >
                           {ready ? `${isEn ? tool.labelEn : tool.labelVi} ✓` : isEn ? tool.labelEn : tool.labelVi}
-                        </motion.button>
+                        </button>
                       );
                     })}
                   </div>
@@ -748,15 +750,11 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                     })}
                   </div>
                 </div>
-              </motion.div>
+              </div>
             ) : (
-              <motion.div
+              <div
                 key={`cook-step-${currentStepIndex}`}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18, ease: MOTION_EASE }}
-                className="space-y-5"
+                className="space-y-5 animate-in fade-in duration-150"
               >
                 {showIngredientsPanel && (
                   <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/50 p-4 space-y-2.5">
@@ -832,11 +830,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                   </div>
                 )}
 
-                <div
-                  className="space-y-3"
-                  onTouchStart={handleStepTouchStart}
-                  onTouchEnd={handleStepTouchEnd}
-                >
+                <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-block px-2.5 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold text-xs tabular-nums">
                       {isEn ? `Step ${currentStep.stepNumber}` : `Bước ${currentStep.stepNumber}`}
@@ -1093,9 +1087,8 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                       )}
                     </div>
                   )}
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
         </div>
 
         {/* Quick Kitchen Bar: Live Servings + Pin Background Timer + Personal Note */}
@@ -1182,19 +1175,17 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                   ? `${steps.length} cooking steps ready`
                   : `Sẵn sàng ${steps.length} bước nấu ăn`}
               </span>
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.98 }}
-                transition={MOTION_SPRING}
                 onClick={() => {
                   setPhase('cook');
                   setCurrentStepIndex(0);
                 }}
-                className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-colors"
+                className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-[color,background-color,transform] active:scale-[0.98]"
               >
                 <span>{isEn ? 'Start Step 1' : 'Bắt đầu Bước 1'}</span>
                 <ChevronRight className="w-4 h-4" />
-              </motion.button>
+              </button>
             </>
           ) : (
             <>
@@ -1219,15 +1210,14 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               </button>
 
               {currentStepIndex < steps.length - 1 ? (
-                <motion.button
-                  whileTap={{ scale: 0.98 }}
-                  transition={MOTION_SPRING}
+                <button
+                  type="button"
                   onClick={() => setCurrentStepIndex((prev) => Math.min(steps.length - 1, prev + 1))}
-                  className="px-6 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-colors"
+                  className="px-6 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 flex items-center gap-1.5 transition-[color,background-color,transform] active:scale-[0.98]"
                 >
                   <span>{t.nextStep}</span>
                   <ChevronRight className="w-4 h-4" />
-                </motion.button>
+                </button>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   {onQuickFinishCook && (
@@ -1253,7 +1243,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
             </>
           )}
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 };

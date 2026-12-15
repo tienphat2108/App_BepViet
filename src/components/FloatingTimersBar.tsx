@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { Timer, Play, Pause, Plus, X, RotateCcw, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import type { KitchenTimer, Language } from '../types';
-import { MOTION_EASE, MOTION_SPRING } from './ui/MotionPrimitives';
 
 interface FloatingTimersBarProps {
   timers: KitchenTimer[];
@@ -55,13 +53,9 @@ export const FloatingTimersBar: React.FC<FloatingTimersBarProps> = ({
   };
 
   return (
-    <motion.aside
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 16 }}
-      transition={MOTION_SPRING}
+    <aside
       aria-label={isEn ? 'Active kitchen timers' : 'Đồng hồ hẹn giờ bếp đang chạy'}
-      className="fixed left-3 sm:left-5 bottom-20 lg:bottom-5 z-40 w-[calc(100vw-24px)] max-w-sm rounded-2xl bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border border-stone-200 dark:border-stone-700 shadow-xl overflow-hidden"
+      className="fixed left-3 sm:left-5 bottom-20 lg:bottom-5 z-40 w-[calc(100vw-24px)] max-w-sm rounded-2xl bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border border-stone-200 dark:border-stone-700 shadow-xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
       <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-stone-50 dark:bg-stone-800/80 border-b border-stone-200 dark:border-stone-700">
         <button
@@ -102,15 +96,8 @@ export const FloatingTimersBar: React.FC<FloatingTimersBarProps> = ({
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16, ease: MOTION_EASE }}
-            className="p-2.5 space-y-2 max-h-64 overflow-y-auto"
-          >
+      {expanded && (
+        <div className="p-2.5 space-y-2 max-h-64 overflow-y-auto animate-in fade-in duration-150">
             {showAdd && (
               <form
                 onSubmit={handleCreate}
@@ -206,9 +193,8 @@ export const FloatingTimersBar: React.FC<FloatingTimersBarProps> = ({
                 </div>
               </div>
             ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.aside>
+        </div>
+      )}
+    </aside>
   );
 };

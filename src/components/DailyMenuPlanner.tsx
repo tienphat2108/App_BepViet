@@ -1,6 +1,5 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   RotateCw,
   Pin,
@@ -43,7 +42,6 @@ import {
   type MealSlotKey,
 } from '../utils/mealRandomizer';
 import { findExpiringItemsWithinDays } from '../utils/pantry';
-import { MOTION_EASE, MOTION_SPRING } from './ui/MotionPrimitives';
 import { loadWeeklyMealPlan, saveWeeklyMealPlan } from '../services/storage';
 import { DishPickerModal } from './DishPickerModal';
 import { MealPrepTimelineModal } from './MealPrepTimelineModal';
@@ -789,13 +787,11 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
 
         {slot === 'dinner.man' && (
           <div className="mt-2.5">
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.98 }}
-              transition={MOTION_SPRING}
               aria-pressed={isDinnerCarriedOver}
               onClick={handleToggleCarryOverDinner}
-              className={`w-full h-8 px-3 rounded-lg text-xs font-semibold transition-colors ${
+              className={`w-full h-8 px-3 rounded-lg text-xs font-semibold transition-[color,background-color,border-color,transform] active:scale-[0.98] ${
                 isDinnerCarriedOver
                   ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                   : 'bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -808,7 +804,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 : isEn
                   ? 'Cook extra for tomorrow lunch'
                   : 'Chừa phần ăn trưa mai'}
-            </motion.button>
+            </button>
           </div>
         )}
 
@@ -1140,19 +1136,11 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         )}
       </div>
 
-      <AnimatePresence>
-        {shoppingNotice && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: MOTION_EASE }}
-            className="rounded-2xl border border-stone-800 dark:border-stone-200 bg-stone-900 dark:bg-stone-100 px-4 py-3 text-xs font-semibold text-white dark:text-stone-900"
-          >
-            {shoppingNotice}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {shoppingNotice && (
+        <div className="rounded-2xl border border-stone-800 dark:border-stone-200 bg-stone-900 dark:bg-stone-100 px-4 py-3 text-xs font-semibold text-white dark:text-stone-900 animate-in fade-in duration-150">
+          {shoppingNotice}
+        </div>
+      )}
 
       {viewMode === 'batch' ? (
         <BatchPrepPanel
@@ -1195,16 +1183,11 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       ) : (
       <>
       {/* Expiring-Pantry Rescue Strip (Cook expiring fridge items first) */}
-      <AnimatePresence>
-        {expiringPantryItems.length > 0 && (
-          <motion.section
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2, ease: MOTION_EASE }}
-            aria-label={isEn ? 'Expiring pantry meal rescue' : 'Ưu tiên nguyên liệu sắp hết hạn'}
-            className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-          >
+      {expiringPantryItems.length > 0 && (
+        <section
+          aria-label={isEn ? 'Expiring pantry meal rescue' : 'Ưu tiên nguyên liệu sắp hết hạn'}
+          className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-in fade-in duration-150"
+        >
             <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-stone-900 dark:text-stone-50">
@@ -1268,19 +1251,16 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                     ? 'Auto-prioritize: Off'
                     : 'Tự động ưu tiên: Tắt'}
               </button>
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.98 }}
-                transition={MOTION_SPRING}
                 onClick={handleRescueExpiringPlan}
-                className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+                className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-[color,background-color,transform] active:scale-[0.98]"
               >
                 {isEn ? 'Build fridge-rescue menu' : 'Tạo thực đơn giải cứu tủ lạnh'}
-              </motion.button>
+              </button>
             </div>
-          </motion.section>
+          </section>
         )}
-      </AnimatePresence>
 
       {/* Weekly Budget, Body-Type & One-Trip Grocery Hub (shown in Week mode) */}
       {viewMode === 'week' && (

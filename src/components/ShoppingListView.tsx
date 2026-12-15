@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   Trash2,
@@ -18,7 +17,6 @@ import {
 } from '../utils/shopping';
 import { PantrySection } from './PantrySection';
 import { KitchenBudgetPanel } from './KitchenBudgetPanel';
-import { MOTION_EASE, MOTION_SPRING } from './ui/MotionPrimitives';
 import type { KitchenFinanceStore } from '../services/kitchenFinance';
 
 interface ShoppingListViewProps {
@@ -92,6 +90,79 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const [copiedNotification, setCopiedNotification] = useState(false);
   const [movedNotice, setMovedNotice] = useState<number | null>(null);
   const [skippedPantryNotice, setSkippedPantryNotice] = useState<{ count: number; savedVnd: number } | null>(null);
+  const [undoEntry, setUndoEntry] = useState<
+    | { kind: 'shopping'; label: string; items: ShoppingItem[] }
+    | { kind: 'pantry'; label: string; items: PantryItem[] }
+    | null
+  >(null);
+
+  useEffect(() => {
+    if (!undoEntry) return;
+    const id = window.setTimeout(() => setUndoEntry(null), 5000);
+    return () => window.clearTimeout(id);
+  }, [undoEntry]);
+
+  const handleDeleteShoppingWithUndo = (item: ShoppingItem) => {
+    setUndoEntry({
+      kind: 'shopping',
+      label: isEn ? `Removed "${item.name}"` : `Đã xóa "${item.name}"`,
+      items: [item],
+    });
+    onDeleteItem(item.id);
+  };
+
+  const handleClearCheckedWithUndo = () => {
+    const checkedItems = items.filter((item) => item.checked);
+    if (checkedItems.length === 0) return;
+    setUndoEntry({
+      kind: 'shopping',
+      label: isEn
+        ? `Cleared ${checkedItems.length} checked items`
+        : `Đã xóa ${checkedItems.length} mục đã mua`,
+      items: checkedItems,
+    });
+    onClearChecked();
+  };
+
+  const handleDeletePantryWithUndo = (id: string) => {
+    const target = pantryItems.find((item) => item.id === id);
+    if (target) {
+      setUndoEntry({
+        kind: 'pantry',
+        label: isEn ? `Removed "${target.name}" from fridge` : `Đã xóa "${target.name}" khỏi tủ lạnh`,
+        items: [target],
+      });
+    }
+    onDeletePantryItem(id);
+  };
+
+  const handleClearExpiredPantryWithUndo = () => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const expired = pantryItems.filter((item) => Boolean(item.expiresAt) && item.expiresAt! < todayIso);
+    if (expired.length > 0) {
+      setUndoEntry({
+        kind: 'pantry',
+        label: isEn
+          ? `Cleared ${expired.length} expired fridge items`
+          : `Đã dọn ${expired.length} món hết hạn trong tủ lạnh`,
+        items: expired,
+      });
+    }
+    onClearExpiredPantry();
+  };
+
+  const handleUndoDelete = () => {
+    if (!undoEntry) return;
+    if (undoEntry.kind === 'shopping') {
+      for (const item of undoEntry.items) {
+        onAddItem(item);
+      }
+    } else {
+      onAddPantryItems(undoEntry.items);
+    }
+    setUndoEntry(null);
+  };
 
   const pantryAlerts = useMemo(() => countExpiringPantryItems(pantryItems), [pantryItems]);
   const rescueCount3d = useMemo(() => findExpiringItemsWithinDays(pantryItems, 3).length, [pantryItems]);
@@ -337,9 +408,10 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           )}
 
           <button
-            onClick={() => onDeleteItem(item.id)}
+            onClick={() => handleDeleteShoppingWithUndo(item)}
             className="p-1.5 text-stone-400 hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity"
             title={isEn ? 'Delete item' : 'Xóa mục này'}
+            aria-label={isEn ? `Delete ${item.name}` : `Xóa ${item.name}`}
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -459,7 +531,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={onClearChecked}
+                    onClick={handleClearCheckedWithUndo}
                     className="h-9 px-3.5 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 rounded-xl text-xs font-semibold transition-colors"
                   >
                     {t.clearChecked} ({checkedCount})
@@ -538,7 +610,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           onAddItems={onAddPantryItems}
           onRecordReceiptSpend={onRecordReceiptSpend}
           onUpdateItem={onUpdatePantryItem}
-          onDeleteItem={onDeletePantryItem}
+          onDeleteItem={handleDeletePantryWithUndo}
           onRestockToShopping={(item) => {
             onAddItem({
               id: `restock-${Date.now()}-${item.id}`,
@@ -552,7 +624,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             });
             setSubTab('shopping');
           }}
-          onClearExpired={onClearExpiredPantry}
+          onClearExpired={handleClearExpiredPantryWithUndo}
           onCookFromPantry={onCookFromPantry}
           recipes={recipes}
           pantryMatchMap={pantryMatchMap}
@@ -709,15 +781,10 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             </div>
           </div>
 
-          <AnimatePresence mode="wait">
             {groupBy === 'aisle' ? (
-              <motion.div
+              <div
                 key="view-aisle"
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: MOTION_EASE }}
-                className="space-y-4"
+                className="space-y-4 animate-in fade-in duration-150"
               >
                 {aisles.map((aisle) => {
                   const aisleItems = items.filter((item) => item.aisle === aisle);
@@ -751,15 +818,11 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                     </div>
                   );
                 })}
-              </motion.div>
+              </div>
             ) : (
-              <motion.div
+              <div
                 key="view-recipe"
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: MOTION_EASE }}
-                className="space-y-4"
+                className="space-y-4 animate-in fade-in duration-150"
               >
                 {recipeGroups.map((group) => {
                   const groupSubtotal = group.items.reduce((sum, item) => sum + getItemPrice(item), 0);
@@ -780,15 +843,13 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                             {groupSubtotal.toLocaleString('vi-VN')} đ
                           </span>
                         </div>
-                        <motion.button
+                        <button
                           type="button"
-                          whileTap={{ scale: 0.97 }}
-                          transition={MOTION_SPRING}
                           onClick={() => handleRemoveRecipeGroup(group.origin, group.items)}
-                          className="h-7 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-semibold text-stone-700 dark:text-stone-200 transition-colors shrink-0"
+                          className="h-7 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-semibold text-stone-700 dark:text-stone-200 transition-[color,background-color,transform] active:scale-[0.97] shrink-0"
                         >
                           {isEn ? 'Remove dish' : 'Gỡ món này'}
-                        </motion.button>
+                        </button>
                       </div>
 
                       <div className="divide-y divide-stone-100 dark:divide-stone-800/60">
@@ -799,9 +860,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                     </div>
                   );
                 })}
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
 
           {/* Bottom Total Estimation Strip (Spent vs Remaining) */}
           <div className="bg-stone-100 dark:bg-stone-800/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
@@ -828,6 +888,23 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         />
       )}
         </>
+      )}
+
+      {undoEntry && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-2rem)] max-w-md rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 px-4 py-3 shadow-xl flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
+        >
+          <span className="text-xs font-semibold truncate">{undoEntry.label}</span>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 transition-colors"
+          >
+            {isEn ? 'Undo' : 'Hoàn tác'}
+          </button>
+        </div>
       )}
     </div>
   );

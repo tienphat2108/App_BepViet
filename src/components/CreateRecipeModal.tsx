@@ -1,6 +1,5 @@
 import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import { 
   X, 
   Plus, 
@@ -25,7 +24,6 @@ import {
   TASTE_CUSTOMIZATION_PRESETS,
   type TastePresetId,
 } from '../utils/recipeCustomization';
-import { MOTION_SPRING } from './ui/MotionPrimitives';
 
 interface CreateRecipeModalProps {
   user: User;
@@ -373,22 +371,20 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 {TASTE_CUSTOMIZATION_PRESETS.map((preset) => {
                   const active = selectedTastePresets.includes(preset.id);
                   return (
-                    <motion.button
+                    <button
                       key={preset.id}
                       type="button"
-                      whileTap={{ scale: 0.98 }}
-                      transition={MOTION_SPRING}
                       aria-pressed={active}
                       title={isEn ? preset.descEn : preset.descVi}
                       onClick={() => toggleTastePreset(preset.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-[color,background-color,border-color,transform] active:scale-[0.98] ${
                         active
                           ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
                           : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:border-stone-500'
                       }`}
                     >
                       {isEn ? preset.labelEn : preset.labelVi}
-                    </motion.button>
+                    </button>
                   );
                 })}
               </div>

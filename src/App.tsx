@@ -283,8 +283,15 @@ const ModalFallback = () => (
 );
 
 const ACTIVE_TAB_KEY = 'bepviet_active_tab_v1';
-const PERSISTED_TABS = ['discover', 'my-recipes', 'daily-menu', 'nutrition', 'shopping', 'community', 'profile', 'challenges', 'admin'];
+const PERSISTED_TABS = ['discover', 'my-recipes', 'daily-menu', 'nutrition', 'shopping', 'community', 'messages', 'profile', 'challenges', 'admin'];
 const GUEST_BLOCKED_TABS = ['profile', 'my-recipes', 'challenges'];
+
+function resolveAllowedTab(tab: string | null | undefined, isGuest: boolean, isAdmin: boolean): string | null {
+  if (!tab || !PERSISTED_TABS.includes(tab)) return null;
+  if (isGuest && GUEST_BLOCKED_TABS.includes(tab)) return null;
+  if (tab === 'admin' && !isAdmin) return null;
+  return tab;
+}
 
 export default function App() {
   // Persistence state
@@ -331,6 +338,7 @@ export default function App() {
   const verificationStore = useMemo(() => loadVerificationStore(), [verificationVersion]);
 
   const [selectedRecipeForDetail, setSelectedRecipeForDetail] = useState<Recipe | null>(null);
+  const [recentRecipeIds, setRecentRecipeIds] = useState<string[]>([]);
   const [communityPost, setCommunityPost] = useState<Recipe | null>(null);
 
   const handleNewWorldRecipes = useCallback((added: Recipe[]) => {
@@ -414,18 +422,21 @@ export default function App() {
   );
 
   // Tab & Modal navigation
-  // Tab đang mở được ghi nhớ: F5 hoặc mở lại trang vẫn đứng đúng trang cũ.
+  // Tab đang mở được ghi nhớ theo URL hash (#tab) và localStorage để F5 & nút Back hoạt động tự nhiên.
   const [currentTab, setCurrentTab] = useState<string>(() => {
+    const isGuest = user.provider === 'guest';
+    const isAdmin = isAdminRole(user.role);
     try {
-      const saved = localStorage.getItem(ACTIVE_TAB_KEY);
-      if (!saved || !PERSISTED_TABS.includes(saved)) return 'discover';
-      if (user.provider === 'guest' && GUEST_BLOCKED_TABS.includes(saved)) return 'discover';
-      if (saved === 'admin' && !isAdminRole(user.role)) return 'discover';
-      return saved;
+      const hashTab = resolveAllowedTab(window.location.hash.replace(/^#/, ''), isGuest, isAdmin);
+      if (hashTab) return hashTab;
+      const saved = resolveAllowedTab(localStorage.getItem(ACTIVE_TAB_KEY), isGuest, isAdmin);
+      return saved ?? 'discover';
     } catch {
       return 'discover';
     }
   });
+  const tabMountRef = useRef(false);
+  const fromHistoryRef = useRef(false);
   const [selectedRecipeForCooking, setSelectedRecipeForCooking] = useState<Recipe | null>(null);
   const [cookingServings, setCookingServings] = useState<number | undefined>(undefined);
   const [recipeForVerification, setRecipeForVerification] = useState<Recipe | null>(null);
@@ -1546,19 +1557,7 @@ export default function App() {
     else openLogin();
   };
   const selectTab = (tab: string) => {
-    const validTabs = new Set([
-      'discover',
-      'my-recipes',
-      'daily-menu',
-      'nutrition',
-      'shopping',
-      'community',
-      'messages',
-      'profile',
-      'challenges',
-      'admin',
-    ]);
-    const targetTab = validTabs.has(tab) ? tab : 'discover';
+    const targetTab = PERSISTED_TABS.includes(tab) ? tab : 'discover';
     const guestGate: Record<string, [string, string]> = {
       profile: [
         'Trang cá nhân lưu món yêu thích, XP và hồ sơ sức khỏe của riêng bạn. Đăng nhập để mở trang này.',
@@ -1586,7 +1585,9 @@ export default function App() {
   // Chế độ trải nghiệm mở (Quick Win #1): khách xem tự do chi tiết công thức và dùng thử Chế độ nấu.
   const openRecipeDetail = useCallback((recipe: Recipe) => {
     setSelectedRecipeForDetail(recipe);
+    setRecentRecipeIds((prev) => [recipe.id, ...prev.filter((id) => id !== recipe.id)].slice(0, 5));
   }, []);
+  const clearRecentRecipes = useCallback(() => setRecentRecipeIds([]), []);
   const startCooking = useCallback((recipe: Recipe, servingsOverride?: number) => {
     setCookingServings(servingsOverride);
     setSelectedRecipeForCooking(recipe);
@@ -1868,7 +1869,40 @@ export default function App() {
     } catch {
       // Hết hạn mức bộ nhớ: lần sau mở lại từ Khám Phá.
     }
+    if (typeof window === 'undefined') return;
+    const nextHash = currentTab === 'discover' ? '' : `#${currentTab}`;
+    if (!tabMountRef.current) {
+      tabMountRef.current = true;
+      if (nextHash && window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+      }
+      return;
+    }
+    if (fromHistoryRef.current) {
+      fromHistoryRef.current = false;
+      return;
+    }
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
   }, [currentTab]);
+
+  useEffect(() => {
+    const syncFromHistory = () => {
+      const rawHash = window.location.hash.replace(/^#/, '');
+      const nextTab = rawHash
+        ? resolveAllowedTab(rawHash, !authed, isAdminRole(user.role)) ?? 'discover'
+        : 'discover';
+      fromHistoryRef.current = true;
+      startTransition(() => setCurrentTab(nextTab));
+    };
+    window.addEventListener('popstate', syncFromHistory);
+    window.addEventListener('hashchange', syncFromHistory);
+    return () => {
+      window.removeEventListener('popstate', syncFromHistory);
+      window.removeEventListener('hashchange', syncFromHistory);
+    };
+  }, [authed, user.role]);
 
   const publicPerson = publicPersonKey ? (people.get(publicPersonKey) ?? null) : null;
   const publicPersonRecipes = useMemo(
@@ -2279,6 +2313,8 @@ export default function App() {
             onToggleDownload={toggleDownload}
             onSelectRecipe={openRecipeDetail}
             onStartCooking={startCooking}
+            recentRecipeIds={recentRecipeIds}
+            onClearRecentRecipes={clearRecentRecipes}
           />
         )}
 

@@ -167,6 +167,13 @@ test.describe('Bếp Việt core E2E flows', () => {
 
     await page.keyboard.press('ArrowRight');
     await expect(page.getByText(/Bước 2/i).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Đóng chế độ nấu & chi tiết món -> kiểm tra dải "Vừa xem gần đây" hiện món vừa mở
+    await page.keyboard.press('Escape');
+    const recentStrip = page.getByRole('region', { name: /Món vừa xem gần đây/i });
+    await expect(recentStrip).toBeVisible();
+    await expect(recentStrip.getByRole('button', { name: /Thịt Kho Tàu Nước Dừa/i })).toBeVisible();
   });
 
   test('3. Daily menu planner renders meals without raw code tokens and supports carry-over dinner to lunch', async ({ page }) => {
@@ -236,6 +243,20 @@ test.describe('Bếp Việt core E2E flows', () => {
     const nameInput = page.getByLabel('Tên nguyên liệu');
     await nameInput.fill('Thịt bò thăn');
     await page.locator('form button[type="submit"]').first().click();
+    await expect(page.getByText('Thịt bò thăn').first()).toBeVisible();
+
+    // Xóa 1 mục ở Đi Chợ phải hiện thanh Hoàn tác 5 giây và bấm Hoàn tác khôi phục lại ngay
+    await page.getByRole('button', { name: /Xóa Thịt bò thăn/i }).first().click();
+    const undoBar = page.getByRole('status').filter({ hasText: /Đã xóa "Thịt bò thăn"/i });
+    await expect(undoBar).toBeVisible();
+    await undoBar.getByRole('button', { name: /^Hoàn tác$/i }).click();
+    await expect(page.getByText('Thịt bò thăn').first()).toBeVisible();
+
+    // Kiểm tra đồng bộ URL hash (#shopping) và nút Quay lại của trình duyệt
+    expect(page.url()).toContain('#shopping');
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.goForward();
     await expect(page.getByText('Thịt bò thăn').first()).toBeVisible();
 
     // Chuyển chế độ xem Theo món ăn

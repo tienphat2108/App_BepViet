@@ -233,7 +233,6 @@ export default defineConfig(({ mode }) => {
             groups: [
               { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
               { name: 'lucide', test: /node_modules[\\/]lucide-react[\\/]/, priority: 15 },
-              { name: 'motion', test: /node_modules[\\/](motion|framer-motion)[\\/]/, priority: 10 },
             ],
           },
         },

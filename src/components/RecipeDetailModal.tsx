@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import { 
   X, 
   Heart, 
@@ -51,7 +50,6 @@ import {
   computeRecipeGoalMatch,
   estimateRecipeGlycemicIndex,
 } from '../utils/recipeNutritionInsights';
-import { MOTION_EASE } from './ui/MotionPrimitives';
 import type { PantryDeductionInput } from '../utils/pantry';
 
 import { useModalA11y } from '../hooks/useModalA11y';
@@ -751,12 +749,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             </div>
 
             {/* Glycemic Index (GI) & Personal Goal Match Line (minimal monochrome) */}
-            <motion.div
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, ease: MOTION_EASE }}
-              className="mt-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 space-y-1.5"
-            >
+            <div className="mt-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 space-y-1.5 animate-in fade-in duration-150">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2 py-0.5 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold text-[11px]">
@@ -798,7 +791,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                   ({isEn ? 'Reference estimate only, not medical advice.' : 'Ước tính tham khảo, không thay thế tư vấn y khoa.'})
                 </span>
               </p>
-            </motion.div>
+            </div>
           </div>
 
           {/* Desktop Split View: sticky Ingredients rail (left 5 cols) + independent Cooking Steps (right 7 cols) */}

@@ -60,6 +60,8 @@ interface DiscoverTabViewProps {
   onToggleDownload: (recipe: Recipe, action?: 'remove' | 'download') => void | Promise<boolean | undefined>;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe, servings?: number) => void;
+  recentRecipeIds?: string[];
+  onClearRecentRecipes?: () => void;
 }
 
 /** Tab Khám phá: Hero, gợi ý theo mùa/âm lịch, tìm kiếm thông minh và lưới công thức có phân trang. */
@@ -99,6 +101,8 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   onToggleDownload,
   onSelectRecipe,
   onStartCooking,
+  recentRecipeIds = [],
+  onClearRecentRecipes,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
@@ -199,6 +203,12 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
     const byId = new Map(publicRecipes.map((r) => [r.id, r]));
     return compareIds.map((id) => byId.get(id)).filter((r): r is Recipe => Boolean(r));
   }, [compareIds, publicRecipes]);
+
+  const recentRecipes = useMemo(() => {
+    if (recentRecipeIds.length === 0) return [];
+    const byId = new Map(publicRecipes.map((r) => [r.id, r]));
+    return recentRecipeIds.map((id) => byId.get(id)).filter((r): r is Recipe => Boolean(r));
+  }, [recentRecipeIds, publicRecipes]);
 
   const handleToggleCompare = useCallback((recipeId: string) => {
     setCompareIds((prev) => toggleCompareRecipeId(prev, recipeId).nextIds);
@@ -413,6 +423,36 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
 
       {/* Recipe Grid + Responsive Pagination (PC & Mobile) */}
       <div ref={discoverPagination.topAnchorRef} className="scroll-mt-24" />
+      {recentRecipes.length > 0 && (
+        <div
+          role="region"
+          aria-label={isEn ? 'Recently viewed dishes' : 'Món vừa xem gần đây'}
+          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200/80 dark:border-stone-800 bg-white/80 dark:bg-stone-900/70 px-3.5 py-2"
+        >
+          <span className="text-[11px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400 mr-1 shrink-0">
+            {isEn ? 'Recently viewed' : 'Vừa xem gần đây'}
+          </span>
+          {recentRecipes.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => onSelectRecipe(r)}
+              className="max-w-[200px] truncate px-2.5 py-1 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-stone-200/80 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:text-amber-800 dark:hover:text-amber-300 transition-colors"
+            >
+              {isEn && r.titleEn ? r.titleEn : r.title}
+            </button>
+          ))}
+          {onClearRecentRecipes && (
+            <button
+              type="button"
+              onClick={onClearRecentRecipes}
+              className="ml-auto text-[11px] font-semibold text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors shrink-0"
+            >
+              {isEn ? 'Clear' : 'Xóa'}
+            </button>
+          )}
+        </div>
+      )}
       {comparedRecipes.length > 0 && (
         <div
           ref={compareBarRef}

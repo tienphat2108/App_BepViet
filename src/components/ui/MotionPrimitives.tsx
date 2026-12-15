@@ -1,18 +1,5 @@
 import React from 'react';
 
-/**
- * Motion curve tokens shared by lazy-loaded interactive modals.
- * Keep this module free of motion/react so initial page load stays lightweight.
- */
-export const MOTION_SPRING = {
-  type: 'spring' as const,
-  stiffness: 420,
-  damping: 34,
-  mass: 0.8,
-};
-
-export const MOTION_EASE = [0.22, 1, 0.36, 1] as const;
-
 interface AnimatedBottomSheetProps {
   open: boolean;
   onClose: () => void;
