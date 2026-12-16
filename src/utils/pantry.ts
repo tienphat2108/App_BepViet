@@ -138,20 +138,101 @@ const BROAD_TO_SPECIFIC: Record<string, string[]> = {
   tom: ['tom su', 'tom the', 'tom dong', 'tom hum', 'tom kho', 'tom tuoi'],
 };
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function containsWholePhrase(haystack: string, needle: string): boolean {
   if (!haystack || !needle) return false;
   if (haystack === needle) return true;
-  const pattern = new RegExp(`(^|\\s)${escapeRegExp(needle)}($|\\s)`);
-  return pattern.test(haystack);
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
+function containsWholePhrasePadded(paddedHaystack: string, needle: string): boolean {
+  return paddedHaystack.includes(` ${needle} `);
 }
 
 function cleanBaseName(value: string): string {
   const withoutParens = value.replace(/\([^)]*\)/g, ' ');
   return normalizeIngredientName(withoutParens).replace(/[,/&+-]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const BROAD_ENTRIES = Object.entries(BROAD_TO_SPECIFIC);
+
+interface PreparedName {
+  clean: string;
+  padded: string;
+  broadBits: number;
+  specificBits: number;
+  synonymBits: number;
+}
+
+const preparedNameCache = new Map<string, PreparedName>();
+const MAX_NAME_CACHE = 4000;
+
+function isBlockedCompoundPadded(shortTerm: string, paddedText: string): boolean {
+  const blocked = AMBIGUOUS_COMPOUND_BLOCKS[shortTerm];
+  if (!blocked) return false;
+  for (let i = 0; i < blocked.length; i++) {
+    if (containsWholePhrasePadded(paddedText, blocked[i])) return true;
+  }
+  return false;
+}
+
+/** Chuẩn hóa tên và tính sẵn bitmask đồng nghĩa / nhóm tổng quát để so khớp O(1) không tạo RegExp. */
+function prepareName(raw: string): PreparedName {
+  const cached = preparedNameCache.get(raw);
+  if (cached) return cached;
+
+  const clean = cleanBaseName(raw);
+  const padded = clean ? ` ${clean} ` : '';
+  let broadBits = 0;
+  let specificBits = 0;
+  let synonymBits = 0;
+
+  if (clean) {
+    for (let i = 0; i < BROAD_ENTRIES.length; i++) {
+      const [broad, specifics] = BROAD_ENTRIES[i];
+      const bit = 1 << i;
+      if (clean === broad || containsWholePhrasePadded(padded, broad)) {
+        broadBits |= bit;
+      }
+      if (!isBlockedCompoundPadded(broad, padded)) {
+        for (let j = 0; j < specifics.length; j++) {
+          if (containsWholePhrasePadded(padded, specifics[j])) {
+            specificBits |= bit;
+            break;
+          }
+        }
+      }
+    }
+
+    for (let g = 0; g < SYNONYM_GROUPS.length; g++) {
+      const group = SYNONYM_GROUPS[g];
+      for (let t = 0; t < group.length; t++) {
+        const term = group[t];
+        if (containsWholePhrasePadded(padded, term) && !isBlockedCompoundPadded(term, padded)) {
+          synonymBits |= 1 << g;
+          break;
+        }
+      }
+    }
+  }
+
+  const entry: PreparedName = { clean, padded, broadBits, specificBits, synonymBits };
+  if (preparedNameCache.size >= MAX_NAME_CACHE) preparedNameCache.clear();
+  preparedNameCache.set(raw, entry);
+  return entry;
+}
+
+function preparedNamesMatch(a: PreparedName, b: PreparedName): boolean {
+  if (!a.clean || !b.clean) return false;
+  if (a.clean === b.clean) return true;
+  if (((a.broadBits & b.specificBits) | (b.broadBits & a.specificBits)) !== 0) return true;
+  if ((a.synonymBits & b.synonymBits) !== 0) return true;
+  if (a.clean.length >= 2 && containsWholePhrasePadded(b.padded, a.clean) && !isBlockedCompoundPadded(a.clean, b.padded)) {
+    return true;
+  }
+  if (b.clean.length >= 2 && containsWholePhrasePadded(a.padded, b.clean) && !isBlockedCompoundPadded(b.clean, a.padded)) {
+    return true;
+  }
+  return false;
 }
 
 export function defaultZoneForAisle(aisle: AisleType): PantryZone {
@@ -216,101 +297,102 @@ export function getExpiryStatus(
   return { state: 'fresh', daysLeft };
 }
 
-export function isBasicStaple(ingredient: Pick<Ingredient, 'name' | 'nameEn' | 'aisle'>): boolean {
-  const vi = cleanBaseName(ingredient.name);
-  const en = ingredient.nameEn ? cleanBaseName(ingredient.nameEn) : '';
-  const candidates = [vi, en].filter(Boolean);
+const basicStapleCache = new Map<string, boolean>();
 
-  for (const text of candidates) {
+export function isBasicStaple(ingredient: Pick<Ingredient, 'name' | 'nameEn' | 'aisle'>): boolean {
+  const cacheKey = `${ingredient.name}\0${ingredient.nameEn ?? ''}\0${ingredient.aisle}`;
+  const cached = basicStapleCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const vi = prepareName(ingredient.name);
+  const en = ingredient.nameEn ? prepareName(ingredient.nameEn) : null;
+  const candidates = en && en.clean ? [vi, en] : vi.clean ? [vi] : [];
+
+  let result = false;
+  outer: for (const entry of candidates) {
+    const { clean: text, padded } = entry;
     // Khong xem ot chuong hay bo lat la gia vi co ban.
-    if (containsWholePhrase(text, 'ot chuong') || containsWholePhrase(text, 'bell pepper')) {
-      return false;
+    if (containsWholePhrasePadded(padded, 'ot chuong') || containsWholePhrasePadded(padded, 'bell pepper')) {
+      result = false;
+      break;
     }
-    if (containsWholePhrase(text, 'bo lat') || containsWholePhrase(text, 'butter')) {
-      return false;
+    if (containsWholePhrasePadded(padded, 'bo lat') || containsWholePhrasePadded(padded, 'butter')) {
+      result = false;
+      break;
     }
-    if (containsWholePhrase(text, 'nuoc dua') || containsWholePhrase(text, 'coconut')) {
-      return false;
+    if (containsWholePhrasePadded(padded, 'nuoc dua') || containsWholePhrasePadded(padded, 'coconut')) {
+      result = false;
+      break;
     }
-    for (const phrase of BASIC_STAPLE_PHRASES) {
-      if (containsWholePhrase(text, phrase)) {
+    for (let i = 0; i < BASIC_STAPLE_PHRASES.length; i++) {
+      const phrase = BASIC_STAPLE_PHRASES[i];
+      if (containsWholePhrasePadded(padded, phrase)) {
         // Tranh nhan nham cac mon chinh chua tu "muoi" (vd: "trung muoi", "ca muoi").
         if (phrase === 'muoi' && ingredient.aisle !== 'spice') continue;
         if (phrase === 'tieu' && ingredient.aisle !== 'spice') continue;
         if (phrase === 'ot' && ingredient.aisle !== 'spice' && !text.startsWith('ot ')) continue;
-        return true;
+        result = true;
+        break outer;
       }
     }
   }
-  return false;
-}
 
-function isBlockedCompound(shortTerm: string, fullText: string): boolean {
-  const blocked = AMBIGUOUS_COMPOUND_BLOCKS[shortTerm];
-  if (!blocked) return false;
-  return blocked.some((compound) => containsWholePhrase(fullText, compound));
-}
-
-function namesMatchPair(aRaw: string, bRaw: string): boolean {
-  const a = cleanBaseName(aRaw);
-  const b = cleanBaseName(bRaw);
-  if (!a || !b) return false;
-  if (a === b) return true;
-
-  if (a.length >= 2 && containsWholePhrase(b, a) && !isBlockedCompound(a, b)) {
-    return true;
-  }
-  if (b.length >= 2 && containsWholePhrase(a, b) && !isBlockedCompound(b, a)) {
-    return true;
-  }
-
-  for (const [broad, specifics] of Object.entries(BROAD_TO_SPECIFIC)) {
-    const aIsBroad = a === broad || containsWholePhrase(a, broad);
-    const bIsBroad = b === broad || containsWholePhrase(b, broad);
-    const aIsSpecific = specifics.some((spec) => containsWholePhrase(a, spec));
-    const bIsSpecific = specifics.some((spec) => containsWholePhrase(b, spec));
-    if ((aIsBroad && bIsSpecific && !isBlockedCompound(broad, b)) || (bIsBroad && aIsSpecific && !isBlockedCompound(broad, a))) {
-      return true;
-    }
-  }
-
-  for (const group of SYNONYM_GROUPS) {
-    const aIn = group.some((term) => containsWholePhrase(a, term) && !isBlockedCompound(term, a));
-    const bIn = group.some((term) => containsWholePhrase(b, term) && !isBlockedCompound(term, b));
-    if (aIn && bIn) return true;
-  }
-
-  return false;
+  if (basicStapleCache.size >= MAX_NAME_CACHE) basicStapleCache.clear();
+  basicStapleCache.set(cacheKey, result);
+  return result;
 }
 
 export function pantryItemMatchesIngredient(
   pantryItem: Pick<PantryItem, 'name' | 'nameEn'>,
   ingredient: Pick<Ingredient, 'name' | 'nameEn'>,
 ): boolean {
-  const pantryNames = [pantryItem.name, pantryItem.nameEn].filter((v): v is string => Boolean(v && v.trim()));
-  const ingredientNames = [ingredient.name, ingredient.nameEn].filter((v): v is string => Boolean(v && v.trim()));
+  const pVi = pantryItem.name?.trim() ? prepareName(pantryItem.name) : null;
+  const pEn = pantryItem.nameEn?.trim() ? prepareName(pantryItem.nameEn) : null;
+  const iVi = ingredient.name?.trim() ? prepareName(ingredient.name) : null;
+  const iEn = ingredient.nameEn?.trim() ? prepareName(ingredient.nameEn) : null;
 
-  for (const pName of pantryNames) {
-    for (const iName of ingredientNames) {
-      if (namesMatchPair(pName, iName)) return true;
-    }
-  }
+  if (pVi && iVi && preparedNamesMatch(pVi, iVi)) return true;
+  if (pVi && iEn && preparedNamesMatch(pVi, iEn)) return true;
+  if (pEn && iVi && preparedNamesMatch(pEn, iVi)) return true;
+  if (pEn && iEn && preparedNamesMatch(pEn, iEn)) return true;
   return false;
 }
 
-export function evaluateRecipePantryMatch(
+const EXPIRY_PRIORITY: Record<PantryExpiryState, number> = {
+  soon: 0,
+  expired: 1,
+  fresh: 2,
+  none: 3,
+};
+
+interface PreparedPantryEntry {
+  item: PantryItem;
+  state: PantryExpiryState;
+  priority: number;
+  vi: PreparedName | null;
+  en: PreparedName | null;
+}
+
+function preparePantryEntries(pantry: PantryItem[], now: Date): PreparedPantryEntry[] {
+  return pantry
+    .map((item) => {
+      const state = getExpiryStatus(item.expiresAt, now).state;
+      return {
+        item,
+        state,
+        priority: EXPIRY_PRIORITY[state],
+        vi: item.name?.trim() ? prepareName(item.name) : null,
+        en: item.nameEn?.trim() ? prepareName(item.nameEn) : null,
+      };
+    })
+    .sort((left, right) => left.priority - right.priority);
+}
+
+function evaluateRecipeWithPreparedPantry(
   recipe: Recipe,
-  pantry: PantryItem[],
-  options?: { assumeBasicStaples?: boolean; now?: Date },
+  preparedPantry: PreparedPantryEntry[],
+  assumeBasicStaples: boolean,
 ): RecipePantryMatch {
-  const assumeBasicStaples = options?.assumeBasicStaples ?? true;
-  const now = options?.now ?? new Date();
-
-  const expiryById = new Map<string, PantryExpiryState>();
-  for (const item of pantry) {
-    expiryById.set(item.id, getExpiryStatus(item.expiresAt, now).state);
-  }
-
   const ingredientStatuses: RecipeIngredientMatch[] = [];
   const missingIngredients: Ingredient[] = [];
   const matchedPantryItemIds = new Set<string>();
@@ -319,15 +401,25 @@ export function evaluateRecipePantryMatch(
   let stapleCount = 0;
 
   for (const ingredient of recipe.ingredients) {
-    // Uu tien chon mon trong tu lanh sap het han neu co nhieu mon khop.
-    const candidates = pantry.filter((item) => pantryItemMatchesIngredient(item, ingredient));
-    if (candidates.length > 0) {
-      candidates.sort((left, right) => {
-        const score = (state: PantryExpiryState) => (state === 'soon' ? 0 : state === 'expired' ? 1 : state === 'fresh' ? 2 : 3);
-        return score(expiryById.get(left.id) ?? 'none') - score(expiryById.get(right.id) ?? 'none');
-      });
-      const chosen = candidates[0];
-      const state = expiryById.get(chosen.id) ?? 'none';
+    const iVi = ingredient.name?.trim() ? prepareName(ingredient.name) : null;
+    const iEn = ingredient.nameEn?.trim() ? prepareName(ingredient.nameEn) : null;
+
+    let chosenEntry: PreparedPantryEntry | null = null;
+    for (let p = 0; p < preparedPantry.length; p++) {
+      const entry = preparedPantry[p];
+      if (
+        (entry.vi && iVi && preparedNamesMatch(entry.vi, iVi)) ||
+        (entry.vi && iEn && preparedNamesMatch(entry.vi, iEn)) ||
+        (entry.en && iVi && preparedNamesMatch(entry.en, iVi)) ||
+        (entry.en && iEn && preparedNamesMatch(entry.en, iEn))
+      ) {
+        chosenEntry = entry;
+        break;
+      }
+    }
+
+    if (chosenEntry) {
+      const { item: chosen, state } = chosenEntry;
       const isExpiring = state === 'soon' || state === 'expired';
       pantryMatchedCount += 1;
       matchedPantryItemIds.add(chosen.id);
@@ -373,6 +465,33 @@ export function evaluateRecipePantryMatch(
     matchedPantryItemIds: Array.from(matchedPantryItemIds),
     ingredientStatuses,
   };
+}
+
+export function evaluateRecipePantryMatch(
+  recipe: Recipe,
+  pantry: PantryItem[],
+  options?: { assumeBasicStaples?: boolean; now?: Date },
+): RecipePantryMatch {
+  const assumeBasicStaples = options?.assumeBasicStaples ?? true;
+  const now = options?.now ?? new Date();
+  return evaluateRecipeWithPreparedPantry(recipe, preparePantryEntries(pantry, now), assumeBasicStaples);
+}
+
+/** Tính bảng khớp tủ lạnh cho toàn bộ danh sách công thức với chỉ 1 lần chuẩn bị nguyên liệu tủ lạnh. */
+export function buildPantryMatchMap(
+  recipes: Recipe[],
+  pantry: PantryItem[],
+  options?: { assumeBasicStaples?: boolean; now?: Date },
+): Map<string, RecipePantryMatch> {
+  const map = new Map<string, RecipePantryMatch>();
+  if (pantry.length === 0) return map;
+  const assumeBasicStaples = options?.assumeBasicStaples ?? true;
+  const preparedPantry = preparePantryEntries(pantry, options?.now ?? new Date());
+  for (let i = 0; i < recipes.length; i++) {
+    const recipe = recipes[i];
+    map.set(recipe.id, evaluateRecipeWithPreparedPantry(recipe, preparedPantry, assumeBasicStaples));
+  }
+  return map;
 }
 
 export function sortRecipesByPantryMatch(

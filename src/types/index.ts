@@ -239,6 +239,7 @@ export interface FoodLogEntry {
   fiber: number;
   loggedAt: string;
   source: FoodSource;
+  image?: string;
 }
 
 export type FoodLogByDate = Record<string, FoodLogEntry[]>;

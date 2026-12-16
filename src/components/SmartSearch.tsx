@@ -57,12 +57,15 @@ interface SmartSearchProps {
 interface RecipeSearchEntry {
   fullText: string;
   ingredientNames: string[];
-  applianceText: string;
 }
 
-// Lưu đệm chỉ mục tìm kiếm và giá ước tính theo tham chiếu mảng recipes để chuyển tab qua lại tức thì.
+// Lưu đệm chỉ mục tìm kiếm và giá ước tính theo tham chiếu mảng recipes; chỉ xây khi người dùng thực sự lọc/tìm.
 const recipeCostCache = new WeakMap<Recipe[], Map<string, number>>();
 const recipeSearchIndexCache = new WeakMap<Recipe[], Map<string, RecipeSearchEntry>>();
+const recipeApplianceIndexCache = new WeakMap<Recipe[], Map<string, string>>();
+const EMPTY_COST_MAP = new Map<string, number>();
+const EMPTY_SEARCH_INDEX = new Map<string, RecipeSearchEntry>();
+const EMPTY_APPLIANCE_INDEX = new Map<string, string>();
 
 function getRecipeCostMap(recipes: Recipe[]): Map<string, number> {
   const cached = recipeCostCache.get(recipes);
@@ -85,12 +88,25 @@ function getRecipeSearchIndex(recipes: Recipe[]): Map<string, RecipeSearchEntry>
       ) +
       ' ' +
       ingredientNames.join(' ');
-    const applianceText = normalizeIngredientName(
-      `${r.title} ${r.description} ${(r.tags || []).join(' ')} ${r.steps.map((s) => s.instruction).join(' ')}`
-    );
-    map.set(r.id, { fullText, ingredientNames, applianceText });
+    map.set(r.id, { fullText, ingredientNames });
   }
   recipeSearchIndexCache.set(recipes, map);
+  return map;
+}
+
+function getRecipeApplianceIndex(recipes: Recipe[]): Map<string, string> {
+  const cached = recipeApplianceIndexCache.get(recipes);
+  if (cached) return cached;
+  const map = new Map<string, string>();
+  for (const r of recipes) {
+    map.set(
+      r.id,
+      normalizeIngredientName(
+        `${r.title} ${r.description} ${(r.tags || []).join(' ')} ${r.steps.map((s) => s.instruction).join(' ')}`
+      )
+    );
+  }
+  recipeApplianceIndexCache.set(recipes, map);
   return map;
 }
 
@@ -161,8 +177,22 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     if (initialRegion && initialRegion !== 'all') setSelectedRegion(initialRegion);
   }, [initialRegion]);
 
-  const recipeCostMap = useMemo(() => getRecipeCostMap(recipes), [recipes]);
-  const recipeSearchIndex = useMemo(() => getRecipeSearchIndex(recipes), [recipes]);
+  const needsCostIndex = budgetTier !== 'all' || sortBy === 'budget';
+  const needsTextIndex = Boolean(deferredSearchTerm.trim()) || selectedIngredients.length > 0;
+  const needsApplianceIndex = selectedAppliance !== 'all';
+
+  const recipeCostMap = useMemo(
+    () => (needsCostIndex ? getRecipeCostMap(recipes) : EMPTY_COST_MAP),
+    [recipes, needsCostIndex]
+  );
+  const recipeSearchIndex = useMemo(
+    () => (needsTextIndex ? getRecipeSearchIndex(recipes) : EMPTY_SEARCH_INDEX),
+    [recipes, needsTextIndex]
+  );
+  const recipeApplianceIndex = useMemo(
+    () => (needsApplianceIndex ? getRecipeApplianceIndex(recipes) : EMPTY_APPLIANCE_INDEX),
+    [recipes, needsApplianceIndex]
+  );
 
   const toggleAllergen = (key: AllergenKey) => {
     setExcludedAllergens((prev) =>
@@ -282,7 +312,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
       // Kitchen appliance filter
       if (selectedAppliance !== 'all') {
-        const hay = recipeSearchIndex.get(r.id)?.applianceText || '';
+        const hay = recipeApplianceIndex.get(r.id) || '';
         if (selectedAppliance === 'air_fryer' && !/(noi chien khong dau|air fry|nuong)/.test(hay)) return false;
         if (selectedAppliance === 'rice_cooker' && !/(noi com dien|chao|xoi|hap)/.test(hay)) return false;
         if (selectedAppliance === 'single_stove' && (r.prepTimeMinutes + r.cookTimeMinutes > 35 || r.difficulty === 'hard')) return false;
@@ -399,6 +429,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   }, [
     recipes,
     recipeSearchIndex,
+    recipeApplianceIndex,
+    recipeCostMap,
     deferredSearchTerm,
     selectedCategory,
     selectedDifficulty,

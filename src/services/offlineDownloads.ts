@@ -145,7 +145,8 @@ export async function measureOfflineRecipeImages(): Promise<{ entries: number; b
         const response = await cache.match(request, { ignoreVary: true });
         if (!response) continue;
         entries += 1;
-        bytes += (await response.clone().blob()).size;
+        const headerLen = Number(response.headers.get('content-length'));
+        bytes += Number.isFinite(headerLen) && headerLen > 0 ? headerLen : (await response.blob()).size;
       } catch {
         // Bỏ qua response không thể đọc hoặc đã bị xóa trong lúc đo.
       }
@@ -174,6 +175,31 @@ export function requestOfflineStoragePersistence(): void {
   } catch {
     // Persistence is optional and must never block an offline download.
   }
+}
+
+/** Mở cache đúng 1 lần và trả về tập URL ảnh đã lưu offline (tránh gọi cache.match hàng trăm lần song song). */
+export async function listCachedOfflineImageUrls(): Promise<Set<string>> {
+  const urls = new Set<string>();
+  if (typeof caches === 'undefined') return urls;
+  try {
+    if (!(await caches.keys()).includes(IMAGE_CACHE_NAME)) return urls;
+    const cache = await caches.open(IMAGE_CACHE_NAME);
+    const requests = await cache.keys();
+    for (const req of requests) {
+      urls.add(req.url);
+      try {
+        const parsed = new URL(req.url);
+        if (parsed.origin === window.location.origin) {
+          urls.add(parsed.pathname + parsed.search);
+        }
+      } catch {
+        // Giữ nguyên URL gốc nếu không tách được pathname.
+      }
+    }
+  } catch {
+    return urls;
+  }
+  return urls;
 }
 
 export async function hasOfflineRecipeImage(url: string | undefined): Promise<boolean> {

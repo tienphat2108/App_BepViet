@@ -67,6 +67,7 @@ export interface BepVietChatbotProps {
   healthProfile?: UserHealthProfile;
   mealPlan?: DailyMealPlan;
   dietaryProfile?: UserDietaryProfile;
+  initialOpen?: boolean;
   onAction: (action: ChatbotAction) => void;
 }
 
@@ -210,10 +211,11 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   healthProfile,
   mealPlan,
   dietaryProfile,
+  initialOpen = false,
   onAction,
 }) => {
   const isEn = language === 'en';
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [mode, setMode] = useState<'chat' | 'train'>('chat');
   const [btnPos, setBtnPos] = useState<Point>(() => loadSavedButtonPoint());
   const [panelPos, setPanelPos] = useState<Point>(() => computePanelPointFromButton(loadSavedButtonPoint()));

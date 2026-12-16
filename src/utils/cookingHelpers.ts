@@ -307,15 +307,14 @@ const INGREDIENT_MATCH_STOPWORDS = new Set([
 
 const SHORT_AMBIGUOUS_TOKENS = new Set(['ca', 'bo', 'me', 'ot', 'dau', 'la', 'cu', 'da', 'de', 'an']);
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function hasWholePhrase(haystack: string, phrase: string): boolean {
   if (!haystack || !phrase) return false;
   if (haystack === phrase) return true;
-  const regex = new RegExp(`(^|\\s)${escapeRegExp(phrase)}($|\\s)`);
-  return regex.test(haystack);
+  return ` ${haystack} `.includes(` ${phrase} `);
+}
+
+function hasWholePhrasePadded(paddedHaystack: string, phrase: string): boolean {
+  return paddedHaystack.includes(` ${phrase} `);
 }
 
 function buildIngredientSearchPhrases(ingredient: Ingredient): string[] {
@@ -350,27 +349,32 @@ function buildIngredientSearchPhrases(ingredient: Ingredient): string[] {
 export function extractStepIngredients(step: CookingStep, ingredients: Ingredient[]): Ingredient[] {
   const stepText = normalizeIngredientName(`${step.instruction || ''} ${step.instructionEn || ''}`);
   if (!stepText) return [];
+  const paddedStep = ` ${stepText} `;
 
   const matched: Ingredient[] = [];
   for (const ing of ingredients) {
     const phrases = buildIngredientSearchPhrases(ing);
-    if (phrases.some((phrase) => hasWholePhrase(stepText, phrase))) {
+    if (phrases.some((phrase) => hasWholePhrasePadded(paddedStep, phrase))) {
       matched.push(ing);
     }
   }
   return matched;
 }
 
+const POT_CONFIRM_KEYWORDS = ['dun soi', 'ham', 'ninh', 'luoc', 'nau canh', 'boil', 'simmer'];
+const cookwareCache = new WeakMap<Recipe, CookwareItem[]>();
+
 /** Nhận diện dụng cụ bếp cần dùng từ hướng dẫn của một bước nấu. */
 export function extractStepCookware(step: CookingStep): CookwareItem[] {
   const stepText = normalizeIngredientName(`${step.instruction || ''} ${step.instructionEn || ''}`);
   if (!stepText) return [];
+  const paddedStep = ` ${stepText} `;
 
   const matched: CookwareItem[] = [];
   const matchedIds = new Set<string>();
 
   for (const rule of COOKWARE_RULES) {
-    if (rule.keywords.some((kw) => hasWholePhrase(stepText, kw))) {
+    if (rule.keywords.some((kw) => hasWholePhrasePadded(paddedStep, kw))) {
       // Nếu đã nhận diện nồi đặc thù (chiên không dầu / cơm điện / áp suất / đất / hấp), tránh trùng "nồi nấu" trừ khi có từ động từ đun/luộc/kho
       if (
         rule.id === 'pot' &&
@@ -379,7 +383,7 @@ export function extractStepCookware(step: CookingStep): CookwareItem[] {
           matchedIds.has('pressure_cooker') ||
           matchedIds.has('claypot') ||
           matchedIds.has('steamer')) &&
-        !['dun soi', 'ham', 'ninh', 'luoc', 'nau canh', 'boil', 'simmer'].some((kw) => hasWholePhrase(stepText, kw))
+        !POT_CONFIRM_KEYWORDS.some((kw) => hasWholePhrasePadded(paddedStep, kw))
       ) {
         continue;
       }
@@ -393,6 +397,8 @@ export function extractStepCookware(step: CookingStep): CookwareItem[] {
 
 /** Tổng hợp toàn bộ dụng cụ bếp cần chuẩn bị cho cả công thức trước khi vào Bước 1. */
 export function extractRecipeCookware(recipe: Recipe): CookwareItem[] {
+  const cached = cookwareCache.get(recipe);
+  if (cached) return cached;
   const seen = new Map<string, CookwareItem>();
   for (const step of recipe.steps) {
     for (const item of extractStepCookware(step)) {
@@ -401,10 +407,12 @@ export function extractRecipeCookware(recipe: Recipe): CookwareItem[] {
       }
     }
   }
-  if (seen.size === 0) {
-    return [{ id: 'basic_prep', labelVi: 'Dao, thớt & tô trộn', labelEn: 'Knife, board & bowl' }];
-  }
-  return Array.from(seen.values());
+  const result =
+    seen.size === 0
+      ? [{ id: 'basic_prep', labelVi: 'Dao, thớt & tô trộn', labelEn: 'Knife, board & bowl' }]
+      : Array.from(seen.values());
+  cookwareCache.set(recipe, result);
+  return result;
 }
 
 // ==========================================
@@ -531,10 +539,16 @@ const FREEZABLE_KEYWORDS = [
   'kho', 'ham', 'ca ri', 'curry', 'stew', 'sot', 'thit vien', 'cha gio', 'ha cao', 'dumpling', 'banh bao', 'nuong', 'braised', 'meatball', 'bolognese', 'tagine', 'chilli',
 ];
 
+const practicalBlobCache = new WeakMap<Recipe, string>();
+
 export function recipeMatchesPracticalTag(recipe: Recipe, tag: PracticalMealTag): boolean {
-  const blob = normalizeIngredientName(
-    `${recipe.title} ${recipe.titleEn ?? ''} ${recipe.description} ${(recipe.tags || []).join(' ')}`
-  );
+  let blob = practicalBlobCache.get(recipe);
+  if (blob === undefined) {
+    blob = normalizeIngredientName(
+      `${recipe.title} ${recipe.titleEn ?? ''} ${recipe.description} ${(recipe.tags || []).join(' ')}`
+    );
+    practicalBlobCache.set(recipe, blob);
+  }
   const isFragileFresh = FRESH_FRAGILE_KEYWORDS.some((kw) => blob.includes(kw));
 
   if (tag === 'lunchbox') {

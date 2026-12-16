@@ -51,19 +51,20 @@ export function useKitchenReminders({
 
   // Subscribe to in-app notices with auto-dismiss
   useEffect(() => {
-    const timers: number[] = [];
+    const timers = new Set<number>();
     const unsubscribe = subscribeNotices((notice) => {
       setNotices((prev) => [...prev.slice(-2), notice]);
       playSound(notice.tone === 'warning' ? 'warn' : 'success');
-      timers.push(
-        window.setTimeout(() => {
-          setNotices((prev) => prev.filter((item) => item.id !== notice.id));
-        }, notice.action ? 10000 : 6500),
-      );
+      const timerId = window.setTimeout(() => {
+        timers.delete(timerId);
+        setNotices((prev) => prev.filter((item) => item.id !== notice.id));
+      }, notice.action ? 10000 : 6500);
+      timers.add(timerId);
     });
     return () => {
       unsubscribe();
       timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
     };
   }, [setNotices]);
 

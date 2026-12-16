@@ -135,9 +135,109 @@ export const LOCAL_FOODS: FoodItem[] = ROWS.map(
     servingGrams: grams,
     servingLabelVi: servingVi,
     servingLabelEn: servingEn,
+    image: `/images/foods/${id}.webp`,
     source: 'local' as const,
   }),
 );
+
+const LOCAL_FOOD_IMAGE_BY_ID: Record<string, string> = Object.fromEntries(
+  LOCAL_FOODS.map((food) => [food.id, food.image!]),
+);
+
+export const FOOD_CATEGORY_FALLBACK_IMAGES: Record<FoodCategory, string> = {
+  'tinh-bot': '/images/foods/com-trang.webp',
+  dam: '/images/foods/uc-ga.webp',
+  'rau-cu': '/images/foods/rau-muong-luoc.webp',
+  'trai-cay': '/images/foods/chuoi.webp',
+  'sua-trung': '/images/foods/sua-tuoi-khong-duong.webp',
+  'do-uong': '/images/foods/ca-phe-sua-da.webp',
+  'an-vat': '/images/foods/hanh-nhan.webp',
+  'gia-vi': '/images/foods/dau-an.webp',
+};
+
+const FALLBACK_IMAGE_RULES: Array<[RegExp, string]> = [
+  [/\b(pho)\b/, '/images/foods/pho-bo.webp'],
+  [/\b(bun bo)\b/, '/images/foods/bun-bo-hue.webp'],
+  [/\b(hu tieu)\b/, '/images/foods/hu-tieu.webp'],
+  [/\b(bun|vermicelli)\b/, '/images/foods/bun-tuoi.webp'],
+  [/\b(banh mi|baguette|bread|sandwich)\b/, '/images/foods/banh-mi-thit.webp'],
+  [/\b(mi |mì|noodle|ramen|pasta|spaghetti)\b/, '/images/foods/mi-y.webp'],
+  [/\b(yen mach|oat|cereal|granola|musli|mysli)\b/, '/images/foods/yen-mach.webp'],
+  [/\b(chao|porridge|congee)\b/, '/images/foods/chao-trang.webp'],
+  [/\b(xoi|sticky rice)\b/, '/images/foods/xoi-man.webp'],
+  [/\b(com|rice)\b/, '/images/foods/com-trang.webp'],
+  [/\b(sua chua|yogurt|yaourt)\b/, '/images/foods/sua-chua-khong-duong.webp'],
+  [/\b(pho mai|cheese)\b/, '/images/foods/pho-mai-lat.webp'],
+  [/\b(whey|protein powder)\b/, '/images/foods/whey.webp'],
+  [/\b(sua dac|condensed milk)\b/, '/images/foods/sua-dac.webp'],
+  [/\b(sua|milk)\b/, '/images/foods/sua-tuoi-khong-duong.webp'],
+  [/\b(trung|egg)\b/, '/images/foods/trung-ga-luoc.webp'],
+  [/\b(ca phe|coffee|espresso|latte|cappuccino)\b/, '/images/foods/ca-phe-sua-da.webp'],
+  [/\b(tra sua|bubble tea|boba|tra |tea)\b/, '/images/foods/tra-sua-tran-chau.webp'],
+  [/\b(nuoc dua|coconut)\b/, '/images/foods/nuoc-dua.webp'],
+  [/\b(nuoc cam|juice|orange)\b/, '/images/foods/nuoc-cam.webp'],
+  [/\b(sinh to|smoothie)\b/, '/images/foods/sinh-to-bo.webp'],
+  [/\b(bia|beer)\b/, '/images/foods/bia.webp'],
+  [/\b(ruou|wine)\b/, '/images/foods/ruou-vang.webp'],
+  [/\b(coca|pepsi|soda|cola|sting|red bull|nuoc ngot|sparkling)\b/, '/images/foods/nuoc-ngot.webp'],
+  [/\b(ga|chicken)\b/, '/images/foods/uc-ga.webp'],
+  [/\b(bo|beef|steak)\b/, '/images/foods/thit-bo-nac.webp'],
+  [/\b(heo|lon|pork|ham|sausage|xuc xich|gio|cha)\b/, '/images/foods/thit-heo-nac.webp'],
+  [/\b(ca hoi|salmon)\b/, '/images/foods/ca-hoi.webp'],
+  [/\b(ca|fish|tuna)\b/, '/images/foods/ca-kho-to.webp'],
+  [/\b(tom|shrimp|prawn)\b/, '/images/foods/tom-luoc.webp'],
+  [/\b(muc|squid)\b/, '/images/foods/muc-hap.webp'],
+  [/\b(dau hu|dau phu|tofu)\b/, '/images/foods/dau-hu.webp'],
+  [/\b(banh quy|cookie|biscuit|cracker|wafer|snack|chip|fries|khoai tay)\b/, '/images/foods/banh-quy-bo.webp'],
+  [/\b(flan|pudding|cake|banh)\b/, '/images/foods/banh-flan.webp'],
+  [/\b(hanh nhan|oc cho|hat|peanut|dau phong|almond|walnut|nut)\b/, '/images/foods/hanh-nhan.webp'],
+  [/\b(mat ong|honey)\b/, '/images/foods/mat-ong.webp'],
+  [/\b(tuong ot|chili|sriracha)\b/, '/images/foods/tuong-ot.webp'],
+  [/\b(mayonnaise|mayo)\b/, '/images/foods/mayonnaise.webp'],
+  [/\b(nuoc mam|nuoc tuong|sauce)\b/, '/images/foods/nuoc-mam.webp'],
+  [/\b(duong|sugar)\b/, '/images/foods/duong-cat.webp'],
+  [/\b(bo lat|butter)\b/, '/images/foods/bo-lat.webp'],
+  [/\b(dau an|oil)\b/, '/images/foods/dau-an.webp'],
+  [/\b(salad|rau|canh|soup|vegetable)\b/, '/images/foods/salad-tron.webp'],
+  [/\b(chuoi|banana)\b/, '/images/foods/chuoi.webp'],
+  [/\b(tao|apple)\b/, '/images/foods/tao.webp'],
+  [/\b(xoai|mango)\b/, '/images/foods/xoai.webp'],
+  [/\b(nho|grape)\b/, '/images/foods/nho.webp'],
+];
+
+function foldForImageMatch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Trả về ảnh thật cục bộ cho thực phẩm khi chưa có ảnh riêng hoặc ảnh ngoài lỗi tải. */
+export function resolveFoodFallbackImage(food: {
+  id?: string;
+  foodId?: string;
+  name?: string;
+  nameEn?: string;
+  category?: FoodCategory;
+}): string {
+  const exactId = food.id || food.foodId;
+  if (exactId && LOCAL_FOOD_IMAGE_BY_ID[exactId]) {
+    return LOCAL_FOOD_IMAGE_BY_ID[exactId];
+  }
+  const haystack = foldForImageMatch(`${food.name || ''} ${food.nameEn || ''}`);
+  if (haystack) {
+    for (const [pattern, img] of FALLBACK_IMAGE_RULES) {
+      if (pattern.test(haystack)) return img;
+    }
+  }
+  if (food.category && FOOD_CATEGORY_FALLBACK_IMAGES[food.category]) {
+    return FOOD_CATEGORY_FALLBACK_IMAGES[food.category];
+  }
+  return '/images/foods/com-trang.webp';
+}
 
 /** Gợi ý sẵn khi ô tra cứu còn trống: những món người Việt ăn nhiều nhất. */
 export const POPULAR_FOOD_IDS = [

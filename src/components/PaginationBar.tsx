@@ -10,6 +10,9 @@ interface PaginationBarProps {
   pageSize: number;
   onPageChange: (page: number) => void;
   language: Language;
+  itemLabelVi?: string;
+  itemLabelEn?: string;
+  className?: string;
 }
 
 /** Tạo danh sách số trang cố định tối đa 7 vị trí, luôn hiện trang liền kề để bấm trực tiếp. */
@@ -33,6 +36,9 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
   pageSize,
   onPageChange,
   language,
+  itemLabelVi = 'món ăn',
+  itemLabelEn = 'recipes',
+  className = 'mt-8 pt-5 border-t border-stone-200/80 dark:border-stone-800/80',
 }) => {
   if (totalPages <= 1) return null;
   const isEn = language === 'en';
@@ -87,8 +93,8 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 
   return (
     <nav
-      aria-label={isEn ? 'Recipe pagination' : 'Phân trang danh sách món ăn'}
-      className="mt-8 pt-5 border-t border-stone-200/80 dark:border-stone-800/80 flex flex-col gap-3"
+      aria-label={isEn ? `Pagination for ${itemLabelEn}` : `Phân trang danh sách ${itemLabelVi}`}
+      className={`${className} flex flex-col gap-3`}
     >
       {/* Mobile: thanh viên thuốc liền khối, đủ các số trang liền kề không để trống */}
       <div className="flex sm:hidden flex-col items-center gap-2.5">
@@ -124,7 +130,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 
         <div className="flex items-center justify-center gap-2 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
           <span>
-            {isEn ? `${startIndex}-${endIndex} of ${totalItems} recipes` : `Hiển thị ${startIndex}-${endIndex} / ${totalItems} món`}
+            {isEn ? `${startIndex}-${endIndex} of ${totalItems} ${itemLabelEn}` : `Hiển thị ${startIndex}-${endIndex} / ${totalItems} ${itemLabelVi}`}
           </span>
           {jumpSelect}
         </div>
@@ -137,12 +143,12 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
             {isEn ? (
               <>
                 Showing <strong className="text-stone-800 dark:text-stone-200 font-semibold">{startIndex}-{endIndex}</strong> of{' '}
-                <strong className="text-stone-800 dark:text-stone-200 font-semibold">{totalItems}</strong> recipes
+                <strong className="text-stone-800 dark:text-stone-200 font-semibold">{totalItems}</strong> {itemLabelEn}
               </>
             ) : (
               <>
                 Hiển thị <strong className="text-stone-800 dark:text-stone-200 font-semibold">{startIndex}-{endIndex}</strong> /{' '}
-                <strong className="text-stone-800 dark:text-stone-200 font-semibold">{totalItems}</strong> món ăn
+                <strong className="text-stone-800 dark:text-stone-200 font-semibold">{totalItems}</strong> {itemLabelVi}
               </>
             )}
           </p>

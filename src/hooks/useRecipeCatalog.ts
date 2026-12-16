@@ -22,7 +22,7 @@ import {
   PUBLISHED_PAGE_SIZE,
   type PublishedWorldCursor,
 } from '../services/worldCatalog';
-import { hasOfflineRecipeImage } from '../services/offlineDownloads';
+import { listCachedOfflineImageUrls } from '../services/offlineDownloads';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { isAdminRole } from '../utils/roles';
 import { isNonRecipeCommunityPost, isVisibleInDiscoverCatalog } from '../utils/communityPosts';
@@ -114,6 +114,7 @@ export function useRecipeCatalog({
     [extendedRecipes]
   );
 
+  const prevAllRecipesRef = useRef<Recipe[]>([]);
   const allRecipes = useMemo(() => {
     const accountByEmail = new Map(
       systemUsers.map((acc) => [acc.email.trim().toLowerCase(), acc])
@@ -121,7 +122,7 @@ export function useRecipeCatalog({
     const rootAdminAccount = systemUsers.find(
       (acc) => acc.id === ROOT_ADMIN_ID || acc.email.trim().toLowerCase() === ROOT_ADMIN_EMAIL
     );
-    return mergeWorldCatalog(
+    const nextList = mergeWorldCatalog(
       builtInRecipes,
       isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes,
       customRecipes
@@ -134,25 +135,48 @@ export function useRecipeCatalog({
         isAdminRole(matchedAccount?.role) ||
         r.author?.id === ROOT_ADMIN_ID ||
         email === ROOT_ADMIN_EMAIL;
-      const syncedAuthor = matchedAccount
-        ? {
-            ...r.author,
-            name: matchedAccount.name || r.author.name,
-            avatar: isAdminAuthor ? SYSTEM_LOGO_AVATAR : matchedAccount.avatar || r.author.avatar,
-          }
-        : isAdminAuthor
-          ? { ...r.author, avatar: SYSTEM_LOGO_AVATAR }
-          : r.author;
+      const localized = r.isCustom ? r : localizeRecipe(r);
+      const nextAuthorName = matchedAccount?.name || localized.author.name;
+      const nextAuthorAvatar = isAdminAuthor
+        ? SYSTEM_LOGO_AVATAR
+        : matchedAccount?.avatar || localized.author.avatar;
       const record = email ? verificationStore[email] : undefined;
       const verification = record?.status === 'approved' ? record.kind : undefined;
-      const localized = r.isCustom ? r : localizeRecipe(r);
+      const isDownloadedOffline = cachedOfflineRecipeIds.has(localized.id);
+      const extraComments = postComments[localized.id];
+
+      const sameAuthor =
+        nextAuthorName === localized.author.name &&
+        nextAuthorAvatar === localized.author.avatar &&
+        Boolean(localized.author.isVerified) === Boolean(verification) &&
+        localized.author.verification === verification;
+      const sameOffline = Boolean(localized.isDownloadedOffline) === isDownloadedOffline;
+      // Tái sử dụng nguyên tham chiếu món tĩnh khi không có thay đổi để tránh nhân bản 400+ object & phá vỡ WeakMap cache.
+      if (sameAuthor && sameOffline && (!extraComments || extraComments.length === 0)) {
+        return localized;
+      }
+      const nextAuthor = sameAuthor
+        ? localized.author
+        : verification
+          ? { ...localized.author, name: nextAuthorName, avatar: nextAuthorAvatar, isVerified: true, verification }
+          : { ...localized.author, name: nextAuthorName, avatar: nextAuthorAvatar };
       return {
         ...localized,
-        isDownloadedOffline: cachedOfflineRecipeIds.has(localized.id),
-        comments: [...(postComments[localized.id] ?? []), ...(localized.comments ?? [])],
-        author: verification ? { ...syncedAuthor, isVerified: true, verification } : syncedAuthor,
+        isDownloadedOffline,
+        comments:
+          extraComments && extraComments.length > 0
+            ? [...extraComments, ...(localized.comments ?? [])]
+            : localized.comments,
+        author: nextAuthor,
       };
     });
+
+    const prev = prevAllRecipesRef.current;
+    if (prev.length === nextList.length && prev.every((item, idx) => item === nextList[idx])) {
+      return prev;
+    }
+    prevAllRecipesRef.current = nextList;
+    return nextList;
   }, [
     builtInRecipes,
     worldRecipes,
@@ -169,17 +193,37 @@ export function useRecipeCatalog({
 
   useEffect(() => {
     let active = true;
-    void Promise.all(
-      allRecipes.map(async (recipe) => [recipe.id, await hasOfflineRecipeImage(recipe.image)] as const)
-    ).then((entries) => {
-      if (active) {
-        setCachedOfflineRecipeIds(new Set(entries.filter(([, cached]) => cached).map(([id]) => id)));
+    void listCachedOfflineImageUrls().then((cachedUrls) => {
+      if (!active) return;
+      const nextIds = new Set<string>();
+      if (cachedUrls.size > 0) {
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        for (const recipe of allRecipesRef.current) {
+          const img = recipe.image;
+          if (!img) continue;
+          if (cachedUrls.has(img) || (origin && img.startsWith('/') && cachedUrls.has(origin + img))) {
+            nextIds.add(recipe.id);
+          }
+        }
       }
+      setCachedOfflineRecipeIds((prev) => {
+        if (prev.size === nextIds.size) {
+          let same = true;
+          for (const id of nextIds) {
+            if (!prev.has(id)) {
+              same = false;
+              break;
+            }
+          }
+          if (same) return prev;
+        }
+        return nextIds;
+      });
     });
     return () => {
       active = false;
     };
-  }, [worldRecipes, publishedWorldRecipes, customRecipes, offlineCacheVersion]);
+  }, [extendedCatalogReady, worldRecipes, publishedWorldRecipes, customRecipes, offlineCacheVersion]);
 
   // Danh sách công thức nấu ăn thật (loại trừ bài thông báo Admin & bài đăng kiểu FB của người dùng).
   const catalogRecipes = useMemo(

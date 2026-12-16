@@ -7,6 +7,8 @@ import React, { startTransition, useState, useEffect, useMemo, useCallback, useR
 import {
   UtensilsCrossed,
   Award,
+  ChefHat,
+  MessageCircle,
   X,
   Info
 } from 'lucide-react';
@@ -64,8 +66,8 @@ import {
 import { mergeShoppingItems } from './utils/shopping';
 import {
   addDaysToIsoDate,
+  buildPantryMatchMap,
   deductPantryAfterCooking,
-  evaluateRecipePantryMatch,
   getExpiryStatus,
   mergePantryItems,
   shoppingItemsToPantryItems,
@@ -471,6 +473,7 @@ export default function App() {
   const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
   const [isOpenWorldAtlas, setIsOpenWorldAtlas] = useState(false);
   const [isOpenHandbook, setIsOpenHandbook] = useState(false);
+  const [chatbotMounted, setChatbotMounted] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sharedFeastState, setSharedFeastState] = useState<{ guestCount: number; recipes: Recipe[] } | null>(null);
   const shareUrlHydratedRef = useRef(false);
@@ -762,25 +765,50 @@ export default function App() {
     return Array.from(combined);
   }, [user.dietaryProfile?.excludedAllergens, familyKitchen]);
 
-  const pantryMatchMap = useMemo(() => {
-    const map = new Map<string, RecipePantryMatch>();
-    if (pantryItems.length === 0) return map;
-    const now = new Date();
-    for (const recipe of allRecipes) {
-      map.set(recipe.id, evaluateRecipePantryMatch(recipe, pantryItems, { assumeBasicStaples, now }));
+  const pantryMatchMap = useMemo(
+    () => buildPantryMatchMap(allRecipes, pantryItems, { assumeBasicStaples }),
+    [allRecipes, pantryItems, assumeBasicStaples],
+  );
+
+  // Nạp nền các màn hình chính khi trình duyệt rảnh để lần bấm đầu tiên không phải chờ tải chunk.
+  useEffect(() => {
+    if (!extendedCatalogReady) return;
+    let cancelled = false;
+    const prefetch = () => {
+      if (cancelled) return;
+      void import('./components/RecipeDetailModal');
+      void import('./components/DailyMenuPlanner');
+      void import('./components/ShoppingListView');
+      void import('./components/HealthCalculator');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(prefetch, { timeout: 1500 });
+      return () => {
+        cancelled = true;
+        w.cancelIdleCallback?.(id);
+      };
     }
-    return map;
-  }, [allRecipes, pantryItems, assumeBasicStaples]);
+    const timer = window.setTimeout(prefetch, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [extendedCatalogReady]);
 
   const suggestedIngredientNames = useMemo(() => {
-    const names: string[] = [];
+    if (currentTab !== 'shopping') return [];
+    const seen = new Set<string>();
     for (const recipe of allRecipes) {
       for (const ing of recipe.ingredients) {
-        if (ing.name) names.push(ing.name);
+        if (ing.name) seen.add(ing.name);
       }
     }
-    return names;
-  }, [allRecipes]);
+    return Array.from(seen);
+  }, [allRecipes, currentTab]);
 
   useEffect(() => {
     saveDailyMealPlan(mealPlan);
@@ -1830,6 +1858,8 @@ export default function App() {
     });
     return directory;
   }, [allRecipes, systemUsers, leaderboard, user, verificationStore]);
+  const peopleRef = useRef(people);
+  peopleRef.current = people;
   const selfKey = userKey(user);
 
   useEffect(() => {
@@ -1842,10 +1872,10 @@ export default function App() {
       setActiveChatFriendKey(null);
       return;
     }
-    const loadedFriends = loadFriendState(user.email, people);
+    const loadedFriends = loadFriendState(user.email, peopleRef.current);
     setFriendState(loadedFriends);
     setConversations(loadConversations(user.email, userKey(user), loadedFriends));
-  }, [authed, user.email, user.provider, people]);
+  }, [authed, user.email, user.provider]);
 
   useEffect(() => {
     const groupOwner = authed && user.provider !== 'guest' ? user.email : 'guest';
@@ -3075,19 +3105,41 @@ export default function App() {
           />
         )}
 
-        <BepVietChatbot
-          language={language}
-          recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
-          userName={authed ? user.name : undefined}
-          activeRecipe={selectedRecipeForDetail ?? selectedRecipeForCooking}
-          pantryItems={pantryItems}
-          pantryMatchMap={pantryMatchMap}
-          healthProfile={user.healthProfile}
-          mealPlan={mealPlan}
-          dietaryProfile={user.dietaryProfile}
-          onAction={handleChatbotAction}
-        />
+        {chatbotMounted && (
+          <BepVietChatbot
+            language={language}
+            recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
+            userName={authed ? user.name : undefined}
+            activeRecipe={selectedRecipeForDetail ?? selectedRecipeForCooking}
+            pantryItems={pantryItems}
+            pantryMatchMap={pantryMatchMap}
+            healthProfile={user.healthProfile}
+            mealPlan={mealPlan}
+            dietaryProfile={user.dietaryProfile}
+            initialOpen
+            onAction={handleChatbotAction}
+          />
+        )}
       </React.Suspense>
+
+      {/* Nút mở Trợ lý nhẹ: chỉ tải chunk chatbot (~75 KB + foodApi) khi người dùng bấm vào */}
+      {!chatbotMounted && (
+        <button
+          type="button"
+          onClick={() => setChatbotMounted(true)}
+          aria-label={language === 'en' ? 'Open Bếp Việt Assistant' : 'Mở Trợ lý Bếp Việt'}
+          title={language === 'en' ? 'Bếp Việt Assistant' : 'Trợ lý Bếp Việt'}
+          className="fixed z-30 right-3 bottom-20 lg:bottom-4 w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-600 via-orange-600 to-rose-600 text-white shadow-xl shadow-amber-950/25 border border-white/25 flex items-center justify-center hover:brightness-110 hover:shadow-2xl transition-[box-shadow,filter] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
+        >
+          <ChefHat className="w-6 h-6" />
+          <span
+            aria-hidden="true"
+            className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-white dark:bg-stone-900 text-amber-600 dark:text-amber-400 shadow-sm flex items-center justify-center border border-amber-200 dark:border-stone-700"
+          >
+            <MessageCircle className="w-3 h-3 fill-current" />
+          </span>
+        </button>
+      )}
 
       <PwaUpdatePrompt language={language} />
     </div>

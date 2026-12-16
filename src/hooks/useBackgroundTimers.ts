@@ -10,8 +10,9 @@ import { notify } from '../services/notifications';
 export function useBackgroundTimers() {
   const [kitchenTimers, setKitchenTimers] = useState<KitchenTimer[]>([]);
 
+  const hasRunning = kitchenTimers.some((t) => t.isRunning && !t.completed);
+
   useEffect(() => {
-    const hasRunning = kitchenTimers.some((t) => t.isRunning && !t.completed);
     if (!hasRunning) return;
     const interval = window.setInterval(() => {
       setKitchenTimers((prev) =>
@@ -33,7 +34,7 @@ export function useBackgroundTimers() {
       );
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [kitchenTimers]);
+  }, [hasRunning]);
 
   const pinTimer = useCallback((label: string, seconds: number, recipeTitle?: string) => {
     const safeSecs = Math.max(30, Math.round(seconds));

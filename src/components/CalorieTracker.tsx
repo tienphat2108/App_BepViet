@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronLeft,
@@ -28,11 +29,16 @@ import type {
   UserHealthProfile,
   PortionPreset,
 } from '../types';
-import { FOOD_CATEGORY_LABELS } from '../data/foods';
+import { FOOD_CATEGORY_LABELS, resolveFoodFallbackImage } from '../data/foods';
+import {
+  getFoodHealthAdvisory,
+  getPortionIntakeWarnings,
+  summarizeDailyIntakeWarnings,
+} from '../utils/foodHealthAdvisory';
 import { portionGrams } from '../services/preferences';
 import { playSound } from '../services/sound';
-import { resolveFoodIcon } from '../utils/foodIcons';
 import { FoodPhotoScanner } from './FoodPhotoScanner';
+import { PaginationBar } from './PaginationBar';
 import { WellnessTrendsPanel } from './WellnessTrendsPanel';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import {
@@ -58,6 +64,7 @@ import {
   saveQuickMeals,
   scaleNutrients,
   searchFoods,
+  searchFoodsSync,
   summarizeDay,
   syncFoodCatalog,
   updateLogEntryAmount,
@@ -97,31 +104,37 @@ const SOURCES: { id: FoodSource | 'all'; vi: string; en: string }[] = [
   { id: 'recipe', vi: 'Món trong app', en: 'App recipes' },
 ];
 
-function FoodThumb({ food, large = false }: { food: FoodItem; large?: boolean }) {
+const FOOD_PAGE_SIZE = 18;
+const FOOD_SEARCH_LIMIT = 2000;
+
+function FoodThumb({
+  food,
+  size = 'md',
+}: {
+  food: { id?: string; foodId?: string; name?: string; nameEn?: string; category?: FoodCategory; image?: string };
+  size?: 'sm' | 'md' | 'lg';
+}) {
   const [failed, setFailed] = useState(false);
-  const box = large ? 'w-16 h-16 rounded-xl' : 'w-12 h-12 rounded-lg';
-  const iconSize = large ? 'w-7 h-7' : 'w-5 h-5';
-  if (!food.image || failed) {
-    const spec = resolveFoodIcon(food);
-    const Icon = spec.icon;
-    return (
-      <span
-        className={`${box} shrink-0 border ${spec.bg} flex items-center justify-center`}
-        aria-hidden="true"
-      >
-        <Icon className={`${iconSize} ${spec.tint}`} strokeWidth={1.9} />
-      </span>
-    );
-  }
+  const box = size === 'lg' ? 'w-16 h-16 rounded-xl' : size === 'sm' ? 'w-9 h-9 rounded-lg' : 'w-13 h-13 rounded-lg';
+  const fallback = resolveFoodFallbackImage(food);
+  const src = !failed && food.image ? food.image : fallback;
   return (
-    <img
-      src={food.image}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      className={`${box} shrink-0 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 object-cover`}
-    />
+    <span
+      className={`${box} shrink-0 overflow-hidden border border-stone-200 dark:border-stone-700/80 bg-stone-100 dark:bg-stone-800 block`}
+    >
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => {
+          if (!failed && food.image && food.image !== fallback) {
+            setFailed(true);
+          }
+        }}
+        className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.04] motion-reduce:group-hover:scale-100"
+      />
+    </span>
   );
 }
 
@@ -182,6 +195,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<FoodSource | 'all'>('all');
   const [category, setCategory] = useState<FoodCategory | 'all'>('all');
+  const [page, setPage] = useState(1);
   const [outcome, setOutcome] = useState<FoodSearchOutcome | null>(null);
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<FoodItem | null>(null);
@@ -196,9 +210,14 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   const undoTimer = useRef<number | null>(null);
   const flashTimer = useRef<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const lookupSectionRef = useRef<HTMLElement>(null);
   const syncAbort = useRef<AbortController | null>(null);
 
   const recipeFoods = useMemo(() => recipes.map(recipeToFoodItem), [recipes]);
+  const recipeImageByFoodId = useMemo(
+    () => new Map(recipeFoods.map((item) => [item.id, item.image])),
+    [recipeFoods],
+  );
 
   useEffect(() => {
     saveFoodLog(log);
@@ -209,12 +228,31 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   }, [wellness]);
 
   useEffect(() => {
+    setPage(1);
+  }, [query, category, source]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      const instant = searchFoodsSync('', {
+        limit: FOOD_SEARCH_LIMIT,
+        category,
+        source,
+        extraFoods: recipeFoods,
+      });
+      if (instant) {
+        setOutcome(instant);
+        setSearching(false);
+        return;
+      }
+    }
+
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setSearching(true);
       searchFoods(query, {
         signal: controller.signal,
-        limit: 30,
+        limit: FOOD_SEARCH_LIMIT,
         category,
         source,
         extraFoods: recipeFoods,
@@ -233,7 +271,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
         .finally(() => {
           if (!controller.signal.aborted) setSearching(false);
         });
-    }, query.trim() ? 320 : 0);
+    }, trimmed ? 320 : 0);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
@@ -467,7 +505,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
           ? `Synced ${result.count} products from Open Food Facts`
           : `Đã đồng bộ ${result.count} sản phẩm từ Open Food Facts`,
       );
-      const refreshed = await searchFoods(query, { limit: 30, category, source, extraFoods: recipeFoods, skipLive: true });
+      const refreshed = await searchFoods(query, { limit: FOOD_SEARCH_LIMIT, category, source, extraFoods: recipeFoods, skipLive: true });
       setOutcome(refreshed);
     } catch (error) {
       if (controller.signal.aborted) {
@@ -495,6 +533,41 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   };
 
   const preview = selected ? scaleNutrients(selected, amount > 0 ? amount : 0) : null;
+  const selectedAdvisory = useMemo(() => (selected ? getFoodHealthAdvisory(selected) : null), [selected]);
+  const portionWarnings = useMemo(
+    () =>
+      selected && preview
+        ? getPortionIntakeWarnings({
+            food: selected,
+            amount,
+            previewCalories: preview.calories,
+            todaySummaryCalories: summary.calories,
+            targetCalories,
+            todayEntries: entries,
+          })
+        : [],
+    [selected, preview, amount, summary.calories, targetCalories, entries],
+  );
+  const dailyWarnings = useMemo(
+    () => summarizeDailyIntakeWarnings({ entries, summary, macroTargets }),
+    [entries, summary, macroTargets],
+  );
+  const allFoodItems = outcome?.items ?? [];
+  const totalFoodPages = Math.max(1, Math.ceil(allFoodItems.length / FOOD_PAGE_SIZE));
+  const currentFoodPage = Math.min(page, totalFoodPages);
+  const pagedFoodItems = useMemo(
+    () => allFoodItems.slice((currentFoodPage - 1) * FOOD_PAGE_SIZE, currentFoodPage * FOOD_PAGE_SIZE),
+    [allFoodItems, currentFoodPage],
+  );
+  const handleFoodPageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalFoodPages, nextPage));
+    setPage(clamped);
+    const top = lookupSectionRef.current?.getBoundingClientRect().top;
+    if (typeof top === 'number' && top < 72) {
+      lookupSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   const maxAmount = selected?.basis === '100g' ? 5000 : 20;
   const amountValid = amount > 0 && amount <= maxAmount;
   const quickAmounts =
@@ -655,7 +728,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
       )}
 
       {/* Food search + portion editor */}
-      <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+      <section ref={lookupSectionRef} className="scroll-mt-20 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
         {selected ? (
           <div className="space-y-4">
             <button
@@ -668,7 +741,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
             </button>
 
             <div className="flex items-start gap-3">
-              <FoodThumb key={selected.id} food={selected} large />
+              <FoodThumb key={selected.id} food={selected} size="lg" />
               <div className="min-w-0">
                 <h4 className="font-extrabold text-sm sm:text-base text-stone-900 dark:text-stone-100 leading-snug">{foodName(selected)}</h4>
                 <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
@@ -690,6 +763,27 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 </p>
               </div>
             </div>
+
+            {selectedAdvisory && (
+              <div
+                role="note"
+                className={`rounded-xl border p-3 flex items-start gap-2.5 text-xs leading-relaxed ${
+                  selectedAdvisory.level === 'limit'
+                    ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-900/70 text-rose-800 dark:text-rose-200'
+                    : 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-900/70 text-amber-900 dark:text-amber-200'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-bold">
+                    {isEn ? selectedAdvisory.titleEn : selectedAdvisory.titleVi}
+                  </p>
+                  <p className="text-[11px] opacity-90 mt-0.5">
+                    {isEn ? selectedAdvisory.adviceEn : selectedAdvisory.adviceVi}
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 p-4 space-y-4">
               <div>
@@ -792,6 +886,20 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 </span>
               </div>
             </div>
+
+            {portionWarnings.length > 0 && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/40 p-3 space-y-1.5 text-[11px] text-rose-800 dark:text-rose-200"
+              >
+                {portionWarnings.map((warning) => (
+                  <p key={warning.id} className="flex items-start gap-2 font-semibold leading-relaxed">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                    <span>{isEn ? warning.textEn : warning.textVi}</span>
+                  </p>
+                ))}
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-2">
               <button
@@ -1018,44 +1126,87 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                 <Loader2 className="w-5 h-5 animate-spin" />
                 <span className="text-xs font-semibold">{isEn ? 'Loading food data...' : 'Đang tải dữ liệu thực phẩm...'}</span>
               </div>
-            ) : outcome && outcome.items.length > 0 ? (
-              <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                {outcome.items.map((food) => (
-                  <li key={food.id}>
-                    <button
-                      type="button"
-                      onClick={() => openFood(food)}
-                      className="w-full text-left rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/40 hover:bg-white dark:hover:bg-stone-800 hover:border-rose-400 dark:hover:border-rose-600 p-3 transition-[color,background-color,border-color,box-shadow,transform] flex items-start gap-3 group min-h-[76px]"
-                    >
-                      <FoodThumb key={food.id} food={food} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-bold text-stone-800 dark:text-stone-100 leading-snug line-clamp-2 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">
-                          {foodName(food)}
-                        </span>
-                        <span className="block text-[10px] text-stone-400 mt-0.5 truncate">
-                          {food.brand || (isEn ? FOOD_CATEGORY_LABELS[food.category].en : FOOD_CATEGORY_LABELS[food.category].vi)}
-                          {food.source === 'recipe'
-                            ? isEn ? ' · app recipe' : ' · món trong app'
-                            : food.source === 'ai'
-                              ? isEn ? ' · from a photo' : ' · từ ảnh'
-                              : ''}
-                        </span>
-                        <span className="mt-1 flex items-center gap-1.5 flex-wrap">
-                          <span className="px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-black tabular-nums">
-                            {food.calories} kcal/{food.basis === '100g' ? (food.category === 'do-uong' ? '100ml' : '100g') : isEn ? 'serving' : 'phần'}
+            ) : pagedFoodItems.length > 0 ? (
+              <>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 items-stretch">
+                  {pagedFoodItems.map((food) => {
+                  const advisory = getFoodHealthAdvisory(food);
+                  const subtitle =
+                    food.brand ||
+                    (isEn ? FOOD_CATEGORY_LABELS[food.category].en : FOOD_CATEGORY_LABELS[food.category].vi);
+                  const sourceSuffix =
+                    food.source === 'recipe'
+                      ? isEn ? ' · app recipe' : ' · món trong app'
+                      : food.source === 'ai'
+                        ? isEn ? ' · from a photo' : ' · từ ảnh'
+                        : '';
+                  return (
+                    <li key={food.id} className="h-full">
+                      <button
+                        type="button"
+                        onClick={() => openFood(food)}
+                        className="w-full h-full text-left rounded-xl border border-stone-200 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-800/40 hover:bg-white dark:hover:bg-stone-800/80 hover:border-rose-400 dark:hover:border-rose-500/70 hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 p-3 transition-[color,background-color,border-color,transform] duration-200 ease-out flex items-center gap-3 group"
+                      >
+                        <FoodThumb key={food.id} food={food} />
+                        <span className="min-w-0 flex-1 flex flex-col gap-1">
+                          <span className="flex items-center justify-between gap-2 min-w-0">
+                            <span
+                              title={foodName(food)}
+                              className="text-xs font-semibold text-stone-800 dark:text-stone-100 leading-tight truncate group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors"
+                            >
+                              {foodName(food)}
+                            </span>
+                            <Plus className="w-4 h-4 text-stone-300 dark:text-stone-500 group-hover:text-rose-500 shrink-0 transition-colors" />
                           </span>
-                          <span className="text-[10px] text-stone-400 tabular-nums">
-                            {food.basis === '100g'
-                              ? `${isEn ? (food.servingLabelEn || food.servingLabelVi) : food.servingLabelVi}${food.source === 'openfoodfacts' ? ` · ${food.servingGrams} g` : ''}`
-                              : isEn ? '1 serving' : '1 phần ăn'}
+                          <span className="text-[11px] text-stone-500 dark:text-stone-400 truncate leading-tight">
+                            {subtitle}
+                            {sourceSuffix}
+                          </span>
+                          <span className="mt-0.5 flex items-center justify-between gap-2 min-w-0 min-h-[18px]">
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-bold tabular-nums leading-none">
+                                {food.calories} kcal/{food.basis === '100g' ? (food.category === 'do-uong' ? '100ml' : '100g') : isEn ? 'serving' : 'phần'}
+                              </span>
+                              <span className="text-[10px] text-stone-400 tabular-nums truncate">
+                                {food.basis === '100g'
+                                  ? food.source === 'openfoodfacts'
+                                    ? `${food.servingGrams} ${food.category === 'do-uong' ? 'ml' : 'g'}`
+                                    : isEn ? (food.servingLabelEn || food.servingLabelVi) : food.servingLabelVi
+                                  : isEn ? '1 serving' : '1 phần ăn'}
+                              </span>
+                            </span>
+                            {advisory && (
+                              <span
+                                title={isEn ? advisory.adviceEn : advisory.adviceVi}
+                                className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-medium leading-none whitespace-nowrap ${
+                                  advisory.level === 'limit'
+                                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-300'
+                                    : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                                }`}
+                              >
+                                <AlertTriangle className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                <span>{isEn ? advisory.badgeEn : advisory.badgeVi}</span>
+                              </span>
+                            )}
                           </span>
                         </span>
-                      </span>
-                      <Plus className="w-4 h-4 text-stone-300 group-hover:text-rose-500 shrink-0 mt-1 transition-colors" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                      </button>
+                    </li>
+                  );
+                })}
+                </ul>
+                <PaginationBar
+                  currentPage={currentFoodPage}
+                  totalPages={totalFoodPages}
+                  totalItems={allFoodItems.length}
+                  pageSize={FOOD_PAGE_SIZE}
+                  onPageChange={handleFoodPageChange}
+                  language={language}
+                  itemLabelVi="thực phẩm"
+                  itemLabelEn="foods"
+                  className="pt-3 border-t border-stone-100 dark:border-stone-800"
+                />
+              </>
             ) : (
               <div className="py-10 text-center">
                 <p className="text-xs font-semibold text-stone-500 dark:text-stone-400">
@@ -1108,6 +1259,38 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
           </span>
         </div>
 
+        {dailyWarnings.length > 0 && (
+          <div
+            role="alert"
+            className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-800/80 bg-amber-50/80 dark:bg-amber-950/30 p-3 space-y-2"
+          >
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {isEn ? 'Daily intake alerts' : 'Cảnh báo sức khỏe trong ngày'}
+            </p>
+            <ul className="space-y-1.5">
+              {dailyWarnings.map((warning) => (
+                <li
+                  key={warning.id}
+                  className={`text-[11px] leading-relaxed font-semibold flex items-start gap-2 ${
+                    warning.level === 'limit'
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : 'text-amber-900 dark:text-amber-200'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${
+                      warning.level === 'limit' ? 'bg-rose-500' : 'bg-amber-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{isEn ? warning.textEn : warning.textVi}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {entries.length === 0 ? (
           <div className="py-8 text-center rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-dashed border-stone-200 dark:border-stone-700">
             <p className="text-xs font-semibold text-stone-500 dark:text-stone-400">
@@ -1159,18 +1342,36 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
                   ) : (
                     <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                       {mealEntries.map((entry) => {
-                        const spec = resolveFoodIcon(entry);
-                        const EntryIcon = spec.icon;
+                        const entryImage = entry.image || recipeImageByFoodId.get(entry.foodId);
+                        const entryAdvisory = getFoodHealthAdvisory(entry);
                         return (
                           <li key={entry.id} className="px-3 py-2.5 flex items-center gap-3">
-                            <span
-                              className={`w-8 h-8 rounded-lg border ${spec.bg} flex items-center justify-center shrink-0`}
-                              aria-hidden="true"
-                            >
-                              <EntryIcon className={`w-4 h-4 ${spec.tint}`} strokeWidth={1.9} />
-                            </span>
+                            <FoodThumb
+                              key={`${entry.id}-${entryImage || ''}`}
+                              food={{
+                                foodId: entry.foodId,
+                                name: entry.name,
+                                nameEn: entry.nameEn,
+                                image: entryImage,
+                              }}
+                              size="sm"
+                            />
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-bold text-stone-800 dark:text-stone-100 truncate">{foodName(entry)}</p>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <p className="text-xs font-bold text-stone-800 dark:text-stone-100 truncate">{foodName(entry)}</p>
+                                {entryAdvisory && (
+                                  <span
+                                    title={isEn ? entryAdvisory.adviceEn : entryAdvisory.adviceVi}
+                                    className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                      entryAdvisory.level === 'limit'
+                                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                                        : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                    }`}
+                                  >
+                                    {isEn ? entryAdvisory.badgeEn : entryAdvisory.badgeVi}
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-[10px] text-stone-400 tabular-nums mt-0.5">
                                 {entry.amount} {entry.unit === 'g' ? 'g' : isEn ? 'servings' : 'phần'} · P {entry.protein}g · C {entry.carbs}g · F {entry.fat}g
                               </p>

@@ -522,6 +522,16 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   );
 
   const weeklyShoppingSummary = useMemo(() => {
+    if (viewMode !== 'week') {
+      return {
+        grossCount: 0,
+        netItems: [] as ShoppingItem[],
+        subtractedCount: 0,
+        netCostVnd: 0,
+        savedByPantryVnd: 0,
+        byAisle: [] as Array<{ aisle: AisleType; items: ShoppingItem[]; costVnd: number }>,
+      };
+    }
     const allDays = WEEKDAY_ORDER.map((d) => weeklyPlan.days[d.key]);
     const grossItems = collectShoppingItemsFromPlans(allDays, {
       householdSize,
@@ -554,7 +564,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       savedByPantryVnd: Math.max(0, grossCostVnd - netCostVnd),
       byAisle,
     };
-  }, [weeklyPlan, householdSize, subtractPantryOnExport, pantryItems, assumeBasicStaples]);
+  }, [viewMode, weeklyPlan, householdSize, subtractPantryOnExport, pantryItems, assumeBasicStaples]);
 
   const weeklyAisleLabels: Record<AisleType, { vi: string; en: string }> = {
     meat: { vi: 'Thịt & Trứng', en: 'Meat & Eggs' },

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import type { FoodItem, Language, Recipe } from '../types';
 import { defaultAmount, inferCategory, recipeToFoodItem, searchFoods } from '../services/foodApi';
-import { resolveFoodIcon } from '../utils/foodIcons';
+import { resolveFoodFallbackImage } from '../data/foods';
 import {
   analyzeFoodPhoto,
   fetchFoodVisionStatus,
@@ -730,8 +730,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
             ) : (
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {manualItems.map((food) => {
-                  const spec = resolveFoodIcon(food);
-                  const FoodIcon = spec.icon;
+                  const fallback = resolveFoodFallbackImage(food);
                   return (
                     <li key={food.id}>
                       <button
@@ -739,12 +738,18 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                         onClick={() => pickManual(food)}
                         className="w-full text-left min-h-12 px-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:border-rose-400 dark:hover:border-rose-700 transition-colors flex items-center gap-2.5"
                       >
-                        <span
-                          className={`w-9 h-9 rounded-lg border ${spec.bg} flex items-center justify-center shrink-0`}
-                          aria-hidden="true"
-                        >
-                          <FoodIcon className={`w-4 h-4 ${spec.tint}`} strokeWidth={1.9} />
-                        </span>
+                        <img
+                          src={food.image || fallback}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          onError={(event) => {
+                            if (event.currentTarget.dataset.fallbackApplied) return;
+                            event.currentTarget.dataset.fallbackApplied = '1';
+                            event.currentTarget.src = fallback;
+                          }}
+                          className="w-9 h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 object-cover shrink-0"
+                        />
                         <span className="min-w-0 flex-1">
                           <span className="block text-xs font-bold text-stone-800 dark:text-stone-100 truncate">
                             {isEn ? food.nameEn || food.name : food.name}

@@ -27,9 +27,13 @@ export function randomAvatarSeed(): string {
   return `seed-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Ảnh mặc định kiểu Facebook: bóng người trên nền màu, màu theo tài khoản. */
+const AVATAR_DATA_URL_CACHE = new Map<string, string>();
+
+/** Ảnh mặc định kiểu Facebook: bóng người trên nền màu, màu theo tài khoản (cache 8 màu để tránh cấp phát lặp). */
 export function defaultAvatarDataUrl(seed: string): string {
   const bg = avatarColorFor(seed);
+  const cached = AVATAR_DATA_URL_CACHE.get(bg);
+  if (cached) return cached;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">` +
     `<rect width="96" height="96" fill="${bg}"/>` +
@@ -37,7 +41,9 @@ export function defaultAvatarDataUrl(seed: string): string {
     `<circle cx="48" cy="36" r="16"/>` +
     `<ellipse cx="48" cy="86" rx="28" ry="25"/>` +
     `</g></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  AVATAR_DATA_URL_CACHE.set(bg, dataUrl);
+  return dataUrl;
 }
 
 export function resolveAvatarSrc(

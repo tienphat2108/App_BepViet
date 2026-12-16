@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
+import { FOOD_CATEGORY_FALLBACK_IMAGES, LOCAL_FOODS, resolveFoodFallbackImage } from '../src/data/foods';
 import { INITIAL_LEADERBOARD } from '../src/data/gamification';
 import { INITIAL_RECIPES, SYSTEM_ADMIN_AUTHOR } from '../src/data/recipes';
 import { localImageSrcSet, resolveLocalImage } from '../src/assets/images';
@@ -125,4 +126,34 @@ test('mọi công thức đều có ảnh riêng không trùng lặp và toàn b
       }
     }
   }
+});
+
+test('mọi thực phẩm Việt trong tra cứu đều có ảnh thật cục bộ và ảnh dự phòng hợp lệ', () => {
+  const publicDir = path.resolve(process.cwd(), 'public');
+  const seen = new Set<string>();
+
+  for (const food of LOCAL_FOODS) {
+    assert.ok(food.image && food.image.startsWith('/images/foods/'), `Food ${food.id} missing local image`);
+    assert.ok(!seen.has(food.image), `Duplicate food image ${food.image} (${food.id})`);
+    seen.add(food.image);
+
+    const filePath = path.join(publicDir, food.image);
+    assert.ok(fs.existsSync(filePath), `Missing food image file: ${food.image}`);
+    assert.ok(fs.statSync(filePath).size > 500, `Food image too small: ${food.image}`);
+    assert.equal(resolveFoodFallbackImage({ foodId: food.id }), food.image);
+  }
+
+  for (const [category, fallbackPath] of Object.entries(FOOD_CATEGORY_FALLBACK_IMAGES)) {
+    const filePath = path.join(publicDir, fallbackPath);
+    assert.ok(fs.existsSync(filePath), `Missing category fallback image for ${category}: ${fallbackPath}`);
+  }
+
+  assert.equal(
+    resolveFoodFallbackImage({ name: 'Sữa Yến Mạch Socola', category: 'sua-trung' }),
+    '/images/foods/yen-mach.webp',
+  );
+  assert.equal(
+    resolveFoodFallbackImage({ name: 'Sản phẩm đóng gói mẫu', category: 'an-vat' }),
+    FOOD_CATEGORY_FALLBACK_IMAGES['an-vat'],
+  );
 });

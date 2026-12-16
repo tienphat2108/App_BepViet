@@ -50,6 +50,7 @@ const MAX_SYNC_PAGES = 20;
 const LOG_RETENTION_DAYS = 60;
 
 let catalogPromise: Promise<FoodItem[]> | null = null;
+let cachedCatalogItems: FoodItem[] | null = null;
 let catalogFetchedAt: string | null = null;
 let liveFailures = 0;
 let liveMutedUntil = 0;
@@ -241,10 +242,16 @@ export function loadFoodCatalog(): Promise<FoodItem[]> {
       for (const row of bundled?.rows || []) merged.set(row[0], rowToFood(row));
       for (const row of stored?.rows || []) merged.set(row[0], rowToFood(row));
       catalogFetchedAt = stored?.fetchedAt || bundled?.fetchedAt || null;
-      return [...merged.values()];
+      cachedCatalogItems = [...merged.values()];
+      return cachedCatalogItems;
     })();
   }
   return catalogPromise;
+}
+
+/** Trả ngay mảng catalogue đã nạp sẵn trong RAM (hoặc null nếu chưa tải xong). */
+export function getCachedFoodCatalog(): FoodItem[] | null {
+  return cachedCatalogItems;
 }
 
 export function getCatalogFetchedAt(): string | null {
@@ -253,6 +260,38 @@ export function getCatalogFetchedAt(): string | null {
 
 export function invalidateCatalogCache(): void {
   catalogPromise = null;
+  cachedCatalogItems = null;
+}
+
+/** Tra cứu đồng bộ ngay trên bộ nhớ RAM khi catalogue đã sẵn sàng (tránh delay chuyển tab/nhóm). */
+export function searchFoodsSync(
+  query: string,
+  options: {
+    limit?: number;
+    category?: FoodCategory | 'all';
+    source?: FoodSource | 'all';
+    extraFoods?: FoodItem[];
+  } = {},
+): FoodSearchOutcome | null {
+  const { limit = 24, category, source = 'all', extraFoods = [] } = options;
+  const needsCatalog = source === 'all' || source === 'openfoodfacts';
+  if (needsCatalog && !cachedCatalogItems) return null;
+  const catalog = cachedCatalogItems ?? [];
+  const everything =
+    source === 'local'
+      ? LOCAL_FOODS
+      : source === 'recipe'
+        ? extraFoods
+        : source === 'openfoodfacts'
+          ? catalog
+          : [...LOCAL_FOODS, ...catalog, ...extraFoods];
+  return {
+    items: rankFoods(everything, query, limit, category),
+    liveCount: 0,
+    catalogCount: catalog.length,
+    fetchedAt: catalogFetchedAt,
+    notice: null,
+  };
 }
 
 /**
@@ -330,10 +369,17 @@ export function rankFoods(pool: FoodItem[], query: string, limit: number, catego
   const trimmed = query.trim();
   const candidates = category && category !== 'all' ? pool.filter((food) => food.category === category) : pool;
   if (!trimmed) {
-    const popular = POPULAR_FOOD_IDS.map((id) => candidates.find((food) => food.id === id)).filter(
-      (food): food is FoodItem => Boolean(food),
-    );
-    const popularIds = new Set(popular.map((food) => food.id));
+    const byId = new Map<string, FoodItem>();
+    for (let i = 0; i < candidates.length; i++) byId.set(candidates[i].id, candidates[i]);
+    const popular: FoodItem[] = [];
+    const popularIds = new Set<string>();
+    for (const id of POPULAR_FOOD_IDS) {
+      const hit = byId.get(id);
+      if (hit) {
+        popular.push(hit);
+        popularIds.add(id);
+      }
+    }
     return [...popular, ...candidates.filter((food) => !popularIds.has(food.id))].slice(0, limit);
   }
   const foldedQuery = foldVi(trimmed);
@@ -579,6 +625,7 @@ export function createLogEntry(food: FoodItem, amount: number, meal: MealSlot): 
     ...nutrients,
     loggedAt: new Date().toISOString(),
     source: food.source,
+    image: food.image,
   };
 }
 

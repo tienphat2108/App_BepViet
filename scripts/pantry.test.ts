@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   addDaysToIsoDate,
+  buildPantryMatchMap,
   countExpiringPantryItems,
   deductPantryAfterCooking,
   evaluateRecipePantryMatch,
@@ -12,10 +13,13 @@ import {
   isBasicStaple,
   mergePantryItems,
   pantryItemMatchesIngredient,
+  QUICK_PANTRY_PRESETS,
   shoppingItemsToPantryItems,
   sortRecipesByPantryMatch,
   subtractQuantity,
 } from '../src/utils/pantry';
+import { INITIAL_RECIPES } from '../src/data/recipes';
+import { recipeMatchesPracticalTag } from '../src/utils/cookingHelpers';
 import type { PantryItem, Recipe, ShoppingItem } from '../src/types';
 
 const now = new Date(2026, 11, 2); // 2026-12-02
@@ -240,4 +244,34 @@ test('getRescueRecipesForExpiringItems finds <=3-day items and ranks recipes res
   assert.equal(suggestions[0].recipe.id, 'rescue-both');
   assert.equal(suggestions[0].rescuedItems.length, 2);
   assert.equal(suggestions[0].earliestDaysLeft, 1);
+});
+
+test('buildPantryMatchMap and one_pot filter stay fast across the full recipe catalog', () => {
+  const pantry15: PantryItem[] = QUICK_PANTRY_PRESETS.slice(0, 15).map((preset, idx) => ({
+    id: `perf-${idx}`,
+    name: preset.name,
+    nameEn: preset.nameEn,
+    quantity: preset.defaultQuantity,
+    aisle: preset.aisle,
+    zone: preset.zone,
+    expiresAt: addDaysToIsoDate(preset.defaultDays ?? 3, now),
+    addedAt: now.toISOString(),
+  }));
+
+  const t0 = performance.now();
+  const map = buildPantryMatchMap(INITIAL_RECIPES, pantry15, { assumeBasicStaples: true, now });
+  const pantryMs = performance.now() - t0;
+
+  assert.equal(map.size, INITIAL_RECIPES.length);
+  assert.deepEqual(
+    map.get(INITIAL_RECIPES[0].id),
+    evaluateRecipePantryMatch(INITIAL_RECIPES[0], pantry15, { assumeBasicStaples: true, now }),
+  );
+  assert.ok(pantryMs < 500, `buildPantryMatchMap took too long: ${pantryMs.toFixed(1)} ms`);
+
+  const t1 = performance.now();
+  const onePot = INITIAL_RECIPES.filter((r) => recipeMatchesPracticalTag(r, 'one_pot'));
+  const onePotMs = performance.now() - t1;
+  assert.ok(onePot.length > 0);
+  assert.ok(onePotMs < 200, `one_pot filter took too long: ${onePotMs.toFixed(1)} ms`);
 });
