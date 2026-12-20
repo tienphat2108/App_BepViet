@@ -93,7 +93,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
   const isEn = language === 'en';
   const isPhone = isPhoneLikeDevice();
 
-  const [status, setStatus] = useState<'checking' | 'ready' | 'unavailable'>('checking');
+  const [status, setStatus] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');
   const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -112,14 +112,21 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
   const recipeFoods = React.useMemo(() => recipes.map(recipeToFoodItem), [recipes]);
 
   useEffect(() => {
+    if (!photo) {
+      setStatus('idle');
+      return;
+    }
     let alive = true;
+    setStatus('checking');
     fetchFoodVisionStatus().then((next) => {
-      if (alive) setStatus(next.configured ? 'ready' : 'unavailable');
+      if (!alive) return;
+      setStatus(next.configured ? 'ready' : 'unavailable');
+      if (!next.configured) setManualOpen(true);
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [photo]);
 
   useEffect(() => {
     if (!manualOpen) return;
@@ -171,7 +178,7 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
     try {
       const prepared = await prepareFoodImage(file);
       setPhoto(prepared);
-      if (status === 'unavailable') setManualOpen(true);
+
     } catch (err) {
       const message =
         err instanceof FoodVisionError
@@ -353,10 +360,10 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                   : isEn ? 'PC: upload only' : 'Máy tính: chỉ tải ảnh'}
               </span>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
-                {isEn ? 'AI-powered · Google Gemini' : 'Ước tính bởi AI · Google Gemini'}
+                {isEn ? 'AI analysis' : 'Phân tích bằng AI'}
               </span>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold">
-                {status === 'ready'
+                {status === 'idle' ? (isEn ? 'Choose a photo' : 'Chọn ảnh') : status === 'ready'
                   ? isEn ? 'Ready' : 'Sẵn sàng'
                   : status === 'checking'
                     ? isEn ? 'Checking…' : 'Đang kiểm tra…'
@@ -462,8 +469,8 @@ export const FoodPhotoScanner: React.FC<FoodPhotoScannerProps> = ({
                     />
                     <span>
                       {isEn
-                        ? 'I agree to send this food photo to Google Gemini to estimate the dish nutrition. I will not send photos showing faces, documents or other sensitive information.'
-                        : 'Tôi đồng ý gửi ảnh món ăn này tới Google Gemini để ước tính dinh dưỡng. Tôi không gửi ảnh có mặt người, giấy tờ hoặc thông tin nhạy cảm khác.'}
+                        ? 'I agree to send this food photo for AI analysis to estimate the dish nutrition. I will not send photos showing faces, documents or other sensitive information.'
+                        : 'Tôi đồng ý gửi ảnh món ăn này để phân tích bằng AI và ước tính dinh dưỡng. Tôi không gửi ảnh có mặt người, giấy tờ hoặc thông tin nhạy cảm khác.'}
                     </span>
                   </label>
                   {onOpenPrivacy && (

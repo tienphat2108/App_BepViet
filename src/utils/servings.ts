@@ -7,29 +7,48 @@ function parseAmount(raw: string): number | null {
   if (mixed) return Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
   const fraction = text.match(/^(\d+)\/(\d+)$/);
   if (fraction) return Number(fraction[1]) / Number(fraction[2]);
-  const range = text.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/);
-  if (range) return (Number(range[1]) + Number(range[2])) / 2;
   const decimal = text.match(/^\d+(?:[.,]\d+)?$/);
   if (decimal) return Number(text.replace(',', '.'));
   return null;
 }
 
 function formatAmount(value: number): string {
+  if (value === 0.625) return '5/8';
+  if (value === 0.875) return '7/8';
+  if (value === 0.125) return '1/8';
+  if (value === 0.375) return '3/8';
   const rounded = Math.round(value * 100) / 100;
   if (Math.abs(rounded - 0.5) < 0.011) return '1/2';
   if (Math.abs(rounded - 0.25) < 0.011) return '1/4';
   if (Math.abs(rounded - 0.75) < 0.011) return '3/4';
   if (Math.abs(rounded - 1 / 3) < 0.011) return '1/3';
   if (Math.abs(rounded - 2 / 3) < 0.011) return '2/3';
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(rounded < 10 ? 1 : 0);
+  return String(rounded);
 }
 
 /** Nhân định lượng theo số người ăn; chuỗi không phải số ("một nhúm") giữ nguyên. */
 export function scaleAmount(raw: string, factor: number): string {
   if (factor === 1) return raw;
+  const range = raw.trim().match(/^(\d+(?:[.,]\d+)?)\s*([-\u2013])\s*(\d+(?:[.,]\d+)?)$/);
+  if (range) {
+    const endpoint = (s: string) => scaleAmount(s, factor);
+    const result = endpoint(range[1]) + range[2] + endpoint(range[3]);
+    return raw.includes(',') ? result.replaceAll('.', ',') : result;
+  }
   const value = parseAmount(raw);
   if (value === null) return raw;
-  return formatAmount(value * factor);
+  if (raw.includes('/') || GLYPHS[raw.trim()] !== undefined) {
+    const scaled = value * factor;
+    for (let d = 1; d <= 128; d++) {
+      const n = Math.round(scaled * d);
+      if (Math.abs(scaled * d - n) < 1e-8) {
+        if (d === 1) return String(n);
+        return (n >= d ? Math.floor(n / d) + ' ' : '') + (n % d) + '/' + d;
+      }
+    }
+  }
+  const result = formatAmount(value * factor);
+  return raw.includes(',') ? result.replace('.', ',') : result;
 }
 
 export function scaleFactor(servings: number, baseServings: number): number {
@@ -58,6 +77,10 @@ const CULINARY_UNITS = [
   'tsp',
   'cups?',
   'chén',
+  'cốc',
+  'litres?',
+  'liters?',
+  'grams?',
   'bát',
   'tép',
   'nhánh',
@@ -77,7 +100,7 @@ const CULINARY_UNITS = [
 ].join('|');
 
 const STEP_AMOUNT_REGEX = new RegExp(
-  `(?<![\\d.,/])(\\d+(?:\\s*\\/\\s*\\d+|[.,]\\d+)?(?:\\s*-\\s*\\d+(?:[.,]\\d+)?)?|[½¼¾⅓⅔])(\\s*)(${CULINARY_UNITS})(?![\\p{L}\\d])`,
+  `(?<![\\d.,/])(\\d+\\s+\\d+\\/\\d+|\\d+(?:\\s*\\/\\s*\\d+|[.,]\\d+)?(?:\\s*[-\\u2013]\\s*\\d+(?:[.,]\\d+)?)?|[½¼¾⅓⅔])(\\s*)(${CULINARY_UNITS})(?![\\p{L}\\d])`,
   'giu'
 );
 
@@ -87,18 +110,11 @@ const STEP_AMOUNT_REGEX = new RegExp(
  */
 export function scaleInstructionText(text: string, factor: number): string {
   if (!text || !Number.isFinite(factor) || Math.abs(factor - 1) < 0.001) return text;
-  return text.replace(STEP_AMOUNT_REGEX, (match, rawNum: string, space: string, unit: string) => {
+  return text.replace(STEP_AMOUNT_REGEX, (_match, rawNum: string, space: string, unit: string) => {
     const trimmedNum = rawNum.trim();
-    const rangeMatch = trimmedNum.match(/^(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)$/);
-    if (rangeMatch) {
-      const a = parseAmount(rangeMatch[1]);
-      const b = parseAmount(rangeMatch[2]);
-      if (a === null || b === null) return match;
-      return `${formatAmount(a * factor)}-${formatAmount(b * factor)}${space}${unit}`;
-    }
     const cleanFraction = trimmedNum.replace(/\s*\/\s*/, '/');
-    const parsed = parseAmount(cleanFraction);
-    if (parsed === null || parsed <= 0) return match;
-    return `${formatAmount(parsed * factor)}${space}${unit}`;
+    const scaled = scaleAmount(cleanFraction, factor);
+    const amount = /[^a-z ]/i.test(unit) || /\d,\d/.test(text) ? scaled.replaceAll('.', ',') : scaled;
+    return amount + space + unit;
   });
 }

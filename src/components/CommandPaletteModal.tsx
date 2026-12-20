@@ -1,3 +1,4 @@
+import { timeLabel } from '../utils/mealDbReview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Language, Recipe, ThemeMode } from '../types';
@@ -252,7 +253,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: `recipe-${recipe.id}`,
         group: 'recipes',
         title: isEn && recipe.titleEn ? recipe.titleEn : recipe.title,
-        subtitle: `${recipe.calories} kcal · ${recipe.cookTimeMinutes} ${isEn ? 'min' : 'phút'} · ${recipe.ingredients.length} ${isEn ? 'ingr' : 'ng.liệu'}`,
+        subtitle: `${recipe.calories} kcal · ${timeLabel(recipe, isEn)} · ${recipe.ingredients.length} ${isEn ? 'ingr' : 'ng.liệu'}`,
         onSelect: () => {
           onClose();
           onSelectRecipe(recipe);
@@ -264,7 +265,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: `recipe-${recipe.id}`,
         group: 'recipes',
         title: isEn && recipe.titleEn ? recipe.titleEn : recipe.title,
-        subtitle: `${recipe.calories} kcal · ${recipe.cookTimeMinutes} ${isEn ? 'min' : 'phút'}`,
+        subtitle: `${recipe.calories} kcal · ${timeLabel(recipe, isEn)}`,
         onSelect: () => {
           onClose();
           onSelectRecipe(recipe);

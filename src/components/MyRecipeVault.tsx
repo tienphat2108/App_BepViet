@@ -1,4 +1,5 @@
-import { resolveLocalImage } from '../assets/images';
+import { timeLabel } from '../utils/mealDbReview';
+import { getFallbackDishImage, handleRecipeImageError, resolveLocalImage } from '../assets/images';
 import React, { useState, useMemo } from 'react';
 import { 
   Lock, 
@@ -16,7 +17,7 @@ import { Recipe, RecipeCategory, RecipeCollection, Language, User } from '../typ
 import { useModalA11y } from '../hooks/useModalA11y';
 import { ADMIN_AUTHOR_NAME } from '../utils/recipeOwnership';
 import { normalizeIngredientName } from '../utils/shopping';
-import { SUGGESTED_COLLECTION_NAMES } from '../utils/collections';
+import { countAvailableRecipes, SUGGESTED_COLLECTION_NAMES } from '../utils/collections';
 
 interface MyRecipeVaultProps {
   user: User;
@@ -67,7 +68,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
 
   const [activeTab, setActiveTab] = useState<VaultFilterTab>('all');
   // Quản trị viên không có món Riêng tư: bỏ ngăn này khỏi bộ lọc.
-  const effectiveTab: VaultFilterTab = isAdmin && activeTab === 'private' ? 'all' : activeTab;
+  const effectiveTab: VaultFilterTab = activeTab;
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
@@ -93,6 +94,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const publicCount = customRecipes.filter((r) => !r.isPrivate).length;
   const favoriteRecipes = allRecipes.filter((r) => favoriteRecipeIds.includes(r.id));
   const offlineRecipes = allRecipes.filter((r) => downloadedRecipeIds.includes(r.id));
+  const availableIds = useMemo(() => new Set(allRecipes.map(r => r.id)), [allRecipes]);
   const collectionRecipeIds = useMemo(() => {
     if (selectedCollectionId === 'all') {
       return new Set(collections.flatMap((c) => c.recipeIds));
@@ -182,13 +184,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             </h1>
 
             <p className="mt-2 text-stone-300 text-xs sm:text-sm leading-relaxed max-w-xl">
-              {isAdmin
-                ? (isEn
-                  ? 'Every recipe published by an administrator is always Public so the whole community can cook it. Private mode is reserved for member accounts.'
-                  : 'Mọi công thức do Quản trị viên đăng luôn ở trạng thái Công khai để cả cộng đồng cùng nấu. Chế độ Riêng tư chỉ dành cho tài khoản thành viên.')
-                : (isEn
-                  ? 'Keep your secret family dishes private, or publish delicious creations to the community. You have full control over privacy.'
-                  : 'Lưu giữ những bí quyết nấu ăn gia truyền độc quyền, hoặc chia sẻ món ngon cùng cộng đồng. Dễ dàng đổi chế độ Riêng tư (Private) và Công khai (Public) bất cứ lúc nào.')}
+              {isEn ? 'New recipes are private by default. Choose Public to share.' : 'Công thức mới mặc định là riêng tư. Chọn Công khai nếu bạn muốn chia sẻ.'}
             </p>
           </div>
 
@@ -270,7 +266,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               {isEn ? 'All' : 'Tất cả'} ({customRecipes.length})
             </button>
 
-            {!isAdmin && (
+            {(
               <button
                 type="button"
                 onClick={() => setActiveTab('private')}
@@ -388,7 +384,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                       className="px-3 py-1.5 inline-flex items-center gap-1.5"
                     >
                       <span>{col.name}</span>
-                      <span className="text-[10px] opacity-80 tabular-nums">({col.recipeIds.length})</span>
+                      <span className="text-[10px] opacity-80 tabular-nums">({countAvailableRecipes(col, availableIds)})</span>
                     </button>
                     {onDeleteCollection && (
                       <button
@@ -503,7 +499,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
             const isDown = downloadedRecipeIds.includes(recipe.id);
             const isCreatedByUser = customRecipes.some((c) => c.id === recipe.id);
             // Bài của Quản trị viên luôn Công khai, kể cả khi thành viên xem trên máy chung.
-            const lockedPublic = isAdmin || recipe.author?.name === ADMIN_AUTHOR_NAME;
+            const lockedPublic = !recipe.isPrivate && (isAdmin || recipe.author?.name === ADMIN_AUTHOR_NAME);
             const isPriv = Boolean(recipe.isPrivate) && !lockedPublic;
 
             return (
@@ -514,9 +510,10 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                 {/* Image and Top Badges */}
                 <div className="relative aspect-[4/3] overflow-hidden bg-stone-100 dark:bg-stone-800">
                   <img loading="lazy" decoding="async"
-                    src={resolveLocalImage(recipe.image)}
+                    src={resolveLocalImage(recipe.image) || getFallbackDishImage(recipe)}
                     alt={recipe.title}
                     referrerPolicy="no-referrer"
+                    onError={(e) => handleRecipeImageError(e, recipe)}
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
@@ -595,7 +592,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                       {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
                     </h3>
                     <div className="flex items-center gap-2 text-[11px] text-stone-200 mt-1 tabular-nums">
-                      <span>{recipe.cookTimeMinutes}p</span>
+                      <span>{timeLabel(recipe, isEn)}</span>
                       <span>·</span>
                       <span>{recipe.calories} kcal</span>
                       <span>·</span>
@@ -701,7 +698,18 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
           })}
         </div>
       ) : (
-        /* Empty State */
+        baseList.length > 0 ? (
+          <div role="status" className="rounded-3xl border border-stone-200 dark:border-stone-800 p-8 text-center">
+            <h3 className="text-base font-semibold">{isEn ? 'No matching recipes' : 'Không tìm thấy công thức phù hợp'}</h3>
+            <p className="my-3 text-sm text-stone-600 dark:text-stone-300">
+              {isEn ? 'Try another search or clear the filters.' : 'Hãy thử từ khóa khác hoặc xóa bộ lọc trong mục này.'}
+            </p>
+            <button type="button" className="rounded-xl px-4 py-2 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+              onClick={() => { setSearchTerm(''); setSelectedCategory('all'); }}>
+              {isEn ? 'Clear search and filters' : 'Xóa tìm kiếm và bộ lọc'}
+            </button>
+          </div>
+        ) :
         <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-10 text-center max-w-xl mx-auto shadow-xs">
           <h3 className="text-base font-bold text-stone-800 dark:text-stone-200">
             {effectiveTab === 'private'
@@ -712,6 +720,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               ? (isEn ? 'No favorite recipes bookmarked' : 'Bạn chưa lưu món ăn yêu thích nào')
               : effectiveTab === 'offline'
               ? (isEn ? 'No offline recipes downloaded' : 'Chưa có món ăn nào được tải ngoại tuyến')
+              : effectiveTab === 'collections'
+              ? (isEn ? 'No recipes in this collection' : 'Bộ sưu tập này chưa có công thức')
               : (isEn ? 'Your cookbook is empty' : 'Sổ tay công thức của bạn đang trống')}
           </h3>
 

@@ -130,7 +130,10 @@ export function CustomSelect<T extends string = string>({
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && menuRef.current?.contains(target)) return;
-      setOpen(false);
+      // Layout changes above a focused trigger can also dispatch scroll events.
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect || rect.bottom <= 0 || rect.top >= window.innerHeight) setOpen(false);
+      else updatePosition();
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('resize', onResize);

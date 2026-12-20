@@ -1,12 +1,14 @@
+import { timeLabel } from '../utils/mealDbReview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Heart, ChefHat, Download, Check } from 'lucide-react';
 import { Recipe, Language, RecipePantryMatch } from '../types';
-import { localImageSrcSet, resolveLocalImage } from '../assets/images';
+import { getFallbackDishImage, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { defaultAvatarDataUrl } from '../utils/avatar';
 import {
   getRecipeKeyIngredientsPreview,
   getRecipePracticalTags,
   PRACTICAL_MEAL_TAG_OPTIONS,
+  recipeHasAllergen,
 } from '../utils/cookingHelpers';
 
 interface RecipeCardProps {
@@ -73,12 +75,18 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   const isEn = language === 'en';
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
   const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
-  const resolvedImage = resolveLocalImage(recipe.image);
+  const fallbackImage = getFallbackDishImage(recipe);
+  const resolvedImage = resolveLocalImage(recipe.image) || fallbackImage;
+  const [useFallbackImg, setUseFallbackImg] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
+    setUseFallbackImg(false);
     setImgFailed(false);
   }, [resolvedImage]);
+
+  const activeImageSrc = useFallbackImg ? fallbackImage : resolvedImage;
+  const activeImageSrcSet = useFallbackImg ? localImageSrcSet(fallbackImage) : localImageSrcSet(recipe.image);
 
   const { keyIngredients, practicalTags, primaryPractical } = useMemo(() => {
     const tags = getRecipePracticalTags(recipe);
@@ -96,15 +104,21 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
     <article className="group card-interactive bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
       {/* Visual Image Slot */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 dark:bg-stone-800 cursor-pointer" onClick={() => onSelectRecipe(recipe)}>
-        {!imgFailed && resolvedImage ? (
+        {!imgFailed && activeImageSrc ? (
           <img loading="lazy" decoding="async"
-            src={resolvedImage}
-            srcSet={localImageSrcSet(recipe.image)}
+            src={activeImageSrc}
+            srcSet={activeImageSrcSet}
             sizes="(min-width: 1280px) 290px, (min-width: 1024px) 400px, (min-width: 640px) 340px, 92vw"
             alt={title}
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
-            onError={() => setImgFailed(true)}
+            onError={() => {
+              if (!useFallbackImg && activeImageSrc !== fallbackImage) {
+                setUseFallbackImg(true);
+              } else {
+                setImgFailed(true);
+              }
+            }}
           />
         ) : (
           <div className="absolute inset-0 bg-gradient-to-tr from-stone-800 to-stone-700 flex flex-col items-center justify-center text-white p-4 text-center">
@@ -170,7 +184,9 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
         {/* Single clean category chip on image (country shown in metadata below) */}
         <div className="absolute top-3 left-3">
           <span className="px-2.5 py-0.5 rounded-md bg-stone-900/80 text-white/95 text-[11px] font-medium">
-            {categoryLabels[recipe.category] || recipe.category}
+            {recipe.category === 'chay' && recipeHasAllergen(recipe, 'eggs')
+              ? (isEn ? 'Vegetarian · Eggs' : 'Chay có trứng')
+              : categoryLabels[recipe.category] || recipe.category}
           </span>
         </div>
       </div>
@@ -178,13 +194,13 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
       {/* Content Area */}
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
         <div>
-          {/* Single-line editorial metadata row (static tags: plain typography separated by middots, no pill chrome) */}
-          <div className="flex items-center gap-x-1.5 text-xs text-stone-500 dark:text-stone-400 mb-2 overflow-hidden whitespace-nowrap">
+          {/* Allow long time labels to wrap on narrow cards */}
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-stone-500 dark:text-stone-400 mb-2">
             <span className="font-semibold text-amber-700 dark:text-amber-400 truncate">
               {(recipe.country || 'Việt Nam').replace(/\s*\([^)]*\)$/, '')}
             </span>
             <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>
-            <span className="tabular-nums shrink-0">{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'm' : 'phút'}</span>
+            <span className="tabular-nums shrink-0">{timeLabel(recipe, isEn)}</span>
             <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>
             <span className="tabular-nums shrink-0">{recipe.calories} kcal</span>
             <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">·</span>

@@ -1,3 +1,5 @@
+import { publishedMeals } from '../utils/mealDbSources';
+import { timeLabel } from '../utils/mealDbReview';
 import React, { useMemo, useState } from 'react';
 import { 
   X, 
@@ -18,7 +20,7 @@ import {
 } from 'lucide-react';
 import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User, UserHealthProfile } from '../types';
 import { getTranslation } from '../utils/i18n';
-import { localImageSrcSet, resolveLocalImage } from '../assets/images';
+import { getFallbackDishImage, handleRecipeImageError, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { recipeSourceUrl } from '../services/worldCatalog';
 import { scaleAmount, scaleFactor, scaleInstructionText } from '../utils/servings';
 import {
@@ -30,6 +32,9 @@ import {
   extractStepCookware,
   extractStepIngredients,
   getIngredientSubstitution,
+  recipeHasAllergen,
+  ALLERGEN_OPTIONS,
+  incompleteIngredients,
 } from '../utils/cookingHelpers';
 import { formatIngredientAmount, formatIngredientUnit } from '../utils/recipeLocalization';
 import {
@@ -55,6 +60,7 @@ import type { PantryDeductionInput } from '../utils/pantry';
 import { useModalA11y } from '../hooks/useModalA11y';
 
 interface RecipeDetailModalProps {
+  excludedAllergens?: string[];
   recipe: Recipe;
   onClose: () => void;
   isFavorite: boolean;
@@ -90,6 +96,7 @@ interface RecipeDetailModalProps {
 }
 
 export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
+  excludedAllergens = [],
   recipe,
   onClose,
   isFavorite,
@@ -127,6 +134,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
   const t = getTranslation(language);
   const isEn = language === 'en';
+  const conflicts = ALLERGEN_OPTIONS.filter(a => excludedAllergens.includes(a.id) && recipeHasAllergen(recipe, a.id));
   const glycemicInsight = useMemo(() => estimateRecipeGlycemicIndex(recipe), [recipe]);
   const familyNotices = useMemo(() => getRecipeFamilyNotices(recipe), [recipe]);
   const goalMatchInsight = useMemo(
@@ -168,7 +176,12 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     setOpenSubIndices((prev) => (prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]));
   };
   const [servings, setServings] = useState(() => Math.min(12, Math.max(1, defaultServings ?? recipe.servings)));
+  const isMealDb = !recipe.isCustom && recipe.source?.provider === 'themealdb' && recipe.source.catalog !== 'shared';
+  const published = isMealDb ? publishedMeals[recipe.source?.id || ''] : undefined;
+  const referenceServings = isMealDb && recipe.source?.id !== '52810' && !published?.servings;
   const factor = scaleFactor(servings, recipe.servings);
+  const displayDecimals = (value: string) => isEn ? value : value.replace(/(\d)\.(?=\d)/g, '$1,');
+  const factorLabel = displayDecimals(factor.toFixed(2));
   const scaled = (amount: string) => scaleAmount(amount, factor);
 
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
@@ -236,9 +249,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     const scaledAmt = scaled(amount);
     if (unitSystem === 'kitchen') {
       const converted = formatKitchenMeasure(scaledAmt, unit, name, language);
-      if (converted.converted) return converted.text;
+      if (converted.converted) return displayDecimals(converted.text);
     }
-    return `${formatIngredientAmount(scaledAmt, language)} ${formatIngredientUnit(unit, language)}`.trim();
+    return `${displayDecimals(formatIngredientAmount(scaledAmt, language))} ${formatIngredientUnit(unit, language)}`.trim();
   };
 
   const handleAddAllIngredients = () => {
@@ -347,10 +360,10 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const cooksnapComments = recipe.comments.filter((c) => Boolean(c.cooksnapPhotoUrl));
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain">
+    <div className="recipe-detail-overlay fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-clip overscroll-contain">
       <div role="dialog" aria-modal="true" aria-label="Chi tiết công thức" className="bg-white dark:bg-stone-900 w-full max-w-5xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Top Bar */}
-        <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-stone-900 overflow-hidden shrink-0">
+        <div className="recipe-detail-cover relative aspect-[16/9] sm:aspect-[21/9] w-full bg-stone-900 overflow-hidden shrink-0">
           {recipe.videoPreviewUrl && isPlayingVideo ? (
             <video
               src={recipe.videoPreviewUrl}
@@ -364,11 +377,12 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               loading="eager"
               decoding="sync"
               fetchPriority="high"
-              src={resolveLocalImage(recipe.image)}
+              src={resolveLocalImage(recipe.image) || getFallbackDishImage(recipe)}
               srcSet={localImageSrcSet(recipe.image)}
               sizes="(min-width: 896px) 896px, 100vw"
               alt={title}
               referrerPolicy="no-referrer"
+              onError={(e) => handleRecipeImageError(e, recipe)}
               className="w-full h-full object-cover opacity-100"
             />
           )}
@@ -485,7 +499,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     : recipe.category === 'xao'
                       ? (isEn ? 'Stir-fry' : 'Món Xào')
                       : recipe.category === 'chay'
-                        ? (isEn ? 'Vegetarian' : 'Món Chay')
+                        ? recipeHasAllergen(recipe, 'eggs') ? (isEn ? 'Vegetarian · Eggs' : 'Chay có trứng') : (isEn ? 'Vegetarian' : 'Món Chay')
                         : recipe.category === 'sang'
                           ? (isEn ? 'Breakfast' : 'Bữa Sáng')
                           : recipe.category === 'trang_mieng'
@@ -520,7 +534,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <div className="flex items-center gap-3 text-xs sm:text-sm text-stone-200 mt-1">
               <span>{recipe.author.name}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{recipe.prepTimeMinutes + recipe.cookTimeMinutes} {isEn ? 'min' : 'phút'}</span>
+              <span className="tabular-nums">{timeLabel(recipe, isEn)}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{recipe.calories} kcal</span>
             </div>
@@ -557,7 +571,23 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
         )}
 
         {/* Modal Scrollable Body */}
-        <div className="p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-8">
+        <div className="recipe-detail-body p-6 sm:p-8 flex-1 overflow-y-auto overscroll-contain space-y-8">
+          {(excludedAllergens.length > 0 || incompleteIngredients(recipe)) && (
+            <p role="alert" className="rounded-xl p-3 text-sm font-semibold bg-amber-50 text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+              {conflicts.length > 0 && (isEn ? 'Allergy warning: ' : 'Cảnh báo dị ứng: ') + conflicts.map(a => isEn ? a.labelEn : a.labelVi).join(', ') + '. '}
+              {incompleteIngredients(recipe) && (isEn ? 'Incomplete ingredient list. ' : 'Danh sách nguyên liệu chưa đầy đủ. ')}
+              {isEn ? 'Check ingredients, sauces and labels before cooking.' : 'Bộ lọc không bảo đảm an toàn. Kiểm tra nguyên liệu, nước sốt và nhãn sản phẩm trước khi nấu.'}
+            </p>
+          )}
+          {recipe.id === 'ca-hap-gung-hanh' && recipe.image.includes('/ca-phi-le-hap-') && (
+            <p className="text-sm leading-5 text-stone-700 dark:text-stone-300">
+              <a className="underline" href="https://commons.wikimedia.org/wiki/File:Steamed_Halibut_Filet_with_Green_Onion_and_Fresh_Ginger_1.jpg" target="_blank" rel="noreferrer">
+                {isEn ? 'Steamed halibut photo' : 'Ảnh minh họa phi lê cá bơn hấp'} · Célestine M.C. Leroy
+              </a>{' · '}
+              <a className="underline" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>
+              {isEn ? ' (resized, WebP)' : ' (đổi kích thước và định dạng WebP)'}
+            </p>
+          )}
           {/* Personal Collection Folder Picker */}
           {showFolderPicker && onToggleRecipeInCollection && onCreateCollection && (
             <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-3 animate-in fade-in">
@@ -797,7 +827,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           {/* Desktop Split View: sticky Ingredients rail (left 5 cols) + independent Cooking Steps (right 7 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Ingredients Section */}
-          <div className="lg:col-span-5 lg:sticky lg:top-0 lg:max-h-[calc(85vh-14rem)] lg:overflow-y-auto lg:pr-1">
+          <div className="recipe-detail-ingredients lg:col-span-5 lg:sticky lg:top-0 lg:max-h-[calc(85vh-14rem)] lg:overflow-y-auto lg:pr-1">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 flex items-center gap-2">
                 <span>{t.ingredientsHeader}</span>
@@ -927,15 +957,22 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               </div>
             )}
 
+            {isMealDb && recipe.source && recipe.source.id !== '52810' && (
+              <p className="mb-3 text-sm leading-5 text-stone-700 dark:text-stone-200">
+                {published?.servings ? (isEn ? 'Published serving size.' : 'Khẩu phần theo nguồn.') : recipe.source.id === '52843' ? (isEn ? 'Source serves 4-6. Scaling uses 4.' : 'Nguồn ghi 4-6 người. Ứng dụng lấy mốc 4 người để quy đổi.') : isEn ? 'Servings are an app reference. Check quantities against the source, especially non-numeric measures.' :
+                  'Số người ăn là mốc quy đổi của ứng dụng. Hãy đối chiếu các lượng không ghi bằng số với công thức gốc.'}{' '}
+                <a className="underline" target="_blank" rel="noreferrer" href={published?.url || 'https://www.themealdb.com/meal/' + encodeURIComponent(recipe.source.id || '')}>{isEn ? 'Source recipe' : 'Xem công thức gốc'}</a>
+              </p>
+            )}
             {factor !== 1 && (
-              <p className="mb-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                {isEn
-                  ? `Scaled from the base recipe for ${recipe.servings} servings (×${factor.toFixed(2)}).`
-                  : `Đã nhân từ công thức gốc ${recipe.servings} người (×${factor.toFixed(2)}).`}
+              <p className="mb-3 text-base leading-6 font-semibold text-stone-900 dark:text-stone-100">
+                {referenceServings ? (isEn ? `Scaled from a reference of ${recipe.servings} servings (×${factorLabel}).` : `Đã điều chỉnh theo mốc ${recipe.servings} người (×${factorLabel}).`) : isEn
+                  ? `Scaled from the base recipe for ${recipe.servings} servings (×${factorLabel}).`
+                  : `Đã điều chỉnh từ công thức cho ${recipe.servings} người (×${factorLabel}).`}
               </p>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-2.5">
               {recipe.ingredients.map((ing, idx) => {
                 const matchEntry = hasPantryItems ? pantryMatch?.ingredientStatuses[idx] : undefined;
                 const status = matchEntry?.status;
@@ -950,8 +987,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200/60 dark:border-stone-700/60'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1">
+                    <div className="flex flex-col gap-1 text-sm leading-5">
+                      <div className="min-w-0">
                         <span className="font-medium text-stone-800 dark:text-stone-200 block">
                           {isEn && ing.nameEn ? ing.nameEn : ing.name}
                         </span>
@@ -974,8 +1011,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+                      <div className="flex items-center gap-1.5">
+                        <span className="min-w-0 flex-1 font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                           {formatDisplayMeasure(ing.amount, ing.unit, ing.name)}
                         </span>
                         {subTip && (
@@ -1035,8 +1072,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 {t.instructionsHeader}
               </h3>
               {factor !== 1 && (
-                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-full border border-amber-200/70 dark:border-amber-800/50">
-                  {isEn ? `Step quantities scaled ×${factor.toFixed(2)}` : `Định lượng trong bước nấu đã tự nhân ×${factor.toFixed(2)}`}
+                <span className="text-sm font-semibold text-amber-950 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-xl border border-amber-200/70 dark:border-amber-800/50">
+                  {isEn ? `Step quantities scaled ×${factorLabel}` : `Đã điều chỉnh định lượng trong các bước nấu (×${factorLabel})`}
                 </span>
               )}
             </div>
@@ -1055,7 +1092,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     </div>
                     <div className="flex-1 space-y-2">
                       <p className="text-xs sm:text-sm text-stone-800 dark:text-stone-200 leading-relaxed font-medium">
-                        {scaleInstructionText(isEn ? st.instructionEn : st.instruction, factor)}
+                        {displayDecimals(scaleInstructionText(isEn ? st.instructionEn : st.instruction, factor))}
                       </p>
 
                       {(stepIngredients.length > 0 || stepCookware.length > 0) && (

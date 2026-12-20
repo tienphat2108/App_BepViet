@@ -1161,7 +1161,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                 onChange={(e) => setSaveLeftoverOnFinish(e.target.checked)}
                 className="accent-stone-900 dark:accent-stone-100 rounded"
               />
-              <span>{isEn ? 'Save leftovers to Fridge (2 days)' : 'Lưu đồ ăn dư vào Tủ lạnh (2 ngày)'}</span>
+              <span>{isEn ? 'Save leftovers. Chill rice within 1 hour and use within 24 hours.' : 'Lưu đồ ăn dư vào Tủ lạnh. Với cơm, làm lạnh trong 1 giờ và dùng trong 24 giờ.'}</span>
             </label>
           </div>
         )}

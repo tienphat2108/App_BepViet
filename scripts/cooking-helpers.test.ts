@@ -23,16 +23,14 @@ test('tự động co giãn định lượng trong văn bản bước nấu mà 
   assert.equal(same, step);
 });
 
-test('bộ lọc dị ứng phân biệt đúng hải sản, trứng và không báo nhầm nước mắm là hải sản tươi', () => {
+test('lọc dị ứng tính cả gia vị có nguồn gốc hải sản', () => {
   const canhChua = INITIAL_RECIPES.find((r) => r.id === 'canh-chua-ca-loc');
   const rauMuong = INITIAL_RECIPES.find((r) => r.id === 'rau-muong-xao-toi');
   const thitKho = INITIAL_RECIPES.find((r) => r.id === 'thit-kho-tau');
   assert.ok(canhChua && rauMuong && thitKho);
 
   assert.equal(recipeHasAllergen(canhChua, 'seafood'), true);
-  assert.equal(recipeHasAllergen(rauMuong, 'seafood'), false);
-  // Thịt kho có nước mắm nhưng không chứa cá/tôm/mực nguyên con
-  assert.equal(recipeHasAllergen(thitKho, 'seafood'), false);
+  assert.equal(recipeHasAllergen(thitKho, 'seafood'), true);
   assert.equal(recipeHasAllergen(thitKho, 'eggs'), true);
 });
 

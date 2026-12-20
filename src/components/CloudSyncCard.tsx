@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Language } from '../types';
+import { hasCurrentConsent } from '../data/privacy';
 import {
   SYNC_KEYS,
   cloudDeleteAccount,
@@ -93,11 +94,14 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
           <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
             {isEn ? 'Account sync' : 'Đồng bộ tài khoản'}
           </p>
-          <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">
+          <p className="text-sm text-stone-600 dark:text-stone-300 leading-snug mt-0.5">
             {!status.configured
               ? isEn
-                ? 'Data is saved directly on this device and every feature works normally.'
-                : 'Dữ liệu được lưu trực tiếp trên thiết bị và mọi tính năng đều hoạt động bình thường.'
+                ? 'Local storage only. Cloud sync is not configured for this version.'
+                : 'Lưu trên thiết bị này. Bản hiện tại chưa cấu hình đồng bộ đám mây, kể cả khi đã đăng nhập.'
+              : !hasCurrentConsent()
+                ? isEn ? 'Sync paused. Cloud sign-in and current consent are required.'
+                  : 'Chưa đồng bộ. Cần đăng nhập tài khoản đám mây và đồng ý với chính sách hiện hành.'
               : status.signedIn
                 ? isEn
                   ? `Signed in as ${status.email ?? ''} · ${roleLabel} · Last sync: ${lastSync}`
@@ -107,7 +111,7 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
                   : 'Đăng nhập để mang thực đơn, nhật ký calo và công thức tự tạo sang thiết bị khác.'}
           </p>
         </div>
-        {status.signedIn && (
+        {status.signedIn && hasCurrentConsent() && (
           <span className="shrink-0 px-2 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[10px] font-bold uppercase tracking-wide">
             {isEn ? 'On' : 'Bật'}
           </span>
@@ -121,7 +125,7 @@ export const CloudSyncCard: React.FC<CloudSyncCardProps> = ({ language, onOpenAu
               <button
                 type="button"
                 onClick={() => void handleSync()}
-                disabled={busy || status.syncing}
+                disabled={busy || status.syncing || !hasCurrentConsent()}
                 className="min-h-10 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
               >
                 {(busy || status.syncing) && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

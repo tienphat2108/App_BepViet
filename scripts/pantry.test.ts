@@ -90,6 +90,38 @@ test('smart Vietnamese matching handles partial phrases, synonyms and blocks fal
   );
 });
 
+test('cụm từ song ngữ không ghép nhầm trứng với cà tím hoặc cà chua với cá', () => {
+  for (const [left, right, expected] of [
+    ['Trứng gà', 'Egg Plants', false], ['Egg', 'Egg-plant', false],
+    ['Chicken eggs', 'Thịt gà', false], ['Cà chua', 'Cá', false],
+    ['Cà chua chín', 'Cá lóc đồng', false], ['Cà tím', 'Cá hồi', false],
+    ['Cà tím', 'Egg Plants', true], ['Aubergine', 'Eggplant', true],
+    ['Trứng gà', 'Chicken eggs', true], ['Cà chua', 'Tomatoes', true],
+    ['Dưa leo', 'Dưa chuột', true], ['Đậu hũ', 'Tofu', true],
+  ] as const) {
+    assert.equal(pantryItemMatchesIngredient({ name: left }, { name: right }), expected, left + ' / ' + right);
+    assert.equal(pantryItemMatchesIngredient({ name: right }, { name: left }), expected, right + ' / ' + left);
+  }
+});
+
+test('Tortang Talong chỉ tính trứng một lần và báo đúng nguyên liệu thiếu', () => {
+  const recipe = makeRecipe('talong', [
+    { name: 'Cà tím', nameEn: 'Egg Plants', amount: '4', unit: '', aisle: 'pantry' },
+    { name: 'Trứng gà', nameEn: 'Eggs', amount: '2', unit: '', aisle: 'pantry' },
+    { name: 'Muối', amount: '1', unit: '', aisle: 'spice' },
+    { name: 'Dầu ô liu', nameEn: 'Olive Oil', amount: '4', unit: '', aisle: 'spice' },
+  ]);
+  const eggs = makePantry({ id: 'egg', name: 'Trứng gà', nameEn: 'Chicken eggs', quantity: '10 quả' });
+  const tomato = makePantry({ id: 'tomato', name: 'Cà chua', quantity: '4 quả' });
+  for (const items of [[tomato, eggs], [tomato]]) {
+    const options = { assumeBasicStaples: true };
+    const match = evaluateRecipePantryMatch(recipe, items, options);
+    assert.deepEqual(buildPantryMatchMap([recipe], items, options).get(recipe.id), match);
+    assert.equal(match.matchPercent, items.length === 2 ? 75 : 50);
+    assert.deepEqual(match.missingIngredients.map(i => i.name), items.length === 2 ? ['Cà tím'] : ['Cà tím', 'Trứng gà']);
+  }
+});
+
 test('basic kitchen staples detection avoids main ingredients', () => {
   assert.equal(isBasicStaple({ name: 'Nước mắm cá cơm', aisle: 'spice' }), true);
   assert.equal(isBasicStaple({ name: 'Đường phèn', aisle: 'spice' }), true);
@@ -171,7 +203,14 @@ test('shopping items convert to pantry items and merge with existing stock', () 
   assert.equal(converted.length, 2);
   assert.equal(converted[0].zone, 'fridge');
   assert.equal(converted[0].expiresAt, '2026-12-05'); // meat: +3 days
-  assert.equal(converted[1].expiresAt, '2026-12-07'); // vegetable: +5 days
+  assert.equal(converted[1].expiresAt, '2026-12-05'); // Rau muống
+  const [eggplant, eggs, dried] = shoppingItemsToPantryItems(
+    ['Cà tím', 'Trứng gà', 'Cà chua sấy'].map(name => ({ ...bought[0], name, aisle: 'pantry' })), now);
+  assert.equal(eggplant.aisle, 'vegetable');
+  assert.equal(eggplant.zone, 'fridge');
+  assert.equal(eggplant.expiresAt, undefined);
+  assert.equal(eggs.zone, 'fridge');
+  assert.equal(dried.zone, 'pantry');
 
   const merged = mergePantryItems(
     [makePantry({ id: 'p1', name: 'Thịt ba chỉ', quantity: '200 g', expiresAt: '2026-12-04' })],
@@ -188,7 +227,15 @@ test('deductPantryAfterCooking subtracts matching units and removes depleted ite
   assert.deepEqual(subtractQuantity('500 g', '200 g'), { remaining: '300 g', depleted: false });
   assert.deepEqual(subtractQuantity('1 kg', '400 g'), { remaining: '600 g', depleted: false });
   assert.deepEqual(subtractQuantity('300 g', '300 g'), { remaining: null, depleted: true });
-  assert.deepEqual(subtractQuantity('1 bó', '200 g'), { remaining: null, depleted: true });
+  assert.deepEqual(subtractQuantity('1 bó', '200 g'), { remaining: '1 bó', depleted: false });
+  assert.equal(subtractQuantity('10 quả', '1').remaining, '9 quả');
+  assert.equal(subtractQuantity('10 quả', '1/2 trái').remaining, '9.5 quả');
+  assert.equal(subtractQuantity('2', '2').depleted, true);
+  assert.equal(subtractQuantity('1 l', '250 ml').remaining, '750 ml');
+  assert.equal(subtractQuantity('1 kg', '1').remaining, '1 kg');
+  assert.equal(subtractQuantity('2 quả', 'vừa đủ').remaining, '2 quả');
+  assert.equal(subtractQuantity('10 quả').remaining, '10 quả');
+  assert.equal(subtractQuantity('1 g', '0,99 g').remaining, '0.01 g');
 
   const initial: PantryItem[] = [
     makePantry({ id: 'p1', name: 'Thịt ba chỉ', quantity: '500 g' }),

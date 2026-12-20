@@ -1,3 +1,4 @@
+import { timeLabel, unverifiedDuration } from '../utils/mealDbReview';
 import React, { useMemo } from 'react';
 import { X } from 'lucide-react';
 import { localImageSrcSet, resolveLocalImage } from '../assets/images';
@@ -131,10 +132,10 @@ export const RecipeCompareModal: React.FC<RecipeCompareModalProps> = ({
                 {comparison.items.map((row) => (
                   <td key={row.recipe.id} className="py-3 px-3">
                     <span className={comparison.fastestId === row.recipe.id ? bestText : normalText}>
-                      {row.totalMinutes} {isEn ? 'mins' : 'phút'}
+                      {timeLabel(row.recipe, isEn)}
                     </span>
                     <span className="block text-[11px] text-stone-400">
-                      {isEn
+                      {unverifiedDuration(row.recipe) ? null : isEn
                         ? `Prep ${row.recipe.prepTimeMinutes}m · Cook ${row.recipe.cookTimeMinutes}m`
                         : `Sơ chế ${row.recipe.prepTimeMinutes}p · Nấu ${row.recipe.cookTimeMinutes}p`}
                     </span>

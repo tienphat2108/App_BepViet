@@ -1,3 +1,4 @@
+import { unverifiedDuration } from '../utils/mealDbReview';
 import React, { startTransition, useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
 import { CustomSelect } from './ui/CustomSelect';
@@ -17,13 +18,14 @@ import { countExpiringPantryItems, sortRecipesByPantryMatch } from '../utils/pan
 import { normalizeIngredientName } from '../utils/shopping';
 import { estimateRecipeCostVnd } from '../utils/mealRandomizer';
 import { recipeMatchesWeatherMood, type WeatherMood } from '../utils/vnCalendar';
+import { isPublicUserRecipe } from '../utils/communityPosts';
 import {
   ALLERGEN_OPTIONS,
   BUDGET_OPTIONS,
   DISLIKE_OPTIONS,
   matchesBudgetTier,
   PRACTICAL_MEAL_TAG_OPTIONS,
-  recipeHasAllergen,
+  matchesDietaryExclusions,
   recipeHasDislike,
   recipeMatchesPracticalTag,
   type AllergenKey,
@@ -137,6 +139,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const pantryAlerts = useMemo(() => countExpiringPantryItems(pantryItems), [pantryItems]);
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [expandSearchFilters, setExpandSearchFilters] = useState(false);
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
@@ -160,6 +163,10 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const [customDislikeInput, setCustomDislikeInput] = useState('');
   const [selectedPracticalTags, setSelectedPracticalTags] = useState<PracticalMealTag[]>([]);
   const [selectedGuards, setSelectedGuards] = useState<DietaryGuardMode[]>([]);
+  const activeQuickFilters = selectedPracticalTags.length + selectedGuards.length +
+    Number(cookFromPantryOnly) + Number(showOnlyOffline);
+  const compactSearch = Boolean(searchTerm.trim());
+
   const [budgetTier, setBudgetTier] = useState<BudgetTier>('all');
 
   useEffect(() => {
@@ -315,7 +322,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         const hay = recipeApplianceIndex.get(r.id) || '';
         if (selectedAppliance === 'air_fryer' && !/(noi chien khong dau|air fry|nuong)/.test(hay)) return false;
         if (selectedAppliance === 'rice_cooker' && !/(noi com dien|chao|xoi|hap)/.test(hay)) return false;
-        if (selectedAppliance === 'single_stove' && (r.prepTimeMinutes + r.cookTimeMinutes > 35 || r.difficulty === 'hard')) return false;
+        if (selectedAppliance === 'single_stove' && (unverifiedDuration(r) || r.prepTimeMinutes + r.cookTimeMinutes > 35 || r.difficulty === 'hard')) return false;
         if (selectedAppliance === 'no_oven' && /(lo nuong|oven|bake at)/.test(hay)) return false;
       }
 
@@ -342,8 +349,10 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         }
       }
 
-      // Category filter
-      if (selectedCategory !== 'all' && r.category !== selectedCategory) {
+      // Category filter ("user" = các công thức do người dùng đăng công khai hiển thị trên Cộng đồng & Khám phá)
+      if (selectedCategory === 'user') {
+        if (!isPublicUserRecipe(r)) return false;
+      } else if (selectedCategory !== 'all' && r.category !== selectedCategory) {
         return false;
       }
 
@@ -359,7 +368,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
       // Max Time
       const totalTime = r.prepTimeMinutes + r.cookTimeMinutes;
-      if (totalTime > maxTime) return false;
+      if (unverifiedDuration(r) ? maxTime < 240 : totalTime > maxTime) return false;
 
       // Calories
       if (r.calories > maxCalories) return false;
@@ -376,10 +385,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
       }
 
       // Allergen exclusion filter
-      if (excludedAllergens.length > 0) {
-        const hasExcluded = excludedAllergens.some((allergen) => recipeHasAllergen(r, allergen));
-        if (hasExcluded) return false;
-      }
+      if (matchesDietaryExclusions(r, excludedAllergens)) return false;
 
       // Disliked ingredient exclusion filter (distinct from medical allergens)
       if (excludedDislikes.length > 0) {
@@ -413,7 +419,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
     if (sortBy === 'fastest') {
       return [...matched].sort(
-        (a, b) => a.prepTimeMinutes + a.cookTimeMinutes - (b.prepTimeMinutes + b.cookTimeMinutes)
+        (a, b) => (unverifiedDuration(a) ? Infinity : a.prepTimeMinutes + a.cookTimeMinutes) - (unverifiedDuration(b) ? Infinity : b.prepTimeMinutes + b.cookTimeMinutes)
       );
     }
     if (sortBy === 'popular') {
@@ -490,6 +496,11 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const userRecipeCount = useMemo(
+    () => recipes.filter((r) => isPublicUserRecipe(r)).length,
+    [recipes]
+  );
+
   const categories: { id: string; label: string }[] = [
     { id: 'all', label: t.filterAll },
     { id: 'man', label: t.filterMan },
@@ -498,6 +509,17 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     { id: 'chay', label: t.filterChay },
     { id: 'sang', label: t.filterBreakfast },
     { id: 'trang_mieng', label: t.filterDessert },
+    {
+      id: 'user',
+      label:
+        userRecipeCount > 0
+          ? isEn
+            ? `Users (${userRecipeCount})`
+            : `Người dùng (${userRecipeCount})`
+          : isEn
+            ? 'Users'
+            : 'Người dùng',
+    },
   ];
 
   return (
@@ -507,6 +529,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         <Search className="absolute left-4 w-5 h-5 text-stone-400 pointer-events-none" />
         <input
           ref={searchInputRef}
+          id="discover-recipe-search"
+          aria-label={isEn ? 'Search recipes or ingredients' : 'Tìm món hoặc nguyên liệu'}
           type="text"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
@@ -520,7 +544,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             }
           }}
           placeholder={t.searchPlaceholder}
-          className="w-full pl-11 pr-28 sm:pr-36 py-3 bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 transition-[color,background-color,border-color,box-shadow,transform]"
+          className="scroll-mt-36 w-full pl-11 pr-24 sm:pr-36 py-3 bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 text-stone-900 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-400 transition-[color,background-color,border-color,box-shadow,transform]"
         />
         {!searchTerm && (
           <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[10px] font-semibold text-stone-400 absolute right-14 pointer-events-none select-none">
@@ -532,19 +556,19 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             type="button"
             onClick={() => setSearchTerm('')}
             aria-label={isEn ? 'Clear search' : 'Xóa từ khóa tìm kiếm'}
-            className="absolute right-12 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1"
+            className="absolute right-12 size-11 grid place-items-center text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-200 p-1"
           >
             <X className="w-4 h-4" />
           </button>
         )}
         <button
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className={`absolute right-3 p-2 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors ${
+          className={`absolute right-1 size-11 justify-center p-2 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors ${
             showAdvanced || selectedIngredients.length > 0
               ? 'bg-amber-600 text-white'
               : 'text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
           }`}
-          title="Bộ lọc nâng cao"
+          title={isEn ? 'Advanced filters' : 'Bộ lọc nâng cao'}
         >
           <SlidersHorizontal className="w-4 h-4" />
         </button>
@@ -567,14 +591,35 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         ))}
       </div>
 
+      {selectedCategory === 'chay' && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-stone-700 dark:text-stone-200">
+          <span>{isEn ? 'Vegetarian dishes may include eggs or dairy.' : 'Món chay có thể dùng trứng hoặc sữa. Đây không phải bộ lọc thuần chay.'}</span>
+          <button type="button" aria-pressed={excludedAllergens.includes('eggs')} onClick={() => toggleAllergen('eggs')}
+            className="rounded-lg border px-3 py-2 font-semibold aria-pressed:bg-stone-900 aria-pressed:text-white dark:aria-pressed:bg-stone-100 dark:aria-pressed:text-stone-900">
+            {excludedAllergens.includes('eggs') ? '✓ ' : ''}{isEn ? 'Exclude listed eggs' : 'Ẩn món có trứng'}
+          </button>
+        </div>
+      )}
       {/* Practical Home-Cooking & Quick Filters */}
-      <div className="mt-4 pt-3.5 border-t border-stone-200/70 dark:border-stone-800/80">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+      {compactSearch && (
+        <div className="mt-2 flex items-center justify-between gap-2 text-sm lg:hidden">
+          <span role="status" className="tabular-nums">{filtered.length} {isEn ? 'results' : 'kết quả'}</span>
+          <button type="button" aria-expanded={expandSearchFilters} aria-controls="quick-recipe-filters"
+            onClick={() => setExpandSearchFilters(value => !value)}
+            className="min-h-11 font-semibold text-amber-800 dark:text-amber-300">
+            {expandSearchFilters ? (isEn ? 'Hide filters' : 'Thu gọn bộ lọc') : (isEn ? 'Quick filters' : 'Lọc nhanh')}
+            {activeQuickFilters > 0 && ' (' + activeQuickFilters + ')'}
+          </button>
+        </div>
+      )}
+      <div id="quick-recipe-filters" className={(compactSearch && !expandSearchFilters ? 'hidden lg:block ' : '') +
+        'mt-4 pt-3.5 border-t border-stone-200/70 dark:border-stone-800/80'}>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <span className="text-[13px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">
             {isEn ? 'Quick home filters' : 'Lọc nhanh cơm nhà'}
           </span>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {/* Quick Cook-from-Pantry Toggle */}
             <button
               type="button"
@@ -585,7 +630,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                   onToggleCookFromPantry?.(!cookFromPantryOnly);
                 }
               }}
-              className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+              className={`min-h-9 px-3 rounded-lg text-[13px] font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                 cookFromPantryOnly && pantryItems.length > 0
                   ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'bg-stone-50 dark:bg-stone-800/70 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -616,7 +661,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               <button
                 type="button"
                 onClick={() => setShowOnlyOffline(!showOnlyOffline)}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-[color,background-color,border-color,box-shadow,transform] inline-flex items-center gap-1.5 ${
+                className={`min-h-9 px-3 rounded-lg text-[13px] font-semibold border transition-[color,background-color,border-color,box-shadow,transform] inline-flex items-center gap-1.5 ${
                   showOnlyOffline
                     ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 shadow-xs'
                     : 'bg-stone-50 dark:bg-stone-800/70 border-stone-200 dark:border-stone-700/80 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -633,7 +678,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         <div
           role="group"
           aria-label={isEn ? 'Practical home cooking filters' : 'Nhãn cơm nhà thực tế'}
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-2.5"
         >
           {PRACTICAL_MEAL_TAG_OPTIONS.map((tag) => {
             const active = selectedPracticalTags.includes(tag.id);
@@ -643,7 +688,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                 type="button"
                 aria-pressed={active}
                 onClick={() => togglePracticalTag(tag.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-medium border active:scale-[0.98] transition-[color,background-color,border-color,transform] ${
+                className={`min-h-9 px-3 rounded-lg text-[13px] font-medium border active:scale-[0.98] transition-[color,background-color,border-color,transform] ${
                   active
                     ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 font-semibold'
                     : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -662,7 +707,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
                 aria-pressed={active}
                 title={isEn ? guard.hintEn : guard.hintVi}
                 onClick={() => toggleDietaryGuard(guard.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-medium border active:scale-[0.98] transition-[color,background-color,border-color,transform] ${
+                className={`min-h-9 px-3 rounded-lg text-[13px] font-medium border active:scale-[0.98] transition-[color,background-color,border-color,transform] ${
                   active
                     ? 'bg-emerald-700 dark:bg-emerald-600 border-emerald-700 dark:border-emerald-600 text-white font-semibold'
                     : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:border-emerald-500 dark:hover:border-emerald-500 hover:bg-stone-100 dark:hover:bg-stone-800'

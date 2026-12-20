@@ -55,11 +55,13 @@ import {
   createLogEntry,
   dateKey,
   defaultAmount,
+  guessMealSlotByHour,
   isLiveSearchMuted,
   loadFoodLog,
   loadQuickMeals,
   recipeToFoodItem,
   resetLiveSearchMute,
+  resolveMealSlotForRecipe,
   saveFoodLog,
   saveQuickMeals,
   scaleNutrients,
@@ -139,11 +141,7 @@ function FoodThumb({
 }
 
 function guessMealSlot(): MealSlot {
-  const hour = new Date().getHours();
-  if (hour < 10) return 'sang';
-  if (hour < 15) return 'trua';
-  if (hour < 20) return 'toi';
-  return 'phu';
+  return guessMealSlotByHour();
 }
 
 function shiftDay(key: string, days: number): string {
@@ -396,6 +394,12 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   const openFood = (food: FoodItem) => {
     setSelected(food);
     setAmount(food.basis === '100g' ? portionGrams(portionPreset, food.servingGrams) : defaultAmount(food));
+    if (food.source === 'recipe') {
+      const recipeId = food.id.replace(/^recipe-/, '');
+      const matchedRecipe = recipes.find((r) => r.id === recipeId);
+      setMeal(matchedRecipe ? resolveMealSlotForRecipe(matchedRecipe, mealPlan) : guessMealSlot());
+      return;
+    }
     setMeal(guessMealSlot());
   };
 
@@ -580,7 +584,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
       {/* Energy balance of the selected day */}
       <section className="rounded-3xl border border-stone-800 bg-gradient-to-br from-stone-900 via-stone-900 to-rose-950/50 p-5 sm:p-6 text-white shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setDay((prev) => shiftDay(prev, -1))}
@@ -591,7 +595,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
             </button>
             <div className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 flex items-center gap-2 min-h-11">
               <span className="text-sm font-bold">{formatDayLabel(day, isEn)}</span>
-              <span className="text-[11px] text-stone-400 tabular-nums">{day}</span>
+              <span className="text-[13px] text-stone-300 tabular-nums">{day}</span>
             </div>
             <button
               type="button"
@@ -606,13 +610,13 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
               <button
                 type="button"
                 onClick={() => setDay(today)}
-                className="ml-1 px-3 min-h-11 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 transition-colors"
+                className="ml-1 px-3 min-h-11 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-500 transition-colors"
               >
                 {isEn ? 'Today' : 'Hôm nay'}
               </button>
             )}
           </div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+          <span className="text-[13px] font-semibold uppercase tracking-wider text-stone-300">
             {isEn ? 'Energy balance' : 'Cân bằng năng lượng'}
           </span>
         </div>
@@ -625,7 +629,7 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
             <span className="ml-2 text-sm font-semibold text-stone-300">
               {isOver ? (isEn ? 'kcal over target' : 'kcal vượt mục tiêu') : isEn ? 'kcal left today' : 'kcal còn lại'}
             </span>
-            <p className="mt-2 text-xs text-stone-400">
+            <p className="mt-2 text-sm text-stone-300">
               {isEn ? 'Consumed' : 'Đã nạp'} <strong className="text-stone-100 tabular-nums">{summary.calories}</strong>
               {' / '}
               {isEn ? 'target' : 'mục tiêu'} <strong className="text-stone-100 tabular-nums">{targetCalories}</strong> kcal
@@ -635,8 +639,8 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
           </div>
           <div className="px-3.5 py-2 rounded-2xl bg-white/5 border border-white/10">
             <div className="leading-tight">
-              <span className="block text-[11px] text-stone-400">{isEn ? 'Goal' : 'Mục tiêu'}</span>
-              <span className="block text-xs font-bold">
+              <span className="block text-[13px] text-stone-300">{isEn ? 'Goal' : 'Mục tiêu'}</span>
+              <span className="block text-sm font-bold">
                 {goal === 'lose' ? (isEn ? 'Lose weight' : 'Giảm cân') : goal === 'gain' ? (isEn ? 'Gain weight' : 'Tăng cân') : isEn ? 'Maintain' : 'Giữ cân'}
               </span>
             </div>
@@ -655,9 +659,9 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
           </div>
           <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
             {MEALS.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 text-[11px]">
+              <div key={item.id} className="flex items-center gap-2 text-[13px]">
                 <span className={`w-2.5 h-2.5 rounded-full ${item.bar} shrink-0`} />
-                <span className="text-stone-400 truncate">{isEn ? item.en : item.vi}</span>
+                <span className="text-stone-300 truncate">{isEn ? item.en : item.vi}</span>
                 <span className="ml-auto font-bold tabular-nums text-stone-200">{summary.byMeal[item.id].calories}</span>
               </div>
             ))}

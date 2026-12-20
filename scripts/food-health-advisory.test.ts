@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { LOCAL_FOODS } from '../src/data/foods';
-import { createLogEntry, scaleNutrients } from '../src/services/foodApi';
+import {
+  createLogEntry,
+  dateKey,
+  getTodayLoggedIntake,
+  resolveMealSlotForRecipe,
+  saveFoodLog,
+  scaleNutrients,
+} from '../src/services/foodApi';
 import {
   getFoodHealthAdvisory,
   getPortionIntakeWarnings,
@@ -138,4 +145,65 @@ test('getPortionIntakeWarnings và summarizeDailyIntakeWarnings cảnh báo khi 
   assert.ok(dailyWarnings.some((w) => w.id === 'daily-sugary-drink' && w.level === 'limit'));
   assert.ok(dailyWarnings.some((w) => w.id === 'daily-fast-food' && w.level === 'limit'));
   assert.ok(dailyWarnings.some((w) => w.id === 'daily-fat-over'));
+});
+
+test('getTodayLoggedIntake trả về 0 khi chưa ghi món và phản ánh đúng calo thật sau khi ghi nhật ký', () => {
+  const store = new Map<string, string>();
+  const prevStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+    },
+  });
+
+  try {
+    const today = new Date(2026, 11, 18, 10, 0, 0);
+    assert.deepEqual(getTodayLoggedIntake(today), { calories: 0, count: 0 });
+
+    const pho = createLogEntry(byId('local-pho-bo'), 600, 'sang');
+    const rice = createLogEntry(byId('local-com-trang'), 150, 'trua');
+    saveFoodLog({ [dateKey(today)]: [pho, rice] });
+
+    assert.deepEqual(getTodayLoggedIntake(today), {
+      calories: pho.calories + rice.calories,
+      count: 2,
+    });
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+  }
+});
+
+test('resolveMealSlotForRecipe ưu tiên đúng vị trí trong Thực đơn hôm nay và loại bữa của món', () => {
+  const at1020 = new Date(2026, 11, 18, 10, 20, 0);
+  const at1430 = new Date(2026, 11, 18, 14, 30, 0);
+  const breakfastPho = { id: 'pho-bo-ha-noi', category: 'sang' as const, mealTime: 'sang' as const };
+  const lunchMain = { id: 'thit-kho-tau', category: 'man' as const, mealTime: 'all' as const };
+  const dinnerMain = { id: 'ca-kho-to', category: 'man' as const, mealTime: 'all' as const };
+  const dessert = { id: 'che-buoi', category: 'trang_mieng' as const, mealTime: 'all' as const };
+
+  const plan = {
+    date: '2026-12-18',
+    breakfast: breakfastPho,
+    lunch: { man: lunchMain, canh: null, xao: null },
+    dinner: { man: dinnerMain, canh: null, xao: null },
+  } as unknown as import('../src/types').DailyMealPlan;
+
+  // 10:20 sáng nấu Phở Bò (nằm ở Bữa Sáng) phải vào đúng 'sang', không rơi sang 'trua'.
+  assert.equal(resolveMealSlotForRecipe(breakfastPho, plan, at1020), 'sang');
+  // 14:30 nấu trước món bữa tối phải vào đúng 'toi'.
+  assert.equal(resolveMealSlotForRecipe(dinnerMain, plan, at1430), 'toi');
+  // Món bữa trưa vào đúng 'trua'.
+  assert.equal(resolveMealSlotForRecipe(lunchMain, plan, at1020), 'trua');
+  // Món ăn sáng ngoài thực đơn vẫn nhận 'sang' kể cả sau 10h.
+  assert.equal(resolveMealSlotForRecipe({ id: 'banh-mi', category: 'sang', mealTime: 'sang' }, undefined, at1430), 'sang');
+  // Món tráng miệng vào 'phu'.
+  assert.equal(resolveMealSlotForRecipe(dessert, plan, at1430), 'phu');
 });

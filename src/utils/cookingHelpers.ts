@@ -1,3 +1,4 @@
+import { unverifiedDuration } from './mealDbReview';
 import type { CookingStep, Ingredient, Language, Recipe } from '../types';
 import { normalizeIngredientName } from './shopping';
 
@@ -21,47 +22,40 @@ export const BUDGET_OPTIONS: { id: BudgetTier; labelVi: string; labelEn: string 
   { id: 'over_100k', labelVi: 'Trên 100k', labelEn: 'Over 100k' },
 ];
 
+export function incompleteIngredients(recipe: Recipe): boolean {
+  return !recipe.ingredients?.length || recipe.ingredients.some(i =>
+    !i.name?.trim() || /theo công thức gốc|main recipe ingredients|unknown ingredient/i.test(i.name + ' ' + i.nameEn));
+}
+
 export function recipeHasAllergen(recipe: Recipe, allergen: AllergenKey): boolean {
-  const ingList = recipe.ingredients.map((i) => ({
-    aisle: i.aisle,
-    raw: i.name.toLowerCase(),
-    norm: normalizeIngredientName(i.name),
-  }));
-
-  if (allergen === 'seafood') {
-    return ingList.some((ing) => {
-      if (ing.norm.includes('nuoc mam') || ing.norm.includes('dau hao')) return false;
-      if (ing.aisle === 'seafood') return true;
-      return (
-        ing.raw.includes('cá ') ||
-        ['tom', 'muc', 'ngao', 'ngheu', 'cua', 'ghe', 'hai san', 'shrimp', 'squid', 'fish', 'clam'].some((kw) =>
-          ing.norm.includes(kw)
-        )
-      );
-    });
+  const ingredients = recipe.ingredients ?? [];
+  const raw = [recipe.title, recipe.titleEn, recipe.description, recipe.descriptionEn,
+    ...(recipe.tags ?? []), ...ingredients.flatMap(i => [i.name, i.nameEn]),
+    ...(recipe.steps ?? []).flatMap(s => [s.instruction, s.instructionEn])].join('\n').toLowerCase();
+  const text = normalizeIngredientName(raw);
+  switch (allergen) {
+    case 'seafood':
+      // Không bỏ dấu "của", "cà" rồi so với "cua", "cá".
+      return ingredients.some(i => i.aisle === 'seafood') ||
+        /(?:^|[^\p{L}])(?:cá|cua|ghẹ|mực|ốc|hến|sò|hàu|tép|lươn|sứa)(?!\p{L})/u.test(raw.replace(/tép\s+tỏi/g, '')) ||
+        /\b(tom|tep kho|hai san|ngao|ngheu|bach tuoc|cha cua|cua dong|cua bien|ca (loc|hoi|thu|ro|basa|chep|ngu|com|tram|tre|nuc|bong|dieu hong|phi le)|nuoc mam|mam (ruoc|tep|ca)|dau hao|prawns?|shrimps?|crabs?|fish|seafood|shellfish|squid|octopus|salmon|tuna|cod|sardines?|anchov(?:y|ies)|oysters?|clams?|mussels?|scallops?|lobsters?|surimi)\b/.test(text) ||
+        ingredients.some(i => /^(ca|cua|muc|ghe)$/i.test(i.name?.trim()));
+    case 'eggs':
+      return /\b(trung|eggs?|yolks?)\b/.test(text.replace(/\begg[ -]?plants?\b|\btrung (quoc|bo|binh|tam|dong)\b/g, ''));
+    case 'nuts':
+      return /\b(dau phong|lac rang|hat dieu|hanh nhan|oc cho|hat de|mac ca|peanuts?|almonds?|cashews?|walnuts?|pistachios?|hazelnuts?)\b/.test(text)
+        || ingredients.some(i => /^lạc\b/i.test(i.name));
+    case 'dairy':
+      return /\b(sua tuoi|sua dac|sua chua|sua bot|whipping|cream|pho mai|pho mat|cheese|bo lat|milk|butter|yogurt|yoghurt|whey)\b/.test(text)
+        || ingredients.some(i => /^sữa$/i.test(i.name));
+    default:
+      return false;
   }
+}
 
-  if (allergen === 'dairy') {
-    return ingList.some((ing) =>
-      ['sua tuoi', 'sua dac', 'sua chua', 'whipping', 'cream', 'pho mai', 'cheese', 'bo lat', 'milk', 'butter'].some(
-        (kw) => ing.norm.includes(kw)
-      )
-    );
-  }
-
-  if (allergen === 'nuts') {
-    return ingList.some((ing) =>
-      ['dau phong', 'lac rang', 'hanh nhan', 'hat dieu', 'oc cho', 'peanut', 'almond', 'cashew', 'walnut'].some(
-        (kw) => ing.norm.includes(kw)
-      )
-    );
-  }
-
-  if (allergen === 'eggs') {
-    return ingList.some((ing) => ing.norm.includes('trung') || ing.norm.includes('egg'));
-  }
-
-  return false;
+export function matchesDietaryExclusions(recipe: Recipe, excluded: string[]): boolean {
+  return excluded.length > 0 && (incompleteIngredients(recipe) ||
+    excluded.some(key => recipeHasAllergen(recipe, key as AllergenKey)));
 }
 
 export function matchesBudgetTier(costVnd: number, tier: BudgetTier): boolean {
@@ -542,6 +536,15 @@ const FREEZABLE_KEYWORDS = [
 const practicalBlobCache = new WeakMap<Recipe, string>();
 
 export function recipeMatchesPracticalTag(recipe: Recipe, tag: PracticalMealTag): boolean {
+  if (tag === 'one_pot') {
+    if (unverifiedDuration(recipe) || recipe.prepTimeMinutes + recipe.cookTimeMinutes > 50) return false;
+    const cookware = extractRecipeCookware(recipe);
+    const heatVessels = cookware.filter((c) =>
+      ['pot', 'pan', 'claypot', 'rice_cooker', 'pressure_cooker', 'air_fryer', 'steamer', 'oven'].includes(c.id)
+    );
+    return heatVessels.length <= 1;
+  }
+
   let blob = practicalBlobCache.get(recipe);
   if (blob === undefined) {
     blob = normalizeIngredientName(
@@ -572,14 +575,6 @@ export function recipeMatchesPracticalTag(recipe: Recipe, tag: PracticalMealTag)
   if (tag === 'freezable') {
     if (isFragileFresh || recipe.category === 'trang_mieng' || recipe.category === 'xao') return false;
     return FREEZABLE_KEYWORDS.some((kw) => blob.includes(kw));
-  }
-
-  if (tag === 'one_pot') {
-    const cookware = extractRecipeCookware(recipe);
-    const heatVessels = cookware.filter((c) =>
-      ['pot', 'pan', 'claypot', 'rice_cooker', 'pressure_cooker', 'air_fryer', 'steamer', 'oven'].includes(c.id)
-    );
-    return heatVessels.length <= 1 && recipe.prepTimeMinutes + recipe.cookTimeMinutes <= 50;
   }
 
   return false;

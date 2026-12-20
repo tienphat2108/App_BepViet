@@ -678,3 +678,121 @@ html[data-motion="reduced"] .reaction-dock,
 html[data-motion="reduced"] .reaction-item {
   animation: none !important;
 }
+html:has(.recipe-detail-overlay) {
+  overflow: hidden;
+}
+
+@media (max-height: 800px), (max-width: 1023px) {
+  .atlas-panel {
+    display: block;
+    max-height: calc(100dvh - 3rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .atlas-content, .atlas-picker {
+    display: block;
+  }
+
+  .atlas-list {
+    display: none;
+  }
+
+  .atlas-dishes {
+    overflow: visible;
+    padding-top: 0;
+  }
+}
+
+.recipe-detail-overlay > .modal-panel {
+  position: relative;
+}
+
+/* On short screens let the photo and actions scroll with the recipe. */
+@media (max-height: 800px) {
+  .recipe-detail-overlay > .modal-panel {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .recipe-detail-overlay .recipe-detail-cover {
+    max-height: max(13rem, 34dvh);
+  }
+
+  .recipe-detail-overlay .recipe-detail-ingredients {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .recipe-detail-overlay .recipe-detail-body {
+    overflow: visible;
+    padding: 1rem;
+  }
+}
+
+/* Keep setup navigation within reach, including landscape and keyboard viewports. */
+.modal-panel.kitchen-setup {
+  overflow: hidden;
+  max-height: 96dvh;
+}
+.kitchen-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(96vh - 2px);
+  max-height: calc(96dvh - 2px);
+}
+.kitchen-shell > :not(.kitchen-step) { flex-shrink: 0; }
+.kitchen-actions { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.kitchen-shell button:focus-visible {
+  outline: 2px solid var(--color-amber-600);
+  outline-offset: 2px;
+}
+.kitchen-step button { min-height: 44px; }
+.kitchen-step button[aria-pressed="true"] {
+  background: var(--color-amber-50);
+  color: var(--color-amber-900);
+  border-color: var(--color-amber-700);
+}
+.dark .kitchen-step button[aria-pressed="true"] {
+  background: var(--color-amber-950);
+  color: var(--color-amber-100);
+  border-color: var(--color-amber-400);
+}
+[data-mobile-bottom-nav] button[aria-current="page"] > span:first-child {
+  width: 46px;
+  height: 26px;
+  border-radius: 20px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+@media (max-height: 480px) {
+  .kitchen-shell > :first-child { padding-top: 4px; }
+  .kitchen-shell > :nth-child(2) { padding-block: 6px; }
+  .kitchen-actions { padding-top: 5px; padding-bottom: max(5px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) .kitchen-step { animation: kitchen-enter 160ms ease-out; }
+  html:not([data-motion="reduced"]) .kitchen-step button:active,
+  html:not([data-motion="reduced"]) [data-mobile-bottom-nav] button:active > span:first-child {
+    transform: scale(.97);
+  }
+}
+@keyframes kitchen-enter {
+  from { opacity: .7; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* News must not intercept a dialog's actions. Keep cooking alerts available. */
+body:has([role="dialog"][aria-modal="true"]) [data-notice-category="news"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (max-width: 374px) {
+  [data-mobile-bottom-nav] button { font-size: 11px; padding-inline: 1px; }
+  [data-mobile-bottom-nav] button > span:last-child {
+    white-space: normal;
+    line-height: 1.05;
+    overflow: visible;
+  }
+}

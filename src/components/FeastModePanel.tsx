@@ -1,3 +1,4 @@
+import { timeLabel } from '../utils/mealDbReview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pin, PinOff, RotateCw } from 'lucide-react';
 import { localImageSrcSet, resolveLocalImage } from '../assets/images';
@@ -418,7 +419,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
                       <span>{guestCount} {isEn ? 'servings' : 'phần'}</span>
                       <span>~{dishCost.toLocaleString('vi-VN')} đ</span>
-                      <span>{dish.prepTimeMinutes + dish.cookTimeMinutes}p</span>
+                      <span>{timeLabel(dish, isEn)}</span>
                     </div>
                   </div>
                 </div>

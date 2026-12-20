@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { INITIAL_USER } from '../src/services/storage';
+import { getFallbackDishImage, sanitizeExternalDishImageUrl } from '../src/assets/images';
 import { isAdminRole, normalizeUserRole } from '../src/utils/roles';
 import { resolveAvatarSrc, SYSTEM_LOGO_AVATAR } from '../src/utils/avatar';
 import {
@@ -17,6 +20,7 @@ import { buildPageRange } from '../src/components/PaginationBar';
 import { buildRecipeFromRssItem, LIVE_WORLD_RECIPE_SOURCES } from '../src/services/liveRecipeFeed';
 import {
   createCommunityPostRecord,
+  isPublicUserRecipe,
   isVisibleInCommunityFeed,
   isVisibleInDiscoverCatalog,
 } from '../src/utils/communityPosts';
@@ -217,11 +221,52 @@ test('Cộng đồng: Admin chỉ hiện thông báo mới (công thức Admin c
   };
   assert.equal(isVisibleInCommunityFeed(memberRecipe), true);
   assert.equal(isVisibleInDiscoverCatalog(memberRecipe), true);
+  assert.equal(isPublicUserRecipe(memberRecipe), true);
+  assert.equal(isPublicUserRecipe(adminRecipe), false);
+  assert.equal(isPublicUserRecipe(adminAnnouncement), false);
+  assert.equal(isPublicUserRecipe(memberStatus), false);
+
+  // Món tự đồng bộ từ nguồn ngoài (TheMealDB / RSS / GitHub) không nằm trong bộ lọc "Người dùng"
+  const syncedWorldRecipe: Recipe = {
+    ...memberRecipe,
+    id: 'world-59999',
+    isCustom: false,
+    source: { provider: 'themealdb', id: '59999', url: 'https://www.themealdb.com/meal/59999', addedAt: '2026-12-18T00:00:00Z' },
+  };
+  assert.equal(isPublicUserRecipe(syncedWorldRecipe), false);
+  assert.equal(isVisibleInDiscoverCatalog(syncedWorldRecipe), true);
 
   // Người dùng để công thức Riêng tư -> ẩn ở cả Cộng đồng và Khám phá
   const privateMemberRecipe: Recipe = { ...memberRecipe, id: 'member-recipe-priv', isPrivate: true };
   assert.equal(isVisibleInCommunityFeed(privateMemberRecipe), false);
   assert.equal(isVisibleInDiscoverCatalog(privateMemberRecipe), false);
+  assert.equal(isPublicUserRecipe(privateMemberRecipe), false);
+});
+
+test('Ảnh món mới đưa lên: lọc URL lỗi/pixel/ngoài danh sách và luôn có ảnh cục bộ WebP hợp lệ', () => {
+  assert.equal(sanitizeExternalDishImageUrl('https://www.themealdb.com/images/media/meals/abc.jpg'), 'https://www.themealdb.com/images/media/meals/abc.jpg');
+  assert.equal(sanitizeExternalDishImageUrl('https://i0.wp.com/budgetbytes.com/wp-content/uploads/dish.jpg?w=800&amp;ssl=1'), 'https://i0.wp.com/budgetbytes.com/wp-content/uploads/dish.jpg?w=800&ssl=1');
+  assert.equal(sanitizeExternalDishImageUrl('https://example-untrusted.invalid/photo.jpg'), '');
+  assert.equal(sanitizeExternalDishImageUrl('https://www.budgetbytes.com/wp-content/uploads/1x1-pixel.png'), '');
+  assert.equal(sanitizeExternalDishImageUrl('https://www.budgetbytes.com/podcast.mp3'), '');
+
+  for (const category of ['man', 'canh', 'xao', 'chay', 'sang', 'trang_mieng'] as const) {
+    const img = getFallbackDishImage({ id: `test-${category}`, category, title: 'Món thử nghiệm' });
+    assert.ok(img.startsWith('/images/dishes/') && img.endsWith('-960w.webp'));
+    assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public', img.slice(1))), true, `Missing fallback image: ${img}`);
+  }
+
+  const rssWithBadImg = buildRecipeFromRssItem(
+    {
+      title: 'Garlic Butter Shrimp',
+      link: 'https://www.budgetbytes.com/garlic-butter-shrimp/',
+      thumbnail: 'https://blocked-random-cdn.example/broken.jpg',
+      description: 'Quick shrimp dinner.',
+    },
+    'Budget Bytes'
+  );
+  assert.ok(rssWithBadImg);
+  assert.ok(rssWithBadImg.image.startsWith('/images/dishes/'));
 });
 
 test('Trang Cá Nhân: dọn sạch bài chia sẻ đã xóa về 0 và gộp Bài chia sẻ + Công thức cộng đồng kèm nhãn rõ ràng', () => {

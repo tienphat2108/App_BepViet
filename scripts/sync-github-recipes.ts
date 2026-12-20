@@ -15,6 +15,7 @@ import {
 import { INTERNATIONAL_RECIPES } from '../src/data/internationalRecipes';
 import { INITIAL_RECIPES } from '../src/data/recipes';
 import { localizeRecipe } from '../src/utils/recipeLocalization';
+import { translateRecipesToVietnamese } from '../src/services/recipeTranslator';
 
 const OUTPUT_PATH = path.resolve(process.cwd(), 'src/data/githubRecipes.json');
 const MEALDB_V1 = 'https://www.themealdb.com/api/json/v1/1';
@@ -283,7 +284,11 @@ async function main() {
     console.log(`[sync:recipes] Sau Food-recipes-json-file (GitHub): +${added.length} món mới`);
   }
 
-  const merged = [...added, ...existingExternal];
+  const translatedAdded =
+    added.length > 0
+      ? (await translateRecipesToVietnamese(added, { forceAllFromEn: true, concurrency: 4 })).map(sanitizeRecipe)
+      : [];
+  const merged = [...translatedAdded, ...existingExternal];
   fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
   fs.writeFileSync(OUTPUT_PATH, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
   console.log(`[sync:recipes] Hoàn tất! Đã lưu tổng cộng ${merged.length} món từ nguồn GitHub & TheMealDB vào src/data/githubRecipes.json.`);

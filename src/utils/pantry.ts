@@ -10,10 +10,10 @@ import type {
   ShoppingItem,
 } from '../types';
 import {
-  formatQuantityPart,
   mergeQuantities,
   normalizeIngredientName,
   parseQuantityPart,
+  resolveShoppingAisle,
 } from './shopping';
 
 export interface QuickPantryPreset {
@@ -122,6 +122,7 @@ const SYNONYM_GROUPS: string[][] = [
   ['ngao', 'ngheu', 'clams'],
   ['trung', 'trung ga', 'trung vit', 'trung cut', 'egg', 'eggs'],
   ['ca chua', 'tomato', 'tomatoes'],
+  ['ca tim', 'eggplant', 'eggplants', 'aubergine', 'aubergines'],
   ['thit bo', 'beef'],
   ['thit ga', 'uc ga', 'dui ga', 'chicken'],
   ['tom', 'tom tuoi', 'tom su', 'tom the', 'shrimp', 'prawns'],
@@ -180,7 +181,10 @@ function prepareName(raw: string): PreparedName {
   const cached = preparedNameCache.get(raw);
   if (cached) return cached;
 
-  const clean = cleanBaseName(raw);
+  // Chuẩn hóa cụm trước khi tách từ để "Egg Plants" không mang nghĩa "egg".
+  const clean = cleanBaseName(raw)
+    .replace(/\begg plants?\b/g, 'eggplant')
+    .replace(/\bchicken eggs?\b/g, 'egg');
   const padded = clean ? ` ${clean} ` : '';
   let broadBits = 0;
   let specificBits = 0;
@@ -190,10 +194,8 @@ function prepareName(raw: string): PreparedName {
     for (let i = 0; i < BROAD_ENTRIES.length; i++) {
       const [broad, specifics] = BROAD_ENTRIES[i];
       const bit = 1 << i;
-      if (clean === broad || containsWholePhrasePadded(padded, broad)) {
-        broadBits |= bit;
-      }
       if (!isBlockedCompoundPadded(broad, padded)) {
+        if (containsWholePhrasePadded(padded, broad)) broadBits |= bit;
         for (let j = 0; j < specifics.length; j++) {
           if (containsWholePhrasePadded(padded, specifics[j])) {
             specificBits |= bit;
@@ -660,14 +662,17 @@ export function mergePantryItems(existing: PantryItem[], incoming: PantryItem[])
 export function shoppingItemsToPantryItems(items: ShoppingItem[], now: Date = new Date()): PantryItem[] {
   const addedAt = now.toISOString();
   return items.map((item, idx) => {
-    const defaultDays = defaultExpiryDaysForAisle(item.aisle);
+    const aisle = resolveShoppingAisle(item);
+    const name = normalizeIngredientName(item.name);
+    const preset = QUICK_PANTRY_PRESETS.find(p => normalizeIngredientName(p.name) === name);
+    const defaultDays = preset?.defaultDays;
     return {
       id: `pantry-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       name: item.name,
       nameEn: item.nameEn,
       quantity: item.quantity || '1 phần',
-      aisle: item.aisle,
-      zone: defaultZoneForAisle(item.aisle),
+      aisle,
+      zone: preset?.zone ?? defaultZoneForAisle(aisle),
       expiresAt: defaultDays ? addDaysToIsoDate(defaultDays, now) : undefined,
       addedAt,
     };
@@ -676,6 +681,9 @@ export function shoppingItemsToPantryItems(items: ShoppingItem[], now: Date = ne
 
 function toBaseUnit(value: number, unit: string): { value: number; base: string; displayUnit: string } {
   const norm = normalizeIngredientName(unit);
+  if (['quả', 'trái', 'cái', 'chiếc', 'qua', 'trai', 'cai', 'chiec', 'pc', 'pcs', 'piece', 'pieces'].includes(norm)) {
+    return { value, base: 'count', displayUnit: unit.trim() };
+  }
   if (norm === 'kg' || norm === 'kilogram') return { value: value * 1000, base: 'g', displayUnit: 'g' };
   if (norm === 'g' || norm === 'gr' || norm === 'gram') return { value, base: 'g', displayUnit: 'g' };
   if (norm === 'l' || norm === 'lit' || norm === 'liter') return { value: value * 1000, base: 'ml', displayUnit: 'ml' };
@@ -683,34 +691,33 @@ function toBaseUnit(value: number, unit: string): { value: number; base: string;
   return { value, base: norm, displayUnit: unit.trim() };
 }
 
-/**
- * Tru so luong nguyen lieu da dung sau khi nau.
- * Neu cung don vi (hoac doi duoc kg<->g, l<->ml) va con du > 0 thi tra ve so luong con lai;
- * neu het (<= 0) hoac khac don vi khong quy doi duoc thi danh dau depleted = true.
- */
+/** Giữ nguyên tồn kho nếu không xác định được lượng đã dùng. */
 export function subtractQuantity(
   currentQty: string,
   usedQty?: string,
 ): { remaining: string | null; depleted: boolean } {
-  if (!usedQty || !usedQty.trim()) return { remaining: null, depleted: true };
+  const unchanged = { remaining: currentQty, depleted: false };
+  if (!usedQty?.trim()) return unchanged;
   const current = parseQuantityPart(currentQty);
   const used = parseQuantityPart(usedQty);
-  if (!current || !used) return { remaining: null, depleted: true };
+  if (!current || !used || !(used.value > 0) || !Number.isFinite(current.value + used.value)
+    || /[\d+\u2013-]/.test(current.unit + used.unit)) return unchanged;
 
   const cBase = toBaseUnit(current.value, current.unit);
   const uBase = toBaseUnit(used.value, used.unit);
-  if (cBase.base !== uBase.base) return { remaining: null, depleted: true };
+  const compatibleCounts = [cBase.base, uBase.base].every(unit => unit === '' || unit === 'count');
+  if (!compatibleCounts && cBase.base !== uBase.base) return unchanged;
 
   const diff = cBase.value - uBase.value;
-  if (diff <= 0.01) return { remaining: null, depleted: true };
+  if (diff <= 0) return { remaining: null, depleted: true };
 
   if (cBase.base === 'g' && diff >= 1000 && diff % 100 === 0) {
-    return { remaining: formatQuantityPart({ value: diff / 1000, unit: 'kg' }), depleted: false };
+    return { remaining: `${diff / 1000} kg`, depleted: false };
   }
   if (cBase.base === 'ml' && diff >= 1000 && diff % 100 === 0) {
-    return { remaining: formatQuantityPart({ value: diff / 1000, unit: 'l' }), depleted: false };
+    return { remaining: `${diff / 1000} l`, depleted: false };
   }
-  return { remaining: formatQuantityPart({ value: diff, unit: cBase.displayUnit }), depleted: false };
+  return { remaining: `${Number(diff.toFixed(10)) || diff} ${cBase.displayUnit}`.trim(), depleted: false };
 }
 
 export interface PantryDeductionInput {
@@ -737,7 +744,7 @@ export function deductPantryAfterCooking(
     }
     if (deduction.removeCompletely) continue;
     const { remaining, depleted } = subtractQuantity(item.quantity, deduction.usedQuantity);
-    if (!depleted && remaining) {
+    if (!depleted && remaining !== null) {
       next.push({ ...item, quantity: remaining });
     }
   }

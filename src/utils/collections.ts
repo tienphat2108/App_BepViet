@@ -122,3 +122,13 @@ export function compressCooksnapImage(file: File, maxDimension = 720): Promise<s
     reader.readAsDataURL(file);
   });
 }
+
+export function removeRecipeFromCollections(collections: RecipeCollection[], id: string) {
+  return collections.map(c => c.recipeIds.includes(id)
+    ? { ...c, recipeIds: c.recipeIds.filter(recipeId => recipeId !== id) }
+    : c);
+}
+
+export function countAvailableRecipes(collection: RecipeCollection, availableIds: Set<string>) {
+  return new Set(collection.recipeIds.filter(id => availableIds.has(id))).size;
+}

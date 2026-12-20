@@ -40,6 +40,18 @@ const BASIC_STAPLES = new Set([
 ]);
 
 function getReheatTip(recipe: Recipe): { vi: string; en: string } {
+  if (/(chiên giòn|rán giòn|crispy|deep.fried)/iu.test(recipe.title + ' ' + recipe.titleEn)) {
+    return {
+      vi: 'Hâm bằng lò nướng hoặc nồi chiên không dầu cho nóng đều và giòn lại. Để riêng nước chấm.',
+      en: 'Reheat in an oven or air fryer until hot throughout and crisp. Keep dipping sauce separate.',
+    };
+  }
+  if (recipe.category === 'chay' || /kho tộ|cà tím kho/iu.test(recipe.title)) {
+    return {
+      vi: 'Hâm nhẹ trên bếp cho nóng đều. Nếu sốt quá đặc, thêm ít nước và đảo nhẹ để rau củ không bị nát.',
+      en: 'Warm gently until hot throughout. Loosen thick sauce with a little water and stir gently.',
+    };
+  }
   if (recipe.category === 'canh') {
     return {
       vi: 'Hâm lò vi sóng 2 - 3 phút đậy hé nắp, hoặc đun sôi nhẹ lại trên bếp.',
@@ -53,8 +65,8 @@ function getReheatTip(recipe: Recipe): { vi: string; en: string } {
     };
   }
   return {
-    vi: 'Rưới thêm 1 muỗng canh nước lọc hoặc nước sốt rồi hâm nóng 2 phút để thịt mềm ẩm.',
-    en: 'Add 1 tbsp water or sauce and microwave 2 mins to keep meat juicy.',
+    vi: 'Hâm đến khi món nóng đều cả ở giữa. Điều chỉnh thời gian theo lượng thức ăn và thiết bị.',
+    en: 'Reheat until hot throughout, adjusting the time for the portion and appliance.',
   };
 }
 
@@ -104,7 +116,7 @@ export function buildBatchPrepPlan(
 
   const boxes: BatchPrepBox[] = chosen.map((entry, idx) => {
     const day = WORKDAY_LABELS[idx] ?? { vi: `Ngày ${idx + 1}`, en: `Day ${idx + 1}` };
-    const useFreezer = idx >= 2;
+    const useFreezer = idx >= 1;
     const tip = getReheatTip(entry.recipe);
     return {
       dayIndex: idx,
@@ -114,10 +126,10 @@ export function buildBatchPrepPlan(
       storageZone: useFreezer ? 'freezer' : 'fridge',
       storageVi: useFreezer
         ? 'Trữ ngăn đông (chuyển xuống ngăn mát tối hôm trước)'
-        : 'Trữ ngăn mát hộp kín (dùng trong 48 giờ)',
+        : 'Làm lạnh nhanh trong hộp nông, giữ ở ≤ 4°C. Nếu có cơm, làm lạnh trong 1 giờ và dùng trong 24 giờ hoặc cấp đông sớm.',
       storageEn: useFreezer
         ? 'Freeze (thaw in fridge the night before)'
-        : 'Keep chilled in airtight box (eat within 48h)',
+        : 'Chill promptly in shallow containers at ≤ 4°C. Cool rice within 1 hour and use within 24 hours or freeze promptly.',
       reheatTipVi: tip.vi,
       reheatTipEn: tip.en,
     };

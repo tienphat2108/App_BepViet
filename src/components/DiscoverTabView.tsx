@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GripHorizontal, X } from 'lucide-react';
+import { GripHorizontal, Search, X } from 'lucide-react';
 import type { Language, PantryItem, Recipe, RecipePantryMatch, User } from '../types';
 import type { WeatherMood } from '../utils/vnCalendar';
 import { HERO_FEAST } from '../assets/images';
@@ -48,7 +48,8 @@ interface DiscoverTabViewProps {
   cachedOfflineRecipeIds: Set<string>;
   downloadedRecipeIds: string[];
   discoverPagination: DiscoverPaginationState;
-  todayMenuCalories: number;
+  todayLoggedCalories: number;
+  todayLoggedCount: number;
   shoppingCount: number;
   onSelectTab: (tab: string) => void;
   onOpenCommandPalette: () => void;
@@ -89,7 +90,8 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   cachedOfflineRecipeIds,
   downloadedRecipeIds,
   discoverPagination,
-  todayMenuCalories,
+  todayLoggedCalories,
+  todayLoggedCount,
   shoppingCount,
   onSelectTab,
   onOpenCommandPalette,
@@ -107,7 +109,15 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   const t = getTranslation(language);
   const isEn = language === 'en';
   const targetKcal = Math.max(1200, user.healthProfile.targetDailyCalories || 2000);
-  const menuProgressPct = Math.min(100, Math.round((todayMenuCalories / targetKcal) * 100));
+  const rawIntakePct = Math.round((todayLoggedCalories / targetKcal) * 100);
+  const intakeProgressPct = Math.min(100, Math.max(0, rawIntakePct));
+  const remainingKcal = targetKcal - todayLoggedCalories;
+  const intakeTone: 'neutral' | 'sage' | 'terracotta' =
+    todayLoggedCount === 0
+      ? 'neutral'
+      : rawIntakePct >= 80 && rawIntakePct <= 110
+        ? 'sage'
+        : 'terracotta';
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [comparePos, setComparePos] = useState<{ x: number; y: number; width: number } | null>(null);
@@ -222,7 +232,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
         className="grid grid-cols-1 lg:grid-cols-12 gap-4"
       >
         {/* Primary Spanning Hero Tile (8 cols) */}
-        <div className="lg:col-span-8 relative rounded-3xl overflow-hidden bg-stone-900 shadow-lg border border-stone-800/80 min-h-[290px] sm:min-h-[340px] flex items-end">
+        <div className="lg:col-span-8 relative rounded-3xl overflow-hidden bg-stone-900 shadow-lg border border-stone-800/80 min-h-[232px] sm:min-h-[300px] flex items-end">
           <img
             src={HERO_FEAST.src}
             srcSet={HERO_FEAST.srcSet}
@@ -236,34 +246,43 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
           <div className="absolute inset-0 bg-gradient-to-r from-stone-950/88 via-stone-950/50 to-stone-950/15" />
           <div className="absolute inset-0 bg-gradient-to-t from-stone-950/80 via-transparent to-transparent" />
 
-          <div className="relative z-10 p-6 sm:p-8 lg:p-9 flex flex-col justify-end max-w-2xl text-white">
-            <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-heading font-semibold tracking-[-0.025em] leading-[1.1]">
+          <div className="relative z-10 w-full p-5 sm:p-8 lg:p-9 flex flex-col justify-end max-w-2xl text-white">
+            <h1 className="text-[26px] text-balance sm:text-4xl lg:text-[42px] font-heading font-semibold tracking-[-0.025em] leading-[1.1]">
               {isEn
                 ? 'Home cooking, balanced every day'
                 : 'Nấu cơm nhà, đậm đà tình thân'}
             </h1>
 
-            <p className="mt-2.5 text-stone-200 text-xs sm:text-sm lg:text-base leading-relaxed line-clamp-2 sm:line-clamp-none max-w-xl">
+            <p className="mt-2.5 hidden sm:block text-stone-100 text-sm lg:text-base leading-relaxed max-w-xl">
               {isEn
                 ? 'Explore Vietnamese and world recipes with automatic calorie tracking and one-tap grocery lists.'
                 : 'Khám phá công thức món mặn, canh, xào từ 3 miền và thế giới, tính calo tự động và gom danh sách đi chợ trong một chạm.'}
             </p>
 
-            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            <button type="button" className="mt-4 flex min-h-12 items-center gap-2 rounded-xl bg-white px-3 text-sm font-medium text-stone-700 active:bg-stone-100 lg:hidden"
+              onClick={() => {
+                const input = document.getElementById('discover-recipe-search');
+                input?.focus({ preventScroll: true });
+                input?.scrollIntoView({ block: 'start', behavior: 'instant' });
+              }}>
+              <Search aria-hidden="true" className="size-5 shrink-0" />
+              {isEn ? 'Search recipes or ingredients' : 'Tìm món hoặc nguyên liệu'}
+            </button>
+            <div className="mt-3 sm:mt-5 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={onOpenCase}
-                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl border border-transparent text-xs sm:text-sm font-semibold shadow-sm transition-colors inline-flex items-center justify-center"
+                className="min-h-11 px-3 sm:px-5 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl border border-transparent text-sm font-semibold shadow-sm transition-colors inline-flex items-center justify-center"
               >
-                <span>{t.dailyMenuTitle}</span>
+                <span>{isEn ? 'Suggest a dish' : 'Gợi ý món'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={onOpenOnboarding}
-                className="px-4 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs sm:text-sm font-semibold backdrop-blur-sm transition-colors border border-white/25 inline-flex items-center justify-center"
+                className="min-h-11 px-3 sm:px-4 py-2.5 bg-stone-950/45 hover:bg-white/25 text-white rounded-xl text-sm font-semibold backdrop-blur-sm transition-colors border border-white/25 inline-flex items-center justify-center"
               >
-                <span>{isEn ? 'Kitchen Setup (60s)' : 'Thiết lập bếp (60s)'}</span>
+                <span>{user.dietaryProfile ? (isEn ? 'Edit kitchen' : 'Sửa hồ sơ bếp') : (isEn ? 'Kitchen setup' : 'Thiết lập bếp')}</span>
               </button>
             </div>
           </div>
@@ -271,40 +290,64 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
 
         {/* Companion Bento Column (4 cols: 2 unified-radius opaque tiles) */}
         <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
-          {/* Tile 1: Daily Menu & Calorie Progress Ring */}
-          <div className="rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-5 flex items-center justify-between gap-4 shadow-xs">
+          {/* Tile 1: Real Today's Calorie Intake Progress Ring */}
+          <div className="rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-5 max-[360px]:pl-3 max-[360px]:pr-16 flex items-center justify-between gap-4 max-[360px]:gap-2 shadow-xs">
             <div className="min-w-0 space-y-1.5">
-              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400 dark:text-stone-500">
+              <span className="block text-xs font-bold uppercase tracking-[0.08em] text-stone-600 dark:text-stone-300">
                 {isEn ? "Today's Kitchen" : 'Mâm cơm hôm nay'}
               </span>
               <p className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-50 tabular-nums leading-tight">
-                {todayMenuCalories.toLocaleString(isEn ? 'en-US' : 'vi-VN')}{' '}
+                {todayLoggedCalories.toLocaleString(isEn ? 'en-US' : 'vi-VN')}{' '}
                 <span className="text-xs font-sans font-normal text-stone-500 dark:text-stone-400">
                   / {targetKcal.toLocaleString(isEn ? 'en-US' : 'vi-VN')} kcal
                 </span>
               </p>
               <p className="text-xs text-stone-500 dark:text-stone-400 leading-snug">
-                {isEn
-                  ? 'Aligned with your daily energy target.'
-                  : 'Bám sát mức năng lượng mục tiêu trong ngày.'}
+                {todayLoggedCount === 0
+                  ? isEn
+                    ? 'No meals logged today yet.'
+                    : 'Chưa ghi bữa ăn nào hôm nay.'
+                  : remainingKcal < 0
+                    ? isEn
+                      ? `${todayLoggedCount} logged · ${Math.abs(remainingKcal).toLocaleString('en-US')} kcal over target.`
+                      : `Đã ghi ${todayLoggedCount} món · vượt ${Math.abs(remainingKcal).toLocaleString('vi-VN')} kcal mục tiêu.`
+                    : rawIntakePct >= 80
+                      ? isEn
+                        ? `${todayLoggedCount} logged · on track for today.`
+                        : `Đã ghi ${todayLoggedCount} món · bám sát mục tiêu ngày.`
+                      : isEn
+                        ? `${todayLoggedCount} logged · ${remainingKcal.toLocaleString('en-US')} kcal left.`
+                        : `Đã ghi ${todayLoggedCount} món · còn ${remainingKcal.toLocaleString('vi-VN')} kcal.`}
               </p>
-              <button
-                type="button"
-                onClick={() => onSelectTab('daily-menu')}
-                className="pt-1 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 transition-colors"
-              >
-                {isEn ? 'Open meal planner' : 'Xem thực đơn hôm nay'}
-              </button>
+              <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('nutrition')}
+                  className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 transition-colors"
+                >
+                  {todayLoggedCount === 0
+                    ? isEn ? 'Log today meal' : 'Ghi bữa ăn hôm nay'
+                    : isEn ? 'Update food log' : 'Cập nhật nhật ký'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('daily-menu')}
+                  className="text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:underline underline-offset-4 transition-colors"
+                >
+                  {isEn ? 'Meal plan' : 'Xem thực đơn'}
+                </button>
+              </div>
             </div>
             <ProgressRing
-              value={menuProgressPct}
+              value={intakeProgressPct}
+              centerText={`${rawIntakePct}%`}
               size={68}
               strokeWidth={6}
-              tone={menuProgressPct >= 85 ? 'sage' : 'terracotta'}
+              tone={intakeTone}
               label={
                 isEn
-                  ? `Daily menu covers ${menuProgressPct}% of calorie target`
-                  : `Thực đơn hôm nay đạt ${menuProgressPct}% mục tiêu calo`
+                  ? `Today logged intake is ${rawIntakePct}% of calorie target`
+                  : `Hôm nay đã nạp ${rawIntakePct}% mục tiêu calo`
               }
             />
           </div>
@@ -313,7 +356,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
           <div className="rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-5 flex flex-col justify-between gap-3.5 shadow-xs">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400 dark:text-stone-500">
+                <span className="text-xs font-bold uppercase tracking-[0.08em] text-stone-600 dark:text-stone-300">
                   {isEn ? 'Quick Launcher' : 'Truy cập nhanh'}
                 </span>
                 {onOpenHandbook && (
@@ -329,12 +372,12 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
-                className="w-full h-10 px-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/80 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-300 transition-colors"
+                className="w-full h-11 px-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/80 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-between gap-2 text-sm text-stone-600 dark:text-stone-300 transition-colors"
               >
                 <span className="truncate">
                   {isEn ? 'Jump to recipe or tool...' : 'Tìm nhanh món, trang hoặc thao tác...'}
                 </span>
-                <kbd className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-700">
+                <kbd className="hidden lg:inline shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-700">
                   Ctrl K
                 </kbd>
               </button>
@@ -350,7 +393,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
                 <span className="block text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {publicRecipes.length}
                 </span>
-                <span className="block text-[10px] text-amber-700 dark:text-amber-400 font-medium">
+                <span className="block text-xs text-amber-700 dark:text-amber-400 font-medium">
                   {isEn ? 'World Atlas' : 'Bản đồ món'}
                 </span>
               </button>
@@ -362,7 +405,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
                 <span className="block text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {pantryItems.length}
                 </span>
-                <span className="block text-[10px] text-stone-500 dark:text-stone-400">
+                <span className="block text-xs text-stone-500 dark:text-stone-400">
                   {isEn ? 'Fridge' : 'Tủ lạnh'}
                 </span>
               </button>
@@ -374,7 +417,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
                 <span className="block text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {shoppingCount}
                 </span>
-                <span className="block text-[10px] text-stone-500 dark:text-stone-400">
+                <span className="block text-xs text-stone-500 dark:text-stone-400">
                   {isEn ? 'Grocery' : 'Đi chợ'}
                 </span>
               </button>

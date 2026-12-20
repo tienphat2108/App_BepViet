@@ -11,6 +11,17 @@ export function useBackgroundTimers() {
   const [kitchenTimers, setKitchenTimers] = useState<KitchenTimer[]>([]);
 
   const hasRunning = kitchenTimers.some((t) => t.isRunning && !t.completed);
+  useEffect(() => {
+    for (const timer of kitchenTimers) {
+      if (!timer.isRunning) continue;
+      const reminder = timer.reminders?.find(r => r.atSeconds === timer.totalSeconds - timer.remainingSeconds);
+      if (reminder) {
+        playSound('warn');
+        notify('cooking', { titleVi: timer.label, titleEn: timer.label,
+          bodyVi: reminder.action, bodyEn: reminder.action, tone: 'warning' });
+      }
+    }
+  }, [kitchenTimers]);
 
   useEffect(() => {
     if (!hasRunning) return;
@@ -36,7 +47,7 @@ export function useBackgroundTimers() {
     return () => window.clearInterval(interval);
   }, [hasRunning]);
 
-  const pinTimer = useCallback((label: string, seconds: number, recipeTitle?: string) => {
+  const pinTimer = useCallback((label: string, seconds: number, recipeTitle?: string, reminders?: KitchenTimer['reminders']) => {
     const safeSecs = Math.max(30, Math.round(seconds));
     setKitchenTimers((prev) => [
       ...prev.slice(-4),
@@ -44,6 +55,7 @@ export function useBackgroundTimers() {
         id: `ktimer-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         label,
         recipeTitle,
+        reminders,
         totalSeconds: safeSecs,
         remainingSeconds: safeSecs,
         isRunning: true,

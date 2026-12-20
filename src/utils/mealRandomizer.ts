@@ -11,6 +11,8 @@ import {
 } from '../types';
 import { estimateIngredientPriceVnd, mergeShoppingItems } from './shopping';
 import { findExpiringItemsWithinDays, pantryItemMatchesIngredient } from './pantry';
+import { matchesDietaryExclusions } from './cookingHelpers';
+import { scaleAmount } from './servings';
 
 export const MEAL_PLANNER_VERSION = 2;
 
@@ -241,6 +243,20 @@ export function setRecipeSlot(plan: DailyMealPlan, slot: MealSlotKey, recipe: Re
       [subCat]: recipe,
     },
   };
+}
+
+/** Recheck cached and pinned dishes, retaining all compatible slots. */
+export function filterSavedPlan(plan: DailyMealPlan, excluded: string[], recipes: Recipe[]): DailyMealPlan {
+  if (!excluded.length) return plan;
+  let result = plan;
+  for (const slot of ['breakfast', 'lunch.man', 'lunch.canh', 'lunch.xao', 'dinner.man', 'dinner.canh', 'dinner.xao'] as const) {
+    const dish = getRecipeSlot(plan, slot);
+    if (!dish || !matchesDietaryExclusions(dish, excluded)) continue;
+    const replacement = recipes.find(r => r.category === dish.category && !matchesDietaryExclusions(r, excluded));
+    result = setRecipeSlot(result, slot, replacement ?? null);
+    result.pinnedSlots = result.pinnedSlots?.filter(s => s !== slot);
+  }
+  return result;
 }
 
 export function estimateRecipeCostVnd(recipe: Recipe): number {
@@ -771,15 +787,11 @@ export function collectShoppingItemsFromPlans(
         if (basicStapleSet.has(lowerName)) return;
         if (
           pantryNames.size > 0 &&
-          Array.from(pantryNames).some((pn) => pn === lowerName || lowerName.includes(pn) || pn.includes(lowerName))
+          Array.from(pantryNames).some(name => pantryItemMatchesIngredient({ name }, ing))
         ) {
           return;
         }
-        const num = Number(String(ing.amount).replace(',', '.'));
-        const scaledAmount =
-          Number.isFinite(num) && num > 0 && ratio !== 1
-            ? String(Math.round(num * ratio * 10) / 10)
-            : ing.amount;
+        const scaledAmount = scaleAmount(ing.amount, ratio);
         const quantity = `${scaledAmount} ${ing.unit}`.trim();
         rawItems.push({
           id: `shop-plan-${planIdx}-${dish.id}-${ingIdx}-${Date.now()}`,

@@ -1,4 +1,4 @@
-import { resolveLocalImage } from '../assets/images';
+import { handleRecipeImageError, resolveLocalImage } from '../assets/images';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Beef,
@@ -113,6 +113,7 @@ export const PostPreviewModal: React.FC<PostPreviewModalProps> = ({
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
+              onError={(e) => handleRecipeImageError(e, recipe)}
               className="w-full h-full object-cover"
             />
             <button

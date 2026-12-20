@@ -1,3 +1,4 @@
+import { timeLabel } from '../utils/mealDbReview';
 import React, { useState } from 'react';
 import {
   Award,
@@ -347,8 +348,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                         {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
                       </span>
                       <span className="block text-[10px] text-stone-500 dark:text-stone-400 tabular-nums">
-                        {recipe.calories} kcal · {recipe.prepTimeMinutes + recipe.cookTimeMinutes}{' '}
-                        {isEn ? 'min' : 'phút'} · {recipe.likesCount} {isEn ? 'likes' : 'thích'}
+                        {recipe.calories} kcal · {timeLabel(recipe, isEn)} · {recipe.likesCount} {isEn ? 'likes' : 'thích'}
                       </span>
                     </div>
                   </button>

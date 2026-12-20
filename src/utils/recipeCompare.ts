@@ -1,3 +1,4 @@
+import { unverifiedDuration } from './mealDbReview';
 import type { Recipe, RecipePantryMatch } from '../types';
 import { estimateRecipeCostVnd } from './mealRandomizer';
 import { estimateRecipeGlycemicIndex, type GlycemicInsight } from './recipeNutritionInsights';
@@ -94,7 +95,7 @@ export function buildRecipeComparison(
 
   return {
     items,
-    fastestId: pickMinId(items, (r) => r.totalMinutes),
+    fastestId: pickMinId(items.filter(r => !unverifiedDuration(r.recipe)), (r) => r.totalMinutes),
     lowestCalId: pickMinId(items, (r) => r.calories),
     highestProteinId: pickMaxId(items, (r) => r.protein),
     lowestGiId: pickMinId(items, (r) => r.gi.estimatedGi),

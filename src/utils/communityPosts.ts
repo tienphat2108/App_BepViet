@@ -135,12 +135,25 @@ export function isVisibleInCommunityFeed(recipe: Recipe): boolean {
   if (isAdminRecipeAuthor(recipe.author)) {
     return false;
   }
+  // Món tự đồng bộ từ nguồn ngoài (TheMealDB / GitHub / RSS) không phải công thức do người dùng đăng.
+  if (recipe.source) {
+    return false;
+  }
   const hasRecipeBody =
     Array.isArray(recipe.ingredients) &&
     recipe.ingredients.length > 0 &&
     Array.isArray(recipe.steps) &&
     recipe.steps.length > 0;
   return hasRecipeBody && Boolean(recipe.isCustom || recipe.isCommunityShared);
+}
+
+/**
+ * Công thức do người dùng (không phải Admin/hệ thống) đăng công khai:
+ * hiển thị đồng thời trên Cộng đồng và trên Khám phá (dùng cho bộ lọc "Người dùng").
+ */
+export function isPublicUserRecipe(recipe: Recipe): boolean {
+  if (!recipe || !isVisibleInDiscoverCatalog(recipe)) return false;
+  return isVisibleInCommunityFeed(recipe);
 }
 
 export interface CreateCommunityPostInput {

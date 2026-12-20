@@ -319,7 +319,11 @@ export const KitchenHandbookModal: React.FC<KitchenHandbookModalProps> = ({
                           {isEn ? 'Fridge:' : 'Ngăn mát:'} {isEn ? g.fridgeEn : g.fridgeVi} · {isEn ? 'Freezer:' : 'Đông:'} {isEn ? g.freezerEn : g.freezerVi}
                         </span>
                       </div>
-                      <p className="text-stone-500 dark:text-stone-400">{isEn ? g.tipEn : g.tipVi}</p>
+                      <p className="text-sm text-stone-700 dark:text-stone-200">{isEn ? g.tipEn : g.tipVi}</p>
+                      {g.source && <p className="text-xs underline">
+                        <a href={g.source} target="_blank" rel="noreferrer">{g.source.includes('usda') ? 'USDA' : isEn ? 'FSA · Rice' : 'FSA · Cơm'}</a>
+                        {' · '}<a href="https://www.food.gov.uk/print/pdf/node/7611#page=3" target="_blank" rel="noreferrer">FSA · {isEn ? 'Leftovers' : 'Thức ăn còn dư'}</a>
+                      </p>}
                     </div>
                   ))}
                 </div>

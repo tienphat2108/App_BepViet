@@ -448,6 +448,7 @@ export interface SavedQuickMeal {
 }
 
 export interface KitchenTimer {
+  reminders?: { atSeconds: number; action: string }[];
   id: string;
   label: string;
   recipeTitle?: string;

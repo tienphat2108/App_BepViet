@@ -1,3 +1,4 @@
+import { loadGuestProfile, saveGuestProfile } from './utils/guestProfile';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -55,10 +56,17 @@ import {
   recordDailyKitchenActivity,
   selectWeeklyChallenges,
 } from './utils/gamificationSync';
-import { reviewSubmission } from './utils/submissionReview';
-import { calculateDailyMealPlanCalories, generateDailyMealPlan, MEAL_PLANNER_VERSION, setRecipeSlot, type MealSlotKey } from './utils/mealRandomizer';
+import {
+  findUnnotifiedReviewedSubmissions,
+  reviewSubmission,
+  submissionVerdictKey,
+  syncUserWithSystemAccount,
+} from './utils/submissionReview';
+import { filterSavedPlan, generateDailyMealPlan, MEAL_PLANNER_VERSION, setRecipeSlot, type MealSlotKey } from './utils/mealRandomizer';
+import { matchesDietaryExclusions } from './utils/cookingHelpers';
 import { decodeDailyPlanShareParam, decodeFeastShareParam } from './utils/planShareUrl';
 import {
+  removeRecipeFromCollections,
   createRecipeCollection,
   deleteRecipeCollection,
   toggleRecipeInCollection,
@@ -73,7 +81,16 @@ import {
   shoppingItemsToPantryItems,
   type PantryDeductionInput,
 } from './utils/pantry';
-import { createLogEntry, dateKey, loadFoodLog, recipeToFoodItem, saveFoodLog } from './services/foodApi';
+import {
+  createLogEntry,
+  dateKey,
+  FOOD_LOG_UPDATED_EVENT,
+  getTodayLoggedIntake,
+  loadFoodLog,
+  recipeToFoodItem,
+  resolveMealSlotForRecipe,
+  saveFoodLog,
+} from './services/foodApi';
 import { addWaterIntake, loadWellnessLog, saveWellnessLog } from './services/wellnessLog';
 import {
   incrementHomeMealCount,
@@ -105,6 +122,10 @@ import {
   saveTheme,
   loadSubmissions,
   saveSubmissions,
+  loadSeenSubmissionVerdicts,
+  saveSeenSubmissionVerdicts,
+  SUBMISSIONS_STORAGE_KEY,
+  SYSTEM_USERS_STORAGE_KEY,
   loadPostComments,
   savePostComments,
   loadPostReports,
@@ -298,10 +319,11 @@ function resolveAllowedTab(tab: string | null | undefined, isGuest: boolean, isA
 export default function App() {
   // Persistence state
   const [user, setUser] = useState<User>(() => {
-    if (!loadAuthSession()) return GUEST_USER;
+    if (!loadAuthSession()) return { ...GUEST_USER, dietaryProfile: loadGuestProfile() };
     const saved = loadUser();
     const isGuestSession = saved.id === 'guest' || saved.id.startsWith('guest-');
-    const stillExists = loadSystemUsers().some(
+    const accounts = loadSystemUsers();
+    const stillExists = accounts.some(
       (account) => account.email.toLowerCase() === saved.email.toLowerCase()
     );
     // Phiên của tài khoản mẫu đã bị xóa không được giữ lại sau khi làm mới danh sách.
@@ -309,7 +331,7 @@ export default function App() {
       saveAuthSession(false);
       return GUEST_USER;
     }
-    return saved;
+    return syncUserWithSystemAccount(saved, accounts);
   });
   const [systemUsers, setSystemUsers] = useState<SystemUserAccount[]>(() => loadSystemUsers());
   const [postComments, setPostComments] = useState<Record<string, RecipeComment[]>>(() => loadPostComments());
@@ -386,6 +408,7 @@ export default function App() {
     refreshPublishedRecipes,
     loadMorePublishedRecipes,
     handleDeleteRecipe: removeRecipeFromCatalog,
+    ensureRecipeVietnamese,
   } = useRecipeCatalog({
     systemUsers,
     postComments,
@@ -555,7 +578,22 @@ export default function App() {
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, []);
 
-  const todayMenuCalories = useMemo(() => calculateDailyMealPlanCalories(mealPlan).total, [mealPlan]);
+  const [todayLoggedIntake, setTodayLoggedIntake] = useState<{ calories: number; count: number }>(() =>
+    getTodayLoggedIntake(),
+  );
+  useEffect(() => {
+    const syncTodayIntake = () => setTodayLoggedIntake(getTodayLoggedIntake());
+    syncTodayIntake();
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === 'bepviet_food_log_v1') syncTodayIntake();
+    };
+    window.addEventListener(FOOD_LOG_UPDATED_EVENT, syncTodayIntake);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(FOOD_LOG_UPDATED_EVENT, syncTodayIntake);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [currentTab]);
   const [authIntent, setAuthIntent] = useState<'default' | 'recovery'>('default');
   const [authed, setAuthed] = useState<boolean>(() => loadAuthSession());
   // Trang đăng nhập mở theo yêu cầu (null = đang xem app với tư cách khách hoặc thành viên)
@@ -652,25 +690,6 @@ export default function App() {
     if (authed) saveUser(user);
   }, [user, authed]);
 
-  // Bài của Quản trị viên luôn Công khai: gỡ trạng thái Riêng tư còn sót lại
-  // từ trước khi áp dụng quy tắc (chỉ đụng bài do chính Ban Quản Trị đăng).
-  useEffect(() => {
-    if (!hasAdminAccess) return;
-    setCustomRecipes((prev) => {
-      if (!prev.some((r) => r.isPrivate && r.author?.name === ADMIN_AUTHOR_NAME)) return prev;
-      return prev.map((r) =>
-        r.isPrivate && r.author?.name === ADMIN_AUTHOR_NAME
-          ? {
-              ...r,
-              isPrivate: false,
-              isCommunityShared: true,
-              tags: (r.tags || []).filter((t) => t !== 'riêng tư' && t !== 'Riêng tư').concat('Công khai'),
-            }
-          : r
-      );
-    });
-  }, [hasAdminAccess, setCustomRecipes]);
-
   // Mở bài viết trực tiếp từ liên kết chia sẻ (?post=<id> hoặc ?recipe=<id>).
   const deepLinkHandledRef = useRef(false);
   useEffect(() => {
@@ -765,6 +784,11 @@ export default function App() {
     return Array.from(combined);
   }, [user.dietaryProfile?.excludedAllergens, familyKitchen]);
 
+  const suggestedRecipes = useMemo(() => catalogRecipes.filter(r =>
+    !matchesDietaryExclusions(r, effectiveExcludedAllergens)), [catalogRecipes, effectiveExcludedAllergens]);
+  const suggestedPlan = useMemo(() => filterSavedPlan(mealPlan, effectiveExcludedAllergens, suggestedRecipes),
+    [mealPlan, effectiveExcludedAllergens, suggestedRecipes]);
+
   const pantryMatchMap = useMemo(
     () => buildPantryMatchMap(allRecipes, pantryItems, { assumeBasicStaples }),
     [allRecipes, pantryItems, assumeBasicStaples],
@@ -822,9 +846,68 @@ export default function App() {
     saveLanguage(language);
   }, [language]);
 
+  const lastSubmissionsRawRef = useRef<string | null>(
+    typeof window !== 'undefined' ? localStorage.getItem(SUBMISSIONS_STORAGE_KEY) : null
+  );
+  const lastSystemUsersRawRef = useRef<string | null>(
+    typeof window !== 'undefined' ? localStorage.getItem(SYSTEM_USERS_STORAGE_KEY) : null
+  );
+  const authedRef = useRef(authed);
+  authedRef.current = authed;
+
   useEffect(() => {
     saveSubmissions(submissions);
+    try {
+      lastSubmissionsRawRef.current = localStorage.getItem(SUBMISSIONS_STORAGE_KEY);
+    } catch {
+      // Bỏ qua nếu bộ nhớ cục bộ bị chặn.
+    }
   }, [submissions]);
+
+  useEffect(() => {
+    const syncExternalReviewState = () => {
+      try {
+        const nextSubmissionsRaw = localStorage.getItem(SUBMISSIONS_STORAGE_KEY);
+        if (nextSubmissionsRaw !== lastSubmissionsRawRef.current) {
+          lastSubmissionsRawRef.current = nextSubmissionsRaw;
+          setSubmissions(loadSubmissions());
+        }
+        const nextSystemUsersRaw = localStorage.getItem(SYSTEM_USERS_STORAGE_KEY);
+        if (nextSystemUsersRaw !== lastSystemUsersRawRef.current) {
+          lastSystemUsersRawRef.current = nextSystemUsersRaw;
+          const freshUsers = loadSystemUsers();
+          setSystemUsers(freshUsers);
+          if (authedRef.current) {
+            setUser((prev) => syncUserWithSystemAccount(prev, freshUsers));
+          }
+        }
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn truy cập localStorage.
+      }
+    };
+
+    const onStorage = (event: StorageEvent) => {
+      if (
+        !event.key ||
+        event.key === SUBMISSIONS_STORAGE_KEY ||
+        event.key === SYSTEM_USERS_STORAGE_KEY
+      ) {
+        syncExternalReviewState();
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncExternalReviewState();
+    };
+
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', syncExternalReviewState);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', syncExternalReviewState);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   useKitchenReminders({
     prefs,
@@ -837,36 +920,53 @@ export default function App() {
     onKitchenActivity: handleKitchenActivity,
   });
 
-  // Community group: report verdicts on this user's submitted dishes.
-  const submissionStatusRef = useRef<Map<string, string>>(new Map(loadSubmissions().map((item) => [item.id, item.status])));
+  // Báo ngay cho chủ ảnh khi Admin duyệt hoặc từ chối (cả khi đang mở 2 tab lẫn lúc đăng nhập lại).
   useEffect(() => {
-    for (const submission of submissions) {
-      const before = submissionStatusRef.current.get(submission.id);
-      if (before && before !== submission.status && submission.userId === user.id) {
-        if (submission.status === 'approved') {
-          notify('community', {
-            titleVi: 'Món của bạn đã được duyệt!',
-            titleEn: 'Your dish was approved!',
-            bodyVi: `"${submission.recipeTitle}" đã lên sóng cộng đồng. Chúc mừng bạn!`,
-            bodyEn: `"${submission.recipeTitleEn || submission.recipeTitle}" is now live in the community. Congrats!`,
-            tone: 'success',
-          });
-        } else if (submission.status === 'rejected') {
-          notify('community', {
-            titleVi: 'Món gửi cần chỉnh lại',
-            titleEn: 'Your submission needs a tweak',
-            bodyVi: submission.chefFeedback || 'Xem góp ý của bếp trưởng và gửi lại nhé.',
-            bodyEn: submission.chefFeedback || 'Read the chef feedback and resubmit.',
-            tone: 'warning',
-          });
-        }
+    if (!authed || !user.id || user.id === 'guest') return;
+    const ownerKey = (user.email || user.id).trim().toLowerCase();
+    const seen = loadSeenSubmissionVerdicts(ownerKey);
+    const unseen = findUnnotifiedReviewedSubmissions(submissions, user, seen);
+    if (unseen.length === 0) return;
+
+    saveSeenSubmissionVerdicts(ownerKey, [...seen, ...unseen.map(submissionVerdictKey)]);
+    for (const submission of unseen) {
+      if (submission.status === 'approved') {
+        notify('community', {
+          titleVi: 'Món của bạn đã được duyệt!',
+          titleEn: 'Your dish was approved!',
+          bodyVi: `"${submission.recipeTitle}" đạt ${submission.score}/10 và nhận +${submission.xpAwarded} XP.`,
+          bodyEn: `"${submission.recipeTitleEn || submission.recipeTitle}" scored ${submission.score}/10 and earned +${submission.xpAwarded} XP.`,
+          tone: 'success',
+          action: {
+            labelVi: 'Xem thành tích',
+            labelEn: 'View achievements',
+            onClick: () => setCurrentTab('challenges'),
+          },
+        });
+      } else if (submission.status === 'rejected') {
+        notify('community', {
+          titleVi: 'Món gửi cần chỉnh lại',
+          titleEn: 'Your submission needs a tweak',
+          bodyVi: `"${submission.recipeTitle}": ${submission.chefFeedback || 'Xem góp ý của bếp trưởng và gửi lại nhé.'}`,
+          bodyEn: `"${submission.recipeTitleEn || submission.recipeTitle}": ${submission.chefFeedback || 'Read the chef feedback and resubmit.'}`,
+          tone: 'warning',
+          action: {
+            labelVi: 'Xem chi tiết',
+            labelEn: 'View details',
+            onClick: () => setCurrentTab('challenges'),
+          },
+        });
       }
-      submissionStatusRef.current.set(submission.id, submission.status);
     }
-  }, [submissions, user.id]);
+  }, [submissions, authed, user.id, user.email, user.name]);
 
   useEffect(() => {
     saveSystemUsers(systemUsers);
+    try {
+      lastSystemUsersRawRef.current = localStorage.getItem(SYSTEM_USERS_STORAGE_KEY);
+    } catch {
+      // Bỏ qua nếu bộ nhớ cục bộ bị chặn.
+    }
   }, [systemUsers]);
 
   useEffect(() => {
@@ -1038,15 +1138,10 @@ export default function App() {
       return;
     }
     setCustomRecipes((prev) => [newRecipe, ...prev]);
-    setUser((prev) => {
-      const nextXP = prev.xpPoints + 100;
-      return {
-        ...prev,
-        createdRecipeIds: [...prev.createdRecipeIds, newRecipe.id],
-        xpPoints: nextXP,
-        level: computeUserLevel(nextXP),
-      };
-    });
+    setUser((prev) => ({
+      ...prev,
+      createdRecipeIds: [...prev.createdRecipeIds, newRecipe.id],
+    }));
     if (newRecipe.forkedFromId || newRecipe.isPrivate) {
       notify(
         'community',
@@ -1096,11 +1191,10 @@ export default function App() {
     saveLeftover = false
   ) => {
     const today = dateKey();
+    const resolvedSlot = resolveMealSlotForRecipe(recipe, mealPlan);
     if (logCalories) {
-      const hour = new Date().getHours();
-      const slot = hour < 10 ? 'sang' : hour < 15 ? 'trua' : 'toi';
       const currentLog = loadFoodLog();
-      const entry = createLogEntry(recipeToFoodItem(recipe), 1, slot);
+      const entry = createLogEntry(recipeToFoodItem(recipe), 1, resolvedSlot);
       saveFoodLog({ ...currentLog, [today]: [entry, ...(currentLog[today] || [])] });
     }
     if (saveLeftover) {
@@ -1112,7 +1206,7 @@ export default function App() {
           quantity: `${Math.max(1, Math.floor(servings / 2))} phần`,
           aisle: 'meat',
           zone: 'fridge',
-          expiresAt: addDaysToIsoDate(2),
+          expiresAt: addDaysToIsoDate(1),
           addedAt: new Date().toISOString(),
           isLeftover: true,
           leftoverServings: Math.max(1, Math.floor(servings / 2)),
@@ -1140,15 +1234,19 @@ export default function App() {
         return evaluateAutoBadges(streakRes.user).user;
       });
     }
+    const slotLabelVi =
+      resolvedSlot === 'sang' ? 'Bữa sáng' : resolvedSlot === 'trua' ? 'Bữa trưa' : resolvedSlot === 'toi' ? 'Bữa tối' : 'Bữa phụ';
+    const slotLabelEn =
+      resolvedSlot === 'sang' ? 'Breakfast' : resolvedSlot === 'trua' ? 'Lunch' : resolvedSlot === 'toi' ? 'Dinner' : 'Snacks';
     playSound('success');
     notify('cooking', {
       titleVi: 'Đã hoàn tất bữa nấu',
       titleEn: 'Meal completed',
       bodyVi: logCalories
-        ? `Đã ghi "${recipe.title}" vào lịch sử bếp và Nhật ký Calo hôm nay.`
+        ? `Đã ghi "${recipe.title}" vào ${slotLabelVi} trong Nhật ký Calo hôm nay.`
         : `Đã lưu "${recipe.title}" vào lịch sử bếp và cập nhật chuỗi giữ lửa.`,
       bodyEn: logCalories
-        ? `Logged "${recipe.titleEn || recipe.title}" to cooking history and today calorie log.`
+        ? `Logged "${recipe.titleEn || recipe.title}" to ${slotLabelEn} in today's calorie log.`
         : `Saved "${recipe.titleEn || recipe.title}" to cooking history and updated your streak.`,
       tone: 'success',
     });
@@ -1172,21 +1270,22 @@ export default function App() {
     setKitchenFinance((prev) => ({ ...prev, monthlyBudgetVnd: profile.monthlyBudgetVnd }));
     setUser((prev) => ({ ...prev, dietaryProfile: profile }));
     // Tự tạo lại thực đơn hôm nay phù hợp mục tiêu & số người ăn vừa thiết lập
+    const excluded = [...profile.excludedAllergens, ...collectCombinedFamilyAllergens(familyKitchen)];
+    const candidates = catalogRecipes.filter(r => !matchesDietaryExclusions(r, excluded));
     setMealPlan((prev) => ({
-      ...generateDailyMealPlan(catalogRecipes, {
+      ...generateDailyMealPlan(candidates, {
         dateStr: prev.date,
         targetCalories: user.healthProfile.targetDailyCalories,
         cuisine: 'vietnam',
         diet: profile.dietGoal,
-        previousPlan: prev,
+        previousPlan: filterSavedPlan(prev, excluded, candidates),
       }),
       householdSize: profile.householdSize,
       plannerVersion: MEAL_PLANNER_VERSION,
     }));
-    try {
-      localStorage.setItem('bepviet_onboarding_done_v1', '1');
-    } catch {
-      // ignore
+    const persisted = authed || saveGuestProfile(profile);
+    if (authed) {
+      try { localStorage.setItem('bepviet_onboarding_done_v1', '1'); } catch { /* optional flag */ }
     }
     setIsOpenOnboarding(false);
     const goToKitchenMenu = () => {
@@ -1194,8 +1293,8 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     notify('news', {
-      titleVi: 'Đã lưu hồ sơ bếp gia đình',
-      titleEn: 'Kitchen profile saved',
+      titleVi: authed ? 'Đã lưu hồ sơ bếp gia đình' : persisted ? 'Đã lưu hồ sơ đến khi đóng tab hoặc đăng nhập' : 'Hồ sơ chỉ áp dụng đến khi tải lại trang',
+      titleEn: authed ? 'Kitchen profile saved' : persisted ? 'Profile saved until tab closes or you sign in' : 'Profile active only until reload',
       bodyVi: `Thực đơn hôm nay đã được cá nhân hóa cho ${profile.householdSize} người. Bấm vào thông báo để xem hồ sơ và nấu ngay.`,
       bodyEn: `Today's menu is now personalized for ${profile.householdSize} people. Click here to view your profile and start cooking.`,
       tone: 'success',
@@ -1236,6 +1335,7 @@ export default function App() {
       if (nextReactions) delete nextReactions[recipeId];
       return {
         ...prev,
+        recipeCollections: removeRecipeFromCollections(prev.recipeCollections ?? [], recipeId),
         createdRecipeIds: prev.createdRecipeIds.filter((id) => id !== recipeId),
         hiddenPostIds: (prev.hiddenPostIds ?? []).filter((id) => id !== recipeId),
         likedRecipeIds: (prev.likedRecipeIds ?? []).filter((id) => id !== recipeId),
@@ -1414,7 +1514,6 @@ export default function App() {
       prev.map((sub) => (sub.id === submissionId ? nextSubmission : sub))
     );
 
-    const normalizeEmail = (value?: string) => (value || '').trim().toLowerCase();
     const ownerIsCurrentUser = isSubmissionOwnedByUser(target, user);
 
     if (ownerIsCurrentUser) {
@@ -1431,10 +1530,7 @@ export default function App() {
       // XP thuộc về chủ ảnh: ghi vào hồ sơ tài khoản hệ thống và cộng đồng nếu khớp.
       setSystemUsers((prev) =>
         prev.map((account) => {
-          const matches =
-            account.id === award.userId ||
-            (!!award.userEmail && normalizeEmail(account.email) === normalizeEmail(award.userEmail)) ||
-            account.name === target.userName;
+          const matches = isSubmissionOwnedByUser(target, account);
           return matches
             ? {
                 ...account,
@@ -1455,9 +1551,10 @@ export default function App() {
   };
 
   const handleRejectSubmission = (submissionId: string, reason: string) => {
+    if (!hasAdminAccess) return;
     setSubmissions((prev) =>
       prev.map((sub) =>
-        sub.id === submissionId
+        sub.id === submissionId && sub.status === 'pending'
           ? { ...sub, status: 'rejected', chefFeedback: reason }
           : sub
       )
@@ -1613,16 +1710,67 @@ export default function App() {
     });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
+  // Luôn lấy bản công thức mới nhất từ danh mục (nhận ngay bản vừa Việt hóa xong mà không cần đóng/mở lại modal).
+  const activeRecipeForDetail = useMemo(
+    () =>
+      selectedRecipeForDetail
+        ? allRecipes.find((r) => r.id === selectedRecipeForDetail.id) ?? selectedRecipeForDetail
+        : null,
+    [selectedRecipeForDetail, allRecipes]
+  );
+  const activeRecipeForCooking = useMemo(
+    () =>
+      selectedRecipeForCooking
+        ? allRecipes.find((r) => r.id === selectedRecipeForCooking.id) ?? selectedRecipeForCooking
+        : null,
+    [selectedRecipeForCooking, allRecipes]
+  );
+
+  // Bất kỳ công thức nào mở lên (từ Khám phá, Thực đơn, Tìm kiếm, Cộng đồng...) còn sót tiếng Anh đều được dịch ngay.
+  useEffect(() => {
+    if (!activeRecipeForDetail) return;
+    void ensureRecipeVietnamese(activeRecipeForDetail).then((translated) => {
+      if (translated !== activeRecipeForDetail) {
+        setSelectedRecipeForDetail((prev) => (prev?.id === translated.id ? translated : prev));
+      }
+    });
+  }, [activeRecipeForDetail, ensureRecipeVietnamese]);
+
+  useEffect(() => {
+    if (!activeRecipeForCooking) return;
+    void ensureRecipeVietnamese(activeRecipeForCooking).then((translated) => {
+      if (translated !== activeRecipeForCooking) {
+        setSelectedRecipeForCooking((prev) => (prev?.id === translated.id ? translated : prev));
+      }
+    });
+  }, [activeRecipeForCooking, ensureRecipeVietnamese]);
+
   // Chế độ trải nghiệm mở (Quick Win #1): khách xem tự do chi tiết công thức và dùng thử Chế độ nấu.
-  const openRecipeDetail = useCallback((recipe: Recipe) => {
-    setSelectedRecipeForDetail(recipe);
-    setRecentRecipeIds((prev) => [recipe.id, ...prev.filter((id) => id !== recipe.id)].slice(0, 5));
-  }, []);
+  const openRecipeDetail = useCallback(
+    (recipe: Recipe) => {
+      setSelectedRecipeForDetail(recipe);
+      setRecentRecipeIds((prev) => [recipe.id, ...prev.filter((id) => id !== recipe.id)].slice(0, 5));
+      void ensureRecipeVietnamese(recipe).then((translated) => {
+        if (translated !== recipe) {
+          setSelectedRecipeForDetail((prev) => (prev?.id === translated.id ? translated : prev));
+        }
+      });
+    },
+    [ensureRecipeVietnamese]
+  );
   const clearRecentRecipes = useCallback(() => setRecentRecipeIds([]), []);
-  const startCooking = useCallback((recipe: Recipe, servingsOverride?: number) => {
-    setCookingServings(servingsOverride);
-    setSelectedRecipeForCooking(recipe);
-  }, []);
+  const startCooking = useCallback(
+    (recipe: Recipe, servingsOverride?: number) => {
+      setCookingServings(servingsOverride);
+      setSelectedRecipeForCooking(recipe);
+      void ensureRecipeVietnamese(recipe).then((translated) => {
+        if (translated !== recipe) {
+          setSelectedRecipeForCooking((prev) => (prev?.id === translated.id ? translated : prev));
+        }
+      });
+    },
+    [ensureRecipeVietnamese]
+  );
   const openPreviewPost = (recipe: Recipe) => {
     if (requireAuth(
       'Đăng nhập để xem toàn bộ bài viết và bình luận cộng đồng.',
@@ -1661,8 +1809,8 @@ export default function App() {
   );
   const openCreateRecipe = () => {
     if (requireAuth(
-      'Đăng nhập để đăng món ngon của bạn lên cộng đồng.',
-      'Sign in to publish your dish to the community.'
+      'Đăng nhập để lưu công thức vào Sổ tay.',
+      'Sign in to save recipes to your vault.'
     )) {
       setRecipeModalConfig({ mode: 'create', recipe: null });
       setIsOpenCreateRecipe(true);
@@ -1783,13 +1931,27 @@ export default function App() {
   const handleAuthenticated = (newUser: User) => {
     const normalizedRole = normalizeUserRole(newUser.role);
     const hasAdminPowers = isAdminRole(normalizedRole);
-    const syncedUser: User = {
-      ...newUser,
-      role: normalizedRole,
-      avatar: hasAdminPowers ? SYSTEM_LOGO_AVATAR : newUser.avatar,
-    };
+    const freshSystemUsers = loadSystemUsers();
+    const freshSubmissions = loadSubmissions();
+    try {
+      lastSystemUsersRawRef.current = localStorage.getItem(SYSTEM_USERS_STORAGE_KEY);
+      lastSubmissionsRawRef.current = localStorage.getItem(SUBMISSIONS_STORAGE_KEY);
+    } catch {
+      // Bỏ qua nếu bộ nhớ cục bộ bị chặn.
+    }
+    setSystemUsers(freshSystemUsers);
+    setSubmissions(freshSubmissions);
+    const syncedUser = syncUserWithSystemAccount(
+      {
+        ...newUser,
+        role: normalizedRole,
+        avatar: hasAdminPowers ? SYSTEM_LOGO_AVATAR : newUser.avatar,
+      },
+      freshSystemUsers
+    );
     setUser(syncedUser);
     saveAuthSession(true);
+    saveGuestProfile();
     setAuthed(true);
     setAuthIntent('default');
     setAuthScreen(null);
@@ -2319,7 +2481,7 @@ export default function App() {
             onSelectWeatherMood={setWeatherMood}
             onApplyVegetarianMenu={() => {
               setMealPlan(
-                generateDailyMealPlan(catalogRecipes, {
+                generateDailyMealPlan(suggestedRecipes, {
                   targetCalories: user.healthProfile.targetDailyCalories,
                   cuisine: 'vietnam',
                   diet: 'vegetarian',
@@ -2335,7 +2497,8 @@ export default function App() {
             cachedOfflineRecipeIds={cachedOfflineRecipeIds}
             downloadedRecipeIds={downloadedRecipeIds}
             discoverPagination={discoverPagination}
-            todayMenuCalories={todayMenuCalories}
+            todayLoggedCalories={todayLoggedIntake.calories}
+            todayLoggedCount={todayLoggedIntake.count}
             shoppingCount={shoppingList.length}
             onSelectTab={selectTab}
             onOpenCommandPalette={() => setIsOpenCommandPalette(true)}
@@ -2384,8 +2547,9 @@ export default function App() {
           {currentTab === 'daily-menu' && (
             <div className="animate-in fade-in slide-in-from-bottom-3 duration-300">
               <DailyMenuPlanner
-                plan={mealPlan}
-                recipes={catalogRecipes}
+                plan={suggestedPlan}
+                excludedAllergens={effectiveExcludedAllergens}
+                recipes={suggestedRecipes}
                 onUpdatePlan={setMealPlan}
                 onSelectRecipe={openRecipeDetail}
                 onStartCooking={startCooking}
@@ -2422,14 +2586,14 @@ export default function App() {
                 onUpdateProfile={(updated) =>
                   setUser((prev) => ({ ...prev, healthProfile: updated }))
                 }
-                recipes={catalogRecipes}
+                recipes={suggestedRecipes}
                 onApplyMealCombo={handleApplyWeightLossCombo}
                 onSelectRecipe={openRecipeDetail}
                 onStartCooking={startCooking}
                 onAddIngredientsToShopping={handleAddAllIngredientsToShopping}
                 onSelectTab={selectTab}
                 onAddXP={handleAddXP}
-                mealPlan={mealPlan}
+                mealPlan={suggestedPlan}
                 onKitchenActivity={handleKitchenActivity}
                 language={language}
                 portionPreset={prefs.portionPreset}
@@ -2458,7 +2622,7 @@ export default function App() {
                 onClearExpiredPantry={handleClearExpiredPantry}
                 onMoveCheckedToPantry={handleMoveCheckedToPantry}
                 onCookFromPantry={handleCookFromPantry}
-                recipes={catalogRecipes}
+                recipes={suggestedRecipes}
                 pantryMatchMap={pantryMatchMap}
                 onSelectRecipe={openRecipeDetail}
                 onStartCooking={startCooking}
@@ -2690,14 +2854,15 @@ export default function App() {
           />
         )}
         {/* 1. Recipe Detail & Video Modal */}
-        {selectedRecipeForDetail && (
+        {activeRecipeForDetail && (
           <RecipeDetailModal
-            recipe={selectedRecipeForDetail}
+            recipe={activeRecipeForDetail}
+            excludedAllergens={effectiveExcludedAllergens}
             onClose={() => setSelectedRecipeForDetail(null)}
-            isFavorite={user.favoriteRecipeIds.includes(selectedRecipeForDetail.id)}
-            isDownloaded={downloadedRecipeIds.includes(selectedRecipeForDetail.id)}
-            isImageCached={cachedOfflineRecipeIds.has(selectedRecipeForDetail.id)}
-            pantryMatch={pantryMatchMap.get(selectedRecipeForDetail.id)}
+            isFavorite={user.favoriteRecipeIds.includes(activeRecipeForDetail.id)}
+            isDownloaded={downloadedRecipeIds.includes(activeRecipeForDetail.id)}
+            isImageCached={cachedOfflineRecipeIds.has(activeRecipeForDetail.id)}
+            pantryMatch={pantryMatchMap.get(activeRecipeForDetail.id)}
             hasPantryItems={pantryItems.length > 0}
             onDeductPantry={handleDeductPantry}
             onToggleFavorite={toggleFavorite}
@@ -2712,13 +2877,13 @@ export default function App() {
             onForkRecipe={openForkRecipe}
             existingCustomFork={customRecipes.find(
               (r) =>
-                r.forkedFromId === selectedRecipeForDetail.id &&
+                r.forkedFromId === activeRecipeForDetail.id &&
                 (r.author.email === user.email || r.author.id === user.id)
             )}
-            onOpenCustomFork={(fork) => setSelectedRecipeForDetail(fork)}
+            onOpenCustomFork={(fork) => openRecipeDetail(fork)}
             onAddToMealPlan={(r, slot) => handleAssignDishToTodayMenu(r, slot)}
-            allRecipes={catalogRecipes}
-            onSelectRelatedRecipe={(related) => setSelectedRecipeForDetail(related)}
+            allRecipes={suggestedRecipes}
+            onSelectRelatedRecipe={(related) => openRecipeDetail(related)}
             onApplyTrioToMealPlan={(trio, meal) => {
               setMealPlan((prev) => ({
                 ...prev,
@@ -2744,7 +2909,7 @@ export default function App() {
                 },
               });
             }}
-            personalNote={user.recipeNotes?.[selectedRecipeForDetail.id] ?? ''}
+            personalNote={user.recipeNotes?.[activeRecipeForDetail.id] ?? ''}
             onSavePersonalNote={authed ? handleSavePersonalNote : undefined}
             onOpenPhotoVerification={(r) => {
               setSelectedRecipeForDetail(null);
@@ -2766,9 +2931,9 @@ export default function App() {
         )}
 
         {/* 2. Step-by-Step Hands-free Cooking Modal */}
-        {selectedRecipeForCooking && (
+        {activeRecipeForCooking && (
           <CookingModeModal
-            recipe={selectedRecipeForCooking}
+            recipe={activeRecipeForCooking}
             onClose={() => {
               setSelectedRecipeForCooking(null);
               setCookingServings(undefined);
@@ -2782,8 +2947,8 @@ export default function App() {
             }}
             onQuickFinishCook={handleQuickFinishCook}
             onPinBackgroundTimer={handlePinBackgroundTimer}
-            personalNote={user.recipeNotes?.[selectedRecipeForCooking.id]}
-            pantryMatch={pantryMatchMap.get(selectedRecipeForCooking.id)}
+            personalNote={user.recipeNotes?.[activeRecipeForCooking.id]}
+            pantryMatch={pantryMatchMap.get(activeRecipeForCooking.id)}
             onDeductPantry={handleDeductPantry}
             language={language}
             defaultServings={cookingServings ?? prefs.defaultServings}
@@ -2795,8 +2960,13 @@ export default function App() {
           <PhotoVerificationModal
             recipe={recipeForVerification}
             user={user}
+            submissions={submissions}
             onClose={() => setRecipeForVerification(null)}
             onSubmitted={handleSubmitVerification}
+            onViewGamification={() => {
+              setRecipeForVerification(null);
+              setCurrentTab('challenges');
+            }}
             language={language}
           />
         )}
@@ -2812,6 +2982,7 @@ export default function App() {
             onSaveRecipe={handleSaveCustomRecipe}
             initialRecipe={recipeModalConfig.recipe}
             mode={recipeModalConfig.mode}
+            personalVault={currentTab === 'my-recipes'}
             isAdmin={hasAdminAccess || currentTab === 'admin'}
             language={language}
           />
@@ -3108,7 +3279,7 @@ export default function App() {
         {chatbotMounted && (
           <BepVietChatbot
             language={language}
-            recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
+            recipes={(publicRecipes.length > 0 ? publicRecipes : allRecipes).filter(r => !matchesDietaryExclusions(r, effectiveExcludedAllergens))}
             userName={authed ? user.name : undefined}
             activeRecipe={selectedRecipeForDetail ?? selectedRecipeForCooking}
             pantryItems={pantryItems}

@@ -1,3 +1,4 @@
+import { timeLabel } from '../utils/mealDbReview';
 import {
   CHATBOT_KNOWLEDGE,
   type ChatbotAction,
@@ -261,7 +262,7 @@ function tryActiveRecipeContextReply(folded: string, ctx: ChatbotContext): Chatb
 
   // Hỏi calo / thời gian / nguyên liệu của món đang xem
   if (mentionsThisDish) {
-    const totalMin = recipe.prepTimeMinutes + recipe.cookTimeMinutes;
+    const duration = timeLabel(recipe, isEn);
     const ingNames = recipe.ingredients
       .slice(0, 6)
       .map((i) => (isEn && i.nameEn ? i.nameEn : i.name))
@@ -269,8 +270,8 @@ function tryActiveRecipeContextReply(folded: string, ctx: ChatbotContext): Chatb
     return {
       matchedId: `ctx-info:${recipe.id}`,
       text: isEn
-        ? `"${title}": ${recipe.calories} kcal/serving (Protein ${recipe.protein}g · Carbs ${recipe.carbs}g · Fat ${recipe.fat}g), takes ~${totalMin} mins for ${recipe.servings} servings. Key ingredients: ${ingNames}.`
-        : `Món "${title}" có ${recipe.calories} kcal/phần (Đạm ${recipe.protein}g · Tinh bột ${recipe.carbs}g · Béo ${recipe.fat}g), nấu khoảng ${totalMin} phút cho ${recipe.servings} người. Nguyên liệu chính: ${ingNames}.`,
+        ? `"${title}": ${recipe.calories} kcal/serving (Protein ${recipe.protein}g · Carbs ${recipe.carbs}g · Fat ${recipe.fat}g), ${duration} (${recipe.servings} reference servings). Key ingredients: ${ingNames}.`
+        : `Món "${title}" có ${recipe.calories} kcal/phần (Đạm ${recipe.protein}g · Tinh bột ${recipe.carbs}g · Béo ${recipe.fat}g), ${duration} (mốc ${recipe.servings} người). Nguyên liệu chính: ${ingNames}.`,
     };
   }
 
@@ -524,12 +525,12 @@ export function generateChatbotReply(rawInput: string, ctx: ChatbotContext): Cha
   const hasRecipeIntent = RECIPE_INTENT_RE.test(folded);
   const matchedRecipe = findRecipeMatch(folded, ctx.recipes, hasRecipeIntent);
   if (matchedRecipe && (hasRecipeIntent || matchedRecipe.title.length >= 5)) {
-    const totalMin = matchedRecipe.prepTimeMinutes + matchedRecipe.cookTimeMinutes;
+    const duration = timeLabel(matchedRecipe, isEn);
     return {
       matchedId: `recipe:${matchedRecipe.id}`,
       text: isEn
-        ? `${matchedRecipe.titleEn || matchedRecipe.title}: takes about ${totalMin} minutes (${matchedRecipe.calories} kcal/serving, ${matchedRecipe.servings} servings). ${matchedRecipe.descriptionEn || matchedRecipe.description}`
-        : `${matchedRecipe.title}: mất khoảng ${totalMin} phút (${matchedRecipe.calories} kcal/phần, khẩu phần ${matchedRecipe.servings} người). ${matchedRecipe.description}`,
+        ? `${matchedRecipe.titleEn || matchedRecipe.title}: ${duration} (${matchedRecipe.calories} kcal/serving, ${matchedRecipe.servings} servings). ${matchedRecipe.descriptionEn || matchedRecipe.description}`
+        : `${matchedRecipe.title}: ${duration} (${matchedRecipe.calories} kcal/phần, khẩu phần ${matchedRecipe.servings} người). ${matchedRecipe.description}`,
       action: {
         type: 'open_recipe',
         recipeId: matchedRecipe.id,

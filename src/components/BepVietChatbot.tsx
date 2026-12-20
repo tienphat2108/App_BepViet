@@ -20,7 +20,12 @@ import {
   type ChatbotAction,
   type ChatbotKnowledgeEntry,
 } from '../data/chatbotKnowledge';
-import { generateChatbotReply } from '../services/chatbotEngine';
+import { foldForMatch, generateChatbotReply } from '../services/chatbotEngine';
+import {
+  askTPhaseCookingAi,
+  isAssistantIdentityQuestion,
+  isTPhaseChatConfigured,
+} from '../services/tphaseChat';
 import {
   actionToTarget,
   createCustomKnowledgeEntry,
@@ -439,13 +444,13 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
     setTyping(true);
     playSound('tap');
 
-    window.setTimeout(() => {
+    const respond = async () => {
       const mergedExtra = [...customEntries, ...(extraKnowledge ?? [])];
       const today = dateKey();
       const todayFood = summarizeDay(loadFoodLog()[today] || []);
       const todayWaterMl = loadWellnessLog().waterByDate[today] || 0;
       const waterTargetMl = Math.round((healthProfile?.weight || 60) * 35);
-      const reply = generateChatbotReply(text, {
+      const localReply = generateChatbotReply(text, {
         language,
         recipes,
         userName,
@@ -460,18 +465,48 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
         mealPlan,
         dietaryProfile,
       });
+
+      const folded = foldForMatch(text);
+      const id = localReply.matchedId || '';
+      const isAppContext =
+        id.startsWith('ctx-') ||
+        id.startsWith('custom-') ||
+        (id.startsWith('sys-') && !isAssistantIdentityQuestion(folded));
+
+      let finalText = localReply.text;
+      let finalAction = localReply.action;
+
+      if (isTPhaseChatConfigured() && !isAppContext) {
+        const aiReply = await askTPhaseCookingAi(text, userName);
+        if (aiReply) {
+          if (aiReply.blocked) {
+            finalText = aiReply.reply;
+            finalAction = undefined;
+          } else if (aiReply.mode !== 'khong-khop' || id === 'fallback') {
+            finalText = aiReply.reply;
+            if (aiReply.mode === 'danh-tinh' || aiReply.mode === 'xa-giao') {
+              finalAction = undefined;
+            }
+          }
+        }
+      }
+
       setMessages((prev) => [
         ...prev,
         {
           id: `bot-${Date.now()}`,
           sender: 'bot',
-          text: reply.text,
-          action: reply.action,
+          text: finalText,
+          action: finalAction,
           createdAt: new Date().toISOString(),
         },
       ]);
       setTyping(false);
-    }, 220);
+    };
+
+    window.setTimeout(() => {
+      void respond();
+    }, 180);
   };
 
   const resetKbForm = () => {

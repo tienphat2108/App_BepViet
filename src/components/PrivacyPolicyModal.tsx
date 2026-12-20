@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { getCloudStatus, subscribeCloudStatus } from '../services/cloudSync';
 import {
   IS_LEGAL_OWNER_CONFIGURED,
   LEGAL_ADDRESS,
@@ -53,6 +54,10 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
   useModalA11y(true, onClose);
 
   const [consentRecord, setConsentRecord] = useState<ConsentRecord | null>(() => readConsent());
+  const [cloud, setCloud] = useState(getCloudStatus);
+  React.useEffect(() => subscribeCloudStatus(setCloud), []);
+  const syncEnabled = cloud.configured && cloud.signedIn &&
+    consentRecord?.version === PRIVACY_VERSION && consentRecord.purposes?.accountAndUsage === true;
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [copiedKind, setCopiedKind] = useState<DataSubjectRequestKind | null>(null);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
@@ -99,9 +104,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
       window.setTimeout(() => setCopiedKind(null), 2400);
     } catch {
       setStatusMessage(
-        isEn
-          ? `Email ${PRIVACY_CONTACT} with subject: ${tpl.subject}`
-          : `Gửi email tới ${PRIVACY_CONTACT} với tiêu đề: ${tpl.subject}`
+        isEn ? 'Could not copy the request.' : 'Không sao chép được yêu cầu.'
       );
     }
   };
@@ -150,20 +153,22 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
 
         <div className="p-5 sm:p-7 flex-1 overflow-y-auto space-y-6 text-sm leading-relaxed text-stone-700 dark:text-stone-300 custom-scrollbar">
           <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-200">
-            <p className="font-bold">
+            {IS_LEGAL_OWNER_CONFIGURED && <p className="font-bold">
               {isEn
                 ? `Controller: ${LEGAL_OWNER} · Contact: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` · ${PRIVACY_PHONE}` : ''}`
                 : `Chủ quản: ${LEGAL_OWNER} · Liên hệ: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` · ${PRIVACY_PHONE}` : ''}`}
-            </p>
+            </p>}
             {LEGAL_ADDRESS && (
               <p className="mt-0.5 text-[11px] opacity-90">
                 {isEn ? `Address: ${LEGAL_ADDRESS}` : `Địa chỉ: ${LEGAL_ADDRESS}`}
               </p>
             )}
             <p className="mt-1">
-              {isEn
-                ? 'You can use all recipes and the calorie calculator without an account. Data is only synced after you sign in and tick the consent box.'
-                : 'Bạn dùng được toàn bộ công thức và máy tính calo mà không cần tài khoản. Dữ liệu chỉ được đồng bộ sau khi bạn đăng nhập và tích ô đồng ý.'}
+              {!cloud.configured
+                ? isEn ? 'Local storage only. Cloud sync is not configured.' : 'Bản này lưu dữ liệu trên thiết bị. Đồng bộ đám mây chưa được cấu hình.'
+                : syncEnabled
+                  ? isEn ? 'Cloud sync enabled. Check Data settings for the last sync.' : 'Đã bật đồng bộ đám mây. Xem lần đồng bộ gần nhất ở Cài đặt → Dữ liệu.'
+                  : isEn ? 'Sync paused. Cloud sign-in and current consent are required.' : 'Chưa đồng bộ. Cần đăng nhập tài khoản đám mây và đồng ý với chính sách hiện hành.'}
             </p>
           </div>
 
@@ -172,8 +177,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
               <p className="leading-relaxed">
                 {isEn
-                  ? 'Deployment notice: This instance uses sample controller details (VITE_LEGAL_OWNER / VITE_PRIVACY_CONTACT). Before public launch, configure real legal owner details and run npm run check:legal:strict.'
-                  : 'Lưu ý vận hành: Bản chạy này đang dùng thông tin chủ quản mẫu (VITE_LEGAL_OWNER / VITE_PRIVACY_CONTACT). Trước khi vận hành công khai, đơn vị chủ quản cần khai báo thông tin thật trong biến môi trường và chạy kiểm tra npm run check:legal:strict.'}
+                  ? 'Controller details are unavailable. Verify the recipient before sending any personal data.'
+                  : 'Chưa có thông tin chủ quản. Hãy xác minh người nhận trước khi gửi dữ liệu cá nhân.'}
               </p>
             </div>
           )}
@@ -198,8 +203,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
                         ? `Recorded on ${formattedConsentTime} · v${consentRecord.version}${consentRecord.ageConfirmed16Plus ? ' · 16+ verified' : ''}`
                         : `Đã ghi nhận lúc ${formattedConsentTime} · v${consentRecord.version}${consentRecord.ageConfirmed16Plus ? ' · Đã xác minh 16+' : ''}`
                       : isEn
-                        ? 'No active consent stored on this device (Guest / withdrawn mode).'
-                        : 'Chưa có bản ghi đồng ý trên thiết bị này (chế độ Khách hoặc đã rút đồng ý).'}
+                        ? 'No consent record on this device. Signing in locally does not grant consent.'
+                        : 'Chưa có bản ghi đồng ý trên thiết bị này. Đăng nhập cục bộ không tự cấp sự đồng ý.'}
                   </p>
                 </div>
               </div>
@@ -310,7 +315,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
                       </div>
                       <div className="flex items-center gap-1.5">
                         <a
-                          href={tpl.mailto}
+                          href={IS_LEGAL_OWNER_CONFIGURED ? tpl.mailto : undefined}
+                          aria-disabled={!IS_LEGAL_OWNER_CONFIGURED}
                           className="flex-1 min-h-8 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[10px] font-bold inline-flex items-center justify-center transition-colors"
                         >
                           {isEn ? 'Email' : 'Gửi email'}

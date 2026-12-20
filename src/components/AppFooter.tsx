@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Language } from '../types';
 import { getTranslation } from '../utils/i18n';
-import { LEGAL_OWNER, PRIVACY_CONTACT } from '../data/privacy';
+import { IS_LEGAL_OWNER_CONFIGURED, LEGAL_OWNER, PRIVACY_CONTACT } from '../data/privacy';
 
 interface AppFooterProps {
   language: Language;
@@ -64,7 +64,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({
           )}
         </div>
       </div>
-      <p className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 mt-4 text-[11px] text-stone-400 dark:text-stone-500">
+      {IS_LEGAL_OWNER_CONFIGURED && <p className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 mt-4 text-xs text-stone-600 dark:text-stone-300">
         {language === 'vi' ? 'Chủ quản: ' : 'Controller: '}
         <span className="font-semibold text-stone-600 dark:text-stone-300">{LEGAL_OWNER}</span>
         <span className="mx-1.5" aria-hidden="true">·</span>
@@ -72,7 +72,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({
         <a href={`mailto:${PRIVACY_CONTACT}`} className="underline underline-offset-2 hover:text-emerald-700 dark:hover:text-emerald-400">
           {PRIVACY_CONTACT}
         </a>
-      </p>
+      </p>}
     </footer>
   );
 };

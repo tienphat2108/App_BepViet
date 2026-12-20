@@ -1,4 +1,5 @@
-import { resolveLocalImage } from '../assets/images';
+import { timeLabel } from '../utils/mealDbReview';
+import { getFallbackDishImage, handleRecipeImageError, resolveLocalImage } from '../assets/images';
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { CustomSelect } from './ui/CustomSelect';
@@ -476,7 +477,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <span className="text-xs text-stone-500 dark:text-stone-400">
-              Quy tắc: Người dùng phải chụp ảnh nấu xong và được Admin duyệt mới nhận điểm XP xếp hạng.
+              XP từ ảnh chỉ cộng sau khi duyệt. Bảng xếp hạng dùng tổng XP tài khoản, gồm cả thưởng thử thách.
             </span>
           </div>
 
@@ -1037,8 +1038,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   <div className="flex items-center gap-4 min-w-0">
                     <img loading="lazy" decoding="async"
-                      src={resolveLocalImage(r.image)}
+                      src={resolveLocalImage(r.image) || getFallbackDishImage(r)}
                       alt={r.title}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleRecipeImageError(e, r)}
                       className="w-16 h-16 rounded-2xl object-cover shrink-0 ring-1 ring-stone-200 dark:ring-stone-700"
                     />
                     <div className="min-w-0">
@@ -1050,7 +1053,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <span>{isEn ? 'Public' : 'Công Khai'}</span>
                         </span>
                         <span className="text-xs text-stone-400">
-                          {r.prepTimeMinutes + r.cookTimeMinutes} phút · {r.calories} kcal · {r.servings} người ăn
+                          {timeLabel(r, false)} · {r.calories} kcal · {r.servings} người ăn
                         </span>
                       </div>
                       <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate">

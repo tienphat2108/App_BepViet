@@ -7,6 +7,8 @@ import {
 } from '../utils/batchPrep';
 
 interface BatchPrepPanelProps {
+  boxCount: 3 | 4 | 5;
+  setBoxCount: (value: 3 | 4 | 5) => void;
   recipes: Recipe[];
   pantryItems: PantryItem[];
   assumeBasicStaples: boolean;
@@ -18,7 +20,7 @@ interface BatchPrepPanelProps {
 }
 
 export const BatchPrepPanel: React.FC<BatchPrepPanelProps> = ({
-  recipes,
+  boxCount, setBoxCount, recipes,
   pantryItems,
   assumeBasicStaples,
   language,
@@ -28,7 +30,7 @@ export const BatchPrepPanel: React.FC<BatchPrepPanelProps> = ({
   onExportShopping,
 }) => {
   const isEn = language === 'en';
-  const [boxCount, setBoxCount] = useState<3 | 4 | 5>(5);
+
   const [servingsPerBox, setServingsPerBox] = useState<1 | 2>(1);
   const [seed, setSeed] = useState(1);
   const [subtractPantry, setSubtractPantry] = useState(true);
@@ -57,7 +59,7 @@ export const BatchPrepPanel: React.FC<BatchPrepPanelProps> = ({
           <div className="flex flex-wrap items-center gap-4">
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-stone-600 dark:text-stone-400">
-                {isEn ? 'Workdays to prep' : 'Số ngày cơm hộp (T2 - T6)'}
+                {isEn ? 'Workdays to prep' : 'Số ngày cơm hộp'}
               </span>
               <div className="flex gap-1.5">
                 {([3, 4, 5] as const).map((n) => (

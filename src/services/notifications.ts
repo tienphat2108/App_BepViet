@@ -53,7 +53,7 @@ export function notify(category: NotificationCategory, content: NoticeContent, f
 
   const title = language === 'en' ? content.titleEn : content.titleVi;
   const body = language === 'en' ? content.bodyEn : content.bodyVi;
-  const dedupeKey = `${category}|${title}|${new Date().toISOString().slice(0, 16)}`;
+  const dedupeKey = `${category}|${title}|${body}|${new Date().toISOString().slice(0, 16)}`;
   const last = firedKeys.get(dedupeKey) ?? 0;
   if (!force && Date.now() - last < 55_000) return false;
   firedKeys.set(dedupeKey, Date.now());

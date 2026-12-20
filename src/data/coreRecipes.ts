@@ -66,7 +66,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
         stepNumber: 4,
         instruction: 'Đổ nước dừa tươi vào ngập mặt thịt. Đun sôi bùng, vớt bọt sạch rồi hạ lửa liu riu trong 40 phút. Cho trứng luộc đã bóc vỏ vào kho thêm 15 phút đến khi nước sánh vàng óng ả.',
         instructionEn: 'Pour fresh coconut water over meat. Bring to a boil, skim foam, then simmer on low for 40 mins. Add boiled peeled eggs and simmer 15 mins more.',
-        timerSeconds: 2700,
+        timerSeconds: 3300,
         tip: 'Không đậy vung kín để nước thịt kho được trong và có màu đẹp.',
       },
     ],
@@ -740,7 +740,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     fat: 3,
     difficulty: 'easy',
     region: 'all',
-    image: '/images/dishes/ca-hap-gung-hanh-960w.webp',
+    image: '/images/dishes/ca-phi-le-hap-960w.webp',
     tags: ['giảm cân', 'món hấp', 'cá tươi', 'ít dầu mỡ', 'món mặn'],
     author: {
       name: 'HLV Dinh Dưỡng An',

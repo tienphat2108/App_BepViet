@@ -2,7 +2,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { User, UserRole } from '../types';
 import { normalizeUserRole } from '../utils/roles';
 import { loadUser } from './storage';
-import { PRIVACY_VERSION, clearConsent, readConsent, saveConsent } from '../data/privacy';
+import { PRIVACY_VERSION, clearConsent, hasCurrentConsent, readConsent, saveConsent } from '../data/privacy';
 
 const env = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {});
 const SUPABASE_URL = (env.VITE_SUPABASE_URL ?? '').trim();
@@ -319,6 +319,7 @@ function applyRemote(key: SyncKey, value: string): void {
 }
 
 async function pushKey(key: SyncKey): Promise<boolean> {
+  if (!hasCurrentConsent()) return false;
   const meta = readMeta();
   const uid = meta.ownerId;
   if (!uid || !initialized) return false;
@@ -363,6 +364,7 @@ async function flushDirty(): Promise<number> {
 }
 
 async function pullAndApply(): Promise<{ applied: SyncKey[]; serverKeys: Set<string> }> {
+  requireCurrentConsent();
   const supabase = await getCloudClient();
   const { data, error } = await supabase.from('user_sync').select('data_key,value,updated_at');
   if (error) throw toCloudError(error.message);
@@ -476,7 +478,7 @@ async function adoptSession(session: Session): Promise<User> {
 }
 
 function requireCurrentConsent(): void {
-  if (readConsent()?.version !== PRIVACY_VERSION) {
+  if (!hasCurrentConsent()) {
     throw new CloudError(
       'consent-required',
       'Chính sách riêng tư đã cập nhật, cần đồng ý lại trước khi đồng bộ.',

@@ -1,3 +1,4 @@
+import { timeLabel } from '../utils/mealDbReview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Language, Recipe } from '../types';
@@ -58,26 +59,25 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
 
   const filteredCountries = useMemo(() => {
     const folded = foldSearch(query);
-    return atlas.countries.filter((country) => {
-      if (continent !== 'all' && country.continent !== continent) return false;
-      if (stampFilter === 'unlocked' && !country.unlocked) return false;
-      if (stampFilter === 'unvisited' && country.unlocked) return false;
-      if (!folded) return true;
-      const haystack = foldSearch(
-        `${country.code} ${country.nameVi} ${country.nameEn} ${country.recipes.map((r) => `${r.title} ${r.titleEn}`).join(' ')}`,
-      );
-      return haystack.includes(folded);
-    });
+    return atlas.countries.flatMap((country) => {
+      if (continent !== 'all' && country.continent !== continent) return [];
+      if (stampFilter === 'unlocked' && !country.unlocked) return [];
+      if (stampFilter === 'unvisited' && country.unlocked) return [];
+      const byCountry = !folded || [country.code, country.nameVi, country.nameEn]
+        .some(name => foldSearch(name).includes(folded));
+      const recipes = byCountry ? country.recipes : country.recipes.filter(r =>
+        [r.title, r.titleEn].some(name => foldSearch(name || '').includes(folded)));
+      return recipes.length ? [{ ...country, recipes, byCountry, total: country.recipes.length }] : [];
+    }).sort((a, b) => Number(b.byCountry) - Number(a.byCountry));
   }, [atlas.countries, continent, stampFilter, query]);
 
   const activeCountry = useMemo(() => {
     return (
       filteredCountries.find((c) => c.code === selectedCode) ??
       filteredCountries[0] ??
-      atlas.countries[0] ??
       null
     );
-  }, [filteredCountries, selectedCode, atlas.countries]);
+  }, [filteredCountries, selectedCode]);
 
   useEffect(() => {
     if (open) {
@@ -99,7 +99,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
         aria-modal="true"
         aria-label={isEn ? 'World Food Atlas & Passport' : 'Bản đồ và Hộ chiếu ẩm thực thế giới'}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl max-h-[90vh] rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-2xl flex flex-col overflow-hidden"
+        className="atlas-panel w-full max-w-5xl max-h-[90vh] rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Quiet Editorial Header */}
         <div className="px-5 sm:px-7 py-5 border-b border-stone-200/80 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
@@ -107,7 +107,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
             <h2 className="text-xl sm:text-2xl font-heading font-medium tracking-[-0.02em] text-stone-900 dark:text-stone-50">
               {isEn ? 'World food atlas & passport' : 'Bản đồ & Hộ chiếu ẩm thực thế giới'}
             </h2>
-            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 tabular-nums">
+            <p className="text-sm text-stone-600 dark:text-stone-300 tabular-nums">
               {isEn
                 ? `${atlas.totalRecipes} recipes across ${atlas.totalCountries} countries. Cook any dish to stamp its country in your passport.`
                 : `${atlas.totalRecipes} công thức từ ${atlas.totalCountries} quốc gia. Nấu xong một món để đóng dấu tem quốc gia vào hộ chiếu bếp.`}
@@ -131,7 +131,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                 <span className="block text-sm font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   {atlas.unlockedCountries} / {atlas.totalCountries}
                 </span>
-                <span className="block text-[11px] text-stone-500 dark:text-stone-400">
+                <span className="block text-[13px] text-stone-600 dark:text-stone-300">
                   {isEn ? 'Countries stamped' : 'Quốc gia đã nấu'}
                 </span>
               </div>
@@ -151,7 +151,19 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
         {/* Continent Tabs + Search + Next-Stop Suggestion */}
         <div className="px-5 sm:px-7 py-3.5 border-b border-stone-200/80 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/30 space-y-3 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div role="tablist" aria-label={isEn ? 'Continents' : 'Châu lục'} className="flex flex-wrap items-center gap-1.5">
+            <select
+              aria-label={isEn ? 'Continents' : 'Châu lục'}
+              className="sm:hidden w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 px-3 py-2.5 text-sm"
+              value={continent}
+              onChange={e => setContinent(e.target.value as AtlasContinentId)}
+            >
+              {ATLAS_CONTINENTS.map(item => (
+                <option key={item.id} value={item.id}>
+                  {isEn ? item.labelEn : item.labelVi} ({atlas.countsByContinent[item.id]})
+                </option>
+              ))}
+            </select>
+            <div role="tablist" aria-label={isEn ? 'Continents' : 'Châu lục'} className="hidden sm:flex flex-wrap items-center gap-1.5">
               {ATLAS_CONTINENTS.map((item) => {
                 const active = continent === item.id;
                 const count = atlas.countsByContinent[item.id];
@@ -162,7 +174,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setContinent(item.id)}
-                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors tabular-nums ${
+                    className={`min-h-9 py-1.5 px-3 rounded-lg text-[13px] font-medium transition-colors tabular-nums ${
                       active
                         ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                         : 'bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -183,7 +195,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                   setQuery('');
                   setSelectedCode(atlas.nextSuggestedCountry!.code);
                 }}
-                className="h-8 px-3 rounded-lg border border-amber-300/80 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+                className="min-h-9 py-1.5 px-3 rounded-lg border border-amber-300/80 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-[13px] font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
               >
                 {isEn
                   ? `Next stop: ${atlas.nextSuggestedCountry.nameEn}`
@@ -198,13 +210,16 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
               <input
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSelectedCode('');
+                }}
                 placeholder={isEn ? 'Filter by country or dish name...' : 'Tìm theo tên quốc gia hoặc món ăn (vd: Pháp, Nhật, Phở)...'}
                 className="w-full h-9 pl-9 pr-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 dark:focus:border-stone-600"
               />
             </div>
 
-            <div className="inline-flex p-0.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 self-start">
+            <div className="inline-flex flex-wrap p-0.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 self-start">
               {(
                 [
                   ['all', isEn ? 'All' : 'Tất cả'],
@@ -217,7 +232,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                   type="button"
                   aria-pressed={stampFilter === key}
                   onClick={() => setStampFilter(key)}
-                  className={`h-8 px-2.5 rounded-lg text-xs font-medium transition-colors ${
+                  className={`h-8 px-2.5 rounded-lg text-[13px] font-medium transition-colors ${
                     stampFilter === key
                       ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                       : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -231,11 +246,26 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
         </div>
 
         {/* Asymmetric Master-Detail Split: Country Passport Stamps (5 cols) + Country Recipes (7 cols) */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-          {/* Left Rail: Country Passport Stamps */}
-          <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-stone-200/80 dark:border-stone-800 overflow-y-auto overscroll-contain p-3 sm:p-4 max-h-56 lg:max-h-none">
+        <div className="atlas-content flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+          <label className="atlas-picker hidden p-4 text-sm font-semibold text-stone-800 dark:text-stone-100">
+            {isEn ? 'Country' : 'Quốc gia'} ({filteredCountries.length})
+            <select
+              className="mt-2 block w-full min-w-0 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-2.5"
+              value={activeCountry?.code ?? ''}
+              disabled={!filteredCountries.length}
+              onChange={e => setSelectedCode(e.target.value)}
+            >
+              {!filteredCountries.length && <option value="">{isEn ? 'No results' : 'Không có kết quả'}</option>}
+              {filteredCountries.map(country => (
+                <option key={country.code} value={country.code}>
+                  {country.unlocked ? '✓ ' : ''}{isEn ? country.nameEn : country.nameVi} ({country.recipes.length})
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="atlas-list lg:col-span-5 border-b lg:border-b-0 lg:border-r border-stone-200/80 dark:border-stone-800 overflow-y-auto overscroll-contain p-3 sm:p-4 max-h-56 lg:max-h-none">
             {filteredCountries.length === 0 ? (
-              <p className="py-10 text-center text-xs text-stone-500 dark:text-stone-400">
+              <p className="py-10 text-center text-xs text-stone-600 dark:text-stone-300">
                 {isEn ? 'No country matches this filter.' : 'Không có quốc gia nào khớp bộ lọc hiện tại.'}
               </p>
             ) : (
@@ -257,14 +287,14 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                       <div className="flex items-center gap-3 min-w-0">
                         {/* Signature Editorial Passport Stamp */}
                         <span
-                          className={`w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-semibold tracking-wider shrink-0 tabular-nums ${
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center text-[13px] font-semibold tracking-wider shrink-0 tabular-nums ${
                             country.unlocked
                               ? selected
                                 ? 'bg-emerald-500 text-white border border-emerald-400'
                                 : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                               : selected
                                 ? 'bg-white/10 dark:bg-stone-900/10 text-stone-200 dark:text-stone-700 border border-dashed border-white/30 dark:border-stone-900/30'
-                                : 'bg-stone-50 dark:bg-stone-800/50 text-stone-500 dark:text-stone-400 border border-dashed border-stone-300 dark:border-stone-700'
+                                : 'bg-stone-50 dark:bg-stone-800/50 text-stone-600 dark:text-stone-300 border border-dashed border-stone-300 dark:border-stone-700'
                           }`}
                         >
                           {country.code}
@@ -275,8 +305,8 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                             {isEn ? country.nameEn : country.nameVi}
                           </span>
                           <span
-                            className={`block text-[11px] tabular-nums ${
-                              selected ? 'text-stone-300 dark:text-stone-600' : 'text-stone-500 dark:text-stone-400'
+                            className={`block text-[13px] tabular-nums ${
+                              selected ? 'text-stone-300 dark:text-stone-600' : 'text-stone-600 dark:text-stone-300'
                             }`}
                           >
                             {country.recipes.length} {isEn ? 'dishes' : 'món'}
@@ -306,26 +336,27 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
           </div>
 
           {/* Right Panel: Selected Country Editorial Detail & Dishes */}
-          <div className="lg:col-span-7 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-5">
-            {activeCountry ? (
+          <div className="atlas-dishes lg:col-span-7 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-5">
+            {activeCountry && filteredCountries.length > 0 ? (
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-stone-200/80 dark:border-stone-800">
                   <div className="space-y-1 max-w-xl">
                     <div className="flex items-center gap-2.5">
-                      <span className="px-2 py-0.5 rounded-md border border-stone-300 dark:border-stone-700 text-[11px] font-medium text-stone-600 dark:text-stone-300 tabular-nums">
+                      <span className="px-2 py-0.5 rounded-md border border-stone-300 dark:border-stone-700 text-[13px] font-medium text-stone-600 dark:text-stone-300 tabular-nums">
                         {activeCountry.code}
                       </span>
                       <h3 className="text-lg sm:text-xl font-heading font-medium text-stone-900 dark:text-stone-50">
                         {isEn ? activeCountry.nameEn : activeCountry.nameVi}
                       </h3>
                     </div>
-                    <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                    <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
                       {activeCountry.descriptionVi}
                     </p>
                   </div>
-                  <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums shrink-0">
-                    {activeCountry.cookedCount}/{activeCountry.recipes.length}{' '}
-                    {isEn ? 'completed' : 'món đã nấu'}
+                  <span className="text-xs text-stone-600 dark:text-stone-300 tabular-nums shrink-0">
+                    {activeCountry.byCountry
+                      ? `${activeCountry.cookedCount}/${activeCountry.total} ${isEn ? 'completed' : 'món đã nấu'}`
+                      : `${activeCountry.recipes.length}/${activeCountry.total} ${isEn ? 'matching dishes' : 'món khớp'}`}
                   </span>
                 </div>
 
@@ -359,8 +390,8 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                             <h4 className="text-sm font-medium text-stone-900 dark:text-stone-100 line-clamp-2 leading-snug">
                               {dishTitle}
                             </h4>
-                            <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-                              {dish.calories} kcal · {dish.cookTimeMinutes} {isEn ? 'min' : 'phút'} · {dish.ingredients.length}{' '}
+                            <p className="mt-1 text-[13px] text-stone-600 dark:text-stone-300 tabular-nums">
+                              {dish.calories} kcal · {timeLabel(dish, isEn)} · {dish.ingredients.length}{' '}
                               {isEn ? 'ingr' : 'ng.liệu'}
                             </p>
                           </div>
@@ -371,7 +402,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                                 onClose();
                                 onSelectRecipe(dish);
                               }}
-                              className="flex-1 h-8 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-medium transition-colors"
+                              className="flex-1 h-8 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-[13px] font-medium transition-colors"
                             >
                               {isEn ? 'Details' : 'Chi tiết'}
                             </button>
@@ -381,7 +412,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                                 onClose();
                                 onStartCooking(dish);
                               }}
-                              className="flex-1 h-8 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-medium transition-colors"
+                              className="flex-1 h-8 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[13px] font-medium transition-colors"
                             >
                               {isEn ? 'Cook now' : 'Vào bếp'}
                             </button>

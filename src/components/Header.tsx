@@ -114,13 +114,14 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
               onClick={() => onSelectTab('discover')}
+              aria-label={t.appName}
               className="lg:hidden flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded-xl shrink-0"
             >
               <div className="w-9 h-9 shrink-0 rounded-xl bg-amber-600 flex items-center justify-center text-white shadow-xs transition-colors group-hover:bg-amber-700">
                 <UtensilsCrossed className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <span className="text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 block leading-tight whitespace-nowrap">
+                <span className="text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 hidden min-[360px]:block leading-tight whitespace-nowrap">
                   {t.appName}
                 </span>
                 <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:block -mt-0.5 font-medium whitespace-nowrap">
@@ -142,7 +143,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Zone 2: Controls & Primary Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-0.5 min-[400px]:gap-1.5 sm:gap-2 shrink-0">
             {/* Quick Command Palette Trigger (Ctrl+K) */}
             {onOpenCommandPalette && (
               <button
@@ -257,10 +258,10 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-1 h-full w-full px-1 text-[11px] font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
+              className={`flex flex-col items-center justify-center gap-1 h-full w-full px-1 text-xs font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
                 isActive
                   ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                  : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-200'
               }`}
             >
               <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0">
@@ -275,10 +276,10 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={() => setIsMoreOpen(true)}
           aria-expanded={isMoreOpen}
           aria-haspopup="dialog"
-          className={`flex flex-col items-center justify-center gap-1 h-full w-full px-1 text-[11px] font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
+          className={`flex flex-col items-center justify-center gap-1 h-full w-full px-1 text-xs font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
             isMoreActive
               ? 'text-amber-700 dark:text-amber-400'
-              : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+              : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-200'
           }`}
         >
           <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0">
@@ -307,7 +308,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={() => setIsMoreOpen(false)}
           aria-label={isEn ? 'Close' : 'Đóng'}
-          className="p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+          className="size-11 grid place-items-center rounded-lg text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
         >
           <X className="w-4 h-4" />
         </button>

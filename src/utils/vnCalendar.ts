@@ -216,20 +216,20 @@ export function detectHolidayForDate(date: Date, lunar: LunarDateInfo = solarToL
   }
 
   // 2. Lễ Dương lịch phổ biến
-  if ((m === 12 && d >= 30) || (m === 1 && d <= 2)) {
+  if (m === 1 && d === 1) {
     return HOLIDAY_BY_ID.get('tet_duong_lich')!;
   }
-  if (m === 12 && d >= 20 && d <= 25) {
+  if (m === 12 && (d === 24 || d === 25)) {
     return HOLIDAY_BY_ID.get('giang_sinh')!;
   }
   if (
-    (m === 2 && d >= 12 && d <= 14) ||
-    (m === 3 && d >= 6 && d <= 8) ||
-    (m === 10 && d >= 18 && d <= 20)
+    (m === 2 && d === 14) ||
+    (m === 3 && d === 8) ||
+    (m === 10 && d === 20)
   ) {
     return HOLIDAY_BY_ID.get('ngay_le_yeu_thuong')!;
   }
-  if ((m === 4 && d >= 29) || (m === 5 && d <= 1) || (m === 8 && d === 31) || (m === 9 && d <= 2)) {
+  if ((m === 4 && d === 30) || (m === 5 && d === 1) || (m === 9 && d === 2)) {
     return HOLIDAY_BY_ID.get('ngay_le_sum_hop')!;
   }
 
@@ -238,11 +238,19 @@ export function detectHolidayForDate(date: Date, lunar: LunarDateInfo = solarToL
 
 /** Tìm dịp lễ gần nhất trong N ngày tới (mặc định 14 ngày) để gợi ý chuẩn bị thực đơn sớm. */
 export function findNearestHoliday(date: Date = new Date(), lookaheadDays = 14): HolidayMatch | null {
-  const base = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const base = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
   for (let offset = 0; offset <= lookaheadDays; offset++) {
     const probe = new Date(base);
     probe.setDate(base.getDate() + offset);
-    const match = detectHolidayForDate(probe);
+    const lunar = solarToLunar(probe);
+    const match = detectHolidayForDate(probe, lunar);
+    // Đếm đến ngày chính, không đếm đến ngày bắt đầu gợi ý chuẩn bị.
+    if (match?.id === 'giang_sinh' && probe.getDate() !== 25) continue;
+    if (match?.id === 'tet_nguyen_dan' && lunar.month === 12) continue;
+    if (match?.id === 'doan_ngo' && lunar.day < 5) continue;
+    if (match?.id === 'ngay_le_sum_hop' && lunar.month === 3 && lunar.day === 9 &&
+        !(probe.getMonth() === 3 && probe.getDate() === 30 || probe.getMonth() === 4 && probe.getDate() === 1)) continue;
+    if ((match?.id === 'vu_lan' || match?.id === 'trung_thu') && lunar.day < 15) continue;
     if (match) {
       return { holiday: match, daysUntil: offset };
     }
@@ -416,7 +424,7 @@ export function getSeasonalContext(date: Date = new Date()): SeasonalContext {
   const season = SEASONAL_PRODUCE_BY_QUARTER[quarter];
   const isWeekend = date.getDay() === 0 || date.getDay() === 6;
   const activeHoliday = detectHolidayForDate(date, lunar);
-  const upcomingHoliday = activeHoliday ? { holiday: activeHoliday, daysUntil: 0 } : findNearestHoliday(date, 14);
+  const upcomingHoliday = findNearestHoliday(date, 14);
 
   let recommendedMood: WeatherMood = 'hot_sunny';
   let headlineVi = 'Gợi ý cơm nhà đúng mùa hôm nay';

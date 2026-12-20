@@ -1,3 +1,4 @@
+import { timeLabel } from './mealDbReview';
 import { resolveLocalImage } from '../assets/images';
 import type { Language, Recipe, WeeklyMealPlan } from '../types';
 import {
@@ -72,7 +73,6 @@ export function buildRecipePrintHtml(
   const factor = scaleFactor(servings, recipe.servings || 2);
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
   const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
-  const totalMins = (recipe.prepTimeMinutes || 0) + (recipe.cookTimeMinutes || 0);
 
   const ingredientsHtml = recipe.ingredients
     .map((ing) => {
@@ -104,7 +104,7 @@ export function buildRecipePrintHtml(
       <h1>${escapeHtml(title)}</h1>
       <div class="meta">
         <span>${servings} ${isEn ? 'servings' : 'khẩu phần'}</span>
-        <span>${totalMins} ${isEn ? 'mins' : 'phút'}</span>
+        <span>${timeLabel(recipe, isEn)}</span>
         <span>${recipe.calories} kcal / ${isEn ? 'serving' : 'phần'}</span>
         <span>P ${recipe.protein}g · C ${recipe.carbs}g · F ${recipe.fat}g</span>
       </div>
@@ -358,7 +358,7 @@ export async function exportRecipeCardPng(
 
   const stats = [
     `${servings} ${isEn ? 'servings' : 'khẩu phần'}`,
-    `${recipe.prepTimeMinutes + recipe.cookTimeMinutes} ${isEn ? 'mins' : 'phút'}`,
+    `${timeLabel(recipe, isEn)}`,
     `${recipe.calories} kcal`,
     `P ${recipe.protein}g · C ${recipe.carbs}g · F ${recipe.fat}g`,
   ];

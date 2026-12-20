@@ -304,7 +304,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
           <div className="rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/80 dark:bg-stone-800/40 p-6 text-center text-xs text-stone-500 dark:text-stone-400">
             {isEn
               ? 'You have not submitted any dish verification photos yet. Cook a recipe and send a photo to earn verified XP.'
-              : 'Bạn chưa gửi ảnh xác nhận món nấu nào. Hãy nấu một công thức và gửi ảnh thành phẩm để nhận điểm XP xếp hạng.'}
+              : 'Bạn chưa gửi ảnh xác nhận món nấu. Nhật ký này chỉ tính XP từ ảnh được duyệt.'}
           </div>
         ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -359,7 +359,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
 
                   {sub.status === 'pending' ? (
                     <div className="p-2.5 bg-stone-100 dark:bg-stone-800 rounded-xl border border-stone-200/70 dark:border-stone-700/70 text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed">
-                      Ảnh đã gửi, đang chờ quản trị viên duyệt. XP chỉ được cộng sau khi ảnh được duyệt.
+                      Ảnh đang chờ duyệt. XP cho ảnh này chỉ được cộng sau khi duyệt.
                     </div>
                   ) : (
                     <div className={`p-2.5 rounded-xl border text-[11px] leading-relaxed ${
@@ -416,7 +416,9 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
           </div>
 
           <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-300 font-medium self-start sm:self-auto">
-            Quy tắc: Điểm XP & thứ hạng chỉ cộng khi ảnh thành phẩm được duyệt
+            {isEn
+              ? 'Rank uses total account XP, including claimed challenges, approved photos and other rewards. Saving recipes earns no XP.'
+              : 'Xếp hạng theo tổng XP tài khoản, gồm thưởng thử thách đã nhận, ảnh được duyệt và các phần thưởng khác. Lưu công thức không cộng XP.'}
           </div>
         </div>
 

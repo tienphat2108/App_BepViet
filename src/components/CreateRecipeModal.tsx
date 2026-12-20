@@ -33,6 +33,7 @@ interface CreateRecipeModalProps {
   initialRecipe?: Recipe | null;
   mode?: 'create' | 'edit' | 'fork';
   isAdmin?: boolean;
+  personalVault?: boolean;
   language: Language;
 }
 
@@ -54,12 +55,14 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   initialRecipe = null,
   mode = 'create',
   isAdmin = false,
+  personalVault = false,
   language,
 }) => {
   useModalA11y(true, onClose);
 
   const isEn = language === 'en';
   const isAdministrator = isAdmin || isAdminRole(user.role);
+  const publicOnly = isAdministrator && !personalVault && mode !== 'fork' && !initialRecipe?.isPrivate;
 
   const [title, setTitle] = useState(() =>
     initialRecipe
@@ -71,7 +74,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   const [description, setDescription] = useState(() => initialRecipe?.description ?? '');
   const [category, setCategory] = useState<RecipeCategory>(() => initialRecipe?.category ?? 'man');
   const [isPrivate, setIsPrivate] = useState<boolean>(() =>
-    mode === 'fork' ? true : Boolean(initialRecipe?.isPrivate)
+    mode === 'edit' ? Boolean(initialRecipe?.isPrivate) : !publicOnly
   );
   const [prepTime, setPrepTime] = useState(() => initialRecipe?.prepTimeMinutes ?? 15);
   const [cookTime, setCookTime] = useState(() => initialRecipe?.cookTimeMinutes ?? 25);
@@ -212,7 +215,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
 
     if (!title.trim()) return;
 
-    const finalIsPrivate = isAdministrator && mode !== 'fork' ? false : isPrivate;
+    const finalIsPrivate = !publicOnly && isPrivate;
 
     // Item 7 & 15: Kiểm tra input, sanitize và cắt giảm độ dài tối đa chống payload bất thường
     const cleanTitle = title.trim().slice(0, 120);
@@ -393,7 +396,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
           )}
 
           {/* Privacy & Visibility Settings */}
-          {isAdministrator && mode !== 'fork' ? (
+          {publicOnly ? (
             /* Admin Mode: Always Public Status Banner - No Private Option Needed */
             <div className="p-4 bg-emerald-50/90 dark:bg-emerald-950/40 rounded-2xl border border-emerald-300 dark:border-emerald-800/80 flex items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-3.5">
@@ -420,6 +423,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPrivate(false)}
+                  aria-pressed={!isPrivate}
                   className={`p-3 rounded-xl border text-left transition-[color,background-color,border-color,box-shadow,transform] flex items-start gap-3 ${
                     !isPrivate
                       ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-1 ring-amber-500 shadow-xs'
@@ -447,6 +451,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPrivate(true)}
+                  aria-pressed={isPrivate}
                   className={`p-3 rounded-xl border text-left transition-[color,background-color,border-color,box-shadow,transform] flex items-start gap-3 ${
                     isPrivate
                       ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 ring-1 ring-rose-500 shadow-xs'

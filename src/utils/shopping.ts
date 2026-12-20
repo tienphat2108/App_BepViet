@@ -139,6 +139,7 @@ export function classifyIngredientAisle(name: string, fallback: AisleType = 'veg
   if (!n) return fallback;
 
   const hasAny = (keywords: string[]): boolean => keywords.some((kw) => n.includes(kw));
+  const words = ' ' + n.replace(/[^a-z0-9]+/g, ' ') + ' ';
 
   // 1. Gia vị & nước chấm (kiểm tra trước để tránh "mắm tôm", "hạt nêm gà", "dầu hào" nhảy nhầm quầy)
   if (
@@ -212,7 +213,7 @@ export function classifyIngredientAisle(name: string, fallback: AisleType = 'veg
   }
 
   // 1b. Tách rõ một số món dễ trùng âm khi bỏ dấu trước khi kiểm tra hải sản/thịt
-  if (hasAny(['ca chua', 'ca tim', 'ca rot', 'ca phao'])) {
+  if (hasAny(['ca chua', 'ca tim', 'ca rot', 'ca phao', 'eggplant', 'egg plants', 'aubergine'])) {
     return 'vegetable';
   }
   if (hasAny(['mi tom', 'banh phong tom', 'ca phe'])) {
@@ -223,7 +224,7 @@ export function classifyIngredientAisle(name: string, fallback: AisleType = 'veg
   if (
     raw.startsWith('cá ') ||
     raw === 'cá' ||
-    hasAny([
+    [
       'ca loc',
       'ca thu',
       'ca hoi',
@@ -248,7 +249,7 @@ export function classifyIngredientAisle(name: string, fallback: AisleType = 'veg
       'ngheu',
       'so huyet',
       'so diep',
-      'oc ',
+      'oc',
       'hen',
       'bach tuoc',
       'cha ca',
@@ -263,7 +264,7 @@ export function classifyIngredientAisle(name: string, fallback: AisleType = 'veg
       'crab',
       'seafood',
       'cod',
-    ]) ||
+    ].some(term => words.includes(' ' + term + ' ')) ||
     n === 'ca' ||
     n === 'oc'
   ) {
@@ -668,11 +669,18 @@ export function estimateIngredientPriceVnd(
  * Chuẩn hóa một mục đi chợ đã lưu: tự sửa nhóm quầy nếu mục cũ từng bị gắn mặc định
  * "vegetable" (vd: "Thịt ba chỉ" nằm ở Rau củ) và cập nhật lại giá ước tính VND chuẩn xác.
  */
+export function resolveShoppingAisle(item: ShoppingItem): AisleType {
+  if (item.aisle !== 'pantry') return item.aisle;
+  const name = normalizeIngredientName(item.name);
+  if (/\b(kho|bot|dong hop|say|sot|dried|canned|powder)\b/.test(name)) return item.aisle;
+  return classifyIngredientAisle(item.name, item.aisle);
+}
+
 export function normalizeShoppingItem(item: ShoppingItem): ShoppingItem {
   const repairedAisle =
     item.aisle === 'vegetable'
       ? classifyIngredientAisle(item.name, 'vegetable')
-      : item.aisle;
+      : resolveShoppingAisle(item);
   const estimatedPriceVnd = estimateIngredientPriceVnd(item.name, item.quantity, repairedAisle);
   if (repairedAisle === item.aisle && estimatedPriceVnd === item.estimatedPriceVnd) {
     return item;
@@ -692,7 +700,9 @@ export function mergeShoppingItems(existing: ShoppingItem[], incoming: ShoppingI
   const result = existing.map((item) => ({ ...item }));
   let insertAt = 0;
 
-  for (const item of incoming) {
+  for (const raw of incoming) {
+    const aisle = resolveShoppingAisle(raw);
+    const item = aisle === raw.aisle ? raw : { ...raw, aisle, estimatedPriceVnd: undefined };
     const normalizedName = normalizeIngredientName(item.name);
     const index = result.findIndex(
       (candidate) =>

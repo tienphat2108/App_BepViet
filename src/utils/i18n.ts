@@ -57,7 +57,7 @@ export const TRANSLATIONS = {
     breakfastSection: 'Bữa Sáng (Nạp Năng Lượng)',
     lunchSection: 'Bữa Trưa Gia Đình (Mặn - Canh - Xào)',
     dinnerSection: 'Bữa Tối Ấm Cúng (Mặn - Canh - Xào)',
-    addMenuToShopping: 'Thêm Tất Cả Nguyên Liệu Vào Danh Sách Đi Chợ',
+    addMenuToShopping: 'Thêm nguyên liệu vào Đi chợ',
     totalEstimatedCalories: 'Tổng Năng Lượng Ước Tính',
     targetCalories: 'Mục Tiêu Mỗi Ngày',
 
@@ -207,7 +207,7 @@ export const TRANSLATIONS = {
     breakfastSection: 'Energizing Breakfast',
     lunchSection: 'Family Lunch (Savory - Soup - Stir-fry)',
     dinnerSection: 'Cozy Dinner (Savory - Soup - Stir-fry)',
-    addMenuToShopping: 'Add All Ingredients to Shopping List',
+    addMenuToShopping: 'Add ingredients to shopping list',
     totalEstimatedCalories: 'Estimated Total Calories',
     targetCalories: 'Daily Target Goal',
 

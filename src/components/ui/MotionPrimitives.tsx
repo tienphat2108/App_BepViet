@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React from 'react';
 
 interface AnimatedBottomSheetProps {
@@ -14,7 +15,7 @@ export const AnimatedBottomSheet: React.FC<AnimatedBottomSheetProps> = ({
   children,
 }) => {
   if (!open) return null;
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -22,12 +23,13 @@ export const AnimatedBottomSheet: React.FC<AnimatedBottomSheetProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="lg:hidden fixed inset-0 z-50 bg-black/50 flex items-end animate-in fade-in duration-150"
+      className="lg:hidden fixed inset-0 z-[80] bg-black/50 flex items-end animate-in fade-in duration-150"
     >
-      <div className="w-full bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 rounded-t-3xl shadow-2xl p-3 safe-bottom animate-in slide-in-from-bottom-4 duration-200">
+      <div className="w-full max-h-[94dvh] overflow-y-auto overscroll-contain bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 rounded-t-3xl shadow-2xl p-3 safe-bottom animate-in slide-in-from-bottom-4 duration-200">
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

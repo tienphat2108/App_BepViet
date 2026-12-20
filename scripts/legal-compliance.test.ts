@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   AI_VISION_CONSENT_KEY,
   CONSENT_STORAGE_KEY,
+  IS_LEGAL_OWNER_CONFIGURED,
   PRIVACY_SECTIONS,
   PRIVACY_VERSION,
   buildConsentProofPayload,
@@ -63,6 +64,12 @@ describe('VN legal compliance helpers (Luat 91/2025/QH15 & ND 356/2025/ND-CP)', 
     assert.deepEqual(reread?.purposes, saved.purposes);
   });
 
+  it('does not grant account consent via an unrelated choice', () => {
+    localStorage.removeItem(CONSENT_STORAGE_KEY);
+    updateConsentPurposes({ aiPhotoAnalysis: true });
+    assert.equal(hasCurrentConsent(), false);
+  });
+
   it('allows revoking or enabling individual purposes electronically', () => {
     saveConsent({ ageConfirmed16Plus: true, purposes: { accountAndUsage: true, sensitiveHealthData: false } });
     const afterHealthOn = updateConsentPurposes({ sensitiveHealthData: true });
@@ -100,6 +107,10 @@ describe('VN legal compliance helpers (Luat 91/2025/QH15 & ND 356/2025/ND-CP)', 
     assert.match(accessTpl.body, /2 ngày làm việc/);
     assert.match(accessTpl.body, /10 ngày/);
     assert.match(accessTpl.mailto, /^mailto:/);
+    if (!IS_LEGAL_OWNER_CONFIGURED) {
+      assert.match(accessTpl.mailto, /^mailto:\?/);
+      assert.doesNotMatch(JSON.stringify([accessTpl, PRIVACY_SECTIONS]), /hotro@bepviet\.vn/);
+    }
 
     const withdrawTpl = buildDataRightsTemplate('withdraw', 'vi');
     assert.match(withdrawTpl.body, /15 ngày/);

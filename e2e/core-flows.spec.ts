@@ -17,9 +17,9 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(firstCardImg).toBeVisible();
     await expect.poll(async () => firstCardImg.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 
-    // Kiểm tra Editorial Bento Grid & ProgressRing mục tiêu hôm nay
+    // Kiểm tra Editorial Bento Grid & ProgressRing mục tiêu hôm nay (dữ liệu nạp thực tế)
     await expect(page.getByText(/Mâm cơm hôm nay/i)).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: /Thực đơn hôm nay đạt/i })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: /Hôm nay đã nạp/i })).toBeVisible();
 
     // Kiểm tra Command Palette (Ctrl+K): mở bằng phím tắt, lọc món và đóng bằng Escape
     await page.keyboard.press('Control+k');
@@ -35,7 +35,13 @@ test.describe('Bếp Việt core E2E flows', () => {
     const atlasDialog = page.getByRole('dialog', { name: /Bản đồ và Hộ chiếu ẩm thực thế giới/i });
     await expect(atlasDialog).toBeVisible();
     await atlasDialog.getByPlaceholder(/Tìm theo tên quốc gia/i).fill('Pháp');
-    await expect(atlasDialog.getByRole('button', { name: /Pháp \(France\)/i })).toBeVisible();
+    const picker = atlasDialog.locator('.atlas-picker select');
+    if (await picker.isVisible()) {
+      await expect(picker).toHaveValue('FR');
+      await expect(picker.locator('option:checked')).toContainText('Pháp');
+    } else {
+      await expect(atlasDialog.getByRole('button', { name: /Pháp \(France\)/i })).toBeVisible();
+    }
     await atlasDialog.getByRole('button', { name: /Đóng bản đồ ẩm thực/i }).click();
     await expect(atlasDialog).toBeHidden();
 
@@ -289,18 +295,20 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.getByText('Cà chua bi').first()).toBeVisible();
   });
 
-  test('5. Health calculator auto-switches BMI 39.1 to Lose Weight with immediate meal suggestions and 7-day workouts', async ({ page }) => {
+  test('5. Health calculator keeps the selected goal when BMI changes and shows matching suggestions', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Dinh Dưỡng/i }).click();
 
     const weightInput = page.locator('#health-weight');
     const heightInput = page.locator('#health-height');
+    const goal = page.locator('#health-goal');
+    await goal.click();
+    await page.getByRole('option', { name: /Duy Trì Vóc Dáng/i }).click();
     await weightInput.fill('100');
     await heightInput.fill('160');
 
-    // BMI 39.1 phải tự động chuyển mục tiêu sang Giảm cân (không kẹt ở Giữ cân) và hiện ngay đề xuất món ăn
-    await expect(page.locator('#health-goal')).toHaveAttribute('data-value', 'lose');
-    await expect(page.getByText(/Đề Xuất Món Ăn Giảm Cân Ngay Cho Bạn/i)).toBeVisible();
+    await expect(goal).toHaveAttribute('data-value', 'maintain');
+    await expect(page.getByText(/Gợi ý món ăn · Giữ cân/i)).toBeVisible();
 
     // Kiểm tra phác đồ 3 thể trạng và lịch tập 7 ngày
     await expect(page.getByRole('tab', { name: /Gầy - Tăng cân/i })).toBeVisible();

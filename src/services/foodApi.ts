@@ -1,4 +1,5 @@
 import type {
+  DailyMealPlan,
   FoodCategory,
   FoodItem,
   FoodLogByDate,
@@ -226,7 +227,7 @@ function writeStoredCatalog(payload: CatalogPayload): boolean {
 
 async function loadBundledCatalog(): Promise<CatalogPayload | null> {
   try {
-    const module = await import('../data/foodCatalog.json', { with: { type: 'json' } });
+    const module = await import('../data/foodCatalog.json');
     return module.default as unknown as CatalogPayload;
   } catch {
     return null;
@@ -612,6 +613,55 @@ export function defaultAmount(food: FoodItem): number {
   return food.basis === '100g' ? food.servingGrams || 100 : 1;
 }
 
+export function guessMealSlotByHour(now: Date = new Date()): MealSlot {
+  const hour = now.getHours();
+  if (hour < 11) return 'sang';
+  if (hour < 15) return 'trua';
+  if (hour < 21) return 'toi';
+  return 'phu';
+}
+
+/**
+ * Xác định đúng bữa ăn (sáng/trưa/tối/phụ) cho một công thức khi ghi nhật ký calo:
+ * ưu tiên vị trí món trong Thực đơn hôm nay, sau đó tới loại bữa của món, cuối cùng mới theo giờ hiện tại.
+ */
+export function resolveMealSlotForRecipe(
+  recipe: Pick<Recipe, 'id' | 'category' | 'mealTime'>,
+  mealPlan?: DailyMealPlan,
+  now: Date = new Date(),
+): MealSlot {
+  if (mealPlan) {
+    const inBreakfast = mealPlan.breakfast?.id === recipe.id;
+    const inLunch =
+      mealPlan.lunch.man?.id === recipe.id ||
+      mealPlan.lunch.canh?.id === recipe.id ||
+      mealPlan.lunch.xao?.id === recipe.id;
+    const inDinner =
+      mealPlan.dinner.man?.id === recipe.id ||
+      mealPlan.dinner.canh?.id === recipe.id ||
+      mealPlan.dinner.xao?.id === recipe.id;
+
+    if (inBreakfast && !inLunch && !inDinner) return 'sang';
+    if (inLunch && !inBreakfast && !inDinner) return 'trua';
+    if (inDinner && !inBreakfast && !inLunch) return 'toi';
+    if (inBreakfast || inLunch || inDinner) {
+      const hour = now.getHours();
+      if (inBreakfast && hour < 11) return 'sang';
+      if (inLunch && hour < 15) return 'trua';
+      if (inDinner) return 'toi';
+      if (inLunch) return 'trua';
+      return 'sang';
+    }
+  }
+
+  if (recipe.category === 'sang' || recipe.mealTime === 'sang') return 'sang';
+  if (recipe.category === 'trang_mieng') return 'phu';
+  if (recipe.mealTime === 'trua') return 'trua';
+  if (recipe.mealTime === 'toi') return 'toi';
+
+  return guessMealSlotByHour(now);
+}
+
 export function createLogEntry(food: FoodItem, amount: number, meal: MealSlot): FoodLogEntry {
   const nutrients = scaleNutrients(food, amount);
   return {
@@ -726,12 +776,24 @@ export function loadFoodLog(): FoodLogByDate {
   }
 }
 
+export const FOOD_LOG_UPDATED_EVENT = 'bepviet:food-log-updated';
+
 export function saveFoodLog(log: FoodLogByDate): void {
   try {
     localStorage.setItem(LOG_KEY, JSON.stringify(log));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(FOOD_LOG_UPDATED_EVENT));
+    }
   } catch (error) {
     console.warn('Không lưu được nhật ký ăn uống', error);
   }
+}
+
+/** Trả về tổng năng lượng và số món người dùng đã thực sự ghi nhật ký hôm nay. */
+export function getTodayLoggedIntake(now: Date = new Date()): { calories: number; count: number } {
+  const entries = loadFoodLog()[dateKey(now)] || [];
+  if (entries.length === 0) return { calories: 0, count: 0 };
+  return { calories: summarizeDay(entries).calories, count: entries.length };
 }
 
 export interface DaySummary {

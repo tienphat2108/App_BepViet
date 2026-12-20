@@ -589,8 +589,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>
               {isEn
-                ? `Moved ${movedNotice} purchased item${movedNotice === 1 ? '' : 's'} into your Fridge with default storage & expiry.`
-                : `Đã chuyển ${movedNotice} món đã mua vào Tủ lạnh kèm ngăn bảo quản và HSD gợi ý.`}
+                ? `Moved ${movedNotice} items to your fridge. Check storage and expiry against the label. Dates are suggestions only.`
+                : `Đã chuyển ${movedNotice} món vào Tủ lạnh. Hãy kiểm tra ngăn bảo quản và hạn dùng theo nhãn. Ngày có sẵn chỉ là gợi ý.`}
             </span>
           </div>
           <button

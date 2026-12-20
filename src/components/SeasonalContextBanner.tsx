@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Language } from '../types';
 import {
   extractHolidayId,
@@ -22,7 +22,23 @@ export const SeasonalContextBanner: React.FC<SeasonalContextBannerProps> = ({
   language,
 }) => {
   const isEn = language === 'en';
-  const ctx = useMemo(() => getSeasonalContext(new Date()), []);
+  const [ctx, setContext] = useState(() => getSeasonalContext());
+  useEffect(() => {
+    let timer: number;
+    const refresh = () => {
+      const now = new Date();
+      setContext(getSeasonalContext(now));
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, midnight.getTime() - now.getTime());
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   const selectedHolidayId = extractHolidayId(activeMood);
   const selectedHoliday = selectedHolidayId ? getHolidayById(selectedHolidayId) : null;
   const [showHolidayPicker, setShowHolidayPicker] = useState(Boolean(ctx.activeHoliday));

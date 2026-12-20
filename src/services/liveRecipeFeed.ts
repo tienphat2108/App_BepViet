@@ -1,6 +1,8 @@
 import type { CookingStep, Ingredient, Recipe, RecipeCategory } from '../types';
+import { getFallbackDishImage, sanitizeExternalDishImageUrl } from '../assets/images';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { buildRecipeFromMeal, normalizeDishName } from './dishSync';
+import { translateRecipesToVietnamese } from './recipeTranslator';
 import { localizeRecipe, translateDishTitleToVi } from '../utils/recipeLocalization';
 
 /**
@@ -103,15 +105,21 @@ function stripHtml(raw: string): string {
 }
 
 function extractFirstImageUrl(item: Rss2JsonItem): string | null {
-  const candidates = [item.thumbnail, item.enclosure?.link, item.enclosure?.thumbnail];
-  for (const url of candidates) {
-    if (typeof url === 'string' && /^https:\/\//i.test(url.trim())) {
-      return url.trim();
-    }
-  }
+  const candidates: Array<string | undefined> = [
+    item.thumbnail,
+    item.enclosure?.thumbnail,
+    item.enclosure?.link,
+  ];
   const html = `${item.content || ''} ${item.description || ''}`;
-  const imgMatch = html.match(/<img[^>]+src=["'](https:\/\/[^"']+)["']/i);
-  return imgMatch ? imgMatch[1] : null;
+  const imgMatches = html.matchAll(/<img[^>]+src=["'](https:\/\/[^"']+)["']/gi);
+  for (const match of imgMatches) {
+    candidates.push(match[1]);
+  }
+  for (const url of candidates) {
+    const clean = sanitizeExternalDishImageUrl(url);
+    if (clean) return clean;
+  }
+  return null;
 }
 
 function inferCategory(text: string): RecipeCategory {
@@ -188,7 +196,9 @@ export function buildRecipeFromRssItem(
   const slug = normalizeDishName(rawTitle).replace(/\s+/g, '-').slice(0, 42);
   const seed = hashText(`${sourceName}-${rawTitle}-${link}`);
   const category = inferCategory(`${rawTitle} ${(item.categories || []).join(' ')}`);
-  const image = extractFirstImageUrl(item) || FALLBACK_IMAGES[category];
+  const image =
+    extractFirstImageUrl(item) ||
+    getFallbackDishImage({ id: `world-rss-${seed}-${slug || 'dish'}`, category, title: rawTitle });
 
   const pubMs = item.pubDate ? Date.parse(item.pubDate) : NaN;
   const publishedIso = Number.isFinite(pubMs) ? new Date(pubMs).toISOString() : addedAt;
@@ -207,9 +217,7 @@ export function buildRecipeFromRssItem(
     {
       stepNumber: 2,
       instruction: `Chế biến món ${titleVi} trên lửa vừa, đảo đều tay cho nguyên liệu chín thơm và nêm nếm hài hòa theo khẩu vị gia đình.`,
-      instructionEn:
-        cleanDesc ||
-        `Cook ${rawTitle} over medium heat until tender and aromatic, then season to taste.`,
+      instructionEn: `Cook ${rawTitle} over medium heat until tender and aromatic, then season to taste.`,
       timerSeconds: 900,
     },
     {
@@ -347,5 +355,6 @@ export async function pollLiveWorldNewRecipes(
     }
   }
 
-  return { added, sourcesChecked };
+  const translated = added.length > 0 ? await translateRecipesToVietnamese(added, { forceStepsFromEn: true }) : [];
+  return { added: translated, sourcesChecked };
 }

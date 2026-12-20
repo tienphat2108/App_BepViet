@@ -10,7 +10,7 @@ interface MealPrepTimelineModalProps {
   mealLabel: string;
   dishes: Recipe[];
   language: Language;
-  onStartTimer: (label: string, seconds: number, recipeTitle?: string) => void;
+  onStartTimer: (label: string, seconds: number, recipeTitle?: string, reminders?: import('../types').KitchenTimer['reminders']) => void;
   onClose: () => void;
 }
 
@@ -121,7 +121,7 @@ export const MealPrepTimelineModal: React.FC<MealPrepTimelineModalProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                       <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                        +{item.minuteMark}p
+                        +{item.minuteMark}{isEn ? 'm' : 'p'} → +{item.minuteMark + item.durationMinutes}{isEn ? 'm' : 'p'}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-medium">
                         {phaseLabel}
@@ -133,6 +133,11 @@ export const MealPrepTimelineModal: React.FC<MealPrepTimelineModalProps> = ({
                     <p className={`mt-1 text-xs leading-relaxed ${done ? 'line-through text-stone-400' : 'text-stone-700 dark:text-stone-300'}`}>
                       {isEn ? item.instructionEn : item.instructionVi}
                     </p>
+                    {item.reminders?.map(r => (
+                      <p key={r.atSeconds} className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                        {isEn ? 'Reminder after' : 'Nhắc sau'} {r.atSeconds / 60} {isEn ? 'min' : 'phút'} · {r.action}
+                      </p>
+                    ))}
                   </div>
 
                   {item.timerSeconds && item.timerSeconds >= 60 && (
@@ -142,7 +147,7 @@ export const MealPrepTimelineModal: React.FC<MealPrepTimelineModalProps> = ({
                         onStartTimer(
                           `${isEn ? item.recipeTitleEn : item.recipeTitle} (${Math.round(item.timerSeconds! / 60)}p)`,
                           item.timerSeconds!,
-                          item.recipeTitle
+                          item.recipeTitle, item.reminders
                         )
                       }
                       className="shrink-0 h-8 px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold inline-flex items-center hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors tabular-nums"

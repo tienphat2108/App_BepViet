@@ -11,7 +11,7 @@ import {
 import { Recipe, Language, ReactionType, User } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { isAdminRole } from '../utils/roles';
-import { isVisibleInCommunityFeed } from '../utils/communityPosts';
+import { isPublicUserRecipe, isVisibleInCommunityFeed } from '../utils/communityPosts';
 import { CommunityPostCard } from './CommunityPostCard';
 import { ConfirmHidePostModal, HiddenPostsModal } from './CommunityPostModals';
 import {
@@ -112,7 +112,7 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
     if (feedFilter === 'status') {
       return allCommunityPosts.filter((p) => p.postType === 'status');
     }
-    return allCommunityPosts.filter((p) => !p.postType || p.postType === 'recipe');
+    return allCommunityPosts.filter((p) => isPublicUserRecipe(p));
   }, [allCommunityPosts, feedFilter]);
 
   const displayedPosts = filteredPosts.slice(0, visibleCount);

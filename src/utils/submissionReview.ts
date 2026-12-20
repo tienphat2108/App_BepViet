@@ -1,4 +1,5 @@
-import type { DishVerificationSubmission } from '../types';
+import type { DishVerificationSubmission, SystemUserAccount, User } from '../types';
+import { computeUserLevel, isSubmissionOwnedByUser } from './gamificationSync';
 
 export const MAX_AWARD_XP_PER_SUBMISSION = 500;
 
@@ -57,5 +58,61 @@ export function reviewSubmission(
       xp,
       dishes: 1,
     },
+  };
+}
+
+export function submissionVerdictKey(
+  sub: Pick<DishVerificationSubmission, 'id' | 'status'>
+): string {
+  return `${sub.id}:${sub.status}`;
+}
+
+/**
+ * Tìm các bài gửi ảnh của người dùng đã có kết quả duyệt/từ chối nhưng chưa báo cho chủ bài.
+ */
+export function findUnnotifiedReviewedSubmissions(
+  submissions: DishVerificationSubmission[],
+  user: Pick<User, 'id' | 'email' | 'name'>,
+  seenVerdictKeys: Iterable<string>
+): DishVerificationSubmission[] {
+  if (!user.id || user.id === 'guest') return [];
+  const seen = seenVerdictKeys instanceof Set ? seenVerdictKeys : new Set(seenVerdictKeys);
+  return submissions.filter(
+    (sub) =>
+      (sub.status === 'approved' || sub.status === 'rejected') &&
+      isSubmissionOwnedByUser(sub, user) &&
+      !seen.has(submissionVerdictKey(sub))
+  );
+}
+
+/**
+ * Đồng bộ XP, số món đã nấu và cấp độ của phiên đăng nhập hiện tại từ sổ tài khoản hệ thống
+ * khi quản trị viên vừa duyệt món ở tab khác hoặc trước khi tải lại trang.
+ */
+export function syncUserWithSystemAccount(
+  user: User,
+  systemUsers: SystemUserAccount[]
+): User {
+  if (!user.id || user.id === 'guest' || user.provider === 'guest') return user;
+  const normalizedEmail = (user.email || '').trim().toLowerCase();
+  const account = systemUsers.find(
+    (item) =>
+      item.id === user.id ||
+      (Boolean(normalizedEmail) && item.email.trim().toLowerCase() === normalizedEmail)
+  );
+  if (!account) return user;
+  const nextLevel = computeUserLevel(account.xpPoints);
+  if (
+    user.xpPoints === account.xpPoints &&
+    user.dishesCookedCount === account.dishesCooked &&
+    user.level === nextLevel
+  ) {
+    return user;
+  }
+  return {
+    ...user,
+    xpPoints: account.xpPoints,
+    dishesCookedCount: account.dishesCooked,
+    level: nextLevel,
   };
 }

@@ -10,7 +10,7 @@ import {
   DishVerificationSubmission,
   SystemUserAccount,
 } from '../types';
-import { resolveLocalImage } from '../assets/images';
+import { getFallbackDishImage, resolveLocalImage, sanitizeExternalDishImageUrl } from '../assets/images';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { localizeRecipe } from '../utils/recipeLocalization';
 import { isAdminRole, normalizeUserRole } from '../utils/roles';
@@ -40,7 +40,11 @@ const STORAGE_KEYS = {
   POST_COMMENTS: 'bepviet_post_comments_v1',
   POST_REPORTS: 'bepviet_post_reports_v1',
   AUTH_SESSION: 'bepviet_auth_session_v1',
+  SEEN_SUBMISSION_VERDICTS: 'bepviet_seen_submission_verdicts_v1',
 };
+
+export const SUBMISSIONS_STORAGE_KEY = STORAGE_KEYS.SUBMISSIONS;
+export const SYSTEM_USERS_STORAGE_KEY = STORAGE_KEYS.SYSTEM_USERS;
 
 export const INITIAL_USER: User = {
   id: 'user_default',
@@ -382,7 +386,13 @@ export function loadWorldRecipes(): Recipe[] {
     const raw = localStorage.getItem(STORAGE_KEYS.WORLD_RECIPES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed.map((recipe: Recipe) => localizeRecipe(recipe));
+      if (Array.isArray(parsed)) {
+        return parsed.map((recipe: Recipe) => {
+          const safeImage =
+            sanitizeExternalDishImageUrl(recipe.image) || getFallbackDishImage(recipe);
+          return localizeRecipe(safeImage !== recipe.image ? { ...recipe, image: safeImage } : recipe);
+        });
+      }
     }
   } catch (e) {
     console.warn('Failed reading world recipes', e);
@@ -418,9 +428,37 @@ export function saveDishSyncState(state: DishSyncState): void {
 
 export function saveSubmissions(submissions: DishVerificationSubmission[]): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(submissions));
+    const serialized = JSON.stringify(submissions);
+    if (localStorage.getItem(STORAGE_KEYS.SUBMISSIONS) === serialized) return;
+    localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, serialized);
   } catch (e) {
     console.warn('Failed saving submissions', e);
+  }
+}
+
+export function loadSeenSubmissionVerdicts(ownerKey: string): string[] {
+  if (!ownerKey) return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SEEN_SUBMISSION_VERDICTS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const list = parsed?.[ownerKey];
+    return Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSeenSubmissionVerdicts(ownerKey: string, keys: string[]): void {
+  if (!ownerKey) return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SEEN_SUBMISSION_VERDICTS);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+    const nextMap = parsed && typeof parsed === 'object' ? { ...parsed } : {};
+    nextMap[ownerKey] = Array.from(new Set(keys)).slice(-200);
+    localStorage.setItem(STORAGE_KEYS.SEEN_SUBMISSION_VERDICTS, JSON.stringify(nextMap));
+  } catch {
+    // Bỏ qua nếu bộ nhớ đầy; trạng thái duyệt vẫn hiển thị trực tiếp trên giao diện.
   }
 }
 
@@ -499,7 +537,14 @@ export function loadSystemUsers(): SystemUserAccount[] {
 
 export function saveSystemUsers(users: SystemUserAccount[]): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(users));
+    const serialized = JSON.stringify(users);
+    if (
+      localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS) === serialized &&
+      localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS_VERSION) === SYSTEM_USERS_SEED_VERSION
+    ) {
+      return;
+    }
+    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, serialized);
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS_VERSION, SYSTEM_USERS_SEED_VERSION);
   } catch (e) {
     console.warn('Failed saving system users', e);

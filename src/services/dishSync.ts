@@ -1,7 +1,9 @@
 import { CookingStep, CuisineZone, Ingredient, Recipe, RecipeCategory } from '../types';
+import { getFallbackDishImage, sanitizeExternalDishImageUrl } from '../assets/images';
 import { COUNTRIES } from '../data/countries';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { localizeRecipe } from '../utils/recipeLocalization';
+import { translateRecipesToVietnamese } from './recipeTranslator';
 
 /**
  * Daily world-dish & GitHub open-dataset recipe sync.
@@ -407,8 +409,8 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
   const steps = buildSteps(meal);
   const difficulty: Recipe['difficulty'] = steps.length <= 3 ? 'easy' : steps.length <= 7 ? 'medium' : 'hard';
   const mealTime: Recipe['mealTime'] = category === 'sang' ? 'sang' : category === 'trang_mieng' ? 'all' : 'trua';
-  const prepTimeMinutes = 10 + (seed % 15);
-  const cookTimeMinutes = 20 + (seed % 30);
+  const prepTimeMinutes = 0;
+  const cookTimeMinutes = 0;
   const sourceTags = (meal.strTags || '')
     .split(',')
     .map((tag) => tag.trim())
@@ -434,7 +436,9 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
     country: country.label,
     countryCode: country.code || undefined,
     cuisineZone: country.zone,
-    image: meal.strMealThumb || '',
+    image:
+      sanitizeExternalDishImageUrl(meal.strMealThumb) ||
+      getFallbackDishImage({ id: `world-${meal.idMeal}`, category, title: meal.strMeal }),
     ingredients: buildIngredients(meal),
     steps,
     author: { ...SYNC_ADMIN_AUTHOR },
@@ -633,7 +637,9 @@ export function buildRecipeFromDummyJson(
   const prepTimeMinutes = Math.max(5, Number(raw.prepTimeMinutes) || 15);
   const cookTimeMinutes = Math.max(5, Number(raw.cookTimeMinutes) || 20);
   const servings = Math.min(12, Math.max(1, Number(raw.servings) || 4));
-  const image = raw.image && /^https:\/\//i.test(raw.image) ? raw.image : pickFallbackImage(category, seed);
+  const image =
+    sanitizeExternalDishImageUrl(raw.image) ||
+    getFallbackDishImage({ id: `gh-dummy-${raw.id}`, category, title: name });
 
   return localizeRecipe({
     id: `gh-dummy-${raw.id}`,
@@ -761,9 +767,8 @@ export function buildRecipeFromKodeco(
   const totalCookMins = timers.reduce((acc, m) => acc + (Number(m) > 0 ? Number(m) : 0), 0);
 
   const image =
-    raw.imageURL && /^https:\/\//i.test(raw.imageURL)
-      ? raw.imageURL
-      : pickFallbackImage(category, seed);
+    sanitizeExternalDishImageUrl(raw.imageURL) ||
+    getFallbackDishImage({ id: `gh-kodeco-${index}`, category, title: name });
 
   const slug = normalizeDishName(name).replace(/\s+/g, '-').slice(0, 40) || String(index);
   return localizeRecipe({
@@ -967,8 +972,10 @@ export async function fetchNewWorldDishes(
     return { added: [], skippedDuplicates, attempted, error: attempted ? 'no-new-dishes' : 'network' };
   }
 
+  const translated = await translateRecipesToVietnamese(collected, { forceStepsFromEn: true });
+
   return {
-    added: collected,
+    added: translated,
     skippedDuplicates,
     attempted,
   };

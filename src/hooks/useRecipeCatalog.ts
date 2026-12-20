@@ -26,7 +26,8 @@ import { listCachedOfflineImageUrls } from '../services/offlineDownloads';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { isAdminRole } from '../utils/roles';
 import { isNonRecipeCommunityPost, isVisibleInDiscoverCatalog } from '../utils/communityPosts';
-import { localizeRecipe } from '../utils/recipeLocalization';
+import { localizeRecipe, recipeNeedsVietnameseTranslation } from '../utils/recipeLocalization';
+import { translateRecipesToVietnamese, translateRecipeToVietnamese } from '../services/recipeTranslator';
 
 interface UseRecipeCatalogParams {
   systemUsers: SystemUserAccount[];
@@ -65,6 +66,8 @@ export function useRecipeCatalog({
   const loadingMoreRef = useRef(false);
   const dishSyncInFlightRef = useRef(false);
   const lastLivePollRef = useRef(0);
+  const translationAttemptedIdsRef = useRef<Set<string>>(new Set());
+  const [translationWave, setTranslationWave] = useState(0);
 
   useEffect(() => {
     saveCustomRecipes(customRecipes);
@@ -73,6 +76,84 @@ export function useRecipeCatalog({
   useEffect(() => {
     saveWorldRecipes(worldRecipes);
   }, [worldRecipes]);
+
+  // Dịch ưu tiên ngay lập tức khi người dùng mở một công thức vẫn còn sót tiếng Anh.
+  const ensureRecipeVietnamese = useCallback(async (recipe: Recipe): Promise<Recipe> => {
+    if (!recipe || recipe.isCustom || !recipeNeedsVietnameseTranslation(recipe)) return recipe;
+    translationAttemptedIdsRef.current.add(recipe.id);
+    const translated = await translateRecipeToVietnamese(recipe, { forceStepsFromEn: true });
+    if (translated === recipe) return recipe;
+    const applyOne = (prev: Recipe[]) => {
+      let changed = false;
+      const next = prev.map((item) => {
+        if (item.id === translated.id) {
+          changed = true;
+          return translated;
+        }
+        return item;
+      });
+      return changed ? next : prev;
+    };
+    if (isRecipeCatalogConfigured) {
+      setPublishedWorldRecipes(applyOne);
+    } else {
+      setWorldRecipes(applyOne);
+    }
+    return translated;
+  }, []);
+
+  // Tự động nâng cấp sang tiếng Việt đầy đủ cho mọi món quốc tế / tự đồng bộ còn sót tiếng Anh
+  // (bao gồm cả món cũ đã lưu sẵn trong localStorage và món vừa tải về từ máy chủ).
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const targetList = isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes;
+    const candidates = targetList.filter(
+      (r) => !translationAttemptedIdsRef.current.has(r.id) && recipeNeedsVietnameseTranslation(r)
+    );
+    if (candidates.length === 0) return;
+
+    const batch = candidates.slice(0, 10);
+    for (const item of batch) {
+      translationAttemptedIdsRef.current.add(item.id);
+    }
+    const hasMoreWaves = candidates.length > batch.length;
+
+    let cancelled = false;
+    void translateRecipesToVietnamese(batch, { forceStepsFromEn: true, concurrency: 3 })
+      .then((translatedBatch) => {
+        if (cancelled) return;
+        const byId = new Map(translatedBatch.map((r) => [r.id, r]));
+        const applyUpdate = (prev: Recipe[]) => {
+          let changed = false;
+          const next = prev.map((item) => {
+            const replacement = byId.get(item.id);
+            if (replacement && replacement !== item) {
+              changed = true;
+              return replacement;
+            }
+            return item;
+          });
+          return changed ? next : prev;
+        };
+        if (isRecipeCatalogConfigured) {
+          setPublishedWorldRecipes(applyUpdate);
+        } else {
+          setWorldRecipes(applyUpdate);
+        }
+        if (hasMoreWaves) {
+          window.setTimeout(() => {
+            if (!cancelled) setTranslationWave((w) => w + 1);
+          }, 150);
+        }
+      })
+      .catch(() => {
+        // Mất mạng hoặc lỗi tạm thời: giữ nguyên bản Việt hóa cục bộ, không chặn giao diện.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [worldRecipes, publishedWorldRecipes, translationWave]);
 
   // Tải trễ kho món mở rộng (~150+ món Việt & quốc tế) ngay sau lần vẽ đầu tiên
   // để giảm mạnh kích thước gói khởi chạy mà không ảnh hưởng trải nghiệm duyệt món.
@@ -475,5 +556,6 @@ export function useRecipeCatalog({
     refreshPublishedRecipes,
     loadMorePublishedRecipes,
     handleDeleteRecipe,
+    ensureRecipeVietnamese,
   };
 }

@@ -156,8 +156,8 @@ export default defineConfig(({ mode }) => {
           start_url: '/',
           scope: '/',
           display: 'standalone',
-          theme_color: '#f59e0b',
-          background_color: '#fafaf9',
+          theme_color: '#FAF7F2',
+          background_color: '#FAF7F2',
           categories: ['food', 'lifestyle', 'health'],
           icons: [
             { src: '/icons/pwa-64x64.png', sizes: '64x64', type: 'image/png' },
@@ -174,13 +174,27 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // Nạp thêm trình xử lý sự kiện Web Push nền (public/sw-push.js).
           importScripts: ['/sw-push.js'],
-          // App shell: HTML, JS, CSS, font, âm thanh, icon. Ảnh món để runtime cache.
+          // App shell: HTML, JS, CSS, font, âm thanh, icon. Ảnh món và gói công thức mở rộng để runtime cache.
           globPatterns: ['**/*.{js,css,html,woff2,ico,svg,webmanifest,mp3}'],
+          globIgnores: ['**/extendedRecipes-*.js'],
           navigateFallback: 'index.html',
           // Không để service worker nuốt response API (phân tích ảnh, demo accounts).
           navigateFallbackDenylist: [/^\/api\//, /^\/__dev\//],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
+            {
+              // Gói công thức mở rộng (~1.7 MB) lưu cache khi tải lần đầu để rút gọn precache lúc cài PWA trên 4G.
+              urlPattern: ({ request, url }) =>
+                request.method === 'GET' &&
+                url.origin === self.location.origin &&
+                /^\/assets\/extendedRecipes-.*\.js$/.test(url.pathname),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'bepviet-extended-recipes',
+                expiration: { maxEntries: 4, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
             {
               // Ảnh món: cùng origin hoặc các host ảnh của danh mục công thức.
               // Không đụng request có Authorization để tránh lưu dữ liệu phiên.

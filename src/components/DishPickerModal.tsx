@@ -1,3 +1,4 @@
+import { timeLabel } from '../utils/mealDbReview';
 import { resolveLocalImage } from '../assets/images';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -187,7 +188,7 @@ export const DishPickerModal: React.FC<DishPickerModalProps> = ({
                       <span>·</span>
                       <span>{dish.protein}g {isEn ? 'protein' : 'đạm'}</span>
                       <span>·</span>
-                      <span>{dish.prepTimeMinutes + dish.cookTimeMinutes}p</span>
+                      <span>{timeLabel(dish, isEn)}</span>
                       <span
                         className={`font-semibold ${
                           Math.abs(diff) <= 150

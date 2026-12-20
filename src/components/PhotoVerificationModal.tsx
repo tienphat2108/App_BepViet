@@ -7,12 +7,15 @@ import {
   Send,
   ShieldCheck,
   AlertCircle,
+  CheckCircle2,
   FileText,
   Clock,
   Image as ImageIcon
 } from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { Recipe, User, DishVerificationSubmission, Language } from '../types';
 import { getTranslation } from '../utils/i18n';
+import { prefersReducedMotion } from '../services/preferences';
 
 import { useModalA11y } from '../hooks/useModalA11y';
 import { defaultAvatarDataUrl } from '../utils/avatar';
@@ -20,16 +23,20 @@ import { defaultAvatarDataUrl } from '../utils/avatar';
 interface PhotoVerificationModalProps {
   recipe: Recipe;
   user: User;
+  submissions?: DishVerificationSubmission[];
   onClose: () => void;
   onSubmitted: (submission: DishVerificationSubmission) => void;
+  onViewGamification?: () => void;
   language: Language;
 }
 
 export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
   recipe,
   user,
+  submissions = [],
   onClose,
   onSubmitted,
+  onViewGamification,
   language,
 }) => {
   useModalA11y(true, onClose);
@@ -46,15 +53,39 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
   // Ảnh gửi lên chỉ nằm ở trạng thái chờ duyệt; XP do quản trị viên quyết định sau đó.
   const [verifyingStatus, setVerifyingStatus] = useState<'idle' | 'analyzing' | 'pending'>('idle');
   const [analysisStep, setAnalysisStep] = useState<string>('');
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const celebratedIdRef = useRef<string | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  const liveSubmission = submittedId
+    ? submissions.find((item) => item.id === submittedId) ?? null
+    : null;
+  const liveStatus = liveSubmission?.status ?? 'pending';
+
+  useEffect(() => {
+    if (
+      verifyingStatus === 'pending' &&
+      liveSubmission &&
+      liveSubmission.status === 'approved' &&
+      celebratedIdRef.current !== liveSubmission.id
+    ) {
+      celebratedIdRef.current = liveSubmission.id;
+      if (!prefersReducedMotion()) {
+        confetti({ disableForReducedMotion: true, particleCount: 70, spread: 60, origin: { y: 0.6 } });
+      }
+    }
+  }, [verifyingStatus, liveSubmission]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Stop camera when unmounting
+  // Stop camera and timers when unmounting
   useEffect(() => {
     return () => {
       stopCamera();
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
     };
   }, []);
 
@@ -152,11 +183,11 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
     setVerifyingStatus('analyzing');
     setAnalysisStep('Đang kiểm tra chất lượng ảnh thành phẩm...');
 
-    setTimeout(() => {
+    const stepTimer = window.setTimeout(() => {
       setAnalysisStep('Đang gửi ảnh tới quản trị viên kiểm duyệt...');
     }, 1000);
 
-    setTimeout(() => {
+    const submitTimer = window.setTimeout(() => {
       const submission: DishVerificationSubmission = {
         id: `sub-${Date.now()}`,
         recipeId: recipe.id,
@@ -175,9 +206,11 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
         userAvatar: user.avatar || defaultAvatarDataUrl(user.avatarSeed || user.id),
       };
 
+      setSubmittedId(submission.id);
       setVerifyingStatus('pending');
       onSubmitted(submission);
     }, 2000);
+    timersRef.current.push(stepTimer, submitTimer);
   };
 
   return (
@@ -238,49 +271,145 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
             </div>
           ) : verifyingStatus === 'pending' ? (
             <div className="py-6 space-y-6 animate-in fade-in">
-              {/* Pending Header Card */}
-              <div className="p-5 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-800/60 flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-                  <Clock className="w-7 h-7" />
+              {/* Live Verdict Header Card */}
+              {liveStatus === 'approved' && liveSubmission ? (
+                <div className="p-5 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 text-[11px] font-semibold tabular-nums">
+                      Đã duyệt · +{liveSubmission.xpAwarded} XP · {liveSubmission.score}/10
+                    </span>
+                    <h3 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 mt-1">
+                      Quản trị viên đã duyệt món của bạn!
+                    </h3>
+                    <span className="text-xs text-stone-600 dark:text-stone-300">
+                      Điểm kinh nghiệm và số món đã nấu đã được cộng ngay vào tài khoản.
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200 text-[11px] font-semibold">
-                    Đã gửi ảnh - đang chờ duyệt
-                  </span>
-                  <h3 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 mt-1">
-                    Ảnh Đã Vào Hàng Chờ Kiểm Duyệt
-                  </h3>
-                  <span className="text-xs text-stone-500">
-                    Quản trị viên sẽ xem ảnh trước khi cộng điểm.
-                  </span>
+              ) : liveStatus === 'rejected' && liveSubmission ? (
+                <div className="p-5 bg-rose-50 dark:bg-rose-950/40 rounded-2xl border border-rose-200 dark:border-rose-800/60 flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                    <AlertCircle className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200 text-[11px] font-semibold">
+                      Ảnh chưa được duyệt
+                    </span>
+                    <h3 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 mt-1">
+                      Thành phẩm cần chụp lại rõ hơn
+                    </h3>
+                    <span className="text-xs text-stone-600 dark:text-stone-300">
+                      Xem lý do bên dưới để gửi lại ảnh mới.
+                    </span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="p-5 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-800/60 flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <Clock className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200 text-[11px] font-semibold">
+                      Đã gửi ảnh - đang chờ duyệt
+                    </span>
+                    <h3 className="text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 mt-1">
+                      Ảnh Đã Vào Hàng Chờ Kiểm Duyệt
+                    </h3>
+                    <span className="text-xs text-stone-500">
+                      Trạng thái sẽ tự cập nhật ngay khi quản trị viên phê duyệt.
+                    </span>
+                  </div>
+                </div>
+              )}
 
-              {/* Photo Preview & Pending Status */}
+              {/* Photo Preview & Live Status */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-stone-900 shadow-sm border border-stone-200 dark:border-stone-800">
                   <img loading="lazy" decoding="async"
                     src={photoUrl}
-                    alt="Ảnh món ăn đang chờ duyệt"
+                    alt="Ảnh món ăn đã gửi kiểm duyệt"
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-amber-500 text-stone-950 text-[10px] font-bold">
-                    Chờ Duyệt
+                  <div
+                    className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded text-[10px] font-bold ${
+                      liveStatus === 'approved'
+                        ? 'bg-emerald-600 text-white'
+                        : liveStatus === 'rejected'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-amber-500 text-stone-950'
+                    }`}
+                  >
+                    {liveStatus === 'approved' && liveSubmission
+                      ? `Đã Duyệt (+${liveSubmission.xpAwarded} XP)`
+                      : liveStatus === 'rejected'
+                      ? 'Bị Từ Chối'
+                      : 'Chờ Duyệt'}
                   </div>
                 </div>
 
                 <div className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 flex flex-col justify-between">
-                  <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
-                    Mỗi ảnh chỉ được cộng XP một lần và chỉ sau khi quản trị viên phê duyệt. Bạn chưa nhận điểm nào ở bước này.
-                  </p>
+                  {liveStatus === 'approved' && liveSubmission ? (
+                    <div className="space-y-1.5 text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                      <strong className="block text-emerald-700 dark:text-emerald-300">
+                        Nhận xét của quản trị viên:
+                      </strong>
+                      <p>{liveSubmission.chefFeedback || 'Thành phẩm đạt chuẩn, chúc mừng bạn!'}</p>
+                    </div>
+                  ) : liveStatus === 'rejected' && liveSubmission ? (
+                    <div className="space-y-1.5 text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                      <strong className="block text-rose-700 dark:text-rose-300">
+                        Lý do từ chối:
+                      </strong>
+                      <p>{liveSubmission.chefFeedback || 'Hình ảnh chưa đạt tiêu chuẩn phê duyệt.'}</p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                      Mỗi ảnh chỉ được cộng XP một lần và chỉ sau khi quản trị viên phê duyệt. Bạn chưa nhận điểm nào ở bước này.
+                    </p>
+                  )}
                   <div className="mt-4 pt-3 border-t border-stone-200 dark:border-stone-700 flex items-center justify-between text-xs">
                     <span className="text-stone-500">Trạng thái ảnh:</span>
-                    <strong className="text-amber-600 dark:text-amber-400 font-black">Đang chờ duyệt</strong>
+                    {liveStatus === 'approved' && liveSubmission ? (
+                      <strong className="text-emerald-600 dark:text-emerald-400 font-black tabular-nums">
+                        Đã duyệt (+{liveSubmission.xpAwarded} XP)
+                      </strong>
+                    ) : liveStatus === 'rejected' ? (
+                      <strong className="text-rose-600 dark:text-rose-400 font-black">
+                        Bị từ chối
+                      </strong>
+                    ) : (
+                      <strong className="text-amber-600 dark:text-amber-400 font-black">
+                        Đang chờ duyệt
+                      </strong>
+                    )}
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end pt-2">
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                {liveStatus === 'rejected' && (
+                  <button
+                    onClick={() => {
+                      setSubmittedId(null);
+                      setPhotoUrl('');
+                      setVerifyingStatus('idle');
+                    }}
+                    className="w-full sm:w-auto px-5 py-2.5 bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-100 rounded-xl text-xs sm:text-sm font-bold transition-colors"
+                  >
+                    Gửi ảnh khác
+                  </button>
+                )}
+                {liveStatus === 'approved' && onViewGamification && (
+                  <button
+                    onClick={onViewGamification}
+                    className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-colors"
+                  >
+                    Xem thành tích
+                  </button>
+                )}
                 <button
                   onClick={onClose}
                   className="w-full sm:w-auto px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-colors"

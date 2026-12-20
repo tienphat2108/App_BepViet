@@ -121,6 +121,7 @@ export const SPICE_SUBSTITUTIONS: SpiceSubstitution[] = [
 ];
 
 export interface StorageTip {
+  source?: string;
   itemVi: string;
   itemEn: string;
   fridgeVi: string;
@@ -137,5 +138,20 @@ export const STORAGE_GUIDES: StorageTip[] = [
   { itemVi: 'Cá & hải sản tươi', itemEn: 'Fresh fish & seafood', fridgeVi: '1 - 2 ngày', fridgeEn: '1 - 2 days', freezerVi: '1 - 2 tháng', freezerEn: '1 - 2 months', tipVi: 'Làm sạch ruột, thấm khô và bọc kín 2 lớp tránh ám mùi tủ.', tipEn: 'Gut, pat dry, and double-wrap to prevent odor transfer.' },
   { itemVi: 'Hành lá, rau mùi, ngò gai', itemEn: 'Scallions & fresh herbs', fridgeVi: '7 - 10 ngày', fridgeEn: '7 - 10 days', freezerVi: '1 tháng (cắt nhỏ)', freezerEn: '1 month (chopped)', tipVi: 'Cắm gốc vào ly nước nông hoặc cắt nhỏ trữ đông cho món canh.', tipEn: 'Stand stems in shallow water or freeze chopped for soups.' },
   { itemVi: 'Đậu hũ tươi', itemEn: 'Fresh tofu', fridgeVi: '3 - 4 ngày', fridgeEn: '3 - 4 days', freezerVi: '1 tháng (dai xốp)', freezerEn: '1 month (chewy)', tipVi: 'Ngâm ngập nước sạch trong hộp kín, thay nước mỗi ngày.', tipEn: 'Submerge in clean water and change daily.' },
-  { itemVi: 'Cơm nguội & món kho đã nấu', itemEn: 'Cooked rice & braised dishes', fridgeVi: '2 - 3 ngày', fridgeEn: '2 - 3 days', freezerVi: '3 - 4 tuần', freezerEn: '3 - 4 weeks', tipVi: 'Để nguội dưới 60°C trong vòng 2 giờ rồi cất hộp đậy kín.', tipEn: 'Cool within 2 hours and store in airtight containers.' },
+  {
+    itemVi: 'Cơm đã nấu', itemEn: 'Cooked rice',
+    fridgeVi: '≤ 4°C, dùng trong 24 giờ', fridgeEn: '≤ 4°C, use within 24 hours',
+    freezerVi: 'Cấp đông sớm nếu để lâu hơn', freezerEn: 'Freeze promptly for longer storage',
+    tipVi: 'Chia cơm thành phần nhỏ trong hộp nông, làm lạnh nhanh và cất tủ trong vòng 1 giờ. Không để nguội trong nồi. Đậy kín khi lạnh. Chỉ hâm một lần cho nóng đều đến tận giữa. Bỏ cơm bảo quản sai cách vì hâm lại có thể không loại được độc tố.',
+    tipEn: 'Divide into shallow portions, cool quickly and refrigerate within one hour. Do not leave in the cooker. Cover when chilled. Reheat only once until steaming throughout. Discard improperly stored rice as toxins can survive reheating.',
+    source: 'https://www.food.gov.uk/sites/default/files/media/document/sfbb-chinese-05-cooking-04-rice_0.pdf',
+  },
+  {
+    itemVi: 'Món kho đã nấu', itemEn: 'Cooked braised dishes',
+    fridgeVi: '≤ 4°C, dùng trong 48 giờ', fridgeEn: '≤ 4°C, use within 48 hours',
+    freezerVi: 'Cấp đông sớm nếu để lâu hơn', freezerEn: 'Freeze promptly for longer storage',
+    tipVi: 'Chia vào hộp nông, đậy kín và cất tủ sớm. Bỏ nếu để ngoài quá 2 giờ, hoặc quá 1 giờ khi trời trên 32°C. Hâm một lần đến ít nhất 74°C ở tâm món ăn.',
+    tipEn: 'Divide into shallow covered containers and chill promptly. Discard after more than 2 hours out, or 1 hour above 32°C. Reheat once to at least 74°C throughout.',
+    source: 'https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely/',
+  },
 ];

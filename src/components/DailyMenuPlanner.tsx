@@ -1,4 +1,5 @@
-import { resolveLocalImage } from '../assets/images';
+import { timeLabel } from '../utils/mealDbReview';
+import { getFallbackDishImage, handleRecipeImageError, resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   RotateCw,
@@ -31,6 +32,7 @@ import {
   getNextWeekdayKey,
   getPlanRescuedExpiringItems,
   getRecipeSlot,
+  filterSavedPlan,
   getTodayWeekdayKey,
   isDinnerCarriedOverToNextLunch,
   MEAL_DIET_PRESETS,
@@ -57,6 +59,7 @@ import { buildPlanShareUrl, encodeDailyPlanShareParam } from '../utils/planShare
 import type { FamilyKitchenState } from '../services/familyKitchen';
 
 interface DailyMenuPlannerProps {
+  excludedAllergens?: string[];
   plan: DailyMealPlan;
   recipes: Recipe[];
   onUpdatePlan: (updatedPlan: DailyMealPlan) => void;
@@ -74,7 +77,7 @@ interface DailyMenuPlannerProps {
   chatGroups?: ChatGroup[];
   onSendDishToGroup?: (groupId: string, recipe: Recipe) => void;
   onCreateGroupAndSendDish?: (groupName: string, recipe: Recipe) => void;
-  onStartBackgroundTimer?: (label: string, seconds: number, recipeTitle?: string) => void;
+  onStartBackgroundTimer?: (label: string, seconds: number, recipeTitle?: string, reminders?: import('../types').KitchenTimer['reminders']) => void;
   dietaryProfile?: UserDietaryProfile;
   onEditKitchenProfile?: () => void;
   onBrowseMatchingRecipes?: () => void;
@@ -136,6 +139,7 @@ function getReadableProfileLabel(
 }
 
 export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
+  excludedAllergens = [],
   plan,
   recipes,
   onUpdatePlan,
@@ -164,6 +168,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   const isEn = language === 'en';
   const todayKey = useMemo(() => getTodayWeekdayKey(), []);
 
+  const [boxCount, setBoxCount] = useState<3 | 4 | 5>(5);
   const [viewMode, setViewMode] = useState<'today' | 'week' | 'feast' | 'batch'>(() =>
     initialSharedFeast ? 'feast' : 'today',
   );
@@ -189,9 +194,15 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   const [showWeeklyGroceryPreview, setShowWeeklyGroceryPreview] = useState(true);
   const [copiedWeeklyList, setCopiedWeeklyList] = useState(false);
   const [timelineState, setTimelineState] = useState<{ label: string; dishes: Recipe[] } | null>(null);
-  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyMealPlan>(() =>
+  const [storedWeek, setWeeklyPlan] = useState<WeeklyMealPlan>(() =>
     loadWeeklyMealPlan(recipes, targetDailyCalories, plan)
   );
+  const weeklyPlan = useMemo(() => {
+    if (!excludedAllergens.length) return storedWeek;
+    const days = { ...storedWeek.days };
+    for (const { key } of WEEKDAY_ORDER) days[key] = filterSavedPlan(days[key], excludedAllergens, recipes);
+    return { ...storedWeek, days };
+  }, [storedWeek, recipes, excludedAllergens]);
   const [pickerState, setPickerState] = useState<{
     slot: MealSlotKey;
     label: string;
@@ -199,8 +210,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   const [shoppingNotice, setShoppingNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    saveWeeklyMealPlan(weeklyPlan);
-  }, [weeklyPlan]);
+    saveWeeklyMealPlan(storedWeek);
+  }, [storedWeek]);
 
   // Đồng bộ 2 chiều giữa ngày hôm nay ở chế độ 1 ngày và ngày hôm nay trong lịch tuần
   const activePlan: DailyMealPlan =
@@ -525,6 +536,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     if (viewMode !== 'week') {
       return {
         grossCount: 0,
+        dailyCosts: [] as number[],
         netItems: [] as ShoppingItem[],
         subtractedCount: 0,
         netCostVnd: 0,
@@ -544,6 +556,11 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       assumeBasicStaples: subtractPantryOnExport ? assumeBasicStaples : false,
     });
     const netCostVnd = netItems.reduce((sum, item) => sum + (item.estimatedPriceVnd || 0), 0);
+    const dailyCosts = allDays.map(day => collectShoppingItemsFromPlans([day], {
+      householdSize,
+      pantryItems: subtractPantryOnExport ? pantryItems : [],
+      assumeBasicStaples: subtractPantryOnExport && assumeBasicStaples,
+    }).reduce((sum, item) => sum + (item.estimatedPriceVnd || 0), 0));
     const grossCostVnd = grossItems.reduce((sum, item) => sum + (item.estimatedPriceVnd || 0), 0);
     const aisleOrder: AisleType[] = ['meat', 'seafood', 'vegetable', 'spice', 'pantry'];
     const byAisle = aisleOrder
@@ -558,6 +575,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       .filter((group) => group.items.length > 0);
     return {
       grossCount: grossItems.length,
+      dailyCosts,
       netItems,
       subtractedCount: Math.max(0, grossItems.length - netItems.length),
       netCostVnd,
@@ -769,9 +787,10 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
             <img
               loading="lazy"
               decoding="async"
-              src={resolveLocalImage(dish.image)}
+              src={resolveLocalImage(dish.image) || getFallbackDishImage(dish)}
               alt={title}
               referrerPolicy="no-referrer"
+              onError={(e) => handleRecipeImageError(e, dish)}
               className="w-16 h-16 rounded-xl object-cover shrink-0 group-hover:scale-[1.03] transition-transform"
             />
             <div className="min-w-0 flex-1">
@@ -781,7 +800,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500 dark:text-stone-400 mt-1 tabular-nums">
                 <span className="font-medium text-stone-700 dark:text-stone-300">{dish.calories} kcal</span>
                 <span>{dish.protein}g {isEn ? 'protein' : 'đạm'}</span>
-                <span>{dish.prepTimeMinutes + dish.cookTimeMinutes}p</span>
+                <span>{timeLabel(dish, isEn)}</span>
               </div>
             </div>
           </div>
@@ -912,8 +931,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           </div>
         </section>
       ) : onEditKitchenProfile ? (
-        <div className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-stone-600 dark:text-stone-400">
+        <div className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-stone-600 dark:text-stone-300">
             {isEn
               ? 'Personalize servings, budget, allergies and regional palate in under 60 seconds.'
               : 'Cá nhân hóa số người ăn, ngân sách, dị ứng và khẩu vị vùng miền cho thực đơn nhà bạn.'}
@@ -921,7 +940,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           <button
             type="button"
             onClick={onEditKitchenProfile}
-            className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold transition-colors"
+            className="min-h-9 py-1.5 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold transition-colors"
           >
             {isEn ? 'Set up kitchen profile' : 'Thiết lập hồ sơ bếp'}
           </button>
@@ -929,15 +948,15 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       ) : null}
 
       {/* Editorial Planner Header Card */}
-      <div className="bg-white dark:bg-stone-900 rounded-3xl p-6 sm:p-8 border border-stone-200 dark:border-stone-800 shadow-xs space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div className="bg-white dark:bg-stone-900 rounded-3xl p-4 sm:p-6 border border-stone-200 dark:border-stone-800 shadow-xs space-y-5">
+        <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-5">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-2xl sm:text-3xl font-heading font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
                 {viewMode === 'batch'
                   ? isEn
-                    ? 'Sunday Batch Prep & 5-Day Lunchboxes'
-                    : 'Sơ Chế Cuối Tuần / Cơm Hộp 5 Ngày (T2 - T6)'
+                    ? `Sunday Batch Prep & ${boxCount}-Day Lunchboxes`
+                    : `Cơm hộp ${boxCount} ngày (T2-T${boxCount + 1})`
                   : viewMode === 'feast'
                     ? isEn
                       ? 'Family Feast & Banquet Mode (6 - 20 Guests)'
@@ -949,7 +968,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                       : t.dailyMenuTitle}
               </h2>
             </div>
-            <p className="mt-1.5 text-stone-600 dark:text-stone-400 text-sm leading-relaxed">
+            <p className="mt-1.5 text-stone-600 dark:text-stone-300 text-sm leading-relaxed">
               {viewMode === 'batch'
                 ? isEn
                   ? 'Cook once on Sunday for 3 - 5 office lunchboxes with fridge/freezer split, reheat tips, and consolidated groceries.'
@@ -967,21 +986,21 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           </div>
 
           {/* Mode switch: Today vs 7-Day Week */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <div
               role="tablist"
               aria-label={isEn ? 'Planner scope' : 'Chế độ lập thực đơn'}
-              className="inline-flex p-1 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200/80 dark:border-stone-700"
+              className="grid grid-cols-2 sm:grid-cols-4 w-full sm:w-auto p-1 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200/80 dark:border-stone-700"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={viewMode === 'today'}
                 onClick={() => setViewMode('today')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
                   viewMode === 'today'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
                 {isEn ? 'Today' : 'Hôm nay'}
@@ -991,10 +1010,10 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 role="tab"
                 aria-selected={viewMode === 'week'}
                 onClick={() => setViewMode('week')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
                   viewMode === 'week'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
                 {isEn ? '7-Day Week' : 'Cả tuần (7 ngày)'}
@@ -1004,10 +1023,10 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 role="tab"
                 aria-selected={viewMode === 'feast'}
                 onClick={() => setViewMode('feast')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
                   viewMode === 'feast'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
                 {isEn ? 'Feast / Banquet' : 'Nấu tiệc / Mâm cỗ'}
@@ -1017,13 +1036,13 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 role="tab"
                 aria-selected={viewMode === 'batch'}
                 onClick={() => setViewMode('batch')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
                   viewMode === 'batch'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
-                {isEn ? '5-Day Prep' : 'Cơm hộp 5 ngày'}
+                {isEn ? `${boxCount}-Day Prep` : `Cơm hộp ${boxCount} ngày`}
               </button>
             </div>
 
@@ -1037,10 +1056,10 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 type="button"
                 aria-pressed={activeCuisine === 'vietnam'}
                 onClick={() => handleChangeCuisine('vietnam')}
-                className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
                   activeCuisine === 'vietnam'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
                 {isEn ? 'Vietnamese' : 'Cơm Việt'}
@@ -1049,10 +1068,10 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 type="button"
                 aria-pressed={activeCuisine === 'all'}
                 onClick={() => handleChangeCuisine('all')}
-                className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
                   activeCuisine === 'all'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
                 {isEn ? 'Global' : 'Quốc tế'}
@@ -1064,8 +1083,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
 
         {/* Diet Preset Chips + Primary Actions */}
         {viewMode !== 'feast' && viewMode !== 'batch' && (
-        <div className="pt-4 border-t border-stone-100 dark:border-stone-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={isEn ? 'Diet presets' : 'Chế độ ăn'}>
+        <div className="pt-4 border-t border-stone-100 dark:border-stone-800 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label={isEn ? 'Diet presets' : 'Chế độ ăn'}>
             {MEAL_DIET_PRESETS.map((preset) => {
               const selected = activeDiet === preset.id;
               return (
@@ -1075,7 +1094,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                   aria-pressed={selected}
                   onClick={() => handleChangeDiet(preset.id)}
                   title={isEn ? preset.descEn : preset.descVi}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition-colors ${
                     selected
                       ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 shadow-xs'
                       : 'bg-stone-50 dark:bg-stone-800/70 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-stone-400'
@@ -1087,11 +1106,11 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={viewMode === 'week' ? handleRerollEntireWeek : handleRerollEntireDay}
-              className="h-9 px-4 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl font-semibold text-xs transition-colors"
+              className="min-h-10 py-2 px-4 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl font-semibold text-sm transition-colors"
             >
               {viewMode === 'week'
                 ? isEn
@@ -1107,12 +1126,12 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
             <button
               type="button"
               onClick={viewMode === 'week' ? handleAddWeekToShopping : handleAddDayToShopping}
-              className="h-9 px-4 bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-900 dark:text-stone-100 rounded-xl font-semibold text-xs transition-colors"
+              className="min-h-10 py-2 px-4 bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-900 dark:text-stone-100 rounded-xl font-semibold text-sm transition-colors"
             >
               {viewMode === 'week'
                 ? isEn
                   ? `Export 7 days (${weeklyShoppingSummary.netItems.length})`
-                  : `Gom cả tuần (${weeklyShoppingSummary.netItems.length} món)`
+                  : `Gom cả tuần (${weeklyShoppingSummary.netItems.length} mục cần mua)`
                 : t.addMenuToShopping}
             </button>
 
@@ -1137,7 +1156,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                   );
                 }
               }}
-              className="h-9 px-3.5 border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl font-medium text-xs transition-colors"
+              className="h-9 px-3.5 border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl font-medium text-sm transition-colors"
             >
               {isEn ? 'Copy link' : 'Chia sẻ link'}
             </button>
@@ -1154,6 +1173,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
 
       {viewMode === 'batch' ? (
         <BatchPrepPanel
+          boxCount={boxCount}
+          setBoxCount={setBoxCount}
           recipes={recipes}
           pantryItems={pantryItems}
           assumeBasicStaples={assumeBasicStaples}
@@ -1422,11 +1443,15 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           </div>
 
           {/* 7-Day Selector Strip */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-            {WEEKDAY_ORDER.map((dayInfo) => {
+          <p className="text-sm text-stone-700 dark:text-stone-300">
+            {isEn ? 'Daily estimates price each day separately. Weekly costs merge amounts before rounding and applying the 2,000 VND minimum per item.'
+              : 'Các ô ngày tính giá nếu mua riêng từng ngày. Dự toán tuần gộp lượng nguyên liệu trước khi làm tròn và áp mức tối thiểu 2.000 đ mỗi mục.'}
+          </p>
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 sm:gap-2">
+            {WEEKDAY_ORDER.map((dayInfo, dayIndex) => {
               const dPlan = weeklyPlan.days[dayInfo.key];
               const dKcal = calculateDailyMealPlanCalories(dPlan).total;
-              const dCost = estimateDailyMealPlanCostVnd(dPlan, householdSize);
+              const dCost = weeklyShoppingSummary.dailyCosts[dayIndex];
               const isSelected = selectedWeekday === dayInfo.key;
               const isToday = dayInfo.key === todayKey;
               const pinCount = dPlan.pinnedSlots?.length || 0;
@@ -1777,7 +1802,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                     {activePlan.breakfast.protein}g {isEn ? 'protein' : 'đạm'}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700 text-stone-600 dark:text-stone-300">
-                    {activePlan.breakfast.prepTimeMinutes + activePlan.breakfast.cookTimeMinutes} {isEn ? 'mins' : 'phút'}
+                    {timeLabel(activePlan.breakfast, isEn)}
                   </span>
                 </div>
               </div>
@@ -1953,8 +1978,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           mealLabel={timelineState.label}
           dishes={timelineState.dishes}
           language={language}
-          onStartTimer={(label, seconds, recipeTitle) => {
-            onStartBackgroundTimer?.(label, seconds, recipeTitle);
+          onStartTimer={(label, seconds, recipeTitle, reminders) => {
+            onStartBackgroundTimer?.(label, seconds, recipeTitle, reminders);
           }}
           onClose={() => setTimelineState(null)}
         />

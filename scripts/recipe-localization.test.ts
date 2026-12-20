@@ -9,10 +9,14 @@ import {
   formatIngredientAmount,
   formatIngredientUnit,
   hasVietnameseText,
+  localizeMeasureTextVi,
   localizeRecipe,
+  recipeNeedsVietnameseTranslation,
   translateDishTitleToVi,
   translateIngredientNameToVi,
+  translateTagToVi,
 } from '../src/utils/recipeLocalization';
+import { translateRecipeToVietnamese } from '../src/services/recipeTranslator';
 
 describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
   it('localizes TheMealDB Vietnamese-style caramel pork cleanly to Vietnamese while preserving English', () => {
@@ -150,5 +154,94 @@ describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
         assert.ok(ing.nameEn && ing.nameEn.length > 0, `Missing ingredient nameEn on ${r.id}`);
       }
     }
+  });
+
+  it('normalizes tblsp/beaten measures, English tags, and detects half-English recipes', () => {
+    assert.equal(localizeMeasureTextVi('2 tblsp'), '2 muỗng canh');
+    assert.equal(localizeMeasureTextVi('2 Beaten'), '2 đánh tan');
+    assert.equal(localizeMeasureTextVi('3 tblsp finely chopped'), '3 muỗng canh băm nhỏ');
+    assert.equal(translateTagToVi('Dinner'), 'Bữa tối');
+    assert.equal(translateTagToVi('Easy Recipes'), 'Dễ làm');
+    assert.equal(translateTagToVi('Uncategorized'), null);
+    assert.equal(translateIngredientNameToVi('Cooking wine'), 'Rượu nấu ăn');
+    assert.equal(translateIngredientNameToVi('Black olives'), 'Ô liu đen');
+    assert.equal(translateIngredientNameToVi('Basil leaves'), 'Lá húng quế');
+
+    const halfEnglish = buildRecipeFromMeal({
+      idMeal: '99001',
+      strMeal: 'Smoky Chickpea Skillet',
+      strCategory: 'Vegetarian',
+      strArea: 'American',
+      strMealThumb: 'https://www.themealdb.com/images/media/meals/test.jpg',
+      strIngredient1: 'Cooking wine',
+      strMeasure1: '3/4 tbsp',
+      strInstructions:
+        'Next add all of the vegetables and then add sherry cooking wine and 3/4 cup of water.',
+    });
+    assert.equal(recipeNeedsVietnameseTranslation(halfEnglish), true);
+  });
+
+  it('automatically translates unseen auto-published recipes to fluent Vietnamese while keeping EN fields', async () => {
+    const raw = buildRecipeFromMeal({
+      idMeal: '99002',
+      strMeal: 'Smoky Chickpea Skillet',
+      strCategory: 'Vegetarian',
+      strArea: 'American',
+      strTags: 'Dinner,Weeknight',
+      strMealThumb: 'https://www.themealdb.com/images/media/meals/test.jpg',
+      strIngredient1: 'Courgettes',
+      strMeasure1: '2 tblsp',
+      strInstructions:
+        'Heat a large frying pan until very hot, add the courgettes and stir-fry for 5 minutes until browned all over.',
+    });
+
+    const dict: Record<string, string> = {
+      'Smoky Chickpea Skillet': 'Chảo đậu gà hun khói',
+      Courgettes: 'Bí ngòi xanh',
+      'Heat a large frying pan until very hot, add the courgettes and stir-fry for 5 minutes until browned all over.':
+        'Đun chảo lớn thật nóng, cho bí ngòi xanh vào xào lửa lớn 5 phút đến khi vàng đều.',
+      Weeknight: 'Bữa tối ngày thường',
+    };
+
+    const mockFetch: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const q = url.searchParams.get('q') || '';
+      const translated = q
+        .split('\n')
+        .map((line) => dict[line] ?? line)
+        .join('\n');
+      return new Response(JSON.stringify([[[translated, q]]]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const translated = await translateRecipeToVietnamese(raw, {
+      fetchFn: mockFetch,
+      forceStepsFromEn: true,
+    });
+
+    assert.equal(translated.title, 'Chảo Đậu Gà Hun Khói');
+    assert.equal(translated.titleEn, 'Smoky Chickpea Skillet');
+    assert.equal(translated.ingredients[0].name, 'Bí ngòi xanh');
+    assert.equal(translated.ingredients[0].nameEn, 'Courgettes');
+    assert.equal(translated.ingredients[0].amount, '2');
+    assert.equal(translated.ingredients[0].unit, 'muỗng canh');
+    assert.equal(
+      translated.steps[0].instruction,
+      'Đun chảo lớn thật nóng, cho bí ngòi xanh vào xào lửa lớn 5 phút đến khi vàng đều.'
+    );
+    assert.match(translated.steps[0].instructionEn, /Heat a large frying pan/i);
+    assert.ok(translated.tags.includes('Bữa tối'));
+    assert.ok(translated.tags.includes('Bữa tối ngày thường'));
+    assert.equal(recipeNeedsVietnameseTranslation(translated), false);
+
+    // Khi mất mạng / lỗi API: không ném lỗi và vẫn trả công thức đã chuẩn hóa cục bộ.
+    const failingFetch: typeof fetch = (async () => {
+      throw new Error('offline');
+    }) as typeof fetch;
+    const fallback = await translateRecipeToVietnamese(raw, { fetchFn: failingFetch });
+    assert.equal(fallback.id, raw.id);
+    assert.equal(fallback.ingredients[0].unit, 'muỗng canh');
   });
 });

@@ -46,14 +46,14 @@ export interface ConsentWithdrawalReceipt {
 }
 
 export const DEFAULT_CONSENT_PURPOSES: ConsentPurposes = {
-  accountAndUsage: true,
+  accountAndUsage: false,
   sensitiveHealthData: false,
   aiPhotoAnalysis: false,
 };
 
 function normalizePurposes(raw?: Partial<ConsentPurposes>): ConsentPurposes {
   return {
-    accountAndUsage: raw?.accountAndUsage ?? true,
+    accountAndUsage: raw?.accountAndUsage === true,
     sensitiveHealthData: raw?.sensitiveHealthData === true,
     aiPhotoAnalysis: raw?.aiPhotoAnalysis === true,
   };
@@ -84,7 +84,8 @@ export function readConsent(): ConsentRecord | null {
 }
 
 export function hasCurrentConsent(): boolean {
-  return readConsent()?.version === PRIVACY_VERSION;
+  const record = readConsent();
+  return record?.version === PRIVACY_VERSION && record.purposes?.accountAndUsage === true;
 }
 
 export function saveConsent(options?: {
@@ -121,6 +122,7 @@ export function updateConsentPurposes(patch: Partial<ConsentPurposes>): ConsentR
   const previous = readConsent();
   const nextPurposes = normalizePurposes({
     ...(previous?.purposes ?? DEFAULT_CONSENT_PURPOSES),
+    accountAndUsage: hasCurrentConsent(),
     ...patch,
   });
   return saveConsent({
@@ -147,16 +149,16 @@ export function withdrawAllConsents(): ConsentWithdrawalReceipt {
     at: new Date().toISOString(),
     previousVersion: previous?.version ?? null,
     policyVersion: PRIVACY_VERSION,
-    controller: LEGAL_OWNER,
-    contact: PRIVACY_CONTACT,
+    controller: IS_LEGAL_OWNER_CONFIGURED ? LEGAL_OWNER : '',
+    contact: IS_LEGAL_OWNER_CONFIGURED ? PRIVACY_CONTACT : '',
   };
 }
 
 export function buildConsentProofPayload(record: ConsentRecord | null): Record<string, unknown> {
   return {
     app: 'Bếp Việt',
-    controller: LEGAL_OWNER,
-    privacyContact: PRIVACY_CONTACT,
+    controller: IS_LEGAL_OWNER_CONFIGURED ? LEGAL_OWNER : '',
+    privacyContact: IS_LEGAL_OWNER_CONFIGURED ? PRIVACY_CONTACT : '',
     hostingRegion: HOSTING_REGION,
     policyVersion: PRIVACY_VERSION,
     policyUpdated: PRIVACY_UPDATED,
@@ -205,7 +207,7 @@ export function buildDataRightsTemplate(
   const subject = isEn ? entry.subjectEn : entry.subjectVi;
   const body = isEn
     ? [
-        `To: ${LEGAL_OWNER} (${PRIVACY_CONTACT})`,
+        IS_LEGAL_OWNER_CONFIGURED ? `To: ${LEGAL_OWNER} (${PRIVACY_CONTACT})` : '',
         `Account email: ${accountLine}`,
         `Policy version: ${PRIVACY_VERSION}`,
         '',
@@ -215,7 +217,7 @@ export function buildDataRightsTemplate(
         `Reference SLA (Article 5, Decree 356/2025/ND-CP): acknowledgement within 2 business days; completion within ${entry.slaEn}.`,
       ].join('\n')
     : [
-        `Kính gửi: ${LEGAL_OWNER} (${PRIVACY_CONTACT})`,
+        IS_LEGAL_OWNER_CONFIGURED ? `Kính gửi: ${LEGAL_OWNER} (${PRIVACY_CONTACT})` : '',
         `Email tài khoản: ${accountLine}`,
         `Phiên bản chính sách: ${PRIVACY_VERSION}`,
         '',
@@ -224,7 +226,7 @@ export function buildDataRightsTemplate(
         '',
         `Thời hạn xử lý theo Điều 5 Nghị định 356/2025/NĐ-CP: xác nhận tiếp nhận trong 2 ngày làm việc; hoàn tất trong ${entry.slaVi}.`,
       ].join('\n');
-  const mailto = `mailto:${encodeURIComponent(PRIVACY_CONTACT)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const mailto = `mailto:${encodeURIComponent(IS_LEGAL_OWNER_CONFIGURED ? PRIVACY_CONTACT : '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   return { subject, body, mailto };
 }
 
@@ -242,12 +244,12 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleVi: '1. Chủ quản và đầu mối liên hệ',
     titleEn: '1. Controller and contact',
     bodyVi: [
-      `Chủ quản: ${LEGAL_OWNER}.${LEGAL_ADDRESS ? ` Địa chỉ: ${LEGAL_ADDRESS}.` : ''} Đầu mối tiếp nhận mọi yêu cầu về dữ liệu cá nhân: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` (${PRIVACY_PHONE})` : ''}.`,
+      IS_LEGAL_OWNER_CONFIGURED ? `Chủ quản: ${LEGAL_OWNER}.${LEGAL_ADDRESS ? ` Địa chỉ: ${LEGAL_ADDRESS}.` : ''} Đầu mối tiếp nhận mọi yêu cầu về dữ liệu cá nhân: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` (${PRIVACY_PHONE})` : ''}.` : 'Chưa cấu hình thông tin liên hệ của đơn vị chủ quản.',
       `Hệ thống xác thực và đồng bộ dữ liệu được lưu trữ tại khu vực ${HOSTING_REGION}.`,
       'Bạn vẫn sử dụng đầy đủ nội dung, công thức và tính năng tính calo khi không tạo tài khoản; tài khoản chỉ cần cho việc đồng bộ giữa các thiết bị.',
     ],
     bodyEn: [
-      `Controller: ${LEGAL_OWNER}.${LEGAL_ADDRESS ? ` Address: ${LEGAL_ADDRESS}.` : ''} Contact for all personal-data requests: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` (${PRIVACY_PHONE})` : ''}.`,
+      IS_LEGAL_OWNER_CONFIGURED ? `Controller: ${LEGAL_OWNER}.${LEGAL_ADDRESS ? ` Address: ${LEGAL_ADDRESS}.` : ''} Contact for all personal-data requests: ${PRIVACY_CONTACT}${PRIVACY_PHONE ? ` (${PRIVACY_PHONE})` : ''}.` : 'Controller contact details have not been configured.',
       `Authentication and data sync are hosted in ${HOSTING_REGION}.`,
       'All recipes, nutrition content and the calorie calculator remain usable without an account; an account is only required for cross-device sync.',
     ],
@@ -404,12 +406,12 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleVi: '9. Liên hệ và cập nhật',
     titleEn: '9. Contact and updates',
     bodyVi: [
-      `Mọi câu hỏi, yêu cầu hoặc khiếu nại: ${PRIVACY_CONTACT}.`,
+      IS_LEGAL_OWNER_CONFIGURED ? `Mọi câu hỏi, yêu cầu hoặc khiếu nại: ${PRIVACY_CONTACT}.` : 'Chưa cấu hình thông tin liên hệ của đơn vị chủ quản.',
       `Ngày cập nhật: ${PRIVACY_UPDATED} · Phiên bản ${PRIVACY_VERSION}.`,
       'Khi nội dung đồng ý thay đổi đáng kể, ứng dụng sẽ thông báo để bạn xác nhận lại trước khi tiếp tục đồng bộ.',
     ],
     bodyEn: [
-      `Questions, requests or complaints: ${PRIVACY_CONTACT}.`,
+      IS_LEGAL_OWNER_CONFIGURED ? `Questions, requests or complaints: ${PRIVACY_CONTACT}.` : 'Controller contact details have not been configured.',
       `Last updated: ${PRIVACY_UPDATED} · Version ${PRIVACY_VERSION}.`,
       'If this consent content changes materially, the app will ask you to confirm again before syncing continues.',
     ],
@@ -437,6 +439,7 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_messages_v1',
     'bepviet_chat_groups_v1',
     'bepviet_submissions_v1',
+    'bepviet_seen_submission_verdicts_v1',
     'bepviet_post_comments_v1',
     'bepviet_post_reports_v1',
   ],
@@ -458,6 +461,7 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_pantry_v1',
     'bepviet_kitchen_finance_v1',
     'bepviet_family_kitchen_v1',
+    'bepviet_guest_kitchen_v1',
     'bepviet_onboarding_done_v1',
     'bepviet_reminders_v1',
     'bepviet_water_reminder_next_at_v1',
@@ -469,5 +473,6 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_chatbot_pos_v1',
     'bepviet_chatbot_custom_kb_v1',
     'bepviet_chatbot_history_persisted_v1',
+    'bepviet_tphase_uid_v1',
   ],
 } as const;

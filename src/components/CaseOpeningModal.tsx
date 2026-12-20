@@ -1,3 +1,4 @@
+import { timeLabel, unverifiedDuration } from '../utils/mealDbReview';
 import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -10,7 +11,7 @@ import confetti from 'canvas-confetti';
 import type { Language, Recipe, RecipeCategory, RecipePantryMatch } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { estimateRecipeCostVnd } from '../utils/mealRandomizer';
-import { recipeHasAllergen, type AllergenKey } from '../utils/cookingHelpers';
+import { matchesDietaryExclusions } from '../utils/cookingHelpers';
 import {
   isCaseMuted,
   playCaseReveal,
@@ -117,16 +118,16 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
   const filteredPool = useMemo(() => {
     const safe = recipes.filter(
       (r) =>
-        !excludedAllergens.some((a) => recipeHasAllergen(r, a as AllergenKey))
+        !matchesDietaryExclusions(r, excludedAllergens)
     );
     const byMode = safe.filter((r) => {
       if (quickFilter === 'vn') return r.cuisineZone === 'vietnam' || r.countryCode === 'VN';
-      if (quickFilter === 'quick') return r.prepTimeMinutes + r.cookTimeMinutes <= 30;
+      if (quickFilter === 'quick') return !unverifiedDuration(r) && r.prepTimeMinutes + r.cookTimeMinutes <= 30;
       if (quickFilter === 'budget') return estimateRecipeCostVnd(r) <= 50000;
       if (quickFilter === 'pantry') return (pantryMatchMap?.get(r.id)?.pantryMatchedCount ?? 0) > 0;
       return true;
     });
-    return byMode.length > 0 ? byMode : safe.length > 0 ? safe : recipes;
+    return byMode.length > 0 ? byMode : safe;
   }, [recipes, quickFilter, pantryMatchMap, excludedAllergens]);
 
   const [spin, setSpin] = useState<SpinData | null>(() => (filteredPool.length > 0 ? buildSpin(filteredPool) : null));
@@ -439,8 +440,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                       <div className="mt-auto flex items-center justify-between pt-1 text-[10px] font-medium text-stone-400 tabular-nums">
                         <span>{dish.calories} kcal</span>
                         <span>
-                          {dish.prepTimeMinutes + dish.cookTimeMinutes}
-                          {isEn ? 'm' : 'p'}
+                          {timeLabel(dish, isEn)}
                         </span>
                       </div>
                     </div>
@@ -491,7 +491,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
                       <span>{spin.winner.calories} kcal</span>
                       <span aria-hidden="true" className="text-stone-500">·</span>
                       <span>
-                        {spin.winner.prepTimeMinutes + spin.winner.cookTimeMinutes} {isEn ? 'min' : 'phút'}
+                        {timeLabel(spin.winner, isEn)}
                       </span>
                       <span aria-hidden="true" className="text-stone-500">·</span>
                       <span>

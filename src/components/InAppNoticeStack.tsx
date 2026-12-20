@@ -27,6 +27,7 @@ export const InAppNoticeStack: React.FC<InAppNoticeStackProps> = ({
       return (
         <div
           key={notice.id}
+          data-notice-category={notice.category}
           onClick={notice.action ? handleNoticeClick : undefined}
           role={notice.action ? 'button' : undefined}
           tabIndex={notice.action ? 0 : undefined}
