@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Timer, Play, Pause, Plus, X, RotateCcw, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react';
 import type { KitchenTimer, Language } from '../types';
+import { useKitchenTimersList } from '../hooks/useBackgroundTimers';
 
 interface FloatingTimersBarProps {
-  timers: KitchenTimer[];
+  timers?: KitchenTimer[];
   language: Language;
   onToggleTimer: (id: string) => void;
   onAdjustTimer: (id: string, deltaSeconds: number) => void;
@@ -24,7 +25,7 @@ function formatClock(totalSeconds: number): string {
 }
 
 export const FloatingTimersBar: React.FC<FloatingTimersBarProps> = ({
-  timers,
+  timers: timersProp,
   language,
   onToggleTimer,
   onAdjustTimer,
@@ -32,6 +33,8 @@ export const FloatingTimersBar: React.FC<FloatingTimersBarProps> = ({
   onRemoveTimer,
   onAddCustomTimer,
 }) => {
+  const storeTimers = useKitchenTimersList();
+  const timers = timersProp ?? storeTimers;
   const isEn = language === 'en';
   const [expanded, setExpanded] = useState(true);
   const [showAdd, setShowAdd] = useState(false);

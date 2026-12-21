@@ -1,5 +1,6 @@
 import type { Language, Recipe } from '../types';
 import { cacheOfflineRecipeImage, hasOfflineRecipeImage } from './offlineDownloads';
+import { localDateKey } from '../utils/localDate';
 
 const PREFIX = 'bepviet_';
 export const BACKUP_VERSION = 1;
@@ -60,6 +61,7 @@ const GROUP_DEFS: Omit<StorageGroup, 'bytes'>[] = [
     keys: [
       'bepviet_shopping_list_v1',
       'bepviet_pantry_v1',
+      'bepviet_kitchen_timers_v1',
       'bepviet_reminders_v1',
       'bepviet_water_reminder_next_at_v1',
     ],
@@ -232,7 +234,7 @@ export function buildBackup(): BackupBundle {
 export function downloadBackup(language: Language): { keys: number; bytes: number; filename: string } {
   const bundle = buildBackup();
   const json = JSON.stringify(bundle, null, 2);
-  const filename = `bepviet-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const filename = `bepviet-backup-${localDateKey()}.json`;
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');

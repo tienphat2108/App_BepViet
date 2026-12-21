@@ -1,5 +1,6 @@
 import type { RecipeCollection, RecipeComment } from '../types';
 import { normalizeIngredientName } from './shopping';
+import { canvasToCompactDataUrl } from './storageQuota';
 
 export const COOKSNAP_REWARD_XP = 25;
 
@@ -112,7 +113,7 @@ export function compressCooksnapImage(file: File, maxDimension = 720): Promise<s
         }
         ctx.drawImage(img, 0, 0, width, height);
         try {
-          resolve(canvas.toDataURL('image/jpeg', 0.78));
+          resolve(canvasToCompactDataUrl(canvas, 0.78));
         } catch {
           resolve(dataUrl);
         }

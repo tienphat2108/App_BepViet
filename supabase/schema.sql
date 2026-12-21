@@ -13,8 +13,15 @@ create table if not exists public.user_sync (
   value text not null default '',
   updated_at timestamptz not null default now(),
   primary key (user_id, data_key),
-  constraint user_sync_key_len check (char_length(data_key) between 1 and 64)
+  constraint user_sync_key_len check (char_length(data_key) between 1 and 64),
+  constraint user_sync_key_pattern check (data_key ~ '^bepviet_[a-z0-9_]+$'),
+  constraint user_sync_value_len check (octet_length(value) <= 2097152)
 );
+
+alter table public.user_sync drop constraint if exists user_sync_key_pattern;
+alter table public.user_sync add constraint user_sync_key_pattern check (data_key ~ '^bepviet_[a-z0-9_]+$');
+alter table public.user_sync drop constraint if exists user_sync_value_len;
+alter table public.user_sync add constraint user_sync_value_len check (octet_length(value) <= 2097152);
 
 -- 2) Bật Row Level Security: chỉ chủ tài khoản đọc/ghi hàng của mình.
 alter table public.user_sync enable row level security;
@@ -113,6 +120,71 @@ $$;
 revoke all on function public.delete_own_account() from public;
 revoke all on function public.delete_own_account() from anon;
 grant execute on function public.delete_own_account() to authenticated;
+
+-- 5b) Hạn mức phân tích ảnh AI bền vững giữa các serverless instance cho tài khoản đăng nhập.
+create table if not exists public.vision_rate_limits (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  window_day date not null,
+  daily_count integer not null default 0 check (daily_count >= 0),
+  minute_bucket bigint not null default 0,
+  burst_count integer not null default 0 check (burst_count >= 0),
+  primary key (user_id, window_day)
+);
+
+alter table public.vision_rate_limits enable row level security;
+alter table public.vision_rate_limits force row level security;
+revoke all on public.vision_rate_limits from public, anon, authenticated;
+
+create or replace function public.consume_vision_quota(p_daily_limit integer default 20, p_burst_limit integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_now timestamptz := clock_timestamp();
+  v_day date := (v_now at time zone 'UTC')::date;
+  v_bucket bigint := floor(extract(epoch from v_now) / 60)::bigint;
+  v_daily integer := least(greatest(coalesce(p_daily_limit, 20), 1), 200);
+  v_burst integer := least(greatest(coalesce(p_burst_limit, 5), 1), 60);
+  v_row public.vision_rate_limits%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'NOT_AUTHENTICATED';
+  end if;
+  delete from public.vision_rate_limits where user_id = v_uid and window_day < v_day - 2;
+  insert into public.vision_rate_limits (user_id, window_day, daily_count, minute_bucket, burst_count)
+  values (v_uid, v_day, 0, v_bucket, 0)
+  on conflict (user_id, window_day) do nothing;
+
+  select * into v_row from public.vision_rate_limits
+  where user_id = v_uid and window_day = v_day for update;
+
+  if v_row.minute_bucket <> v_bucket then
+    v_row.minute_bucket := v_bucket;
+    v_row.burst_count := 0;
+  end if;
+
+  if v_row.burst_count >= v_burst then
+    return jsonb_build_object('allowed', false, 'reason', 'burst', 'remaining', greatest(0, v_daily - v_row.daily_count), 'retryAfterSec', 60);
+  end if;
+  if v_row.daily_count >= v_daily then
+    return jsonb_build_object('allowed', false, 'reason', 'daily', 'remaining', 0, 'retryAfterSec', 3600);
+  end if;
+
+  update public.vision_rate_limits
+  set daily_count = v_row.daily_count + 1,
+      minute_bucket = v_row.minute_bucket,
+      burst_count = v_row.burst_count + 1
+  where user_id = v_uid and window_day = v_day;
+
+  return jsonb_build_object('allowed', true, 'remaining', greatest(0, v_daily - v_row.daily_count - 1), 'retryAfterSec', 0);
+end;
+$$;
+
+revoke all on function public.consume_vision_quota(integer, integer) from public, anon;
+grant execute on function public.consume_vision_quota(integer, integer) to authenticated;
 
 -- 6) Cấp quyền quản trị (chỉ làm trong dashboard/SQL, không làm từ trình duyệt).
 --    Thay email, chạy một lần, sau đó tài khoản đăng xuất rồi đăng nhập lại:

@@ -16,6 +16,8 @@ import { localizeRecipe } from '../utils/recipeLocalization';
 import { isAdminRole, normalizeUserRole } from '../utils/roles';
 import { EMPTY_DISH_SYNC_STATE, DishSyncState } from './dishSync';
 import { DEFAULT_HEALTH_PROFILE, normalizeHealthProfile } from '../utils/nutrition';
+import { localDateKey } from '../utils/localDate';
+import { handleStorageWriteError } from '../utils/storageQuota';
 import {
   generateDailyMealPlan,
   generateWeeklyMealPlan,
@@ -65,7 +67,7 @@ export const INITIAL_USER: User = {
   claimedChallengeIds: [],
   recipeCollections: [],
   healthProfile: DEFAULT_HEALTH_PROFILE,
-  lastActiveDate: new Date().toISOString().split('T')[0],
+  lastActiveDate: localDateKey(),
   role: 'user',
 };
 
@@ -130,6 +132,7 @@ export function saveUser(user: User): void {
   try {
     localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
   } catch (e) {
+    handleStorageWriteError(e);
     console.warn('Failed saving user', e);
   }
 }
@@ -183,6 +186,7 @@ export function saveCustomRecipes(recipes: Recipe[]): void {
   try {
     localStorage.setItem(STORAGE_KEYS.CUSTOM_RECIPES, JSON.stringify(recipes));
   } catch (e) {
+    handleStorageWriteError(e);
     console.warn('Failed saving custom recipes', e);
   }
 }
@@ -193,7 +197,7 @@ export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: numbe
     if (raw) {
       const parsed = JSON.parse(raw);
       if (
-        parsed.date === new Date().toISOString().split('T')[0] &&
+        parsed.date === localDateKey() &&
         parsed.plannerVersion === MEAL_PLANNER_VERSION
       ) {
         const byId = new Map(recipes.map((r) => [r.id, r]));

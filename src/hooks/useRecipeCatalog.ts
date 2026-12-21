@@ -27,7 +27,7 @@ import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { isAdminRole } from '../utils/roles';
 import { isNonRecipeCommunityPost, isVisibleInDiscoverCatalog } from '../utils/communityPosts';
 import { localizeRecipe, recipeNeedsVietnameseTranslation } from '../utils/recipeLocalization';
-import { translateRecipesToVietnamese, translateRecipeToVietnamese } from '../services/recipeTranslator';
+import { translateRecipeToVietnamese } from '../services/recipeTranslator';
 
 interface UseRecipeCatalogParams {
   systemUsers: SystemUserAccount[];
@@ -66,8 +66,6 @@ export function useRecipeCatalog({
   const loadingMoreRef = useRef(false);
   const dishSyncInFlightRef = useRef(false);
   const lastLivePollRef = useRef(0);
-  const translationAttemptedIdsRef = useRef<Set<string>>(new Set());
-  const [translationWave, setTranslationWave] = useState(0);
 
   useEffect(() => {
     saveCustomRecipes(customRecipes);
@@ -77,10 +75,9 @@ export function useRecipeCatalog({
     saveWorldRecipes(worldRecipes);
   }, [worldRecipes]);
 
-  // Dịch ưu tiên ngay lập tức khi người dùng mở một công thức vẫn còn sót tiếng Anh.
+  // Chuẩn hóa bản Việt hóa cục bộ khi người dùng mở một công thức thế giới (không gọi Google Translate trực tiếp từ trình duyệt).
   const ensureRecipeVietnamese = useCallback(async (recipe: Recipe): Promise<Recipe> => {
     if (!recipe || recipe.isCustom || !recipeNeedsVietnameseTranslation(recipe)) return recipe;
-    translationAttemptedIdsRef.current.add(recipe.id);
     const translated = await translateRecipeToVietnamese(recipe, { forceStepsFromEn: true });
     if (translated === recipe) return recipe;
     const applyOne = (prev: Recipe[]) => {
@@ -101,58 +98,6 @@ export function useRecipeCatalog({
     }
     return translated;
   }, []);
-
-  // Dịch theo lô để giới hạn số yêu cầu khi tải lại danh mục.
-  useEffect(() => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    const targetList = isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes;
-    const candidates = targetList.filter(
-      (r) => !translationAttemptedIdsRef.current.has(r.id) && recipeNeedsVietnameseTranslation(r)
-    );
-    if (candidates.length === 0) return;
-
-    const batch = candidates.slice(0, 10);
-    for (const item of batch) {
-      translationAttemptedIdsRef.current.add(item.id);
-    }
-    const hasMoreWaves = candidates.length > batch.length;
-
-    let cancelled = false;
-    void translateRecipesToVietnamese(batch, { forceStepsFromEn: true, concurrency: 3 })
-      .then((translatedBatch) => {
-        if (cancelled) return;
-        const byId = new Map(translatedBatch.map((r) => [r.id, r]));
-        const applyUpdate = (prev: Recipe[]) => {
-          let changed = false;
-          const next = prev.map((item) => {
-            const replacement = byId.get(item.id);
-            if (replacement && replacement !== item) {
-              changed = true;
-              return replacement;
-            }
-            return item;
-          });
-          return changed ? next : prev;
-        };
-        if (isRecipeCatalogConfigured) {
-          setPublishedWorldRecipes(applyUpdate);
-        } else {
-          setWorldRecipes(applyUpdate);
-        }
-        if (hasMoreWaves) {
-          window.setTimeout(() => {
-            if (!cancelled) setTranslationWave((w) => w + 1);
-          }, 150);
-        }
-      })
-      .catch(() => {
-        // Mất mạng hoặc lỗi tạm thời: giữ nguyên bản Việt hóa cục bộ, không chặn giao diện.
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [worldRecipes, publishedWorldRecipes, translationWave]);
 
   // Ưu tiên hiển thị các món có sẵn trước khi tải danh mục mở rộng.
   useEffect(() => {

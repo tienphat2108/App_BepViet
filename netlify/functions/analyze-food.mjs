@@ -119,6 +119,31 @@ async function verifyAccessToken(token) {
   }
 }
 
+async function checkSupabaseVisionQuota(token) {
+  if (!AUTH_ENABLED || !token) return null;
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/consume_vision_quota`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_daily_limit: DAILY_LIMIT, p_burst_limit: BURST_LIMIT }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!data || typeof data.allowed !== 'boolean') return null;
+    return {
+      allowed: data.allowed,
+      retryAfter: Number(data.retryAfterSec) > 0 ? Number(data.retryAfterSec) : 60,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Khóa giới hạn: khi máy chủ bật xác thực (Supabase), bắt buộc phải có Bearer token hợp lệ.
  * Chỉ rơi về giới hạn theo mã băm IP ở chế độ chạy cục bộ chưa cấu hình xác thực.
@@ -314,7 +339,9 @@ export default async (request, context) => {
     });
   }
 
-  const decision = limiter.check(identity.key);
+  const bearerToken = (request.headers.get('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || '';
+  const remoteDecision = await checkSupabaseVisionQuota(bearerToken);
+  const decision = remoteDecision ?? limiter.check(identity.key);
   if (!decision.allowed) {
     return json(
       429,

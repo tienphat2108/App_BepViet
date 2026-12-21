@@ -13,6 +13,7 @@ import { estimateIngredientPriceVnd, mergeShoppingItems } from './shopping';
 import { findExpiringItemsWithinDays, pantryItemMatchesIngredient } from './pantry';
 import { matchesDietaryExclusions } from './cookingHelpers';
 import { scaleAmount } from './servings';
+import { localDateKey } from './localDate';
 
 export const MEAL_PLANNER_VERSION = 2;
 
@@ -514,7 +515,7 @@ export function generateDailyMealPlan(
       ? { dateStr: dateStrOrOptions }
       : dateStrOrOptions ?? {};
 
-  const today = options.dateStr || new Date().toISOString().split('T')[0];
+  const today = options.dateStr || localDateKey();
   const cuisine: MealCuisinePreference = options.cuisine ?? 'vietnam';
   const diet: MealDietPreset = options.diet ?? (options.leanMode ? 'eat_clean' : 'balanced');
   const leanMode = Boolean(options.leanMode) || diet === 'eat_clean';

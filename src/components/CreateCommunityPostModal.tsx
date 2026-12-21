@@ -23,6 +23,7 @@ import {
   getCulinaryBgPreset,
 } from '../utils/communityPosts';
 import { UserAvatar } from './UserAvatar';
+import { canvasToCompactDataUrl } from '../utils/storageQuota';
 
 export interface CommunityPostDraftPayload {
   title?: string;
@@ -64,7 +65,7 @@ async function readPostPhotoDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('decode-failed'));
       img.onload = () => {
-        const maxSide = 1080;
+        const maxSide = 800;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const width = Math.max(1, Math.round(img.width * scale));
         const height = Math.max(1, Math.round(img.height * scale));
@@ -77,7 +78,7 @@ async function readPostPhotoDataUrl(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
+        resolve(canvasToCompactDataUrl(canvas, 0.8));
       };
       img.src = String(reader.result || '');
     };

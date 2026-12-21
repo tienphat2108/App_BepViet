@@ -8,6 +8,7 @@ import {
   VerificationRecord,
 } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { localDateKey } from '../utils/localDate';
 import {
   VERIFICATION_PLANS,
   VerificationFieldError,
@@ -90,7 +91,7 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
       : 'Vui lòng đồng ý với mục đích xử lý dữ liệu bên dưới.',
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateKey();
   const plan = kind ? VERIFICATION_PLANS[kind] : null;
   const planStatus = getPlanStatus(current);
   const approved = current?.status === 'approved';

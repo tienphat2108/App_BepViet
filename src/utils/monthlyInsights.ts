@@ -2,6 +2,7 @@ import type { FoodLogByDate, Language, Recipe, User } from '../types';
 import { summarizeMonthlyFinance, type KitchenFinanceStore } from '../services/kitchenFinance';
 import { buildCalorieTrendSeries, type DailyWellnessData } from '../services/wellnessLog';
 import { buildWorldFoodAtlas } from './worldAtlas';
+import { localDateKey, localMonthKey } from './localDate';
 
 export interface TopCookedDish {
   recipeId: string;
@@ -38,7 +39,7 @@ export function buildMonthlyKitchenInsights(params: {
   now?: Date;
 }): MonthlyKitchenInsights {
   const now = params.now ?? new Date();
-  const monthKey = now.toISOString().slice(0, 7);
+  const monthKey = localMonthKey(now);
   const history = params.user.cookingHistory ?? [];
 
   const monthHistory = history.filter((entry) => entry.cookedAt.startsWith(monthKey));
@@ -84,7 +85,7 @@ export function buildMonthlyKitchenInsights(params: {
 
   const targetCal = params.user.healthProfile.targetDailyCalories || 2000;
   const tdee = params.user.healthProfile.tdee || targetCal;
-  const todayKey = now.toISOString().slice(0, 10);
+  const todayKey = localDateKey(now);
   const calSeries = params.foodLog
     ? buildCalorieTrendSeries(params.foodLog, params.wellness?.waterByDate ?? {}, targetCal, tdee, todayKey, 30)
     : [];

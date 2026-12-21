@@ -33,8 +33,7 @@ export function isAssistantIdentityQuestion(folded: string): boolean {
 }
 
 export async function askTPhaseCookingAi(
-  message: string,
-  userName?: string
+  message: string
 ): Promise<TPhaseCookingReply | null> {
   if (!CHAT_ENDPOINT) return null;
   try {
@@ -49,7 +48,7 @@ export async function askTPhaseCookingAi(
         user_id: getStableUserId(),
         agent: {
           name: 'Chuyên gia ẩm thực',
-          description: userName ? `Hỗ trợ nấu ăn cho ${userName}` : 'Hỗ trợ nấu ăn Bếp Việt',
+          description: 'Hỗ trợ nấu ăn Bếp Việt',
         },
       }),
       signal: AbortSignal.timeout(6000),

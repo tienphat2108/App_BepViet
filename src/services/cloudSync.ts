@@ -366,6 +366,143 @@ function requireSyncOwner(uid: string): CloudMeta {
   return meta;
 }
 
+function mergeIdArray(localList: unknown[], remoteList: unknown[]): unknown[] {
+  const remoteById = new Map<string, Record<string, unknown>>();
+  for (const item of remoteList) {
+    if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+      remoteById.set((item as { id: string }).id, item as Record<string, unknown>);
+    }
+  }
+  const seen = new Set<string>();
+  const merged: unknown[] = [];
+  for (const item of localList) {
+    if (!item || typeof item !== 'object' || typeof (item as { id?: unknown }).id !== 'string') {
+      merged.push(item);
+      continue;
+    }
+    const id = (item as { id: string }).id;
+    seen.add(id);
+    const rem = remoteById.get(id);
+    const localTs = Date.parse(String((item as { updatedAt?: unknown }).updatedAt ?? '')) || 0;
+    const remTs = rem ? Date.parse(String(rem.updatedAt ?? '')) || 0 : 0;
+    merged.push(rem && remTs > localTs ? rem : item);
+  }
+  for (const item of remoteList) {
+    if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+      const id = (item as { id: string }).id;
+      if (!seen.has(id)) {
+        seen.add(id);
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
+}
+
+/** Gộp dữ liệu khi hai thiết bị cùng sửa một khóa trước khi kịp đồng bộ (chống ghi đè mất mục mới thêm ở thiết bị kia). */
+export function mergeCloudValue(key: SyncKey, localRaw: string, remoteRaw: string): string {
+  if (!remoteRaw || !localRaw || localRaw === remoteRaw) return localRaw;
+  try {
+    const local = JSON.parse(localRaw);
+    const remote = JSON.parse(remoteRaw);
+
+    if (key === SYNC_KEYS.downloadedRecipes && Array.isArray(local) && Array.isArray(remote)) {
+      return JSON.stringify(Array.from(new Set([...local, ...remote].filter((v) => typeof v === 'string'))));
+    }
+
+    if (
+      (key === SYNC_KEYS.customRecipes ||
+        key === SYNC_KEYS.shoppingList ||
+        key === SYNC_KEYS.pantry ||
+        key === SYNC_KEYS.quickMeals) &&
+      Array.isArray(local) &&
+      Array.isArray(remote)
+    ) {
+      return JSON.stringify(mergeIdArray(local, remote));
+    }
+
+    if (
+      key === SYNC_KEYS.foodLog &&
+      local && typeof local === 'object' && !Array.isArray(local) &&
+      remote && typeof remote === 'object' && !Array.isArray(remote)
+    ) {
+      const out: Record<string, unknown> = { ...(remote as Record<string, unknown>) };
+      for (const [day, entries] of Object.entries(local as Record<string, unknown>)) {
+        const remEntries = (remote as Record<string, unknown>)[day];
+        out[day] = Array.isArray(entries) && Array.isArray(remEntries)
+          ? mergeIdArray(entries, remEntries)
+          : entries;
+      }
+      return JSON.stringify(out);
+    }
+
+    if (
+      key === SYNC_KEYS.wellnessLog &&
+      local && typeof local === 'object' && !Array.isArray(local) &&
+      remote && typeof remote === 'object' && !Array.isArray(remote)
+    ) {
+      const l = local as Record<string, Record<string, unknown>>;
+      const r = remote as Record<string, Record<string, unknown>>;
+      const maxNumMap = (a?: Record<string, unknown>, b?: Record<string, unknown>) => {
+        const m: Record<string, number> = {};
+        for (const [k, v] of Object.entries(b ?? {})) if (typeof v === 'number') m[k] = v;
+        for (const [k, v] of Object.entries(a ?? {})) if (typeof v === 'number') m[k] = Math.max(v, m[k] ?? 0);
+        return m;
+      };
+      const unionArrMap = (a?: Record<string, unknown>, b?: Record<string, unknown>) => {
+        const m: Record<string, string[]> = {};
+        for (const [k, v] of Object.entries(b ?? {})) if (Array.isArray(v)) m[k] = v.filter((x) => typeof x === 'string');
+        for (const [k, v] of Object.entries(a ?? {})) {
+          if (Array.isArray(v)) m[k] = Array.from(new Set([...(m[k] ?? []), ...v.filter((x) => typeof x === 'string')]));
+        }
+        return m;
+      };
+      return JSON.stringify({
+        ...r,
+        ...l,
+        waterByDate: maxNumMap(l.waterByDate, r.waterByDate),
+        stepsByDate: maxNumMap(l.stepsByDate, r.stepsByDate),
+        weightByDate: { ...(r.weightByDate ?? {}), ...(l.weightByDate ?? {}) },
+        habitsByDate: unionArrMap(l.habitsByDate, r.habitsByDate),
+        workoutsByDate: unionArrMap(l.workoutsByDate, r.workoutsByDate),
+        xpAwardedKeys: Array.from(
+          new Set([
+            ...(Array.isArray(r.xpAwardedKeys) ? r.xpAwardedKeys : []),
+            ...(Array.isArray(l.xpAwardedKeys) ? l.xpAwardedKeys : []),
+          ]),
+        ),
+      });
+    }
+
+    if (
+      key === SYNC_KEYS.kitchenFinance &&
+      local && typeof local === 'object' && !Array.isArray(local) &&
+      remote && typeof remote === 'object' && !Array.isArray(remote)
+    ) {
+      const l = local as Record<string, unknown>;
+      const r = remote as Record<string, unknown>;
+      const lMeals = (l.homeMealsCookedByMonth ?? {}) as Record<string, number>;
+      const rMeals = (r.homeMealsCookedByMonth ?? {}) as Record<string, number>;
+      const meals: Record<string, number> = { ...rMeals };
+      for (const [ym, cnt] of Object.entries(lMeals)) meals[ym] = Math.max(cnt, meals[ym] ?? 0);
+      return JSON.stringify({
+        ...r,
+        ...l,
+        spendRecords: Array.isArray(l.spendRecords) && Array.isArray(r.spendRecords)
+          ? mergeIdArray(l.spendRecords, r.spendRecords)
+          : l.spendRecords,
+        rescuedRecords: Array.isArray(l.rescuedRecords) && Array.isArray(r.rescuedRecords)
+          ? mergeIdArray(l.rescuedRecords, r.rescuedRecords)
+          : l.rescuedRecords,
+        homeMealsCookedByMonth: meals,
+      });
+    }
+  } catch {
+    return localRaw;
+  }
+  return localRaw;
+}
+
 export function shouldApplyRemote(
   meta: Pick<CloudMeta, 'dirtyAt' | 'serverAt'>,
   key: SyncKey,
@@ -389,6 +526,19 @@ async function pullAndApply(uid: string): Promise<{ applied: SyncKey[]; serverKe
   for (const row of (data ?? []) as { data_key: string; value: string; updated_at: string }[]) {
     if (!isSyncKey(row.data_key)) continue;
     serverKeys.add(row.data_key);
+    const known = Date.parse(meta.serverAt[row.data_key] ?? '') || 0;
+    const incoming = Date.parse(row.updated_at);
+    if (meta.dirtyAt[row.data_key] !== undefined) {
+      if (incoming > known && row.value) {
+        const localCurrent = localStorage.getItem(row.data_key) ?? '';
+        const merged = mergeCloudValue(row.data_key, localCurrent, row.value);
+        if (merged !== localCurrent) {
+          applyRemote(row.data_key, merged);
+          applied.push(row.data_key);
+        }
+      }
+      continue;
+    }
     if (!shouldApplyRemote(meta, row.data_key, row.updated_at, row.value !== lastKnown[row.data_key])) continue;
     applyRemote(row.data_key, row.value);
     meta.serverAt[row.data_key] = row.updated_at;
@@ -518,10 +668,11 @@ async function finishSession(supabase: SupabaseClient, session: Session): Promis
 
 async function syncData(uid: string): Promise<SyncResult> {
   requireSyncOwner(uid);
-  const pushedBefore = await flushDirty();
-  requireSyncOwner(uid);
+  // Kéo bản server trước để gộp xung đột nếu thiết bị khác đã cập nhật cùng khóa khi máy này đang dirty.
   const { applied, serverKeys } = await pullAndApply(uid);
-  const pushed = pushedBefore + (await seedMissing(serverKeys));
+  requireSyncOwner(uid);
+  const pushedDirty = await flushDirty();
+  const pushed = pushedDirty + (await seedMissing(serverKeys));
   const meta = requireSyncOwner(uid);
   if (Object.keys(meta.dirtyAt).some(isSyncKey)) {
     status.error = 'sync-failed';

@@ -18,6 +18,7 @@ interface PushSubscriptionRow {
   reminder_times: { breakfastTime?: string; lunchTime?: string; dinnerTime?: string };
   timezone: string;
   language: 'vi' | 'en';
+  last_notified_slot?: string;
 }
 
 function timingSafeEqual(a: string, b: string): boolean {
@@ -32,22 +33,38 @@ function timingSafeEqual(a: string, b: string): boolean {
 function parseMinutes(hhmm: string | undefined, fallback: number): number {
   if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return fallback;
   const [h, m] = hhmm.split(':').map(Number);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return fallback;
   return h * 60 + m;
 }
 
-function currentMinutesInTimezone(now: Date, timeZone: string): number {
+function circularMinuteDiff(a: number, b: number): number {
+  const diff = Math.abs(a - b);
+  return Math.min(diff, 1440 - diff);
+}
+
+function currentClockInTimezone(now: Date, timeZone: string): { minutes: number; dayKey: string } {
   try {
-    const parts = new Intl.DateTimeFormat('en-GB', {
+    const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
     }).formatToParts(now);
-    const h = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
-    const m = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
-    return h * 60 + m;
+    const get = (type: string, fb: string) => parts.find((p) => p.type === type)?.value ?? fb;
+    const h = Number(get('hour', '0')) % 24;
+    const m = Number(get('minute', '0'));
+    return {
+      minutes: h * 60 + m,
+      dayKey: `${get('year', '1970')}-${get('month', '01')}-${get('day', '01')}`,
+    };
   } catch {
-    return now.getUTCHours() * 60 + now.getUTCMinutes();
+    return {
+      minutes: now.getUTCHours() * 60 + now.getUTCMinutes(),
+      dayKey: now.toISOString().slice(0, 10),
+    };
   }
 }
 
@@ -60,8 +77,11 @@ function isWithinQuietHours(nowMinutes: number, quiet: PushSubscriptionRow['quie
   return nowMinutes >= from || nowMinutes < to;
 }
 
-function pickScheduledMessage(row: PushSubscriptionRow, now: Date): { title: string; body: string; url: string; tag: string } | null {
-  const nowMinutes = currentMinutesInTimezone(now, row.timezone || 'Asia/Ho_Chi_Minh');
+function pickScheduledMessage(
+  row: PushSubscriptionRow,
+  now: Date,
+): { slotKey: string; payload: { title: string; body: string; url: string; tag: string } } | null {
+  const { minutes: nowMinutes, dayKey } = currentClockInTimezone(now, row.timezone || 'Asia/Ho_Chi_Minh');
   if (isWithinQuietHours(nowMinutes, row.quiet_hours)) return null;
 
   const isEn = row.language === 'en';
@@ -73,23 +93,33 @@ function pickScheduledMessage(row: PushSubscriptionRow, now: Date): { title: str
     ];
     for (const slot of slots) {
       const target = parseMinutes(slot.time, -1);
-      if (target >= 0 && Math.abs(nowMinutes - target) <= 7) {
+      if (target >= 0 && circularMinuteDiff(nowMinutes, target) <= 7) {
+        const slotKey = `${dayKey}:meal-${slot.key}`;
+        if (row.last_notified_slot === slotKey) return null;
         return {
-          title: isEn ? 'Bep Viet - Meal Reminder' : 'Bếp Việt - Nhắc giờ vào bếp',
-          body: isEn ? slot.en : slot.vi,
-          url: '/',
-          tag: `meal-${slot.key}`,
+          slotKey,
+          payload: {
+            title: isEn ? 'Bep Viet - Meal Reminder' : 'Bếp Việt - Nhắc giờ vào bếp',
+            body: isEn ? slot.en : slot.vi,
+            url: '/',
+            tag: `meal-${slot.key}`,
+          },
         };
       }
     }
   }
 
   if (row.topics?.water && nowMinutes >= 8 * 60 && nowMinutes <= 20 * 60 && nowMinutes % 120 <= 7) {
+    const slotKey = `${dayKey}:water-${Math.floor(nowMinutes / 120)}`;
+    if (row.last_notified_slot === slotKey) return null;
     return {
-      title: isEn ? 'Bep Viet - Hydration Reminder' : 'Bếp Việt - Nhắc uống nước',
-      body: isEn ? 'Drink a glass of water (~250 ml) to stay hydrated.' : 'Uống thêm một ly nước lọc (~250 ml) để giữ năng lượng nhé.',
-      url: '/',
-      tag: 'water-reminder',
+      slotKey,
+      payload: {
+        title: isEn ? 'Bep Viet - Hydration Reminder' : 'Bếp Việt - Nhắc uống nước',
+        body: isEn ? 'Drink a glass of water (~250 ml) to stay hydrated.' : 'Uống thêm một ly nước lọc (~250 ml) để giữ năng lượng nhé.',
+        url: '/',
+        tag: 'water-reminder',
+      },
     };
   }
 
@@ -113,11 +143,16 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ ok: false, error: 'Missing Supabase server credentials' }), { status: 500 });
   }
 
+  const vapidPublic = (Deno.env.get('VAPID_PUBLIC_KEY') ?? '').trim();
+  const vapidPrivate = (Deno.env.get('VAPID_PRIVATE_KEY') ?? '').trim();
+  const vapidSubject = (Deno.env.get('VAPID_SUBJECT') ?? '').trim();
+  const canDeliver = Boolean(vapidPublic && vapidPrivate && vapidSubject);
+
   const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const { data, error } = await supabase
     .from('push_subscriptions')
-    .select('id, user_id, endpoint, p256dh, auth, topics, quiet_hours, reminder_times, timezone, language')
-    .limit(500);
+    .select('id, user_id, endpoint, p256dh, auth, topics, quiet_hours, reminder_times, timezone, language, last_notified_slot')
+    .limit(1000);
 
   if (error) {
     return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500 });
@@ -126,15 +161,62 @@ Deno.serve(async (req: Request) => {
   const now = new Date();
   const rows = (data ?? []) as PushSubscriptionRow[];
   const due = rows
-    .map((row) => ({ row, message: pickScheduledMessage(row, now) }))
-    .filter((item): item is { row: PushSubscriptionRow; message: NonNullable<ReturnType<typeof pickScheduledMessage>> } => item.message !== null);
+    .map((row) => ({ row, scheduled: pickScheduledMessage(row, now) }))
+    .filter((item): item is { row: PushSubscriptionRow; scheduled: NonNullable<ReturnType<typeof pickScheduledMessage>> } => item.scheduled !== null);
+
+  if (!canDeliver) {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        dryRun: true,
+        checked: rows.length,
+        dueCount: due.length,
+        note: 'Set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT secrets to dispatch encrypted Web Push payloads.',
+      }),
+      { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } },
+    );
+  }
+
+  const webpushMod = await import('npm:web-push@3.6.7');
+  const webpush = webpushMod.default ?? webpushMod;
+  webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
+
+  let sentCount = 0;
+  let prunedCount = 0;
+  let failedCount = 0;
+
+  for (const { row, scheduled } of due) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+        JSON.stringify(scheduled.payload),
+        { TTL: 3600 },
+      );
+      sentCount += 1;
+      await supabase
+        .from('push_subscriptions')
+        .update({ last_notified_slot: scheduled.slotKey })
+        .eq('id', row.id);
+    } catch (err: any) {
+      const code = Number(err?.statusCode ?? 0);
+      if (code === 404 || code === 410) {
+        prunedCount += 1;
+        await supabase.from('push_subscriptions').delete().eq('id', row.id);
+      } else {
+        failedCount += 1;
+      }
+    }
+  }
 
   return new Response(
     JSON.stringify({
       ok: true,
+      dryRun: false,
       checked: rows.length,
       dueCount: due.length,
-      note: 'Configure web-push VAPID delivery keypair (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT) to dispatch live encrypted push payloads.',
+      sentCount,
+      prunedCount,
+      failedCount,
     }),
     { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } },
   );

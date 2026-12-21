@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { localDateKey } from '../utils/localDate';
 import { getCloudStatus, subscribeCloudStatus } from '../services/cloudSync';
 import {
   IS_LEGAL_OWNER_CONFIGURED,
@@ -74,7 +75,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
 
   const handleExportProof = () => {
     const payload = buildConsentProofPayload(consentRecord);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = localDateKey();
     downloadJsonFile(`bepviet-consent-receipt-${stamp}.json`, payload);
     setStatusMessage(
       isEn
@@ -87,7 +88,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
     const receipt = withdrawAllConsents();
     setConsentRecord(null);
     setConfirmWithdraw(false);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = localDateKey();
     downloadJsonFile(`bepviet-consent-withdrawal-${stamp}.json`, receipt);
     setStatusMessage(
       isEn

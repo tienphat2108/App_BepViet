@@ -47,12 +47,14 @@ import type {
 } from '../types';
 import { dateKey, loadFoodLog, summarizeDay } from '../services/foodApi';
 import { loadWellnessLog } from '../services/wellnessLog';
+import { AI_CHAT_CONSENT_KEY } from '../data/privacy';
 
 interface ChatMessage {
   id: string;
   sender: 'bot' | 'user';
   text: string;
   action?: ChatbotAction;
+  aiAssisted?: boolean;
   createdAt: string;
 }
 
@@ -476,15 +478,25 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
 
       let finalText = localReply.text;
       let finalAction = localReply.action;
+      let usedExternalAi = false;
+      const hasAiChatConsent = (() => {
+        try {
+          return localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1';
+        } catch {
+          return false;
+        }
+      })();
 
-      if (isTPhaseChatConfigured() && !isAppContext) {
-        const aiReply = await askTPhaseCookingAi(text, userName);
+      if (isTPhaseChatConfigured() && hasAiChatConsent && !isAppContext) {
+        const aiReply = await askTPhaseCookingAi(text);
         if (aiReply) {
           if (aiReply.blocked) {
             finalText = aiReply.reply;
             finalAction = undefined;
+            usedExternalAi = true;
           } else if (aiReply.mode !== 'khong-khop' || id === 'fallback') {
             finalText = aiReply.reply;
+            usedExternalAi = true;
             if (aiReply.mode === 'danh-tinh' || aiReply.mode === 'xa-giao') {
               finalAction = undefined;
             }
@@ -499,6 +511,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
           sender: 'bot',
           text: finalText,
           action: finalAction,
+          aiAssisted: usedExternalAi,
           createdAt: new Date().toISOString(),
         },
       ]);
@@ -912,7 +925,12 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                         : 'bg-white dark:bg-stone-800/90 text-stone-800 dark:text-stone-100 border border-stone-200/80 dark:border-stone-700/80 rounded-bl-md'
                     }`}
                   >
-                    {msg.text}
+                    {msg.aiAssisted && (
+                      <span className="mb-1 inline-block px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                        {isEn ? 'AI-generated suggestion (for reference)' : 'Gợi ý bởi AI - chỉ mang tính tham khảo'}
+                      </span>
+                    )}
+                    <div>{msg.text}</div>
                     {msg.action && (
                       <button
                         type="button"
@@ -966,6 +984,34 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
             onSubmit={handleSubmit}
             className="p-3 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 space-y-1.5"
           >
+            {isTPhaseChatConfigured() && (
+              <label className="flex items-start gap-2 px-0.5 pb-1 text-[11px] text-stone-600 dark:text-stone-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  defaultChecked={(() => {
+                    try {
+                      return localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1';
+                    } catch {
+                      return false;
+                    }
+                  })()}
+                  onChange={(e) => {
+                    try {
+                      if (e.target.checked) localStorage.setItem(AI_CHAT_CONSENT_KEY, '1');
+                      else localStorage.removeItem(AI_CHAT_CONSENT_KEY);
+                    } catch {
+                      // Bỏ qua nếu bộ nhớ bị khóa.
+                    }
+                  }}
+                  className="mt-0.5 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
+                />
+                <span>
+                  {isEn
+                    ? 'Allow sending cooking questions to AI assistant (no personal profile sent)'
+                    : 'Đồng ý gửi câu hỏi nấu ăn tới Trợ lý AI (không kèm thông tin cá nhân)'}
+                </span>
+              </label>
+            )}
             <div className="flex items-center gap-2">
               <input
                 ref={inputRef}

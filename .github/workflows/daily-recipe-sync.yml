@@ -2,8 +2,8 @@ name: Daily GitHub & World Recipe Sync
 
 on:
   schedule:
-    # Kiểm tra nguồn công thức mỗi 6 giờ.
-    - cron: '0 */6 * * *'
+    # Kiểm tra nguồn công thức tĩnh mỗi tuần một lần (Chủ nhật 02:00 UTC) để tránh tự sinh commit dày đặc trên main; món hằng ngày đã có luồng Supabase world_dishes.
+    - cron: '0 2 * * 0'
   workflow_dispatch:
 
 permissions:

@@ -88,9 +88,14 @@ async function requestGtxTranslate(
  */
 export async function translateTextsToVietnamese(
   texts: string[],
-  fetchFn: typeof fetch = fetch
+  fetchFn?: typeof fetch
 ): Promise<string[]> {
   if (texts.length === 0) return [];
+  // Không gọi trực tiếp endpoint không chính thức translate.googleapis.com từ trình duyệt người dùng (tránh lỗi 429 và kết nối Google ngoài cam kết riêng tư).
+  if (typeof window !== 'undefined' && !fetchFn) {
+    return texts;
+  }
+  const activeFetch = fetchFn ?? fetch;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return texts;
   }
@@ -144,7 +149,7 @@ export async function translateTextsToVietnamese(
 
   for (const batch of batches) {
     const joined = batch.join('\n');
-    const translatedJoined = await requestGtxTranslate(joined, fetchFn);
+    const translatedJoined = await requestGtxTranslate(joined, activeFetch);
     if (translatedJoined) {
       const lines = translatedJoined.split('\n');
       if (lines.length === batch.length) {
@@ -162,7 +167,7 @@ export async function translateTextsToVietnamese(
 
     // Nếu số dòng trả về lệch do dấu xuống dòng, dịch từng câu ngắn để không bao giờ lệch trường.
     for (const item of batch) {
-      const single = await requestGtxTranslate(item, fetchFn);
+      const single = await requestGtxTranslate(item, activeFetch);
       if (single) {
         const clean = sanitizeTranslatedText(single);
         const finalValue = clean || item;

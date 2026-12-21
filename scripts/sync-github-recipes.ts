@@ -19,6 +19,8 @@ import { translateRecipesToVietnamese } from '../src/services/recipeTranslator';
 
 const OUTPUT_PATH = path.resolve(process.cwd(), 'src/data/githubRecipes.json');
 const MEALDB_V1 = 'https://www.themealdb.com/api/json/v1/1';
+// Giới hạn tổng số công thức lưu cứng trong repo Git để tránh phình gói JS theo thời gian (các món mới hằng ngày đã có bảng Supabase world_dishes).
+const MAX_STATIC_GITHUB_RECIPES = 420;
 
 const PRIORITY_MEALDB_AREAS = [
   'Vietnamese',
@@ -80,7 +82,7 @@ const BOOST_AREAS: Record<string, number> = {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function sanitizeText(value: string): string {
-  return value.replace(/\u2014/g, ' - ').replace(/\u2013/g, '-').trim();
+  return value.replace(/[\u2014\u2015]/g, ' - ').replace(/[\u2012\u2013]/g, '-').trim();
 }
 
 function safeExternalUrl(value: string | undefined): string | undefined {
@@ -288,7 +290,7 @@ async function main() {
     added.length > 0
       ? (await translateRecipesToVietnamese(added, { forceAllFromEn: true, concurrency: 4 })).map(sanitizeRecipe)
       : [];
-  const merged = [...translatedAdded, ...existingExternal];
+  const merged = [...translatedAdded, ...existingExternal].slice(0, MAX_STATIC_GITHUB_RECIPES);
   fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
   fs.writeFileSync(OUTPUT_PATH, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
   console.log(`[sync:recipes] Hoàn tất! Đã lưu tổng cộng ${merged.length} món từ nguồn GitHub & TheMealDB vào src/data/githubRecipes.json.`);

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { localDateKey } from '../utils/localDate';
 import {
   Calendar,
   Check,
@@ -114,7 +115,7 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
     city.trim() !== (user.city ?? '') ||
     bio.trim() !== (user.bio ?? '');
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = localDateKey();
 
   if (isGuest) {
     return (

@@ -1,4 +1,5 @@
 import type { Recipe, User } from '../types';
+import { localDateKey } from '../utils/localDate';
 
 export const FAMILY_KITCHEN_KEY = 'bepviet_family_kitchen_v1';
 
@@ -109,7 +110,7 @@ export function collectCombinedFamilyAllergens(state: FamilyKitchenState): strin
 export function createDinnerPoll(recipes: Recipe[], question = 'Tối nay nhà mình ăn món chính nào?'): DinnerPoll {
   return {
     id: `poll-${Date.now()}`,
-    date: new Date().toISOString().split('T')[0],
+    date: localDateKey(),
     question,
     options: recipes.slice(0, 4).map((r) => ({
       recipeId: r.id,

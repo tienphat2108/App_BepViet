@@ -174,7 +174,8 @@ import { playSound } from './services/sound';
 import { notify } from './services/notifications';
 import { loadVerificationStore, toRestaurantPageInfo, withdrawVerification } from './services/verification';
 import { useScrollReveal } from './hooks/useScrollReveal';
-import { useBackgroundTimers } from './hooks/useBackgroundTimers';
+import { useKitchenTimerPresence } from './hooks/useBackgroundTimers';
+import { localDateKey } from './utils/localDate';
 import { useKitchenReminders } from './hooks/useKitchenReminders';
 
 // Components needed for the first paint stay static; everything behind a tab
@@ -476,13 +477,13 @@ export default function App() {
   const [isOpenCommandPalette, setIsOpenCommandPalette] = useState(false);
   const [weatherMood, setWeatherMood] = useState<WeatherMood>('auto');
   const {
-    kitchenTimers,
+    hasTimers: hasKitchenTimers,
     pinTimer: handlePinBackgroundTimer,
     toggleTimer: handleToggleBackgroundTimer,
     adjustTimer: handleAdjustBackgroundTimer,
     resetTimer: handleResetBackgroundTimer,
     removeTimer: handleRemoveBackgroundTimer,
-  } = useBackgroundTimers();
+  } = useKitchenTimerPresence();
   const [kitchenFinance, setKitchenFinance] = useState<KitchenFinanceStore>(() => loadKitchenFinance(user));
   const [familyKitchen, setFamilyKitchen] = useState<FamilyKitchenState>(() => loadFamilyKitchen(user));
   const [isOpenAuth, setIsOpenAuth] = useState(false);
@@ -1357,7 +1358,7 @@ export default function App() {
     const dx = allRecipes.find((r) => r.id === combo.dinnerXaoDishId) || allRecipes[2];
 
     setMealPlan({
-      date: new Date().toISOString().split('T')[0],
+      date: localDateKey(),
       cuisine: 'vietnam',
       plannerVersion: MEAL_PLANNER_VERSION,
       breakfast: b,
@@ -3266,9 +3267,8 @@ export default function App() {
           />
         )}
 
-        {kitchenTimers.length > 0 && (
+        {hasKitchenTimers && (
           <FloatingTimersBar
-            timers={kitchenTimers}
             language={language}
             onToggleTimer={handleToggleBackgroundTimer}
             onAdjustTimer={handleAdjustBackgroundTimer}

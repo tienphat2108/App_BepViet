@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { localDateKey } from '../utils/localDate';
 import {
   Mail,
   Lock,
@@ -243,7 +244,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [regBirthDate, setRegBirthDate] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = localDateKey();
 
   const ageErrorText = (reason: 'required' | 'invalid' | 'future' | 'underage'): string => {
     if (reason === 'underage') {
@@ -598,7 +599,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         email: cleanEmail,
         role: 'user',
         avatar: '',
-        joinedDate: new Date().toISOString().split('T')[0],
+        joinedDate: localDateKey(),
         xpPoints: 50,
         dishesCooked: 0,
         status: 'active',

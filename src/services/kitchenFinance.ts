@@ -1,5 +1,6 @@
 import type { AisleType, PantryItem, ShoppingItem, User } from '../types';
 import { estimateIngredientPriceVnd } from '../utils/shopping';
+import { localDateKey, localMonthKey } from '../utils/localDate';
 
 export const KITCHEN_FINANCE_KEY = 'bepviet_kitchen_finance_v1';
 
@@ -109,7 +110,7 @@ export function recordMarketTripSpend(
     byAisle[item.aisle] = (byAisle[item.aisle] ?? 0) + price;
   }
 
-  const date = now.toISOString().split('T')[0];
+  const date = localDateKey(now);
   const record: SpendRecord = {
     id: `spend-${Date.now()}`,
     date,
@@ -131,7 +132,7 @@ export function recordRescuedPantryItems(
   now: Date = new Date()
 ): KitchenFinanceStore {
   if (items.length === 0) return store;
-  const date = now.toISOString().split('T')[0];
+  const date = localDateKey(now);
   const incoming: RescuedFoodRecord[] = items.map((item, idx) => ({
     id: `rescue-${Date.now()}-${idx}`,
     date,
@@ -149,7 +150,7 @@ export function incrementHomeMealCount(
   store: KitchenFinanceStore,
   now: Date = new Date()
 ): KitchenFinanceStore {
-  const ym = now.toISOString().slice(0, 7);
+  const ym = localMonthKey(now);
   return {
     ...store,
     homeMealsCookedByMonth: {
@@ -179,7 +180,7 @@ export function summarizeMonthlyFinance(
   store: KitchenFinanceStore,
   now: Date = new Date()
 ): MonthlyFinanceSummary {
-  const monthKey = now.toISOString().slice(0, 7);
+  const monthKey = localMonthKey(now);
   const byAisle: Record<AisleType, number> = {
     meat: 0,
     seafood: 0,

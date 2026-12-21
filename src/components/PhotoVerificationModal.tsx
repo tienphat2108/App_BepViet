@@ -19,6 +19,8 @@ import { prefersReducedMotion } from '../services/preferences';
 
 import { useModalA11y } from '../hooks/useModalA11y';
 import { defaultAvatarDataUrl } from '../utils/avatar';
+import { compressCooksnapImage } from '../utils/collections';
+import { canvasToCompactDataUrl } from '../utils/storageQuota';
 
 interface PhotoVerificationModalProps {
   recipe: Recipe;
@@ -129,7 +131,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      const dataUrl = canvasToCompactDataUrl(canvas, 0.82);
       setPhotoUrl(dataUrl);
       stopCamera();
     }
@@ -158,17 +160,14 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (event.target?.result) {
-        setPhotoUrl(event.target.result as string);
+    compressCooksnapImage(file, 800)
+      .then((compressed) => {
+        setPhotoUrl(compressed);
         setMode('upload');
-      }
-    };
-    reader.onerror = () => {
-      setFileError('Không thể đọc tệp ảnh. Vui lòng thử lại với ảnh khác.');
-    };
-    reader.readAsDataURL(file);
+      })
+      .catch(() => {
+        setFileError('Không thể đọc tệp ảnh. Vui lòng thử lại với ảnh khác.');
+      });
   };
 
   const handleUsePreset = () => {

@@ -21,6 +21,7 @@ export const PRIVACY_UPDATED = '07/12/2026';
 
 export const CONSENT_STORAGE_KEY = 'bepviet_consent_v1';
 export const AI_VISION_CONSENT_KEY = 'bepviet_ai_vision_consent_v1';
+export const AI_CHAT_CONSENT_KEY = 'bepviet_ai_chat_consent_v1';
 
 export interface ConsentPurposes {
   accountAndUsage: boolean;
@@ -136,6 +137,7 @@ export function clearConsent(): void {
   try {
     localStorage.removeItem(CONSENT_STORAGE_KEY);
     localStorage.removeItem(AI_VISION_CONSENT_KEY);
+    localStorage.removeItem(AI_CHAT_CONSENT_KEY);
   } catch {
     // Không chặn đăng xuất nếu trình duyệt khóa bộ nhớ.
   }
@@ -463,6 +465,7 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_family_kitchen_v1',
     'bepviet_guest_kitchen_v1',
     'bepviet_onboarding_done_v1',
+    'bepviet_kitchen_timers_v1',
     'bepviet_reminders_v1',
     'bepviet_water_reminder_next_at_v1',
     'bepviet_web_push_v1',
@@ -474,5 +477,6 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_chatbot_custom_kb_v1',
     'bepviet_chatbot_history_persisted_v1',
     'bepviet_tphase_uid_v1',
+    'bepviet_ai_chat_consent_v1',
   ],
 } as const;
