@@ -3,7 +3,7 @@ import { markRecipesLocalized } from '../utils/recipeLocalization';
 import { normalizeBuiltInRecipe } from './coreRecipes';
 import { INTERNATIONAL_RECIPES } from './internationalRecipes';
 import { EXPANDED_VIETNAMESE_RECIPES } from './vnRecipesExpanded';
-import githubRecipesRaw from './githubRecipes.json';
+import githubRecipesRaw from './githubRecipes.json' with { type: 'json' };
 
 // githubRecipes.json đã được chuẩn hóa song ngữ và cấu trúc sẵn để không tốn CPU dịch lại khi mở trang.
 const GITHUB_IMPORTED_RECIPES: Recipe[] = Array.isArray(githubRecipesRaw)

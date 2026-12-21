@@ -27,8 +27,8 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies (resolve Linux native binaries)
-        run: rm -f package-lock.json && npm install --no-package-lock --no-audit --no-fund
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: TypeScript typecheck
         run: npm run lint
@@ -36,17 +36,17 @@ jobs:
       - name: Text hygiene check
         run: npm run check:text
 
-      - name: Secret leak check
-        run: npm run check:secrets
-
       - name: Legal & privacy compliance check
         run: npm run check:legal
 
-      - name: Run unit test suite
+      - name: Run unit, backend and local PostgreSQL tests
         run: npm run test:unit
 
       - name: Production build
         run: npm run build
+
+      - name: Scan public and dist for secrets
+        run: npm run check:secrets
 
       - name: Upload built dist artifact for E2E
         uses: actions/upload-artifact@v4
@@ -56,7 +56,7 @@ jobs:
           retention-days: 1
 
   e2e:
-    name: Playwright E2E (Chromium)
+    name: Playwright E2E (Chromium & WebKit)
     needs: verify
     runs-on: ubuntu-latest
     steps:
@@ -69,8 +69,8 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies (resolve Linux native binaries)
-        run: rm -f package-lock.json && npm install --no-package-lock --no-audit --no-fund
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: Download built dist artifact
         uses: actions/download-artifact@v4
@@ -78,8 +78,8 @@ jobs:
           name: dist-build
           path: dist
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run Playwright E2E suite
         run: npm run test:e2e

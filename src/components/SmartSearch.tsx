@@ -188,6 +188,13 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const needsTextIndex = Boolean(deferredSearchTerm.trim()) || selectedIngredients.length > 0;
   const needsApplianceIndex = selectedAppliance !== 'all';
 
+  // Tận dụng thời gian rảnh trước lần gõ đầu, vẫn tra cứu trực tiếp nếu người dùng gõ sớm.
+  useEffect(() => {
+    if (!window.requestIdleCallback || recipeSearchIndexCache.has(recipes)) return;
+    const id = window.requestIdleCallback(() => getRecipeSearchIndex(recipes));
+    return () => window.cancelIdleCallback(id);
+  }, [recipes]);
+
   const recipeCostMap = useMemo(
     () => (needsCostIndex ? getRecipeCostMap(recipes) : EMPTY_COST_MAP),
     [recipes, needsCostIndex]

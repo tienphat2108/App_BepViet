@@ -4,7 +4,7 @@ import { createRateLimiter } from './lib/rate-limit.mjs';
 
 const MODEL = process.env.GEMINI_VISION_MODEL || 'gemini-2.5-flash';
 const MAX_BASE64_CHARS = 8_000_000;
-const MAX_BODY_BYTES = 9_000_000;
+export const MAX_BODY_BYTES = 9_000_000;
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 
 const DAILY_LIMIT = 20;
@@ -15,14 +15,10 @@ const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const AUTH_ENABLED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 const IS_NETLIFY_PROD = process.env.NETLIFY === 'true' && process.env.NETLIFY_DEV !== 'true';
 
-// Giới hạn nằm trong bộ nhớ của từng function instance: đủ chặn lạm dụng thông thường
-// nhưng không bền vững qua cold start hoặc khi Netlify chạy nhiều instance.
-// Đề xuất production (chưa triển khai vì cần dịch vụ ngoài hoặc bảng Supabase riêng):
-// lưu bộ đếm theo khóa user/ngày trong bảng Postgres của Supabase và dọn định kỳ,
-// hoặc dùng Redis/Upstash có TTL. Không thêm dịch vụ trả phí khi chưa được duyệt.
+// shortcut: bộ đếm chỉ tồn tại trong một tiến trình, cần kho chung khi áp hạn mức toàn hệ thống.
 const limiter = createRateLimiter({ dailyLimit: DAILY_LIMIT, burstLimit: BURST_LIMIT });
 
-if (!AUTH_ENABLED) {
+if (!AUTH_ENABLED && !IS_NETLIFY_PROD) {
   console.warn(
     '[analyze-food] Chưa cấu hình SUPABASE_URL/SUPABASE_ANON_KEY phía máy chủ: chạy chế độ local, chỉ giới hạn theo IP.',
   );
@@ -145,6 +141,22 @@ export async function resolveRateKey(
   return { key: `ip:${ipHash}` };
 }
 
+export async function readImageBody(request) {
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return null;
+  if (!request.body) return '';
+
+  // Đếm byte trong lúc đọc vì Content-Length có thể thiếu và tiếng Việt dùng nhiều byte.
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  for await (const chunk of request.body) {
+    bytes += chunk.byteLength;
+    if (bytes > MAX_BODY_BYTES) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 function parseDataUrl(value) {
   if (typeof value !== 'string') return null;
   const match = value.match(/^data:(image\/[a-z+.-]+);base64,([A-Za-z0-9+/=\s]+)$/i);
@@ -153,6 +165,7 @@ function parseDataUrl(value) {
 }
 
 function clamp(value, min, max) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null;
   const number = Number(value);
   if (!Number.isFinite(number)) return null;
   return Math.min(max, Math.max(min, number));
@@ -178,7 +191,7 @@ function parseModelJson(text) {
   }
 }
 
-function normalizeAnalysis(raw) {
+export function normalizeAnalysis(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const dishName = cleanText(raw.dishName, 120);
   const grams = clamp(raw.grams, 5, 3000);
@@ -186,9 +199,9 @@ function normalizeAnalysis(raw) {
   const protein = clamp(raw.protein, 0, 500);
   const carbs = clamp(raw.carbs, 0, 500);
   const fat = clamp(raw.fat, 0, 500);
-  const rawConfidence = Number(raw.confidence);
-  if (!Number.isFinite(rawConfidence)) return null;
-  const confidence = Math.min(1, Math.max(0, rawConfidence > 1 ? rawConfidence / 100 : rawConfidence));
+  const rawConfidence = clamp(raw.confidence, 0, 100);
+  if (rawConfidence === null) return null;
+  const confidence = rawConfidence > 1 ? rawConfidence / 100 : rawConfidence;
   if (!dishName || grams === null || calories === null || protein === null || carbs === null || fat === null) {
     return null;
   }
@@ -274,7 +287,7 @@ async function analyzeWithGemini(apiKey, image, mode = 'meal') {
 
 export default async (request, context) => {
   if (request.method === 'GET') {
-    const configured = Boolean(process.env.GEMINI_API_KEY);
+    const configured = Boolean(process.env.GEMINI_API_KEY) && (!IS_NETLIFY_PROD || AUTH_ENABLED);
     return json(200, {
       ok: true,
       configured,
@@ -314,16 +327,11 @@ export default async (request, context) => {
     );
   }
 
-  const declaredLength = Number(request.headers.get('content-length') || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return json(413, { ok: false, code: 'invalid', error: 'Ảnh quá lớn. Chọn ảnh nhỏ hơn 8 MB.' });
-  }
-
   let body;
   try {
-    const rawText = await request.text();
-    if (rawText.length > MAX_BODY_BYTES) {
-      return json(413, { ok: false, code: 'invalid', error: 'Ảnh quá lớn. Chọn ảnh nhỏ hơn 8 MB.' });
+    const rawText = await readImageBody(request);
+    if (rawText === null) {
+      return json(413, { ok: false, code: 'invalid', error: 'Dữ liệu quá lớn. Hãy chọn ảnh nhỏ hơn.' });
     }
     body = JSON.parse(rawText);
   } catch {
@@ -338,7 +346,7 @@ export default async (request, context) => {
     return json(400, { ok: false, code: 'consent_required', error: 'Cần xác nhận đồng ý gửi ảnh tới dịch vụ AI.' });
   }
   if (image.base64.length > MAX_BASE64_CHARS) {
-    return json(413, { ok: false, code: 'invalid', error: 'Ảnh quá lớn. Chọn ảnh nhỏ hơn 8 MB.' });
+    return json(413, { ok: false, code: 'invalid', error: 'Ảnh quá lớn. Hãy chọn ảnh nhỏ hơn.' });
   }
 
   const mode = body?.mode === 'pantry' || body?.mode === 'receipt' ? body.mode : 'meal';

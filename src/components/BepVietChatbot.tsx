@@ -72,7 +72,8 @@ export interface BepVietChatbotProps {
   healthProfile?: UserHealthProfile;
   mealPlan?: DailyMealPlan;
   dietaryProfile?: UserDietaryProfile;
-  initialOpen?: boolean;
+  open: boolean;
+  setOpen: (open: boolean) => void;
   onAction: (action: ChatbotAction) => void;
 }
 
@@ -216,11 +217,11 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   healthProfile,
   mealPlan,
   dietaryProfile,
-  initialOpen = false,
+  open,
+  setOpen,
   onAction,
 }) => {
   const isEn = language === 'en';
-  const [open, setOpen] = useState(initialOpen);
   const [mode, setMode] = useState<'chat' | 'train'>('chat');
   const [btnPos, setBtnPos] = useState<Point>(() => loadSavedButtonPoint());
   const [panelPos, setPanelPos] = useState<Point>(() => computePanelPointFromButton(loadSavedButtonPoint()));
@@ -302,11 +303,11 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
     setPanelPos(computePanelPointFromButton(btnPos));
     setOpen(true);
     playSound('tap');
-  }, [btnPos]);
+  }, [btnPos, setOpen]);
 
   const closePanel = useCallback(() => {
     setOpen(false);
-  }, []);
+  }, [setOpen]);
 
   const handleResetChat = () => {
     setMessages([createWelcomeMessage(language, userName)]);
@@ -599,7 +600,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
             left: btnPos.x,
             top: btnPos.y,
           }}
-          className={`fixed z-30 rounded-2xl bg-gradient-to-br from-amber-600 via-orange-600 to-rose-600 text-white shadow-xl shadow-amber-950/25 border border-white/25 flex items-center justify-center touch-none select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 transition-[box-shadow,filter] duration-150 ${
+          className={`fixed z-30 rounded-2xl bg-gradient-to-br from-amber-600 via-orange-600 to-rose-600 text-white shadow-xl shadow-amber-950/25 border border-white/25 hidden sm:flex items-center justify-center touch-none select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 transition-[box-shadow,filter] duration-150 ${
             dragging ? 'cursor-grabbing shadow-2xl brightness-105' : 'cursor-grab hover:brightness-110 hover:shadow-2xl'
           }`}
         >

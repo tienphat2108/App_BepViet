@@ -119,6 +119,14 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
         ? 'sage'
         : 'terracotta';
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  // WebKit có thể tải ảnh dự phòng trước khi React gắn <picture> vào trang.
+  const [phoneHero, setPhoneHero] = useState(() => window.matchMedia('(max-width: 480px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 480px)');
+    const update = () => setPhoneHero(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [comparePos, setComparePos] = useState<{ x: number; y: number; width: number } | null>(null);
   const [draggingCompare, setDraggingCompare] = useState(false);
@@ -234,8 +242,8 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
         {/* Primary Spanning Hero Tile (8 cols) */}
         <div className="lg:col-span-8 relative rounded-3xl overflow-hidden bg-stone-900 shadow-lg border border-stone-800/80 min-h-[232px] sm:min-h-[300px] flex items-end">
           <img
-            src={HERO_FEAST.src}
-            srcSet={HERO_FEAST.srcSet}
+            src={phoneHero ? '/images/dishes/hero-feast-768w.webp' : HERO_FEAST.src}
+            srcSet={phoneHero ? undefined : HERO_FEAST.srcSet}
             sizes="(min-width: 1280px) 840px, 100vw"
             alt={isEn ? 'Vietnamese family dinner table' : 'Mâm cơm gia đình Việt Nam'}
             referrerPolicy="no-referrer"

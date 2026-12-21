@@ -496,7 +496,8 @@ export default function App() {
   const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
   const [isOpenWorldAtlas, setIsOpenWorldAtlas] = useState(false);
   const [isOpenHandbook, setIsOpenHandbook] = useState(false);
-  const [chatbotMounted, setChatbotMounted] = useState(false);
+  // Chỉ tải trợ lý khi mở lần đầu, giữ cuộc trò chuyện khi thu gọn.
+  const [chatbotOpen, setChatbotOpen] = useState<boolean | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sharedFeastState, setSharedFeastState] = useState<{ guestCount: number; recipes: Recipe[] } | null>(null);
   const shareUrlHydratedRef = useRef(false);
@@ -2431,6 +2432,7 @@ export default function App() {
       {/* Header + dải nhắc khách ghim chung một khối sticky */}
       <div className="sticky top-0 z-40">
         <Header
+          onOpenAssistant={() => setChatbotOpen(true)}
           currentTab={currentTab}
           onSelectTab={selectTab}
           user={user}
@@ -3276,7 +3278,7 @@ export default function App() {
           />
         )}
 
-        {chatbotMounted && (
+        {chatbotOpen !== null && (
           <BepVietChatbot
             language={language}
             recipes={(publicRecipes.length > 0 ? publicRecipes : allRecipes).filter(r => !matchesDietaryExclusions(r, effectiveExcludedAllergens))}
@@ -3287,20 +3289,21 @@ export default function App() {
             healthProfile={user.healthProfile}
             mealPlan={mealPlan}
             dietaryProfile={user.dietaryProfile}
-            initialOpen
+            open={chatbotOpen}
+            setOpen={setChatbotOpen}
             onAction={handleChatbotAction}
           />
         )}
       </React.Suspense>
 
       {/* Nút mở Trợ lý nhẹ: chỉ tải chunk chatbot (~75 KB + foodApi) khi người dùng bấm vào */}
-      {!chatbotMounted && (
+      {chatbotOpen === null && (
         <button
           type="button"
-          onClick={() => setChatbotMounted(true)}
+          onClick={() => setChatbotOpen(true)}
           aria-label={language === 'en' ? 'Open Bếp Việt Assistant' : 'Mở Trợ lý Bếp Việt'}
           title={language === 'en' ? 'Bếp Việt Assistant' : 'Trợ lý Bếp Việt'}
-          className="fixed z-30 right-3 bottom-20 lg:bottom-4 w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-600 via-orange-600 to-rose-600 text-white shadow-xl shadow-amber-950/25 border border-white/25 flex items-center justify-center hover:brightness-110 hover:shadow-2xl transition-[box-shadow,filter] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
+          className="fixed z-30 right-3 bottom-20 lg:bottom-4 w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-600 via-orange-600 to-rose-600 text-white shadow-xl shadow-amber-950/25 border border-white/25 hidden sm:flex items-center justify-center hover:brightness-110 hover:shadow-2xl transition-[box-shadow,filter] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
         >
           <ChefHat className="w-6 h-6" />
           <span

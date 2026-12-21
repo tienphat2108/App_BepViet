@@ -1,6 +1,16 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Bếp Việt core E2E flows', () => {
+  test('a repeated module load error stays visible after one reload attempt', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const propagated = await page.evaluate(() => {
+      sessionStorage.setItem('bepviet_preload_reload_at', String(Date.now()));
+      return window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+    });
+    expect(propagated).toBe(true);
+  });
+
   test('1. Discover page loads WebP hero, cards without broken images, keyboard search, and practical filters', async ({ page }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
@@ -17,7 +27,7 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(firstCardImg).toBeVisible();
     await expect.poll(async () => firstCardImg.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 
-    // Kiểm tra Editorial Bento Grid & ProgressRing mục tiêu hôm nay (dữ liệu nạp thực tế)
+    // Chờ thực đơn và tiến độ trong ngày xuất hiện sau khi tải dữ liệu.
     await expect(page.getByText(/Mâm cơm hôm nay/i)).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Hôm nay đã nạp/i })).toBeVisible();
 

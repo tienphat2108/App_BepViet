@@ -16,24 +16,12 @@ export function useScrollReveal(rescanKey: string): void {
     if (typeof IntersectionObserver === 'undefined' || !motionEnabled()) return;
 
     let observer: IntersectionObserver | null = null;
-    let handleScroll: (() => void) | null = null;
 
     const rafId = window.requestAnimationFrame(() => {
       const targets = Array.from(document.querySelectorAll<HTMLElement>(SELECTOR)).filter(
         (el) => !el.classList.contains('reveal-in'),
       );
       if (!targets.length) return;
-
-      let lastY = window.scrollY;
-      handleScroll = () => {
-        const y = window.scrollY;
-        const delta = y - lastY;
-        if (Math.abs(delta) < 6) return;
-        const direction = delta > 0 ? 'down' : 'up';
-        const root = document.documentElement;
-        if (root.dataset.scrollDir !== direction) root.dataset.scrollDir = direction;
-        lastY = y;
-      };
 
       observer = new IntersectionObserver(
         (entries) => {
@@ -48,20 +36,24 @@ export function useScrollReveal(rescanKey: string): void {
         { threshold: 0, rootMargin: '0px 0px 12% 0px' },
       );
 
-      for (const el of targets) {
-        const rect = el.getBoundingClientRect();
+      // Đọc vị trí trước khi đổi lớp CSS, chỉ đặt hướng trên khối chưa xuất hiện.
+      const bounds = targets.map(el => el.getBoundingClientRect());
+      for (const [index, el] of targets.entries()) {
+        const rect = bounds[index];
         const alreadyVisible = rect.bottom > 0 && rect.top < window.innerHeight;
-        if (alreadyVisible) continue;
+        if (alreadyVisible) {
+          el.classList.remove('reveal-pending');
+          continue;
+        }
+        el.dataset.scrollDir = rect.bottom <= 0 ? 'up' : 'down';
         el.classList.add('reveal-pending');
         observer.observe(el);
       }
 
-      window.addEventListener('scroll', handleScroll, { passive: true });
     });
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      if (handleScroll) window.removeEventListener('scroll', handleScroll);
       observer?.disconnect();
     };
   }, [rescanKey]);

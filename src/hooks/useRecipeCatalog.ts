@@ -38,7 +38,7 @@ interface UseRecipeCatalogParams {
   onRecipeDeleted?: (recipeId: string) => void;
 }
 
-const LIVE_POLL_INTERVAL_MS = 15 * 60 * 1000; // 15 phút kiểm tra nguồn món mới thế giới 1 lần
+const LIVE_POLL_INTERVAL_MS = 15 * 60 * 1000;
 
 export function useRecipeCatalog({
   systemUsers,
@@ -102,8 +102,7 @@ export function useRecipeCatalog({
     return translated;
   }, []);
 
-  // Tự động nâng cấp sang tiếng Việt đầy đủ cho mọi món quốc tế / tự đồng bộ còn sót tiếng Anh
-  // (bao gồm cả món cũ đã lưu sẵn trong localStorage và món vừa tải về từ máy chủ).
+  // Dịch theo lô để giới hạn số yêu cầu khi tải lại danh mục.
   useEffect(() => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     const targetList = isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes;
@@ -155,8 +154,7 @@ export function useRecipeCatalog({
     };
   }, [worldRecipes, publishedWorldRecipes, translationWave]);
 
-  // Tải trễ kho món mở rộng (~150+ món Việt & quốc tế) ngay sau lần vẽ đầu tiên
-  // để giảm mạnh kích thước gói khởi chạy mà không ảnh hưởng trải nghiệm duyệt món.
+  // Ưu tiên hiển thị các món có sẵn trước khi tải danh mục mở rộng.
   useEffect(() => {
     let active = true;
     const load = () => {
@@ -195,6 +193,14 @@ export function useRecipeCatalog({
     [extendedRecipes]
   );
 
+  // Bình luận, huy hiệu và trạng thái tải xuống không làm thay đổi danh mục gốc.
+  const worldCatalog = isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes;
+  const localizedRecipes = useMemo(
+    () => mergeWorldCatalog(builtInRecipes, worldCatalog, customRecipes)
+      .map((recipe) => recipe.isCustom ? recipe : localizeRecipe(recipe)),
+    [builtInRecipes, worldCatalog, customRecipes]
+  );
+
   const prevAllRecipesRef = useRef<Recipe[]>([]);
   const allRecipes = useMemo(() => {
     const accountByEmail = new Map(
@@ -203,20 +209,15 @@ export function useRecipeCatalog({
     const rootAdminAccount = systemUsers.find(
       (acc) => acc.id === ROOT_ADMIN_ID || acc.email.trim().toLowerCase() === ROOT_ADMIN_EMAIL
     );
-    const nextList = mergeWorldCatalog(
-      builtInRecipes,
-      isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes,
-      customRecipes
-    ).map((r) => {
-      const email = r.author?.email?.trim().toLowerCase() ?? '';
+    const nextList = localizedRecipes.map((localized) => {
+      const email = localized.author?.email?.trim().toLowerCase() ?? '';
       const matchedAccount =
         (email ? accountByEmail.get(email) : undefined) ||
-        (r.author?.id === ROOT_ADMIN_ID ? rootAdminAccount : undefined);
+        (localized.author?.id === ROOT_ADMIN_ID ? rootAdminAccount : undefined);
       const isAdminAuthor =
         isAdminRole(matchedAccount?.role) ||
-        r.author?.id === ROOT_ADMIN_ID ||
+        localized.author?.id === ROOT_ADMIN_ID ||
         email === ROOT_ADMIN_EMAIL;
-      const localized = r.isCustom ? r : localizeRecipe(r);
       const nextAuthorName = matchedAccount?.name || localized.author.name;
       const nextAuthorAvatar = isAdminAuthor
         ? SYSTEM_LOGO_AVATAR
@@ -232,7 +233,7 @@ export function useRecipeCatalog({
         Boolean(localized.author.isVerified) === Boolean(verification) &&
         localized.author.verification === verification;
       const sameOffline = Boolean(localized.isDownloadedOffline) === isDownloadedOffline;
-      // Tái sử dụng nguyên tham chiếu món tĩnh khi không có thay đổi để tránh nhân bản 400+ object & phá vỡ WeakMap cache.
+      // Giữ tham chiếu cũ để các bộ nhớ đệm theo công thức vẫn dùng được.
       if (sameAuthor && sameOffline && (!extraComments || extraComments.length === 0)) {
         return localized;
       }
@@ -259,10 +260,7 @@ export function useRecipeCatalog({
     prevAllRecipesRef.current = nextList;
     return nextList;
   }, [
-    builtInRecipes,
-    worldRecipes,
-    publishedWorldRecipes,
-    customRecipes,
+    localizedRecipes,
     cachedOfflineRecipeIds,
     postComments,
     verificationStore,
@@ -306,7 +304,7 @@ export function useRecipeCatalog({
     };
   }, [extendedCatalogReady, worldRecipes, publishedWorldRecipes, customRecipes, offlineCacheVersion]);
 
-  // Danh sách công thức nấu ăn thật (loại trừ bài thông báo Admin & bài đăng kiểu FB của người dùng).
+  // Loại thông báo và bài đăng không có công thức khỏi danh sách nấu ăn.
   const catalogRecipes = useMemo(
     () => allRecipes.filter((r) => !isNonRecipeCommunityPost(r)),
     [allRecipes]

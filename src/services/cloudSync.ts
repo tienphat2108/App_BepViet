@@ -165,7 +165,6 @@ function dispatch(name: string, detail?: unknown): void {
   }
 }
 
-let client: SupabaseClient | null = null;
 let clientPromise: Promise<SupabaseClient> | null = null;
 
 export async function getCloudClient(): Promise<SupabaseClient> {
@@ -174,21 +173,19 @@ export async function getCloudClient(): Promise<SupabaseClient> {
   }
   if (!clientPromise) {
     clientPromise = import('@supabase/supabase-js').then(({ createClient }) => {
-      client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         auth: {
           persistSession: true,
           autoRefreshToken: true,
           detectSessionInUrl: true,
         },
       });
-      return client;
+    }).catch((error) => {
+      clientPromise = null;
+      throw error;
     });
   }
   return clientPromise;
-}
-
-function normalizeRole(value: unknown): UserRole {
-  return normalizeUserRole(value);
 }
 
 function isSyncKey(key: string): key is SyncKey {
@@ -212,12 +209,7 @@ function toCloudError(message: string | undefined): CloudError {
   return new CloudError(code, message ?? code);
 }
 
-// ------------------------------------------------------------
-// Theo dõi thay đổi localStorage để đẩy lên mây (debounce).
-// Chỉ bắt các khóa thuộc bốn nhóm đã chốt; sổ vai trò/mật khẩu demo
-// (bepviet_system_users_v1) cố ý nằm ngoài danh sách này.
-// ------------------------------------------------------------
-
+// Chỉ theo dõi SYNC_KEYS để sổ tài khoản cục bộ không bị tải lên.
 const lastKnown: Record<string, string> = {};
 let initialized = false;
 let applyingRemote = false;
@@ -319,13 +311,13 @@ function applyRemote(key: SyncKey, value: string): void {
 }
 
 async function pushKey(key: SyncKey): Promise<boolean> {
-  if (!hasCurrentConsent()) return false;
+  if (!status.signedIn || !hasCurrentConsent()) return false;
   const meta = readMeta();
   const uid = meta.ownerId;
   if (!uid || !initialized) return false;
-  const value = lastKnown[key] ?? '';
-  const sentDirtyAt = meta.dirtyAt[key] ?? 0;
+  const sentDirtyAt = meta.dirtyAt[key];
   try {
+    const value = localStorage.getItem(key) ?? '';
     const supabase = await getCloudClient();
     const { data, error } = await supabase
       .from('user_sync')
@@ -336,10 +328,14 @@ async function pushKey(key: SyncKey): Promise<boolean> {
       .select('updated_at')
       .single();
     if (error) throw error;
-    const stamped = (data as { updated_at?: string } | null)?.updated_at ?? new Date().toISOString();
+    const stamped = data?.updated_at;
+    if (!stamped || !Number.isFinite(Date.parse(stamped))) throw new Error('Missing server timestamp');
     const fresh = readMeta();
+    if (fresh.ownerId !== uid || !status.signedIn || !hasCurrentConsent()) return false;
     fresh.serverAt[key] = stamped;
-    if ((fresh.dirtyAt[key] ?? 0) <= sentDirtyAt) delete fresh.dirtyAt[key];
+    if (fresh.dirtyAt[key] === sentDirtyAt && (localStorage.getItem(key) ?? '') === value) {
+      delete fresh.dirtyAt[key];
+    }
     fresh.lastSyncAt = stamped;
     writeMeta(fresh);
     status.error = null;
@@ -363,24 +359,37 @@ async function flushDirty(): Promise<number> {
   return pushed;
 }
 
-async function pullAndApply(): Promise<{ applied: SyncKey[]; serverKeys: Set<string> }> {
+function requireSyncOwner(uid: string): CloudMeta {
   requireCurrentConsent();
+  const meta = readMeta();
+  if (!status.signedIn || meta.ownerId !== uid) throw new CloudError('unauthenticated', 'Phiên đồng bộ đã thay đổi.');
+  return meta;
+}
+
+export function shouldApplyRemote(
+  meta: Pick<CloudMeta, 'dirtyAt' | 'serverAt'>,
+  key: SyncKey,
+  updatedAt: string,
+  valueChanged: boolean,
+): boolean {
+  // Đồng hồ thiết bị có thể lệch. Chỉ so sánh hai mốc do máy chủ cấp.
+  if (meta.dirtyAt[key] !== undefined) return false;
+  const known = Date.parse(meta.serverAt[key] ?? '') || 0;
+  const incoming = Date.parse(updatedAt);
+  return incoming > known || (incoming === known && valueChanged);
+}
+
+async function pullAndApply(uid: string): Promise<{ applied: SyncKey[]; serverKeys: Set<string> }> {
   const supabase = await getCloudClient();
-  const { data, error } = await supabase.from('user_sync').select('data_key,value,updated_at');
+  const { data, error } = await supabase.from('user_sync').select('data_key,value,updated_at').eq('user_id', uid);
   if (error) throw toCloudError(error.message);
   const serverKeys = new Set<string>();
   const applied: SyncKey[] = [];
-  const meta = readMeta();
+  const meta = requireSyncOwner(uid);
   for (const row of (data ?? []) as { data_key: string; value: string; updated_at: string }[]) {
     if (!isSyncKey(row.data_key)) continue;
     serverKeys.add(row.data_key);
-    const dirtyAt = meta.dirtyAt[row.data_key] ?? 0;
-    const serverAt = Date.parse(meta.serverAt[row.data_key] ?? '') || 0;
-    const remoteAt = Date.parse(row.updated_at) || 0;
-    // Có sửa đổi cục bộ chưa đẩy lên thì cục bộ thắng.
-    if (dirtyAt > serverAt) continue;
-    if (remoteAt <= serverAt && row.value === (lastKnown[row.data_key] ?? '')) continue;
-    if (remoteAt < serverAt) continue;
+    if (!shouldApplyRemote(meta, row.data_key, row.updated_at, row.value !== lastKnown[row.data_key])) continue;
     applyRemote(row.data_key, row.value);
     meta.serverAt[row.data_key] = row.updated_at;
     applied.push(row.data_key);
@@ -431,7 +440,7 @@ function buildUserFromSession(session: Session): User {
       email,
       name: displayName,
       avatar,
-      role: normalizeRole(session.user.app_metadata?.role),
+      role: normalizeUserRole(session.user.app_metadata?.role),
       provider: 'email',
       streakDays: 0,
       xpPoints: 0,
@@ -448,7 +457,7 @@ function buildUserFromSession(session: Session): User {
     email,
     name: displayName,
     avatar,
-    role: normalizeRole(session.user.app_metadata?.role),
+    role: normalizeUserRole(session.user.app_metadata?.role),
     provider: 'email',
   };
 }
@@ -468,7 +477,6 @@ async function adoptSession(session: Session): Promise<User> {
   writeLocal(PROFILE_KEY, JSON.stringify(next));
   const fresh = readMeta();
   fresh.ownerId = uid;
-  delete fresh.dirtyAt[PROFILE_KEY];
   writeMeta(fresh);
   status.signedIn = true;
   status.email = next.email;
@@ -505,10 +513,22 @@ async function finishSession(supabase: SupabaseClient, session: Session): Promis
   // Không đọc/ghi dữ liệu người dùng trước khi có bản ghi đồng ý đúng phiên bản.
   await recordConsentOnServer(supabase, session);
   await adoptSession(session);
+  return syncData(session.user.id);
+}
+
+async function syncData(uid: string): Promise<SyncResult> {
+  requireSyncOwner(uid);
   const pushedBefore = await flushDirty();
-  const { applied, serverKeys } = await pullAndApply();
+  requireSyncOwner(uid);
+  const { applied, serverKeys } = await pullAndApply(uid);
   const pushed = pushedBefore + (await seedMissing(serverKeys));
-  const meta = readMeta();
+  const meta = requireSyncOwner(uid);
+  if (Object.keys(meta.dirtyAt).some(isSyncKey)) {
+    status.error = 'sync-failed';
+    emit();
+    return { applied, pushed };
+  }
+  status.error = null;
   meta.lastSyncAt = new Date().toISOString();
   writeMeta(meta);
   status.lastSyncAt = meta.lastSyncAt;
@@ -592,10 +612,6 @@ async function bootstrap(): Promise<void> {
   }
   emit();
 }
-
-// ------------------------------------------------------------
-// API xác thực cho AuthModal
-// ------------------------------------------------------------
 
 export interface SignInResult {
   user: User;
@@ -722,15 +738,9 @@ export async function cloudSyncNow(): Promise<SyncResult> {
   status.error = null;
   emit();
   try {
-    requireCurrentConsent();
-    const pushedBefore = await flushDirty();
-    const { applied, serverKeys } = await pullAndApply();
-    const pushed = pushedBefore + (await seedMissing(serverKeys));
-    const meta = readMeta();
-    meta.lastSyncAt = new Date().toISOString();
-    writeMeta(meta);
-    status.lastSyncAt = meta.lastSyncAt;
-    return { applied, pushed };
+    const result = await syncData(data.session.user.id);
+    if (status.error) throw new CloudError(status.error, 'Đồng bộ chưa hoàn tất.');
+    return result;
   } catch (error) {
     status.error = error instanceof CloudError ? error.code : 'sync-failed';
     throw error instanceof CloudError ? error : new CloudError('sync-failed', 'Đồng bộ thất bại.');

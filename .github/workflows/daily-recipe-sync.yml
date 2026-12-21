@@ -2,7 +2,7 @@ name: Daily GitHub & World Recipe Sync
 
 on:
   schedule:
-    # Chay tu dong moi 6 gio mot lan de cap nhat mon an moi ra mat tren the gioi
+    # Kiểm tra nguồn công thức mỗi 6 giờ.
     - cron: '0 */6 * * *'
   workflow_dispatch:
 
@@ -19,7 +19,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies

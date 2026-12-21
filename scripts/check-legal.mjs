@@ -39,25 +39,19 @@ const files = walkTsFiles(SRC_DIR);
 const errors = [];
 const warnings = [];
 
-// 1) Kiem tra khong con dan ND 13/2023 trong src/.
+// Quét tham chiếu cũ và khóa lưu trữ trong cùng một lượt đọc.
+const privacyPath = path.join(SRC_DIR, 'data', 'privacy.ts');
+const privacyText = fs.readFileSync(privacyPath, 'utf8');
+const discoveredKeys = new Set();
 for (const file of files) {
-  const text = fs.readFileSync(file, 'utf8');
+  const text = file === privacyPath ? privacyText : fs.readFileSync(file, 'utf8');
   if (/13\/2023/i.test(text)) {
     errors.push(`Còn tham chiếu Nghị định 13/2023 đã hết hiệu lực tại ${path.relative(ROOT, file)}`);
   }
-}
-
-// 2) Kiem tra moi khoa localStorage 'bepviet_*' deu duoc ke khai trong src/data/privacy.ts.
-const privacyText = fs.readFileSync(path.join(SRC_DIR, 'data', 'privacy.ts'), 'utf8');
-const discoveredKeys = new Set();
-for (const file of files) {
-  if (file.endsWith(path.join('data', 'privacy.ts'))) continue;
-  const text = fs.readFileSync(file, 'utf8');
+  if (file === privacyPath) continue;
   for (const match of text.matchAll(/['"](bepviet_[a-z0-9_]+)['"]/g)) {
     const key = match[1];
     if (SESSION_ONLY_KEYS.has(key)) continue;
-    // Bo qua tien to loc trung chung (vd: const PREFIX = 'bepviet_').
-    if (key === 'bepviet_') continue;
     discoveredKeys.add(key);
   }
 }
@@ -68,7 +62,7 @@ for (const key of Array.from(discoveredKeys).sort()) {
   }
 }
 
-// 3) Kiem tra o consent khong duoc tich san (useState(true)).
+// Các biểu mẫu phải để người dùng chủ động đồng ý.
 const consentFiles = [
   'src/components/LoginView.tsx',
   'src/components/FoodPhotoScanner.tsx',
@@ -83,7 +77,7 @@ for (const rel of consentFiles) {
   }
 }
 
-// 4) Kiem tra thong bao du lieu ca nhan nhay cam cho ho so suc khoe.
+// Hồ sơ sức khỏe cần nêu rõ tính nhạy cảm của dữ liệu.
 const loginText = fs.readFileSync(path.join(SRC_DIR, 'components', 'LoginView.tsx'), 'utf8');
 if (!/dữ liệu cá nhân nhạy cảm/i.test(privacyText)) {
   errors.push('Thiếu thông báo phân loại "dữ liệu cá nhân nhạy cảm" trong src/data/privacy.ts');
@@ -92,7 +86,7 @@ if (!/dữ liệu cá nhân nhạy cảm/i.test(loginText)) {
   errors.push('Thiếu thông báo "dữ liệu cá nhân nhạy cảm" tại bước xin đồng ý trong src/components/LoginView.tsx');
 }
 
-// 5) Kiem tra minh bach AI (Luat 134/2025/QH15 Dieu 11; ND 142/2026/ND-CP Dieu 18).
+// Kiểm tra nhãn AI ở nơi người dùng gửi ảnh hoặc trò chuyện.
 const photoScannerText = fs.readFileSync(path.join(SRC_DIR, 'components', 'FoodPhotoScanner.tsx'), 'utf8');
 if (!/Ước tính bởi AI|Kết quả do AI ước tính/i.test(photoScannerText)) {
   errors.push('Thiếu nhãn nhận diện AI rõ ràng trong src/components/FoodPhotoScanner.tsx');
@@ -102,7 +96,7 @@ if (!/Trả lời tự động|Trợ lý tự động/i.test(chatbotText)) {
   errors.push('Thiếu nhãn nhận diện trợ lý tự động trong src/components/BepVietChatbot.tsx');
 }
 
-// 6) Kiem tra security headers trong public/_headers.
+// Kiểm tra các tiêu đề bảo mật của bản phát hành.
 const headersPath = path.join(ROOT, 'public', '_headers');
 if (fs.existsSync(headersPath)) {
   const headersText = fs.readFileSync(headersPath, 'utf8');
@@ -117,7 +111,7 @@ if (fs.existsSync(headersPath)) {
   }
 }
 
-// 7) Kiem tra bien moi truong chu quan that (canh bao trong dev, bao loi khi --strict).
+// Chế độ nghiêm ngặt yêu cầu cấu hình thông tin chủ quản.
 const owner = (process.env.VITE_LEGAL_OWNER || '').trim();
 const contact = (process.env.VITE_PRIVACY_CONTACT || '').trim();
 if (!owner || owner === 'Bếp Việt' || !contact || contact === 'hotro@bepviet.vn') {

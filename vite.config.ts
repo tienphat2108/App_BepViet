@@ -4,7 +4,62 @@ import fs from 'node:fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import analyzeFood from './netlify/functions/analyze-food.mjs';
+
+// Mỗi nhóm trường chỉ xuất hiện một lần trong bundle. Mỗi lần gọi vẫn tạo một đối tượng riêng.
+function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
+  const factories = new Map<string, string>();
+  const definitions: string[] = [];
+  // Đặt các bước cùng ngôn ngữ gần nhau để gzip tận dụng được những cụm từ lặp.
+  const vi: unknown[] = [];
+  const en: unknown[] = [];
+  function encode(value: unknown): string {
+    if (Array.isArray(value)) return `[${value.map(encode).join(',')}]`;
+    if (!value || typeof value !== 'object') return JSON.stringify(value);
+    const keys = Object.keys(value);
+    const shape = JSON.stringify(keys);
+    let name = factories.get(shape);
+    if (!name) {
+      name = 'row' + factories.size;
+      factories.set(shape, name);
+      const args = keys.map((_, i) => 'v' + i);
+      const fields = keys.map((key, i) => {
+        const source = key === 'instruction' ? 'vi[v++]' : key === 'instructionEn' ? 'en[e++]' : args[i];
+        return `[${JSON.stringify(key)}]:${source}`;
+      });
+      const params = args.filter((_, i) => keys[i] !== 'instruction' && keys[i] !== 'instructionEn');
+      definitions.push(`function ${name}(${params}){return {${fields}}}`);
+    }
+    const values = Object.entries(value).flatMap(([key, field]) => {
+      if (key === 'instruction') vi.push(field);
+      else if (key === 'instructionEn') en.push(field);
+      else return [encode(field)];
+      return [];
+    });
+    return `${name}(${values})`;
+  }
+  // Chia tại ranh giới món, chừa chỗ cho mã tạo đối tượng và phần bao của bundler.
+  const batches: { row: string; vi: unknown[]; en: unknown[] }[][] = [[]];
+  let bytes = 0;
+  for (const recipe of recipes) {
+    const row = encode(recipe);
+    const size = Buffer.byteLength(row) + Buffer.byteLength(JSON.stringify([vi, en])) + 1;
+    if (bytes + size > 450_000) {
+      batches.push([]);
+      bytes = 0;
+    }
+    batches.at(-1)!.push({ row, vi: vi.splice(0), en: en.splice(0) });
+    bytes += size;
+  }
+  parts.clear();
+  const constructors = definitions.join('\n');
+  const imports = batches.map((rows, i) => {
+    const id = 'extendedRecipes-part' + i;
+    const steps = `const vi=${JSON.stringify(rows.flatMap(r => r.vi))},en=${JSON.stringify(rows.flatMap(r => r.en))};let v=0,e=0;`;
+    parts.set(id, constructors + '\n' + steps + '\nexport default [' + rows.map(r => r.row).join(',') + ']');
+    return `import part${i} from "${id}";`;
+  });
+  return imports.join('\n') + '\nexport default [' + batches.map((_, i) => '...part' + i).join(',') + ']';
+}
 
 function isLoopbackRequest(req: any): boolean {
   const remote = String(req.socket?.remoteAddress || '').trim();
@@ -21,9 +76,7 @@ function isLoopbackRequest(req: any): boolean {
   );
 }
 
-// Tài khoản demo nằm trong .secrets/demo-accounts.json (đã gitignore).
-// Chỉ máy chủ dev đọc file và trả qua endpoint nội bộ (giới hạn chặt loopback);
-// bản build production không chứa mật khẩu demo nào.
+// Chỉ trả tài khoản demo cho trình duyệt trên chính máy chạy Vite.
 function devDemoAccounts(): Plugin {
   const filePath = path.resolve(import.meta.dirname, '.secrets/demo-accounts.json');
   let warned = false;
@@ -70,7 +123,8 @@ function foodVisionApi(): Plugin {
         return;
       }
       try {
-        const MAX_BODY_BYTES = 9_000_000;
+        // Handler đọc cấu hình xác thực khi import, sau khi Vite đã nạp .env.
+        const { default: analyzeFood, MAX_BODY_BYTES } = await import('./netlify/functions/analyze-food.mjs');
         const declared = Number(req.headers['content-length'] || 0);
         if (declared > MAX_BODY_BYTES) {
           res.statusCode = 413;
@@ -128,6 +182,7 @@ function foodVisionApi(): Plugin {
 
 
 export default defineConfig(({ mode }) => {
+  const catalogParts = new Map<string, string>();
   const env = loadEnv(mode, process.cwd(), '');
   const serverKey = env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? env.GEMINI_API_KEY : '';
   if (serverKey) process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || serverKey;
@@ -141,6 +196,35 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       foodVisionApi(),
       devDemoAccounts(),
+      {
+        name: 'bepviet-catalog',
+        apply: 'build',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (catalogParts.has(source)) return '\0' + source;
+          if (source === './githubRecipes.json' && importer?.endsWith('extendedRecipes.ts')) {
+            return '\0bepviet-catalog';
+          }
+        },
+        load(id) {
+          if (id.startsWith('\0extendedRecipes-part')) return catalogParts.get(id.slice(1));
+          if (id !== '\0bepviet-catalog') return;
+          const file = path.resolve(import.meta.dirname, 'src/data/githubRecipes.json');
+          this.addWatchFile(file);
+          return catalogModule(JSON.parse(fs.readFileSync(file, 'utf8')), catalogParts);
+        },
+        transformIndexHtml(_, { bundle }) {
+          // Tải song song với giao diện, vẫn để useRecipeCatalog khởi tạo khi trình duyệt rảnh.
+          const catalog = Object.values(bundle ?? {}).filter(
+            (file) => file.type === 'chunk' && (file.name === 'extendedRecipes' || catalogParts.has(file.name))
+          );
+          return catalog.map(file => ({
+            tag: 'link',
+            injectTo: 'head' as const,
+            attrs: { rel: 'modulepreload', href: '/' + file.fileName, crossorigin: true, fetchpriority: 'low' },
+          }));
+        },
+      },
       VitePWA({
         // Chỉ build production mới sinh service worker; dev chạy như web thường.
         devOptions: { enabled: false },
@@ -183,7 +267,7 @@ export default defineConfig(({ mode }) => {
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
-              // Gói công thức mở rộng (~1.7 MB) lưu cache khi tải lần đầu để rút gọn precache lúc cài PWA trên 4G.
+              // Lưu danh mục mở rộng khi tải để giảm lượng dữ liệu lúc cài PWA.
               urlPattern: ({ request, url }) =>
                 request.method === 'GET' &&
                 url.origin === self.location.origin &&
@@ -191,7 +275,7 @@ export default defineConfig(({ mode }) => {
               handler: 'CacheFirst',
               options: {
                 cacheName: 'bepviet-extended-recipes',
-                expiration: { maxEntries: 4, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                expiration: { maxEntries: 16, maxAgeSeconds: 30 * 24 * 60 * 60 },
                 cacheableResponse: { statuses: [200] },
               },
             },
@@ -232,19 +316,23 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify-file watching is disabled to prevent flickering during agent edits.
+      // Giữ các mẫu chặn của Vite và ngăn đọc trực tiếp tệp tài khoản demo.
+      fs: {
+        deny: [
+          '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml',
+          '**/.git/**', '**/.secrets/**',
+        ],
+      },
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
     build: {
       rollupOptions: {
         output: {
-          // Tách các nhóm thư viện lớn và danh mục công thức tĩnh để giảm gói tải đầu
-          // và giữ cache trình duyệt ổn định giữa các lần cập nhật mã ứng dụng.
+          // Giữ cache thư viện khi chỉ mã ứng dụng thay đổi.
           codeSplitting: {
             groups: [
+              { name: id => id.slice(1), test: /^\0extendedRecipes-part/ },
               { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
               { name: 'lucide', test: /node_modules[\\/]lucide-react[\\/]/, priority: 15 },
             ],

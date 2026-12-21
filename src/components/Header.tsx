@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   UtensilsCrossed,
+  ChefHat,
   Moon,
   Sun,
   Settings as SettingsIcon,
@@ -36,6 +37,7 @@ interface HeaderProps {
   onOpenRegister: () => void;
   onOpenSettings: () => void;
   onOpenCommandPalette?: () => void;
+  onOpenAssistant: () => void;
   onOpenCreateRecipe: () => void;
   isAdmin: boolean;
   isOffline: boolean;
@@ -56,6 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenRegister,
   onOpenSettings,
   onOpenCommandPalette,
+  onOpenAssistant,
   onOpenCreateRecipe,
   isAdmin,
   isOffline,
@@ -110,7 +113,7 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="safe-top sticky top-0 z-40 bg-[#FAF8F4]/95 dark:bg-[#161412]/95 backdrop-blur-md border-b border-stone-200/80 dark:border-stone-800/90 transition-colors">
       <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-2 sm:gap-4 h-14 sm:h-16 min-w-0">
-          {/* Zone 1: Brand on mobile/tablet; crisp current section heading on desktop (Sidebar carries brand) */}
+          {/* Trên màn hình lớn, logo đã có ở thanh bên. */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
               onClick={() => onSelectTab('discover')}
@@ -121,7 +124,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <UtensilsCrossed className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <span className="text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 hidden min-[360px]:block leading-tight whitespace-nowrap">
+                <span className="text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 hidden min-[390px]:block leading-tight whitespace-nowrap">
                   {t.appName}
                 </span>
                 <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:block -mt-0.5 font-medium whitespace-nowrap">
@@ -142,9 +145,15 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Zone 2: Controls & Primary Actions */}
-          <div className="flex items-center gap-0.5 min-[400px]:gap-1.5 sm:gap-2 shrink-0">
-            {/* Quick Command Palette Trigger (Ctrl+K) */}
+          <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenAssistant}
+              aria-label={isEn ? 'Open Bếp Việt Assistant' : 'Mở Trợ lý Bếp Việt'}
+              className="sm:hidden w-9 h-9 rounded-xl bg-amber-600 text-white inline-flex items-center justify-center"
+            >
+              <ChefHat className="w-5 h-5" />
+            </button>
             {onOpenCommandPalette && (
               <button
                 type="button"
@@ -159,7 +168,6 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Language Switch */}
             <button
               onClick={onToggleLanguage}
               title={language === 'vi' ? 'Chuyển sang tiếng Anh' : 'Switch to Vietnamese'}
@@ -168,7 +176,6 @@ export const Header: React.FC<HeaderProps> = ({
               <span>{language.toUpperCase()}</span>
             </button>
 
-            {/* Theme Switch */}
             <button
               onClick={onToggleTheme}
               aria-label={isEn ? 'Switch light or dark theme' : 'Đổi giao diện Sáng hoặc Tối'}
@@ -178,7 +185,6 @@ export const Header: React.FC<HeaderProps> = ({
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {/* Settings */}
             <button
               onClick={onOpenSettings}
               aria-label={t.settings}
@@ -190,7 +196,6 @@ export const Header: React.FC<HeaderProps> = ({
 
             {authed ? (
               <>
-                {/* Create Recipe Action */}
                 <button
                   onClick={onOpenCreateRecipe}
                   className="hidden sm:inline-flex h-11 items-center justify-center gap-1.5 px-3 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg border border-amber-200/80 dark:border-amber-800/80 transition-colors"
@@ -198,7 +203,6 @@ export const Header: React.FC<HeaderProps> = ({
                   <span>{language === 'vi' ? 'Thêm Món' : 'Post Dish'}</span>
                 </button>
 
-                {/* User Profile / Auth Button */}
                 <button
                   onClick={onOpenAuth}
                   className="flex h-11 items-center justify-center gap-2 p-1 md:pl-2 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700/80 rounded-lg transition-colors"
@@ -242,7 +246,6 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
     </header>
 
-    {/* Mobile Bottom Tab Bar */}
     <nav
       data-mobile-bottom-nav="true"
       aria-label={isEn ? 'Primary sections' : 'Điều hướng chính'}
@@ -295,7 +298,6 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
     </nav>
 
-    {/* Mobile "More" Sheet */}
     <AnimatedBottomSheet
       open={isMoreOpen}
       onClose={() => setIsMoreOpen(false)}

@@ -2,7 +2,27 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createRateLimiter } from '../netlify/functions/lib/rate-limit.mjs';
-import { resolveRateKey } from '../netlify/functions/analyze-food.mjs';
+import { MAX_BODY_BYTES, normalizeAnalysis, readImageBody, resolveRateKey } from '../netlify/functions/analyze-food.mjs';
+
+test('vision checks UTF-8 bytes even without Content-Length and accepts the exact limit', async () => {
+  const request = (body: string) => new Request('http://localhost/api/analyze-food', { method: 'POST', body });
+  const text = 'ế'.repeat(MAX_BODY_BYTES / 3);
+  assert.equal(await readImageBody(request(text + 'a')), null);
+  assert.equal((await readImageBody(request(text)))?.length, text.length);
+  assert.equal(await readImageBody(request('Bếp Việt')), 'Bếp Việt');
+});
+
+test('missing measurements never become zero calories or a minimum portion', () => {
+  const meal = { dishName: 'Cà tím', grams: 100, calories: 25, protein: 1, carbs: 6, fat: 0, confidence: '90' };
+  assert.equal(normalizeAnalysis(meal)?.confidence, 0.9);
+  assert.equal(normalizeAnalysis(meal)?.fat, 0);
+  for (const value of [null, false, ' ', [], undefined]) {
+    for (const field of ['grams', 'calories', 'confidence']) {
+      assert.equal(normalizeAnalysis({ ...meal, [field]: value }), null);
+    }
+    assert.equal(normalizeAnalysis({ ...meal, fiber: value })?.fiber, undefined);
+  }
+});
 
 function fakeClock(start = 0) {
   let current = start;
