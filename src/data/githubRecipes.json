@@ -189,7 +189,7 @@
       },
       {
         "name": "Rau mùi (ngò rí)",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "spice",
         "nameEn": "Coriander"
@@ -278,14 +278,14 @@
       },
       {
         "name": "Hành lá",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Spring Onions"
       },
       {
         "name": "Rau mùi (ngò rí)",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "spice",
         "nameEn": "Coriander"
@@ -347,8 +347,8 @@
         "nameEn": "Lime"
       },
       {
-        "name": "Gạo thơm lài",
-        "amount": "Steamed",
+        "name": "Cơm gạo lài",
+        "amount": "đã hấp chín",
         "unit": "",
         "aisle": "pantry",
         "nameEn": "Jasmine Rice"
@@ -1185,7 +1185,7 @@
       },
       {
         "name": "Dầu thực vật",
-        "amount": "Để đánh răng",
+        "amount": "để phết",
         "unit": "",
         "aisle": "spice",
         "nameEn": "vegetable oil"
@@ -1199,7 +1199,7 @@
       },
       {
         "name": "Gừng",
-        "amount": "lớn miếng",
+        "amount": "một miếng lớn",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "ginger"
@@ -1487,7 +1487,7 @@
       },
       {
         "name": "Muối",
-        "amount": "As required",
+        "amount": "vừa đủ",
         "unit": "",
         "aisle": "spice",
         "nameEn": "Salt"
@@ -1508,7 +1508,7 @@
       },
       {
         "name": "Tiêu đen",
-        "amount": "As required",
+        "amount": "vừa đủ",
         "unit": "",
         "aisle": "spice",
         "nameEn": "Black Pepper"
@@ -1706,7 +1706,7 @@
       },
       {
         "name": "Phô mai parmesan",
-        "amount": "Topping",
+        "amount": "để phủ lên trên",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "parmesan"
@@ -2984,7 +2984,7 @@
       },
       {
         "name": "Ngò tây",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Parsley"
@@ -5515,7 +5515,7 @@
       },
       {
         "name": "Chanh vàng",
-        "amount": "nước cốt/vỏ bào của one",
+        "amount": "nước cốt và vỏ bào của một quả",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Lemon"
@@ -5550,28 +5550,28 @@
       },
       {
         "name": "Hương thảo",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Rosemary"
       },
       {
         "name": "Hương thảo",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Rosemary"
       },
       {
         "name": "Cỏ xạ hương",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Thyme"
       },
       {
         "name": "Cỏ xạ hương",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Thyme"
@@ -5675,7 +5675,7 @@
       },
       {
         "name": "Ngò tây",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Parsley"
@@ -5717,7 +5717,7 @@
       },
       {
         "name": "Chanh vàng",
-        "amount": "nước cốt/vỏ bào của one",
+        "amount": "nước cốt và vỏ bào của một quả",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Lemon"
@@ -7010,7 +7010,7 @@
       },
       {
         "name": "Sữa tươi",
-        "amount": "Để đánh răng",
+        "amount": "để phết",
         "unit": "",
         "aisle": "pantry",
         "nameEn": "Milk"
@@ -7118,15 +7118,15 @@
         "nameEn": "Doner Meat"
       },
       {
-        "name": "Tỏi nước sốt",
-        "amount": "Topping",
+        "name": "Sốt tỏi",
+        "amount": "để phủ lên trên",
         "unit": "",
         "aisle": "spice",
         "nameEn": "Garlic sauce"
       },
       {
         "name": "Sốt cay",
-        "amount": "Topping",
+        "amount": "để phủ lên trên",
         "unit": "",
         "aisle": "spice",
         "nameEn": "Hotsauce"
@@ -7957,7 +7957,7 @@
       },
       {
         "name": "Thì là",
-        "amount": "Sprinking",
+        "amount": "một ít để rắc",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Dill"
@@ -8888,7 +8888,7 @@
       },
       {
         "name": "Rau mùi (ngò rí)",
-        "amount": "Bunch",
+        "amount": "một bó",
         "unit": "",
         "aisle": "spice",
         "nameEn": "Coriander"

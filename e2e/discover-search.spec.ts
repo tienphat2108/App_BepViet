@@ -12,5 +12,5 @@ test('Discover distinguishes phở dishes from ingredients with similar spelling
   await search.fill('dau phong');
   await expect(titles.filter({ hasText: /Canh Bí Đỏ Thịt Bằm Đậu Phộng/i })).toBeVisible();
   await search.fill('pho mai');
-  await expect(titles.filter({ hasText: /Bolognese/i })).toBeVisible();
+  await expect(titles.filter({ hasText: /^Mì Ý Sốt Bò Bằm Bolognese Cổ Điển$/i })).toBeVisible();
 });
