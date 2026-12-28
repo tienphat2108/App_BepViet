@@ -56,4 +56,6 @@ test('buildBatchPrepPlan creates 5 unique workday boxes with fridge/freezer spli
 
   const items = buildBatchPrepShoppingItems(plan, { assumeBasicStaples: true });
   assert.ok(items.length > 0);
+  const expired = { name: items[0].name, expiresAt: "2000-01-01" };
+  assert.deepEqual(buildBatchPrepShoppingItems(plan, { assumeBasicStaples: true, pantryItems: [expired] }).map(i => i.name), items.map(i => i.name));
 });

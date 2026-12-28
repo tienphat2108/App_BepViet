@@ -22,6 +22,7 @@ import {
 import {
   incrementHomeMealCount,
   recordMarketTripSpend,
+  toggleSpend,
   recordRescuedPantryItems,
   summarizeMonthlyFinance,
 } from '../src/services/kitchenFinance';
@@ -29,6 +30,7 @@ import {
   castPollVote,
   collectCombinedFamilyAllergens,
   createDefaultFamilyState,
+  familyDisplay,
   createDinnerPoll,
   getPollWinner,
   replacePollOption,
@@ -223,10 +225,32 @@ test('kitchenFinance summarizes market spend, rescued food value, and home-meal 
   store = incrementHomeMealCount(store, now);
   const summary = summarizeMonthlyFinance(store, now);
   assert.equal(summary.totalSpentVnd, 100000);
+  assert.match(store.spendRecords[0].note!, /Thịt ba chỉ 500 g/);
+  const id = store.spendRecords[0].id;
+  const ambiguous = { ...store, spendRecords: [...store.spendRecords, ...store.spendRecords] };
+  assert.equal(toggleSpend(ambiguous, id), ambiguous);
+  const voided = toggleSpend(store, id);
+  const cancelled = summarizeMonthlyFinance(voided, now);
+  assert.equal(summarizeMonthlyFinance(toggleSpend(voided, id), now).totalSpentVnd, 100000);
+  assert.equal(cancelled.totalSpentVnd, 0);
+  assert.equal(cancelled.byAisle.meat, 0);
+  assert.equal(cancelled.rescuedCount, 1);
   assert.equal(summary.rescuedCount, 1);
   assert.ok(summary.rescuedSavingsVnd > 0);
   assert.equal(summary.homeMealsCount, 1);
   assert.equal(summary.estimatedEatingOutSavingsVnd, 45000);
+});
+
+test('family labels follow language without mutating legacy or custom names', () => {
+  const state = createDefaultFamilyState({ name: 'Khách Ghé Thăm' });
+  const en = familyDisplay(state, 'en');
+  assert.equal(en.householdName, "Guest's Kitchen");
+  assert.equal(en.members[0].roleLabel, 'Kitchen Host');
+  assert.equal(familyDisplay(state, 'vi').householdName, 'Bếp nhà Khách Ghé Thăm');
+  state.householdName = 'Bếp nhà Lan';
+  state.members[0].roleLabel = 'Bếp trưởng';
+  assert.deepEqual(familyDisplay(state, 'en').householdName, state.householdName);
+  assert.equal(familyDisplay(state, 'en').members[0].roleLabel, 'Bếp trưởng');
 });
 
 test('familyKitchen aggregates allergens and tallies dinner poll votes', () => {
@@ -236,7 +260,13 @@ test('familyKitchen aggregates allergens and tallies dinner poll votes', () => {
   assert.deepEqual(collectCombinedFamilyAllergens(fam).sort(), ['nuts', 'seafood']);
 
   let poll = createDinnerPoll(INITIAL_RECIPES.slice(0, 3));
+  assert.equal(getPollWinner(poll), null);
   poll = castPollVote(poll, poll.options[1].recipeId, 'member-owner');
+  poll = castPollVote(poll, poll.options[0].recipeId, 'm2');
+  assert.equal(getPollWinner(poll), null);
+  assert.equal(getPollWinner(replacePollOption(poll, 0, INITIAL_RECIPES[5]))?.recipeId, poll.options[1].recipeId);
+  const removed = poll.options.map(o => ({ ...o, voterIds: o.voterIds.filter(id => id !== 'm2') }));
+  assert.equal(getPollWinner({ ...poll, options: removed })?.recipeId, poll.options[1].recipeId);
   poll = castPollVote(poll, poll.options[1].recipeId, 'm2');
   assert.equal(getPollWinner(poll)?.recipeId, poll.options[1].recipeId);
 

@@ -1,6 +1,7 @@
 import { publishedMeals } from '../utils/mealDbSources';
+import { COUNTRIES } from '../data/countries';
 import { timeLabel } from '../utils/mealDbReview';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { 
   X, 
   Heart, 
@@ -20,9 +21,10 @@ import {
 } from 'lucide-react';
 import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User, UserHealthProfile } from '../types';
 import { getTranslation } from '../utils/i18n';
-import { getFallbackDishImage, handleRecipeImageError, localImageSrcSet, resolveLocalImage } from '../assets/images';
+import { DISH_PLACEHOLDER_IMAGE, getFallbackDishImage, handleRecipeImageError, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { recipeSourceUrl } from '../services/worldCatalog';
-import { scaleAmount, scaleFactor, scaleInstructionText } from '../utils/servings';
+import { CookJournalSection } from './CookJournalSection';
+import { scaleAmount, scaleFactor, scaleInstructionText, scaledGrams } from '../utils/servings';
 import {
   estimateIngredientPriceVnd,
   formatKitchenMeasure,
@@ -36,7 +38,7 @@ import {
   ALLERGEN_OPTIONS,
   incompleteIngredients,
 } from '../utils/cookingHelpers';
-import { formatIngredientAmount, formatIngredientUnit } from '../utils/recipeLocalization';
+import { formatScaledMeasure, missingAmountsNotice } from '../utils/recipeLocalization';
 import {
   buildRecipePrintHtml,
   exportRecipeCardPng,
@@ -91,6 +93,7 @@ interface RecipeDetailModalProps {
   collections?: RecipeCollection[];
   onCreateCollection?: (name: string, initialRecipeId?: string) => void;
   onToggleRecipeInCollection?: (collectionId: string, recipeId: string) => void;
+  onRepairImage?: (recipe: Recipe, force?: boolean) => Promise<string | null>;
   language: Language;
   defaultServings?: number;
 }
@@ -127,6 +130,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   collections = [],
   onCreateCollection,
   onToggleRecipeInCollection,
+  onRepairImage,
   language,
   defaultServings,
 }) => {
@@ -143,6 +147,43 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   );
 
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const [repairingCover, setRepairingCover] = useState(false);
+  const [repairFeedback, setRepairFeedback] = useState<string | null>(null);
+  const coverRepairAttemptRef = useRef<string | null>(null);
+  const resolvedCoverImage = resolveLocalImage(recipe.image) || getFallbackDishImage(recipe);
+  const isCoverPlaceholder = !recipe.image || resolvedCoverImage === DISH_PLACEHOLDER_IMAGE;
+
+  useEffect(() => {
+    setCoverFailed(false);
+    setRepairFeedback(null);
+  }, [recipe.id, recipe.image]);
+
+  useEffect(() => {
+    if (!onRepairImage || !isCoverPlaceholder) return;
+    const key = `${recipe.id}|${recipe.image || 'empty'}`;
+    if (coverRepairAttemptRef.current === key) return;
+    coverRepairAttemptRef.current = key;
+    setRepairingCover(true);
+    void onRepairImage(recipe, false).finally(() => setRepairingCover(false));
+  }, [isCoverPlaceholder, onRepairImage, recipe]);
+
+  const handleManualRepairCover = async () => {
+    if (!onRepairImage || repairingCover) return;
+    setRepairingCover(true);
+    setRepairFeedback(null);
+    try {
+      const updated = await onRepairImage(recipe, true);
+      setRepairFeedback(
+        updated
+          ? isEn ? 'Dish photo updated.' : 'Đã cập nhật ảnh món.'
+          : isEn ? 'No matching dish photo found yet.' : 'Chưa tìm thấy ảnh khớp tên món.'
+      );
+      if (updated) setCoverFailed(false);
+    } finally {
+      setRepairingCover(false);
+    }
+  };
   const [copiedShare, setCopiedShare] = useState(false);
   const [exportingCard, setExportingCard] = useState(false);
   const [appliedTrioMsg, setAppliedTrioMsg] = useState<string | null>(null);
@@ -182,6 +223,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const factor = scaleFactor(servings, recipe.servings);
   const displayDecimals = (value: string) => isEn ? value : value.replace(/(\d)\.(?=\d)/g, '$1,');
   const factorLabel = displayDecimals(factor.toFixed(2));
+  const noAmounts = missingAmountsNotice(recipe, language);
   const scaled = (amount: string) => scaleAmount(amount, factor);
 
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
@@ -246,12 +288,14 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   };
 
   const formatDisplayMeasure = (amount: string, unit: string, name: string): string => {
-    const scaledAmt = scaled(amount);
     if (unitSystem === 'kitchen') {
-      const converted = formatKitchenMeasure(scaledAmt, unit, name, language);
+      const grams = scaledGrams(amount, unit, factor);
+      const converted = grams === null
+        ? formatKitchenMeasure(scaled(amount), unit, name, language)
+        : formatKitchenMeasure(grams.toFixed(3), 'g', name, language);
       if (converted.converted) return displayDecimals(converted.text);
     }
-    return `${displayDecimals(formatIngredientAmount(scaledAmt, language))} ${formatIngredientUnit(unit, language)}`.trim();
+    return formatScaledMeasure(amount, unit, factor, language);
   };
 
   const handleAddAllIngredients = () => {
@@ -374,15 +418,27 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             />
           ) : (
             <img
+              key={resolvedCoverImage}
               loading="eager"
               decoding="sync"
               fetchPriority="high"
-              src={resolveLocalImage(recipe.image) || getFallbackDishImage(recipe)}
+              src={resolvedCoverImage}
               srcSet={localImageSrcSet(recipe.image)}
               sizes="(min-width: 896px) 896px, 100vw"
               alt={title}
               referrerPolicy="no-referrer"
-              onError={(e) => handleRecipeImageError(e, recipe)}
+              onError={(e) => {
+                handleRecipeImageError(e, recipe);
+                setCoverFailed(true);
+                if (onRepairImage) {
+                  const key = `${recipe.id}|err|${resolvedCoverImage}`;
+                  if (coverRepairAttemptRef.current !== key) {
+                    coverRepairAttemptRef.current = key;
+                    setRepairingCover(true);
+                    void onRepairImage(recipe, false).finally(() => setRepairingCover(false));
+                  }
+                }
+              }}
               className="w-full h-full object-cover opacity-100"
             />
           )}
@@ -473,7 +529,39 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             </button>
           </div>
 
-          {/* Video Toggle Button (top-left so it never collides with hero title/meta on 390px mobile) */}
+          {/* Video Toggle & Image Repair Controls (top-left so they never collide with hero title/meta on 390px mobile) */}
+          {onRepairImage && (isCoverPlaceholder || coverFailed || repairingCover || repairFeedback) && (
+            <div
+              className={`absolute ${recipe.videoPreviewUrl ? 'top-16' : 'top-4'} left-4 flex flex-wrap items-center gap-2 z-10`}
+            >
+              <button
+                type="button"
+                onClick={() => void handleManualRepairCover()}
+                disabled={repairingCover}
+                aria-busy={repairingCover}
+                className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-xl bg-stone-950/75 hover:bg-stone-900/90 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md backdrop-blur-sm border border-white/15 transition-colors disabled:opacity-70"
+              >
+                {repairingCover ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <ImagePlus className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {repairingCover
+                    ? isEn ? 'Finding dish photo...' : 'Đang tìm ảnh món...'
+                    : isEn ? 'Find dish photo' : 'Tìm lại ảnh món'}
+                </span>
+              </button>
+              {repairFeedback && (
+                <span
+                  role="status"
+                  className="px-2.5 py-1 rounded-xl bg-stone-950/80 text-white/95 text-[11px] font-medium backdrop-blur-sm"
+                >
+                  {repairFeedback}
+                </span>
+              )}
+            </div>
+          )}
           {recipe.videoPreviewUrl && (
             <button
               type="button"
@@ -489,7 +577,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           <div className="absolute bottom-4 left-4 sm:left-6 right-4 sm:right-6 text-white">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-xs tracking-wide">
-                {recipe.country || 'Việt Nam'}
+                {isEn
+                  ? COUNTRIES.find(country => country.code === recipe.countryCode)?.nameEn || recipe.country || 'Vietnam'
+                  : (recipe.country || 'Việt Nam').replace(/\s*\([^)]*\)$/, '')}
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-black/60 text-white/90 font-medium text-xs">
                 {recipe.category === 'man'
@@ -735,6 +825,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               {description}
             </p>
 
+            <CookJournalSection key={JSON.stringify([currentUser?.id, recipe.id])}
+              userId={currentUser?.id} recipeId={recipe.id} servings={servings} language={language} />
+
             {recipe.source?.catalog === 'shared' && (() => {
               const safeSourceUrl = recipeSourceUrl(recipe.source.url);
               return (
@@ -873,7 +966,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
                     }`}
                   >
-                    {isEn ? 'Metric (g/ml)' : 'Chuẩn (g / ml)'}
+                    {isEn ? 'Metric (g/ml where possible)' : 'Chuẩn (ưu tiên g/ml)'}
                   </button>
                   <button
                     type="button"
@@ -964,7 +1057,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 <a className="underline" target="_blank" rel="noreferrer" href={published?.url || 'https://www.themealdb.com/meal/' + encodeURIComponent(recipe.source.id || '')}>{isEn ? 'Source recipe' : 'Xem công thức gốc'}</a>
               </p>
             )}
-            {factor !== 1 && (
+            {noAmounts && <p className="mb-3 text-sm">{noAmounts}</p>}
+            {!noAmounts && factor !== 1 && (
               <p className="mb-3 text-base leading-6 font-semibold text-stone-900 dark:text-stone-100">
                 {referenceServings ? (isEn ? `Scaled from a reference of ${recipe.servings} servings (×${factorLabel}).` : `Đã điều chỉnh theo mốc ${recipe.servings} người (×${factorLabel}).`) : isEn
                   ? `Scaled from the base recipe for ${recipe.servings} servings (×${factorLabel}).`
@@ -1071,7 +1165,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
                 {t.instructionsHeader}
               </h3>
-              {factor !== 1 && (
+              {!noAmounts && factor !== 1 && (
                 <span className="text-sm font-semibold text-amber-950 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-xl border border-amber-200/70 dark:border-amber-800/50">
                   {isEn ? `Step quantities scaled ×${factorLabel}` : `Đã điều chỉnh định lượng trong các bước nấu (×${factorLabel})`}
                 </span>
@@ -1191,7 +1285,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         type="button"
                         key={star}
                         onClick={() => setCommentRating(star)}
-                        className="p-1 focus:outline-none"
+                        aria-label={isEn ? `Rate ${star} out of 5 stars` : `Chấm ${star} trên 5 sao`}
+                        aria-pressed={star === commentRating}
+                        className="min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 transition-colors"
                       >
                         <Star
                           className={`w-4 h-4 ${

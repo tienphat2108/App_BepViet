@@ -28,6 +28,7 @@ import {
 
 const STORAGE_KEYS = {
   USER: 'bepviet_user_v1',
+  USER_PROFILES: 'bepviet_user_profiles_v1',
   SYSTEM_USERS: 'bepviet_system_users_v1',
   SYSTEM_USERS_VERSION: 'bepviet_system_users_version_v1',
   CUSTOM_RECIPES: 'bepviet_custom_recipes_v1',
@@ -46,6 +47,7 @@ const STORAGE_KEYS = {
 };
 
 export const SUBMISSIONS_STORAGE_KEY = STORAGE_KEYS.SUBMISSIONS;
+export const USER_PROFILES_KEY = STORAGE_KEYS.USER_PROFILES;
 export const SYSTEM_USERS_STORAGE_KEY = STORAGE_KEYS.SYSTEM_USERS;
 
 export const INITIAL_USER: User = {
@@ -99,28 +101,30 @@ export const GUEST_USER: User = {
   role: 'user',
 };
 
+function normalizeStoredUser(parsed: User): User {
+  if (parsed.name === LEGACY_ROOT_ADMIN_NAME && parsed.email.toLowerCase() === ROOT_ADMIN_EMAIL) {
+    parsed.name = ROOT_ADMIN_NAME;
+  }
+  const normalizedRole = normalizeUserRole(parsed.role);
+  return {
+    ...parsed,
+    role: normalizedRole,
+    avatar: isAdminRole(normalizedRole) ? SYSTEM_LOGO_AVATAR : parsed.avatar,
+    likedRecipeIds: parsed.likedRecipeIds ?? [],
+    postReactions: parsed.postReactions && typeof parsed.postReactions === 'object' ? parsed.postReactions : {},
+    sharedPosts: parsed.sharedPosts ?? [],
+    hiddenPostIds: parsed.hiddenPostIds ?? [],
+    claimedChallengeIds: parsed.claimedChallengeIds ?? [],
+    recipeCollections: Array.isArray(parsed.recipeCollections) ? parsed.recipeCollections : [],
+    healthProfile: normalizeHealthProfile(parsed.healthProfile),
+  };
+}
+
 export function loadUser(): User {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.USER);
     if (raw) {
-      const parsed = JSON.parse(raw) as User;
-      // Máy đã dùng bản cũ còn lưu tên admin cũ trong phiên hiện tại.
-      if (parsed.name === LEGACY_ROOT_ADMIN_NAME && parsed.email.toLowerCase() === ROOT_ADMIN_EMAIL) {
-        parsed.name = ROOT_ADMIN_NAME;
-      }
-      const normalizedRole = normalizeUserRole(parsed.role);
-      return {
-        ...parsed,
-        role: normalizedRole,
-        avatar: isAdminRole(normalizedRole) ? SYSTEM_LOGO_AVATAR : parsed.avatar,
-        likedRecipeIds: parsed.likedRecipeIds ?? [],
-        postReactions: parsed.postReactions && typeof parsed.postReactions === 'object' ? parsed.postReactions : {},
-        sharedPosts: parsed.sharedPosts ?? [],
-        hiddenPostIds: parsed.hiddenPostIds ?? [],
-        claimedChallengeIds: parsed.claimedChallengeIds ?? [],
-        recipeCollections: Array.isArray(parsed.recipeCollections) ? parsed.recipeCollections : [],
-        healthProfile: normalizeHealthProfile(parsed.healthProfile),
-      };
+      return normalizeStoredUser(JSON.parse(raw) as User);
     }
   } catch (e) {
     console.warn('Failed reading user from storage', e);
@@ -128,9 +132,57 @@ export function loadUser(): User {
   return INITIAL_USER;
 }
 
+export function loadUserProfileByEmail(email: string): User | null {
+  const key = email.trim().toLowerCase();
+  if (!key) return null;
+  try {
+    const current = loadUser();
+    if (current.email && current.email.trim().toLowerCase() === key && current.provider !== 'guest') {
+      return current;
+    }
+    const raw = localStorage.getItem(STORAGE_KEYS.USER_PROFILES);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, User>;
+    if (map && typeof map === 'object' && Object.hasOwn(map, key) && map[key]?.email?.trim().toLowerCase() === key) {
+      return normalizeStoredUser(map[key]);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function removeUserProfile(email: string): boolean {
+  const key = email.trim().toLowerCase();
+  if (!key) return false;
+  try {
+    const profiles = JSON.parse(localStorage.getItem(USER_PROFILES_KEY) ?? '{}');
+    if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles) || !Object.hasOwn(profiles, key)) return false;
+    delete profiles[key];
+    if (Object.keys(profiles).length) localStorage.setItem(USER_PROFILES_KEY, JSON.stringify(profiles));
+    else localStorage.removeItem(USER_PROFILES_KEY);
+    return true;
+  } catch { return false; }
+}
+
 export function saveUser(user: User): void {
   try {
     localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
+    const emailKey = user.email?.trim().toLowerCase();
+    if (emailKey && user.provider !== 'guest' && user.id !== 'guest') {
+      let profiles: Record<string, User> = {};
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.USER_PROFILES);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) profiles = parsed;
+        }
+      } catch {
+        profiles = {};
+      }
+      profiles[emailKey] = user;
+      localStorage.setItem(STORAGE_KEYS.USER_PROFILES, JSON.stringify(profiles));
+    }
   } catch (e) {
     handleStorageWriteError(e);
     console.warn('Failed saving user', e);
@@ -385,31 +437,126 @@ export function loadSubmissions(): DishVerificationSubmission[] {
 // WORLD DISHES AUTO-IMPORTED FROM THEMEALDB
 // ============================================================
 
+const WORLD_KEY = STORAGE_KEYS.WORLD_RECIPES;
+const ARCHIVED = '"indexedDB"';
+let archive: string | undefined;
+let worldSaveSeq = 0;
+let worldArchiveChain: Promise<void> | undefined;
+
+function worldArchive(value?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(WORLD_KEY, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('catalog');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('catalog', value === undefined ? 'readonly' : 'readwrite');
+      const store = tx.objectStore('catalog');
+      const request = value === undefined ? store.get(WORLD_KEY) : store.put(value, WORLD_KEY);
+      tx.oncomplete = () => resolve(value ?? request.result);
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    };
+  });
+}
+
+export function worldRecipesRaw() {
+  try {
+    const raw = localStorage.getItem(WORLD_KEY);
+    return raw === ARCHIVED ? archive : raw;
+  } catch {
+    return null;
+  }
+}
+
+export async function hydrateWorldRecipes() {
+  if (worldRecipesRaw() === undefined) {
+    const loaded = await worldArchive();
+    if (typeof loaded !== 'string') throw new Error('Missing recipe archive');
+    archive ??= loaded;
+  }
+}
+
+export function mergeWorldRecipesRaw(current: string, incoming: string) {
+  const added = parseWorldRecipes(incoming);
+  const existing = parseWorldRecipes(current || '[]');
+  const byId = new Map(existing.map(recipe => [recipe.id, recipe]));
+  for (const recipe of added) {
+    const local = byId.get(recipe.id);
+    if (!local) byId.set(recipe.id, recipe);
+    else if (!local.image && recipe.image) local.image = recipe.image;
+  }
+  return JSON.stringify([...byId.values()]);
+}
+
+function parseWorldRecipes(raw: string): Recipe[] {
+  const parsed = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error('Invalid world recipes');
+  return parsed.reduce<Recipe[]>((acc, recipe: Recipe) => {
+    if (!recipe || typeof recipe.id !== 'string' || !recipe.id || typeof recipe.title !== 'string' ||
+        recipe.isPrivate || !Array.isArray(recipe.steps) || !Array.isArray(recipe.ingredients)) return acc;
+    const image = typeof recipe.image === 'string' ? sanitizeExternalDishImageUrl(recipe.image) : '';
+    const safeImage = image.startsWith('https://') ? image : '';
+    const hasLegacyFakeRssIngredients =
+      recipe?.source?.provider === 'world-rss' &&
+      recipe.ingredients.some(
+        (ing) =>
+          ing?.name === 'Hành tỏi & rau thơm tươi' ||
+          ing?.name === 'Dầu ăn, muối, tiêu và gia vị nêm' ||
+          ing?.name === 'Nguyên liệu chính theo công thức gốc'
+      );
+    if (hasLegacyFakeRssIngredients) return acc;
+    try {
+      acc.push(localizeRecipe(safeImage !== recipe.image ? { ...recipe, image: safeImage } : recipe));
+    } catch {
+      console.warn('Invalid world recipe', recipe.id);
+    }
+    return acc;
+  }, []);
+}
+
 export function loadWorldRecipes(): Recipe[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.WORLD_RECIPES);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.map((recipe: Recipe) => {
-          const safeImage =
-            sanitizeExternalDishImageUrl(recipe.image) || getFallbackDishImage(recipe);
-          return localizeRecipe(safeImage !== recipe.image ? { ...recipe, image: safeImage } : recipe);
-        });
-      }
-    }
+    return parseWorldRecipes(worldRecipesRaw() || '[]');
   } catch (e) {
     console.warn('Failed reading world recipes', e);
   }
   return [];
 }
 
-export function saveWorldRecipes(recipes: Recipe[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.WORLD_RECIPES, JSON.stringify(recipes));
-  } catch (e) {
-    console.warn('Failed saving world recipes', e);
+export async function saveWorldRecipes(recipes: Recipe[]) {
+  const seq = ++worldSaveSeq;
+  const raw = JSON.stringify(recipes);
+  const previous = localStorage.getItem(WORLD_KEY);
+  if (!worldArchiveChain && raw === worldRecipesRaw() && (previous === ARCHIVED || raw.length < 2_000_000)) return;
+  if (raw.length < 2_000_000 || typeof indexedDB === 'undefined') {
+    try {
+      localStorage.setItem(WORLD_KEY, raw);
+      return;
+    } catch (error) {
+      if (typeof indexedDB === 'undefined') throw error;
+    }
   }
+  const write = (worldArchiveChain ?? Promise.resolve()).then(() => {
+    if (seq !== worldSaveSeq) return;
+    return worldArchive(raw).then(() => undefined);
+  });
+  const pending = write.catch(() => {});
+  worldArchiveChain = pending;
+  try {
+    await write;
+  } catch {
+    if (seq !== worldSaveSeq) return;
+    localStorage.setItem(WORLD_KEY, raw);
+    return;
+  } finally {
+    if (worldArchiveChain === pending) worldArchiveChain = undefined;
+  }
+  if (seq !== worldSaveSeq) return;
+  // Only replace the legacy copy after the IndexedDB transaction commits.
+  if (localStorage.getItem(WORLD_KEY) !== previous && localStorage.getItem(WORLD_KEY) !== ARCHIVED) return;
+  archive = raw;
+  localStorage.setItem(WORLD_KEY, ARCHIVED);
 }
 
 export function loadDishSyncState(): DishSyncState {

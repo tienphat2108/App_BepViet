@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { formatVnd } from '../utils/i18n';
 import { Pencil } from 'lucide-react';
 import type { AisleType, Language } from '../types';
 import { summarizeMonthlyFinance, type KitchenFinanceStore } from '../services/kitchenFinance';
 
 interface KitchenBudgetPanelProps {
   store: KitchenFinanceStore;
+  onToggleSpend: (id: string) => void;
   onUpdateBudget: (budgetVnd: number) => void;
   language: Language;
 }
@@ -17,8 +19,12 @@ const AISLE_LABELS: Record<AisleType, { vi: string; en: string }> = {
   pantry: { vi: 'Đồ khô', en: 'Pantry' },
 };
 
+const MIN_MONTHLY_BUDGET_VND = 500_000;
+const MAX_MONTHLY_BUDGET_VND = 50_000_000;
+
 export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
   store,
+  onToggleSpend,
   onUpdateBudget,
   language,
 }) => {
@@ -26,10 +32,38 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
   const summary = useMemo(() => summarizeMonthlyFinance(store), [store]);
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState(String(store.monthlyBudgetVnd));
+  const [budgetError, setBudgetError] = useState<string | null>(null);
 
-  const saveBudget = () => {
-    const val = Math.min(50000000, Math.max(500000, Number(budgetDraft) || store.monthlyBudgetVnd));
-    onUpdateBudget(val);
+  const rangeText = `${formatVnd(MIN_MONTHLY_BUDGET_VND, language)} - ${formatVnd(MAX_MONTHLY_BUDGET_VND, language)}`;
+
+  const validateBudget = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return null;
+    if (parsed < MIN_MONTHLY_BUDGET_VND || parsed > MAX_MONTHLY_BUDGET_VND) return null;
+    return parsed;
+  };
+
+  const saveBudget = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const valid = validateBudget(budgetDraft);
+    if (valid === null) {
+      setBudgetError(
+        isEn
+          ? `Enter a whole number between ${rangeText}.`
+          : `Vui lòng nhập số nguyên trong khoảng ${rangeText}.`
+      );
+      return;
+    }
+    setBudgetError(null);
+    onUpdateBudget(valid);
+    setEditingBudget(false);
+  };
+
+  const cancelEditBudget = () => {
+    setBudgetDraft(String(store.monthlyBudgetVnd));
+    setBudgetError(null);
     setEditingBudget(false);
   };
 
@@ -46,35 +80,69 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
         </h3>
 
         {editingBudget ? (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              min={500000}
-              step={100000}
-              value={budgetDraft}
-              onChange={(e) => setBudgetDraft(e.target.value)}
-              className="w-32 h-8 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs tabular-nums"
-            />
-            <button
-              type="button"
-              onClick={saveBudget}
-              className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center"
-            >
-              {isEn ? 'Save' : 'Lưu'}
-            </button>
-          </div>
+          <form onSubmit={saveBudget} noValidate className="w-full sm:w-auto space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="number"
+                min={MIN_MONTHLY_BUDGET_VND}
+                max={MAX_MONTHLY_BUDGET_VND}
+                step={100000}
+                aria-label={isEn ? 'Monthly budget cap (VND)' : 'Hạn mức ngân sách tháng (VND)'}
+                aria-describedby="monthly-budget-range-hint"
+                aria-invalid={Boolean(budgetError)}
+                value={budgetDraft}
+                onChange={(e) => {
+                  setBudgetDraft(e.target.value);
+                  if (budgetError) setBudgetError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    cancelEditBudget();
+                  }
+                }}
+                className={`w-36 min-h-11 sm:min-h-8 px-2.5 rounded-lg border bg-stone-50 dark:bg-stone-800 text-xs tabular-nums focus:outline-none ${
+                  budgetError
+                    ? 'border-rose-500 dark:border-rose-500 focus:ring-2 focus:ring-rose-500/30'
+                    : 'border-stone-300 dark:border-stone-700'
+                }`}
+              />
+              <button
+                type="submit"
+                className="min-h-11 sm:min-h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center"
+              >
+                {isEn ? 'Save' : 'Lưu'}
+              </button>
+              <button
+                type="button"
+                onClick={cancelEditBudget}
+                className="min-h-11 sm:min-h-8 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 text-xs font-medium inline-flex items-center justify-center"
+              >
+                {isEn ? 'Cancel' : 'Hủy'}
+              </button>
+            </div>
+            <p id="monthly-budget-range-hint" className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+              {isEn ? `Valid range: ${rangeText}` : `Khoảng hợp lệ: ${rangeText}`}
+            </p>
+            {budgetError && (
+              <p role="alert" className="text-[11px] font-medium text-rose-600 dark:text-rose-400 tabular-nums">
+                {budgetError}
+              </p>
+            )}
+          </form>
         ) : (
           <button
             type="button"
             onClick={() => {
               setBudgetDraft(String(store.monthlyBudgetVnd));
+              setBudgetError(null);
               setEditingBudget(true);
             }}
-            className="text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-amber-700 dark:hover:text-amber-300 inline-flex items-center gap-1 transition-colors tabular-nums"
+            className="min-h-11 sm:min-h-8 px-2 -mx-2 rounded-lg text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-stone-100/70 dark:hover:bg-stone-800/70 inline-flex items-center gap-1 transition-colors tabular-nums"
           >
             <span>
               {isEn ? 'Cap: ' : 'Hạn mức: '}
-              {summary.monthlyBudgetVnd.toLocaleString('vi-VN')} đ
+              {formatVnd(summary.monthlyBudgetVnd, language)}
             </span>
             <Pencil className="w-3 h-3" />
           </button>
@@ -86,12 +154,12 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
         <div className="flex items-center justify-between text-xs tabular-nums">
           <span className="font-semibold text-stone-800 dark:text-stone-100">
             {isEn ? 'Spent: ' : 'Đã chi đi chợ: '}
-            {summary.totalSpentVnd.toLocaleString('vi-VN')} đ
+            {formatVnd(summary.totalSpentVnd, language)}
           </span>
           <span className={overBudget ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-stone-500 dark:text-stone-400'}>
             {overBudget
-              ? `${isEn ? 'Over by' : 'Vượt'} ${Math.abs(summary.remainingBudgetVnd).toLocaleString('vi-VN')} đ`
-              : `${isEn ? 'Left' : 'Còn lại'} ${summary.remainingBudgetVnd.toLocaleString('vi-VN')} đ`}
+              ? `${isEn ? 'Over by' : 'Vượt'} ${formatVnd(Math.abs(summary.remainingBudgetVnd), language)}`
+              : `${isEn ? 'Left' : 'Còn lại'} ${formatVnd(summary.remainingBudgetVnd, language)}`}
           </span>
         </div>
         <div className="h-2 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
@@ -104,6 +172,29 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
         </div>
       </div>
 
+      {store.spendRecords.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer py-3 font-semibold">{isEn ? 'Spending history' : 'Lịch sử chi tiêu'}</summary>
+          {store.spendRecords.map(record => (
+            <div key={record.id} className="flex items-center justify-between gap-3 border-t py-2">
+              <div className="min-w-0 break-words">
+                <p className={record.voided ? 'line-through' : ''}>{record.date} · {formatVnd(record.amountVnd, language)} · {record.itemCount} {isEn ? 'items' : 'món'}</p>
+                <p>{record.note || (isEn ? 'No item details' : 'Không lưu tên món')}</p>
+                <small>{record.id}</small>
+              </div>
+              <button
+                type="button"
+                className="min-h-11 shrink-0 font-semibold underline"
+                onClick={() => onToggleSpend(record.id)}
+              >
+                {record.voided ? (isEn ? 'Restore' : 'Khôi phục') : (isEn ? 'Void expense' : 'Hủy khoản chi')}
+                <span className="sr-only"> {record.note} {record.id}</span>
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
+
       {/* 2 tangible financial value highlights */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60">
@@ -111,7 +202,7 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
             {isEn ? 'Zero-waste food rescued' : 'Giải cứu thực phẩm sắp hết hạn'}
           </p>
           <p className="mt-1 text-base font-semibold text-stone-900 dark:text-stone-50 tabular-nums">
-            {summary.rescuedSavingsVnd.toLocaleString('vi-VN')} đ
+            {formatVnd(summary.rescuedSavingsVnd, language)}
           </p>
           <p className="text-[11px] text-stone-600 dark:text-stone-400 tabular-nums">
             {isEn
@@ -125,7 +216,7 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
             {isEn ? 'Estimated home-cooking savings' : 'Ước tính tiết kiệm nhờ nấu cơm nhà'}
           </p>
           <p className="mt-1 text-base font-semibold text-stone-900 dark:text-stone-50 tabular-nums">
-            {summary.estimatedEatingOutSavingsVnd.toLocaleString('vi-VN')} đ
+            {formatVnd(summary.estimatedEatingOutSavingsVnd, language)}
           </p>
           <p className="text-[11px] text-stone-600 dark:text-stone-400 tabular-nums">
             {isEn
@@ -146,7 +237,7 @@ export const KitchenBudgetPanel: React.FC<KitchenBudgetPanelProps> = ({
                 className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 text-[11px] text-stone-700 dark:text-stone-300 tabular-nums"
               >
                 {isEn ? AISLE_LABELS[aisle].en : AISLE_LABELS[aisle].vi}:{' '}
-                <strong>{summary.byAisle[aisle].toLocaleString('vi-VN')} đ</strong>
+                <strong>{formatVnd(summary.byAisle[aisle], language)}</strong>
               </span>
             ))}
         </div>

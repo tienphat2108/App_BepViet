@@ -1,4 +1,5 @@
 import type { CookingStep, Difficulty, Ingredient, RecipeCategory } from '../types';
+import { sanitizeExternalDishImageUrl } from '../assets/images';
 import { classifyIngredientAisle } from './shopping';
 
 export interface ParsedImportedRecipe {
@@ -12,7 +13,27 @@ export interface ParsedImportedRecipe {
   difficulty: Difficulty;
   ingredients: Ingredient[];
   steps: CookingStep[];
+  image?: string;
   videoUrl?: string;
+}
+
+function extractJsonLdImageUrl(raw: unknown): string | undefined {
+  const candidates: string[] = [];
+  const collect = (val: unknown) => {
+    if (typeof val === 'string') candidates.push(val);
+    else if (Array.isArray(val)) val.forEach(collect);
+    else if (val && typeof val === 'object') {
+      const { url, contentUrl } = val as Record<string, unknown>;
+      if (typeof url === 'string') candidates.push(url);
+      if (typeof contentUrl === 'string') candidates.push(contentUrl);
+    }
+  };
+  collect(raw);
+  for (const url of candidates) {
+    const safe = sanitizeExternalDishImageUrl(url);
+    if (safe) return safe;
+  }
+  return undefined;
 }
 
 const VIDEO_PROMO_LINE_RE = /^(?:#\S+|đăng ký kênh|subscribe|follow|kênh tiktok|fanpage|liên hệ quảng cáo|link mua|shopee|lazada|tiki|music:|nhạc nền)/i;
@@ -137,6 +158,7 @@ export function parseJsonLdRecipe(rawInput: string): ParsedImportedRecipe | null
           ? videoObj.embedUrl
           : undefined;
       const videoUrl = candidateVideo && SAFE_VIDEO_URL_RE.test(candidateVideo) ? candidateVideo : undefined;
+      const image = extractJsonLdImageUrl(node.image);
 
       return {
         title,
@@ -155,6 +177,7 @@ export function parseJsonLdRecipe(rawInput: string): ParsedImportedRecipe | null
           steps.length > 0
             ? steps
             : [{ stepNumber: 1, instruction: '', instructionEn: '' }],
+        ...(image ? { image } : {}),
         ...(videoUrl ? { videoUrl } : {}),
       };
     } catch {

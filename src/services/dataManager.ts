@@ -1,8 +1,17 @@
 import type { Language, Recipe } from '../types';
+import { loadProgress, parseProgress } from './academyProgress';
+import { journalOwner, parseJournal } from './cookJournal';
+import { CHAT_GROUPS_STORAGE_KEY, CHAT_HISTORY_PREFIX } from './messages';
+import { mergeWorldRecipesRaw, worldRecipesRaw, removeUserProfile, USER_PROFILES_KEY } from './storage';
+import { FAMILY_KITCHEN_KEY } from './familyKitchen';
+import { KITCHEN_FINANCE_KEY } from './kitchenFinance';
 import { cacheOfflineRecipeImage, hasOfflineRecipeImage } from './offlineDownloads';
+import { DISH_PLACEHOLDER_IMAGE, sanitizeExternalDishImageUrl } from '../assets/images';
 import { localDateKey } from '../utils/localDate';
 
 const PREFIX = 'bepviet_';
+const WEEKLY_BUDGET_PREFIX = 'bepviet_weekly_budget_v1:';
+const GUEST_BUDGET_PREFIX = WEEKLY_BUDGET_PREFIX + 'guest:';
 export const BACKUP_VERSION = 1;
 
 export interface StorageGroup {
@@ -22,6 +31,7 @@ const GROUP_DEFS: Omit<StorageGroup, 'bytes'>[] = [
     keys: [
       'bepviet_custom_recipes_v1',
       'bepviet_world_recipes_v1',
+      'bepviet_repaired_dish_images_v1',
       'bepviet_dish_sync_v1',
       'bepviet_downloaded_recipes',
       'bepviet_meal_plan_v1',
@@ -82,28 +92,40 @@ const GROUP_DEFS: Omit<StorageGroup, 'bytes'>[] = [
   },
 ];
 
+const accountStores = new Set([
+  FAMILY_KITCHEN_KEY, KITCHEN_FINANCE_KEY, 'bepviet_friends_v1', 'bepviet_messages_v1',
+  'bepviet_shopping_list_v1', 'bepviet_pantry_v1', 'bepviet_downloaded_recipes',
+]);
+
+const PROTECTED_SYSTEM_KEYS = new Set([
+  'bepviet_local_credentials_v1',
+  'bepviet_password_changed_v1',
+  'bepviet_system_users_v1',
+  'bepviet_system_users_version_v1',
+  'bepviet_verifications_v1',
+  'bepviet_auth_session_v1',
+]);
+
 /**
  * Danh sách trắng các khóa được phép xuất/nhập khi sao lưu.
  * Loại bỏ hoàn toàn thông tin xác thực, phiên đăng nhập, danh bạ hệ thống và hồ sơ xác minh nhạy cảm.
  */
 export const BACKUP_ALLOWED_KEYS = new Set<string>([
+  CHAT_GROUPS_STORAGE_KEY,
   'bepviet_custom_recipes_v1',
   'bepviet_world_recipes_v1',
+  'bepviet_repaired_dish_images_v1',
   'bepviet_dish_sync_v1',
-  'bepviet_downloaded_recipes',
   'bepviet_meal_plan_v1',
   'bepviet_weekly_meal_plan_v1',
   'bepviet_food_catalog_v1',
   'bepviet_food_log_v1',
   'bepviet_wellness_log_v1',
   'bepviet_user_v1',
-  'bepviet_friends_v1',
-  'bepviet_messages_v1',
+  ...accountStores,
   'bepviet_submissions_v1',
   'bepviet_post_comments_v1',
   'bepviet_post_reports_v1',
-  'bepviet_shopping_list_v1',
-  'bepviet_pantry_v1',
   'bepviet_reminders_v1',
   'bepviet_water_reminder_next_at_v1',
   'bepviet_lang_v1',
@@ -132,12 +154,29 @@ function sanitizeUserImport(incomingJson: string, currentJson: string | null): s
     if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
       return currentJson ?? incomingJson;
     }
-    const { role: _role, status: _status, id: _id, email: _email, provider: _provider, ...safeIncoming } = incoming;
+    const {
+      role: _role,
+      status: _status,
+      id: _id,
+      email: _email,
+      provider: _provider,
+      xpPoints: _xp,
+      level: _level,
+      dishesCookedCount: _cooked,
+      unlockedBadgeIds: _badges,
+      claimedChallengeIds: _claimed,
+      ...safeIncoming
+    } = incoming;
     void _role;
     void _status;
     void _id;
     void _email;
     void _provider;
+    void _xp;
+    void _level;
+    void _cooked;
+    void _badges;
+    void _claimed;
     let current: Record<string, unknown> = {};
     if (currentJson) {
       try {
@@ -173,22 +212,23 @@ export const RESET_SCOPES: { id: ResetScope; vi: string; en: string; keys: strin
     id: 'custom',
     vi: 'Món tự tạo & tải offline',
     en: 'Custom recipes & offline',
-    keys: ['bepviet_custom_recipes_v1', 'bepviet_world_recipes_v1', 'bepviet_dish_sync_v1', 'bepviet_downloaded_recipes'],
+    keys: ['bepviet_custom_recipes_v1', 'bepviet_dish_sync_v1', 'bepviet_downloaded_recipes'],
   },
   { id: 'all', vi: 'Toàn bộ dữ liệu', en: 'All data', keys: null },
 ];
+
 
 function allKeys(): string[] {
   const keys: string[] = [];
   for (let i = 0; i < localStorage.length; i += 1) {
     const key = localStorage.key(i);
-    if (key && key.startsWith(PREFIX)) keys.push(key);
+    if (key && (key.startsWith(PREFIX) || /^academy:(?:v2:)?[^:]+$/.test(key) || journalOwner(key))) keys.push(key);
   }
   return keys;
 }
 
 function bytesOf(key: string): number {
-  const value = localStorage.getItem(key) ?? '';
+  const value = (key === 'bepviet_world_recipes_v1' ? worldRecipesRaw() : localStorage.getItem(key)) ?? '';
   return (key.length + value.length) * 2;
 }
 
@@ -219,20 +259,217 @@ export interface BackupBundle {
   data: Record<string, string>;
 }
 
-export function buildBackup(): BackupBundle {
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validAccountData(key: string, value: unknown): boolean {
+  const strings = (v: unknown) => Array.isArray(v) && v.every(s => typeof s === 'string');
+  const fields = (v: unknown, ...names: string[]) => record(v) && names.every(n => typeof v[n] === 'string');
+  if (key === CHAT_GROUPS_STORAGE_KEY) {
+    return Array.isArray(value) && value.every(g => fields(g, 'id', 'name', 'createdAt') &&
+      Array.isArray(g.members) && g.members.every((m: unknown) => fields(m, 'key', 'name')) &&
+      Array.isArray(g.messages) && g.messages.every((m: unknown) =>
+        fields(m, 'id', 'senderKey', 'senderName', 'text', 'createdAt') && record(m) &&
+        (m.sharedRecipe === undefined || fields(m.sharedRecipe, 'recipeId', 'title'))));
+  }
+  if (key.startsWith(CHAT_HISTORY_PREFIX)) {
+    return Array.isArray(value) && value.length <= 40 && value.every(m =>
+      fields(m, 'id', 'text', 'createdAt') && ['bot', 'user'].includes(m.sender) &&
+      (m.action === undefined || fields(m.action, 'type', 'labelVi', 'labelEn')));
+  }
+  const amount = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  const date = (d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    Number.isFinite(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+  const aisle = (a: unknown) => typeof a === 'string' && ['vegetable','meat','seafood','spice','pantry'].includes(a);
+  const ingredient = (i: unknown) => record(i) && fields(i, 'id', 'name', 'quantity') && aisle(i.aisle);
+  if (key === 'bepviet_downloaded_recipes') {
+    return strings(value);
+  }
+  if (key === 'bepviet_shopping_list_v1') {
+    return Array.isArray(value) && value.every(i => ingredient(i) && typeof i.checked === 'boolean' &&
+      (i.actualPriceVnd === undefined || amount(i.actualPriceVnd)) &&
+      (i.recipeOrigin === undefined || typeof i.recipeOrigin === 'string'));
+  }
+  if (!record(value)) return false;
+  switch (key) {
+    case FAMILY_KITCHEN_KEY: {
+      const poll = value.activePoll;
+      return fields(value, 'householdName', 'inviteCode') && Array.isArray(value.members) &&
+        value.members.length > 0 && value.members.every(m => fields(m, 'id', 'name', 'roleLabel') &&
+          strings(m.allergens) && (m.dislikes === undefined || typeof m.dislikes === 'string')) &&
+        (poll === null || (record(poll) && fields(poll, 'id', 'question') && date(poll.date) &&
+          (poll.closed === undefined || typeof poll.closed === 'boolean') &&
+          (poll.winnerRecipeId === undefined || typeof poll.winnerRecipeId === 'string') &&
+          Array.isArray(poll.options) && poll.options.every(o => fields(o, 'recipeId', 'title', 'titleEn', 'image') &&
+            Number.isFinite(o.calories) && o.calories >= 0 && strings(o.voterIds))));
+    }
+    case KITCHEN_FINANCE_KEY:
+      return amount(value.monthlyBudgetVnd) && value.monthlyBudgetVnd >= 500000 &&
+        Array.isArray(value.spendRecords) && value.spendRecords.every(r => fields(r, 'id') &&
+          date(r.date) && amount(r.amountVnd) && amount(r.itemCount) && record(r.byAisle) &&
+          Object.entries(r.byAisle).every(([k,v]) => aisle(k) && amount(v)) &&
+          (r.voided === undefined || typeof r.voided === 'boolean') &&
+          (r.updatedAt === undefined || (typeof r.updatedAt === 'string' && Number.isFinite(Date.parse(r.updatedAt)))) &&
+          (r.note === undefined || typeof r.note === 'string')) &&
+        Array.isArray(value.rescuedRecords) && value.rescuedRecords.every(r => fields(r, 'id', 'itemName') &&
+          date(r.date) && amount(r.estimatedValueVnd) && (r.recipeTitle === undefined || typeof r.recipeTitle === 'string')) &&
+        record(value.homeMealsCookedByMonth) && Object.entries(value.homeMealsCookedByMonth)
+          .every(([month,n]) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && amount(n));
+    case 'bepviet_pantry_v1':
+      return Array.isArray(value.items) && value.items.every(i => ingredient(i) &&
+        ['fridge','freezer','pantry'].includes(i.zone) && typeof i.addedAt === 'string' &&
+        (!i.expiresAt || date(i.expiresAt))) &&
+        (value.assumeBasicStaples === undefined || typeof value.assumeBasicStaples === 'boolean');
+    case 'bepviet_friends_v1':
+      return ['friends','incoming','outgoing'].every(k => Array.isArray(value[k]) &&
+        value[k].every(f => fields(f, 'key', 'name', 'avatar', k === 'friends' ? 'since' : 'sentAt')));
+    case 'bepviet_messages_v1':
+      return Object.values(value).every(list => Array.isArray(list) &&
+        list.every(m => fields(m, 'id', 'senderKey', 'receiverKey', 'text', 'createdAt')));
+    default: return false;
+  }
+}
+
+function accountMap(raw: string) {
+  const map: unknown = JSON.parse(raw, (name, value) => {
+    if (['__proto__', 'prototype', 'constructor'].includes(name)) throw new Error('invalid-key');
+    return value;
+  });
+  if (!record(map)) throw new Error('invalid-account-store');
+  return map;
+}
+
+function activeOwnerEmail(userId: string): string | null {
+  if (userId === 'guest') return null;
+  try {
+    const current = JSON.parse(localStorage.getItem('bepviet_user_v1') ?? 'null');
+    if (current?.id !== userId || current.provider === 'guest' || !current.email?.trim()) return null;
+    return String(current.email).trim().toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isCustomRecipeOwnedBy(entry: unknown, userId: string, ownerEmail: string | null): boolean {
+  if (!record(entry)) return false;
+  if (typeof entry.authorId === 'string' && entry.authorId === userId) return true;
+  if (ownerEmail && record(entry.author) && typeof entry.author.email === 'string') {
+    return entry.author.email.trim().toLowerCase() === ownerEmail;
+  }
+  return false;
+}
+
+function ownsSubmission(entry: unknown, userId: string, email: string | null) {
+  if (!record(entry) || userId === 'guest') return false;
+  if (entry.userId) return entry.userId === userId;
+  return !!email && typeof entry.userEmail === 'string' && entry.userEmail.trim().toLowerCase() === email;
+}
+
+// Older backups contain every account. Never trust an owner supplied by the file.
+function scopedItem(key: string, raw: string, userId: string): string | null {
+  if (key === CHAT_GROUPS_STORAGE_KEY || key.startsWith(CHAT_HISTORY_PREFIX)) {
+    const owner = userId === 'guest' ? 'guest' : activeOwnerEmail(userId);
+    if (!owner) return null;
+    if (key !== CHAT_GROUPS_STORAGE_KEY) {
+      if (key !== CHAT_HISTORY_PREFIX + owner) return null;
+      if (!validAccountData(key, JSON.parse(raw))) throw new Error('invalid-chat-history');
+      return raw;
+    }
+    const { byOwner } = accountMap(raw);
+    if (!record(byOwner)) throw new Error('invalid-groups');
+    if (!Object.hasOwn(byOwner, owner)) return null;
+    if (!validAccountData(key, byOwner[owner])) throw new Error('invalid-groups');
+    return JSON.stringify({ byOwner: { [owner]: byOwner[owner] } });
+  }
+  if (key === 'bepviet_custom_recipes_v1') {
+    const owner = activeOwnerEmail(userId);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('invalid-custom-recipes');
+    }
+    if (!Array.isArray(parsed)) throw new Error('invalid-custom-recipes');
+    if (userId === 'guest') return null;
+    const filtered = parsed.filter(
+      (r) => record(r) && (!r.isPrivate || isCustomRecipeOwnedBy(r, userId, owner)),
+    );
+    return filtered.length > 0 ? JSON.stringify(filtered) : null;
+  }
+  if (key === 'bepviet_submissions_v1') {
+    if (userId === 'guest') return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('invalid-submissions');
+    }
+    if (!Array.isArray(parsed)) throw new Error('invalid-submissions');
+    const owner = activeOwnerEmail(userId);
+    // Không cho bản sao lưu tự chèn bài duyệt giả (`approved`) cho tài khoản khác.
+    const ownOnly = parsed.filter(s => ownsSubmission(s, userId, owner));
+    return ownOnly.length > 0 ? JSON.stringify(ownOnly) : null;
+  }
+  if (key === 'bepviet_repaired_dish_images_v1') {
+    const map = accountMap(raw);
+    const cleaned: Record<string, string> = {};
+    for (const [id, url] of Object.entries(map)) {
+      if (typeof url !== 'string') continue;
+      const safe = sanitizeExternalDishImageUrl(url);
+      if (safe && safe !== DISH_PLACEHOLDER_IMAGE) cleaned[id] = safe;
+    }
+    return Object.keys(cleaned).length > 0 ? JSON.stringify(cleaned) : null;
+  }
+  if (!accountStores.has(key)) return allowedItem(key, raw, userId) ? raw : null;
+  const owner = activeOwnerEmail(userId);
+  if (!owner) return null;
+  const map = accountMap(raw);
+  if (!Object.prototype.hasOwnProperty.call(map, owner)) return null;
+  if (key === 'bepviet_pantry_v1' && Array.isArray(map[owner])) {
+    map[owner] = { items: map[owner], assumeBasicStaples: true };
+  }
+  if (!validAccountData(key, map[owner])) throw new Error('invalid-account-data');
+  return JSON.stringify({ [owner]: map[owner] });
+}
+
+function allowedItem(key: string, value: string, userId: string) {
+  if (key === 'bepviet_user_v1') {
+    // Signing out leaves the last profile on this device.
+    const current = localStorage.getItem(key);
+    if (!current || JSON.parse(current)?.id !== userId) return false;
+    const profile = JSON.parse(value);
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error('invalid-profile');
+    return true;
+  }
+  if (key.startsWith(PREFIX)) return BACKUP_ALLOWED_KEYS.has(key);
+  const journal = journalOwner(key);
+  if (journal && journal[0] === userId && parseJournal(value, journal[1])) return true;
+  if (key === 'academy:v2:' + userId && parseProgress(value)) return true;
+  throw new Error('invalid-key-or-profile');
+}
+
+export function buildBackup(userId = 'guest'): BackupBundle {
   const data: Record<string, string> = {};
   for (const key of allKeys()) {
-    if (!BACKUP_ALLOWED_KEYS.has(key)) continue;
-    const value = localStorage.getItem(key);
+    if (!BACKUP_ALLOWED_KEYS.has(key) && !key.startsWith(CHAT_HISTORY_PREFIX) && journalOwner(key)?.[0] !== userId) continue;
+    const raw = key === 'bepviet_world_recipes_v1' ? worldRecipesRaw() : localStorage.getItem(key);
+    const value = raw == null ? null : scopedItem(key, raw, userId);
     if (value !== null) {
       data[key] = key === 'bepviet_user_v1' ? sanitizeUserExport(value) : value;
     }
   }
+  const academy = 'academy:v2:' + userId;
+  if (localStorage.getItem(academy) !== null || localStorage.getItem('academy:' + userId) !== null) {
+    const progress = loadProgress(userId);
+    if (!progress) throw new Error('invalid-progress');
+    data[academy] = JSON.stringify(progress);
+  }
   return { app: 'bepviet', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data };
 }
 
-export function downloadBackup(language: Language): { keys: number; bytes: number; filename: string } {
-  const bundle = buildBackup();
+export function downloadBackup(language: Language, userId = 'guest'): { keys: number; bytes: number; filename: string } {
+  const bundle = buildBackup(userId);
   const json = JSON.stringify(bundle, null, 2);
   const filename = `bepviet-backup-${localDateKey()}.json`;
   const blob = new Blob([json], { type: 'application/json' });
@@ -249,7 +486,7 @@ export function downloadBackup(language: Language): { keys: number; bytes: numbe
   return { keys: Object.keys(bundle.data).length, bytes: json.length * 2, filename };
 }
 
-export async function readBackup(file: File): Promise<BackupBundle> {
+export async function readBackup(file: File, userId = 'guest'): Promise<BackupBundle> {
   if (file.size > 12 * 1024 * 1024) throw new Error('file-too-large');
   const text = await file.text();
   let parsed: unknown;
@@ -264,9 +501,9 @@ export async function readBackup(file: File): Promise<BackupBundle> {
   }
   const data: Record<string, string> = {};
   for (const [key, value] of Object.entries(bundle.data)) {
-    if (!key.startsWith(PREFIX) || typeof value !== 'string') throw new Error('invalid-key');
-    if (!BACKUP_ALLOWED_KEYS.has(key)) continue;
-    data[key] = value;
+    if (typeof value !== 'string') throw new Error('invalid-key');
+    const scoped = scopedItem(key, value, userId);
+    if (scoped !== null) data[key] = scoped;
   }
   if (!Object.keys(data).length) throw new Error('empty-backup');
   return { app: 'bepviet', version: BACKUP_VERSION, exportedAt: String(bundle.exportedAt ?? ''), data };
@@ -282,37 +519,148 @@ export function snapshotKeys(keys: string[]): Snapshot {
 
 export function restoreSnapshot(snapshot: Snapshot): void {
   for (const [key, value] of Object.entries(snapshot)) {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
+    const storage = key.startsWith(GUEST_BUDGET_PREFIX) ? sessionStorage : localStorage;
+    if (value === null) storage.removeItem(key);
+    else storage.setItem(key, value);
   }
 }
 
 /** Ghi bản sao lưu; hỏng giữa chừng (hết hạn mức) thì trả lại nguyên trạng. */
-export function applyBackup(bundle: BackupBundle): { keys: number; snapshot: Snapshot } {
-  const keys = Object.keys(bundle.data).filter((key) => BACKUP_ALLOWED_KEYS.has(key));
-  const snapshot = snapshotKeys([...keys, ...allKeys()]);
+export function applyBackup(bundle: BackupBundle, userId = 'guest'): { keys: number; snapshot: Snapshot } {
+  const updates: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(bundle.data)) {
+    const value = scopedItem(key, raw, userId);
+    if (value === null) continue;
+    const current = localStorage.getItem(key);
+    if (key === 'bepviet_world_recipes_v1') {
+      const local = worldRecipesRaw();
+      if (local === undefined) throw new Error('world-archive-not-ready');
+      updates[key] = mergeWorldRecipesRaw(local || '[]', value);
+    } else if (key === 'bepviet_repaired_dish_images_v1') {
+      const existing = current ? accountMap(current) : {};
+      updates[key] = JSON.stringify({ ...accountMap(value), ...existing });
+    } else if (key === CHAT_GROUPS_STORAGE_KEY) {
+      const existing = accountMap(current ?? '{"byOwner":{}}');
+      if (!record(existing.byOwner)) throw new Error('invalid-groups');
+      updates[key] = JSON.stringify({ byOwner: { ...existing.byOwner, ...JSON.parse(value).byOwner } });
+    } else if (accountStores.has(key)) {
+      updates[key] = JSON.stringify({ ...accountMap(current ?? '{}'), ...accountMap(value) });
+    } else if (key === 'bepviet_custom_recipes_v1') {
+      const owner = activeOwnerEmail(userId);
+      const existing: unknown = JSON.parse(current ?? '[]');
+      if (!Array.isArray(existing)) throw new Error('invalid-custom-recipes');
+      const preserved = existing.filter(r => !isCustomRecipeOwnedBy(r, userId, owner));
+      const protectedIds = new Set(preserved.map(r => r?.id));
+      const incoming = (JSON.parse(value) as Record<string, unknown>[]).filter(r => !protectedIds.has(r.id));
+      const restoredIds = new Set(incoming.map(r => r.id));
+      updates[key] = JSON.stringify([...incoming, ...existing.filter(r => !restoredIds.has(r?.id))]);
+    } else if (key === 'bepviet_submissions_v1') {
+      const existing: unknown = JSON.parse(current ?? '[]');
+      if (!Array.isArray(existing)) throw new Error('invalid-submissions');
+      // A backup cannot replace local review decisions or reuse another member's submission.
+      const ids = new Set(existing.map(s => s?.id));
+      const incoming = (JSON.parse(value) as Record<string, unknown>[])
+        .filter(s => !ids.has(s.id))
+        .map(s => s.status === 'approved' ? { ...s, status: 'pending' } : s);
+      updates[key] = JSON.stringify([...incoming, ...existing]);
+    } else {
+      updates[key] = key === 'bepviet_user_v1' ? sanitizeUserImport(value, current) : value;
+    }
+  }
+  const keys = Object.keys(updates);
+  const snapshot = snapshotKeys(keys);
+  const written: string[] = [];
   try {
     for (const key of keys) {
-      const value =
-        key === 'bepviet_user_v1'
-          ? sanitizeUserImport(bundle.data[key], localStorage.getItem('bepviet_user_v1'))
-          : bundle.data[key];
-      localStorage.setItem(key, value);
+      localStorage.setItem(key, updates[key]);
+      written.push(key);
     }
   } catch (error) {
-    restoreSnapshot(snapshot);
+    for (const key of written.reverse()) restoreSnapshot({ [key]: snapshot[key] });
     throw error;
   }
   return { keys: keys.length, snapshot };
 }
 
-export function resetScope(scope: ResetScope): { keys: string[]; snapshot: Snapshot } {
+export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[]; snapshot: Snapshot } {
   const def = RESET_SCOPES.find((item) => item.id === scope)!;
-  const keys = def.keys ?? allKeys();
-  const present = keys.filter((key) => localStorage.getItem(key) !== null);
+  const owner = activeOwnerEmail(userId);
+  const bucketKey = userId === 'guest' ? 'guest' : owner;
+  const rawKeys = def.keys ?? allKeys();
+  const targetKeys = rawKeys.filter((key) => {
+    if (PROTECTED_SYSTEM_KEYS.has(key)) return false;
+    if (key === USER_PROFILES_KEY) return !!owner;
+    if (key.startsWith(WEEKLY_BUDGET_PREFIX)) return !!owner && key.startsWith(WEEKLY_BUDGET_PREFIX + owner + ':');
+    if (key.startsWith(CHAT_HISTORY_PREFIX)) return !!bucketKey && key === CHAT_HISTORY_PREFIX + bucketKey;
+    const journal = journalOwner(key);
+    if (journal) return journal[0] === userId;
+    if (key.startsWith('academy:')) return key === 'academy:' + userId || key === 'academy:v2:' + userId;
+    // Không để khách chưa đăng nhập xóa hồ sơ của tài khoản đã đăng nhập lưu gần nhất.
+    if (userId === 'guest' && (key === 'bepviet_user_v1' || key === 'bepviet_submissions_v1')) return false;
+    return true;
+  });
+
+  const present = targetKeys.filter((key) => localStorage.getItem(key) !== null);
   const snapshot = snapshotKeys(present);
-  for (const key of present) localStorage.removeItem(key);
-  return { keys: present, snapshot };
+  const touched: string[] = [];
+  if (scope === 'all' && userId === 'guest') {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i);
+        if (!key?.startsWith(GUEST_BUDGET_PREFIX)) continue;
+        snapshot[key] = sessionStorage.getItem(key);
+        sessionStorage.removeItem(key);
+        touched.push(key);
+      }
+    } catch { /* Session storage may be unavailable in private browsing. */ }
+  }
+
+  for (const key of present) {
+    if (key === USER_PROFILES_KEY) {
+      if (owner && removeUserProfile(owner)) touched.push(key);
+      continue;
+    }
+    if (accountStores.has(key) || key === CHAT_GROUPS_STORAGE_KEY) {
+      if (!bucketKey) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        const store = accountMap(raw);
+        const parsed = key === CHAT_GROUPS_STORAGE_KEY ? store.byOwner : store;
+        if (!record(parsed)) continue;
+        if (!Object.hasOwn(parsed, bucketKey)) continue;
+        delete parsed[bucketKey];
+        if (Object.keys(parsed).length === 0) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify(store));
+        touched.push(key);
+      } catch {
+        // Không xóa bừa dữ liệu tài khoản khác nếu JSON lỗi.
+      }
+      continue;
+    }
+    if (key === 'bepviet_custom_recipes_v1' || key === 'bepviet_submissions_v1') {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      if (userId === 'guest') continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const owns = key === 'bepviet_submissions_v1' ? ownsSubmission : isCustomRecipeOwnedBy;
+          const remaining = parsed.filter(r => !owns(r, userId, owner));
+          if (remaining.length === parsed.length) continue;
+          if (remaining.length === 0) localStorage.removeItem(key);
+          else localStorage.setItem(key, JSON.stringify(remaining));
+          touched.push(key);
+        }
+        continue;
+      } catch {
+        continue;
+      }
+    }
+    localStorage.removeItem(key);
+    touched.push(key);
+  }
+  return { keys: touched, snapshot };
 }
 
 export interface PrefetchProgress {

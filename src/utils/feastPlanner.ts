@@ -1,5 +1,6 @@
+import { usablePantryItems } from './pantry';
 import type { AisleType, PantryItem, Recipe, ShoppingItem } from '../types';
-import { estimateRecipeCostVnd, isVietnameseRecipe } from './mealRandomizer';
+import { estimateRecipeCostVnd, isMeatOrSeafoodRecipe, isVietnameseRecipe } from './mealRandomizer';
 import { buildMultiDishTimeline } from './mealTimeline';
 import { scaleAmount, scaleFactor } from './servings';
 import { estimateIngredientPriceVnd, mergeShoppingItems, normalizeIngredientName } from './shopping';
@@ -49,7 +50,7 @@ interface SlotTemplate {
 }
 
 function getCourseTemplates(dishCount: number): SlotTemplate[] {
-  const count = Math.min(8, Math.max(5, Math.round(dishCount)));
+  const count = Math.min(8, Math.max(5, Math.round(Number.isFinite(dishCount) ? dishCount : 5)));
   const templates: SlotTemplate[] = [
     { id: 'main-1', role: 'main', labelVi: 'Món mặn chủ lực 1', labelEn: 'Signature main 1' },
     { id: 'main-2', role: 'main', labelVi: 'Món mặn chủ lực 2', labelEn: 'Signature main 2' },
@@ -90,12 +91,11 @@ function matchesStyle(recipe: Recipe, style: FeastStyle): boolean {
   if (style === 'traditional_vn') return isVietnameseRecipe(recipe);
   if (style === 'international') return !isVietnameseRecipe(recipe);
   if (style === 'vegetarian') {
-    if (recipe.category === 'chay') return true;
-    const hasAnimal = recipe.ingredients.some((i) => i.aisle === 'meat' || i.aisle === 'seafood');
-    return !hasAnimal && recipe.category !== 'man';
+    return recipe.category !== 'man' && recipe.ingredients.length > 0 && !isMeatOrSeafoodRecipe(recipe);
   }
   return true;
 }
+
 
 function matchesRole(recipe: Recipe, role: FeastCourseRole, style: FeastStyle): boolean {
   if (role === 'main') {
@@ -108,13 +108,13 @@ function matchesRole(recipe: Recipe, role: FeastCourseRole, style: FeastStyle): 
 
 function pickDeterministic<T>(items: T[], seed: number): T | null {
   if (items.length === 0) return null;
-  const idx = Math.abs(seed) % items.length;
+  const idx = Math.trunc(Math.abs(Number.isFinite(seed) ? seed : 0)) % items.length;
   return items[idx];
 }
 
 export function estimateScaledDishCostVnd(recipe: Recipe, guestCount: number): number {
   const base = estimateRecipeCostVnd(recipe);
-  const ratio = scaleFactor(guestCount, recipe.servings || 2);
+  const ratio = scaleFactor(Number.isFinite(guestCount) ? guestCount : 6, recipe.servings || 2);
   return Math.round((base * ratio) / 1000) * 1000;
 }
 
@@ -123,7 +123,7 @@ export function summarizeFeastMenu(
   guestCount: number,
   style: FeastStyle,
 ): FeastMenuResult {
-  const clampedGuests = Math.min(20, Math.max(6, Math.round(guestCount)));
+  const clampedGuests = Math.min(20, Math.max(6, Math.round(Number.isFinite(guestCount) ? guestCount : 6)));
   const dishes = slots.map((s) => s.recipe);
   const totalCostVnd = dishes.reduce((sum, r) => sum + estimateScaledDishCostVnd(r, clampedGuests), 0);
   const costPerGuestVnd = Math.round(totalCostVnd / clampedGuests / 1000) * 1000;
@@ -155,11 +155,13 @@ export function buildFeastMenu(
     pinnedSlots?: FeastSlot[];
   },
 ): FeastMenuResult {
-  const guestCount = Math.min(20, Math.max(6, Math.round(options.guestCount)));
-  const dishCount = Math.min(8, Math.max(5, Math.round(options.dishCount)));
+  const guestCount = Math.min(20, Math.max(6, Math.round(Number.isFinite(options.guestCount) ? options.guestCount : 6)));
+  const dishCount = Math.min(8, Math.max(5, Math.round(Number.isFinite(options.dishCount) ? options.dishCount : 5)));
   const seed = options.seed ?? 1;
   const templates = getCourseTemplates(dishCount);
-  const pinnedById = new Map((options.pinnedSlots ?? []).filter((s) => s.pinned).map((s) => [s.id, s]));
+  const vegetarian = options.style === 'vegetarian';
+  const pinnedById = new Map((options.pinnedSlots ?? [])
+    .filter(s => s.pinned && (!vegetarian || matchesStyle(s.recipe, options.style))).map(s => [s.id, s]));
   const usedIds = new Set<string>();
   const slots: FeastSlot[] = [];
 
@@ -169,6 +171,7 @@ export function buildFeastMenu(
   }
 
   const stylePool = recipes.filter((r) => matchesStyle(r, options.style));
+  const fallback = vegetarian ? [] : recipes;
 
   templates.forEach((tpl, index) => {
     const pinned = pinnedById.get(tpl.id);
@@ -179,12 +182,12 @@ export function buildFeastMenu(
 
     const tiers = [
       stylePool.filter((r) => !usedIds.has(r.id) && matchesRole(r, tpl.role, options.style)),
-      recipes.filter((r) => !usedIds.has(r.id) && matchesRole(r, tpl.role, options.style)),
+      fallback.filter((r) => !usedIds.has(r.id) && matchesRole(r, tpl.role, options.style)),
       stylePool.filter((r) => !usedIds.has(r.id)),
-      recipes.filter((r) => !usedIds.has(r.id)),
+      fallback.filter((r) => !usedIds.has(r.id)),
     ];
 
-    const pool = tiers.find((tier) => tier.length > 0) ?? recipes;
+    const pool = tiers.find((tier) => tier.length > 0) ?? [];
     const picked = pickDeterministic(pool, seed * 17 + index * 31);
     if (!picked) return;
     usedIds.add(picked.id);
@@ -205,12 +208,13 @@ export function swapFeastSlot(
   if (!target) return slots;
   const usedIds = new Set(slots.map((s) => s.recipe.id));
   const stylePool = recipes.filter((r) => matchesStyle(r, style));
+  const fallback = style === 'vegetarian' ? [] : recipes;
 
   const tiers = [
     stylePool.filter((r) => !usedIds.has(r.id) && matchesRole(r, target.role, style)),
-    recipes.filter((r) => !usedIds.has(r.id) && matchesRole(r, target.role, style)),
+    fallback.filter((r) => !usedIds.has(r.id) && matchesRole(r, target.role, style)),
     stylePool.filter((r) => !usedIds.has(r.id)),
-    recipes.filter((r) => !usedIds.has(r.id)),
+    fallback.filter((r) => !usedIds.has(r.id)),
   ];
 
   const pool = tiers.find((tier) => tier.length > 0) ?? [];
@@ -224,12 +228,12 @@ export function buildFeastShoppingItems(
   slots: FeastSlot[],
   guestCount: number,
   options: {
-    pantryItems?: Pick<PantryItem, 'name'>[];
+    pantryItems?: Pick<PantryItem, 'name' | 'expiresAt'>[];
     assumeBasicStaples?: boolean;
   } = {},
 ): ShoppingItem[] {
-  const clampedGuests = Math.min(20, Math.max(6, Math.round(guestCount)));
-  const pantryNames = new Set((options.pantryItems ?? []).map((p) => normalizeIngredientName(p.name)));
+  const clampedGuests = Math.min(20, Math.max(6, Math.round(Number.isFinite(guestCount) ? guestCount : 6)));
+  const pantryNames = new Set(usablePantryItems(options.pantryItems).map(p => normalizeIngredientName(p.name)));
   const raw: ShoppingItem[] = [];
 
   slots.forEach((slot, slotIdx) => {

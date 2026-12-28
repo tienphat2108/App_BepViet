@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Compass,
   Globe2,
+  GraduationCap,
   Heart,
   MessageCircle,
   PanelLeftClose,
@@ -23,8 +24,10 @@ import { isAdminRole } from '../utils/roles';
 interface AppSidebarProps {
   currentTab: string;
   onSelectTab: (tab: string) => void;
+  countryCount: number;
   onOpenWorldAtlas: () => void;
   onOpenHandbook: () => void;
+  onOpenAcademy?: () => void;
   user: User;
   isAdmin: boolean;
   unreadMessages?: number;
@@ -45,8 +48,10 @@ interface NavEntry {
 export const AppSidebar: React.FC<AppSidebarProps> = ({
   currentTab,
   onSelectTab,
+  countryCount,
   onOpenWorldAtlas,
   onOpenHandbook,
+  onOpenAcademy,
   user,
   isAdmin,
   unreadMessages = 0,
@@ -72,7 +77,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       title: isEn ? 'Wellness & Tools' : 'Sức khỏe & Công cụ',
       items: [
         { id: 'nutrition', label: t.navNutrition, icon: Heart },
-        { id: 'tool-atlas', label: isEn ? 'World Atlas (51)' : 'Bản đồ 51 quốc gia', icon: Globe2, action: onOpenWorldAtlas },
+        ...(onOpenAcademy
+          ? [{ id: 'tool-academy', label: isEn ? 'Cooking Academy' : 'Học viện kỹ năng', icon: GraduationCap, action: onOpenAcademy }]
+          : []),
+        { id: 'tool-atlas', label: isEn ? `World Atlas (${countryCount})` : `Bản đồ ${countryCount} quốc gia`, icon: Globe2, action: onOpenWorldAtlas },
         { id: 'tool-handbook', label: isEn ? 'Kitchen Handbook' : 'Sổ tay quy đổi', icon: Ruler, action: onOpenHandbook },
       ],
     },

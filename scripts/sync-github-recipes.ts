@@ -5,7 +5,7 @@ import {
   buildRecipeFromDummyJson,
   buildRecipeFromGithubBbc,
   buildRecipeFromKodeco,
-  buildRecipeFromMeal,
+  resolveMeal,
   GITHUB_RECIPE_SOURCES,
   normalizeDishName,
   type DummyJsonRecipeRaw,
@@ -14,13 +14,14 @@ import {
 } from '../src/services/dishSync';
 import { INTERNATIONAL_RECIPES } from '../src/data/internationalRecipes';
 import { INITIAL_RECIPES } from '../src/data/recipes';
-import { localizeRecipe } from '../src/utils/recipeLocalization';
+import { hasVietnameseRecipeContent, localizeRecipe } from '../src/utils/recipeLocalization';
 import { translateRecipesToVietnamese } from '../src/services/recipeTranslator';
+import { sanitizeExternalDishImageUrl } from '../src/assets/images';
+import { findBestDishImage, resolveDishImage } from '../src/services/dishImageResolver';
+import { LIVE_WORLD_RECIPE_SOURCES, pollLiveWorldNewRecipes } from '../src/services/liveRecipeFeed';
 
 const OUTPUT_PATH = path.resolve(process.cwd(), 'src/data/githubRecipes.json');
 const MEALDB_V1 = 'https://www.themealdb.com/api/json/v1/1';
-// Giới hạn tổng số công thức lưu cứng trong repo Git để tránh phình gói JS theo thời gian (các món mới hằng ngày đã có bảng Supabase world_dishes).
-const MAX_STATIC_GITHUB_RECIPES = 420;
 
 const PRIORITY_MEALDB_AREAS = [
   'Vietnamese',
@@ -97,7 +98,7 @@ function safeExternalUrl(value: string | undefined): string | undefined {
 
 function safeImageUrl(value: string): string {
   if (value.startsWith('/images/')) return value;
-  return safeExternalUrl(value) ?? '/images/dishes/beef-bourguignon-france.jpg';
+  return safeExternalUrl(value) ?? '';
 }
 
 function sanitizeRecipe(recipe: Recipe): Recipe {
@@ -146,13 +147,22 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 }
 
 function loadExistingCatalog(): Recipe[] {
+  if (!fs.existsSync(OUTPUT_PATH)) return [];
+  const parsed = JSON.parse(fs.readFileSync(OUTPUT_PATH, 'utf8'));
+  if (!Array.isArray(parsed)) throw new Error('Invalid existing recipe catalog');
+  return parsed;
+}
+
+async function needsRepair(raw: string) {
+  const url = sanitizeExternalDishImageUrl(raw);
+  if (!url) return true;
+  if (url.startsWith('/images/')) return !fs.existsSync(path.join('public', url));
+  if (!url.startsWith('https://')) return false;
   try {
-    if (!fs.existsSync(OUTPUT_PATH)) return [];
-    const raw = fs.readFileSync(OUTPUT_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Recipe[]) : [];
+    const res = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(5000) });
+    return res.status === 404 || res.status === 410 || (res.ok && res.headers.has('content-type') && !res.headers.get('content-type')?.startsWith('image/'));
   } catch {
-    return [];
+    return false; // Không thay ảnh chỉ vì mất mạng.
   }
 }
 
@@ -160,11 +170,26 @@ async function main() {
   const existingExternal = loadExistingCatalog();
   const knownIds = new Set<string>();
   const knownNames = new Set<string>();
+  const knownImages = new Set<string>();
 
   for (const r of [...INITIAL_RECIPES, ...INTERNATIONAL_RECIPES, ...existingExternal]) {
     knownIds.add(r.id);
     knownNames.add(normalizeDishName(r.title));
     knownNames.add(normalizeDishName(r.titleEn));
+    if (r.image) knownImages.add(r.image);
+  }
+
+  for (let i = 0; i < existingExternal.length; i += 5) {
+    const batch = existingExternal.slice(i, i + 5);
+    const broken = await Promise.all(batch.map(r => needsRepair(r.image)));
+    for (const [index, recipe] of batch.entries()) {
+      if (!broken[index]) continue;
+      const image = await findBestDishImage(recipe.title, { titleEn: recipe.titleEn, excludeUrls: knownImages });
+      if (image) {
+        recipe.image = image;
+        knownImages.add(image);
+      }
+    }
   }
 
   const now = new Date().toISOString();
@@ -173,10 +198,12 @@ async function main() {
   const pushUnique = (recipe: Recipe | null): boolean => {
     if (!recipe || !recipe.id || !recipe.title) return false;
     const clean = sanitizeRecipe(recipe);
+    if (!clean.image || knownImages.has(clean.image)) return false;
     const key = normalizeDishName(clean.title);
     if (!key || knownIds.has(clean.id) || knownNames.has(key)) return false;
     knownIds.add(clean.id);
     knownNames.add(key);
+    knownImages.add(clean.image);
     added.push(clean);
     return true;
   };
@@ -185,7 +212,7 @@ async function main() {
   const dummyList = await fetchJson<DummyJsonRecipeRaw[]>(GITHUB_RECIPE_SOURCES[0].rawUrl);
   if (Array.isArray(dummyList)) {
     for (const item of dummyList) {
-      pushUnique(buildRecipeFromDummyJson(item, now));
+      pushUnique(buildRecipeFromDummyJson({ ...item, image: await resolveDishImage(item.image, item.name, { excludeUrls: knownImages }) }, now));
     }
   }
   console.log(`[sync:recipes] Sau Ovi/DummyJSON: +${added.length} món mới`);
@@ -193,9 +220,10 @@ async function main() {
   // 2. GitHub: kodecocodes/recipes (structured recipes with per-step timers)
   const kodecoList = await fetchJson<GithubKodecoRecipeRaw[]>(GITHUB_RECIPE_SOURCES[2].rawUrl);
   if (Array.isArray(kodecoList)) {
-    kodecoList.forEach((item, idx) => {
-      pushUnique(buildRecipeFromKodeco(item, idx, now));
-    });
+    for (const [idx, item] of kodecoList.entries()) {
+      const imageURL = await resolveDishImage(item.imageURL, item.name || '', { excludeUrls: knownImages });
+      pushUnique(buildRecipeFromKodeco({ ...item, imageURL }, idx, now));
+    }
   }
   console.log(`[sync:recipes] Sau kodecocodes/recipes: +${added.length} món mới`);
 
@@ -215,8 +243,8 @@ async function main() {
         `${MEALDB_V1}/lookup.php?i=${encodeURIComponent(candidate.idMeal)}`
       );
       const meal = detailRes?.meals?.[0];
-      if (!meal || !meal.idMeal || !meal.strMeal || !meal.strMealThumb) continue;
-      const built = buildRecipeFromMeal(meal as { idMeal: string; strMeal: string }, now);
+      if (!meal || !meal.idMeal || !meal.strMeal) continue;
+      const built = await resolveMeal(meal as { idMeal: string; strMeal: string }, now, knownImages);
       if (built) {
         const lowerTitle = `${built.titleEn} ${built.title}`.toLowerCase();
         if (/\b(soup|chowder|borscht|broth|bisque|soto|pho|ramen)\b/.test(lowerTitle)) {
@@ -243,8 +271,8 @@ async function main() {
       `${MEALDB_V1}/lookup.php?i=${encodeURIComponent(candidate.idMeal)}`
     );
     const meal = detailRes?.meals?.[0];
-    if (!meal || !meal.idMeal || !meal.strMeal || !meal.strMealThumb) continue;
-    const built = buildRecipeFromMeal(meal as { idMeal: string; strMeal: string }, now);
+    if (!meal || !meal.idMeal || !meal.strMeal) continue;
+    const built = await resolveMeal(meal as { idMeal: string; strMeal: string }, now, knownImages);
     if (built) built.category = 'sang';
     if (pushUnique(built)) breakfastAdded += 1;
   }
@@ -260,37 +288,58 @@ async function main() {
     let kwAdded = 0;
     for (const meal of Array.isArray(res?.meals) ? res!.meals : []) {
       if (kwAdded >= cap) break;
-      if (!meal.idMeal || !meal.strMeal || !meal.strMealThumb) continue;
+      if (!meal.idMeal || !meal.strMeal) continue;
       if (knownNames.has(normalizeDishName(meal.strMeal))) continue;
-      const built = buildRecipeFromMeal(meal as { idMeal: string; strMeal: string }, now);
+      const built = await resolveMeal(meal as { idMeal: string; strMeal: string }, now, knownImages);
       if (built) built.category = cat;
       if (pushUnique(built)) kwAdded += 1;
     }
   }
   console.log(`[sync:recipes] Sau TheMealDB (Việt Nam & thế giới): +${added.length} món mới`);
 
-  // 4. GitHub: sami9644/Food-recipes-json-file (chỉ chạy thêm khi truyền cờ --include-bbc vì nguồn không có ảnh thật)
-  if (process.argv.includes('--include-bbc')) {
-    const bbcList = await fetchJson<GithubBbcRecipeRaw[]>(GITHUB_RECIPE_SOURCES[1].rawUrl);
-    if (Array.isArray(bbcList) && bbcList.length > 0) {
-      let bbcAdded = 0;
-      const dayIndex = Math.floor(Date.now() / 86_400_000) % bbcList.length;
-      for (let step = 0; step < Math.min(80, bbcList.length); step += 1) {
-        if (bbcAdded >= 15) break;
-        const idx = (dayIndex + step * 13) % bbcList.length;
-        if (pushUnique(buildRecipeFromGithubBbc(bbcList[idx], idx, now))) {
-          bbcAdded += 1;
-        }
-      }
-    }
-    console.log(`[sync:recipes] Sau Food-recipes-json-file (GitHub): +${added.length} món mới`);
+  // 3c. RSS blog ẩm thực quốc tế có ảnh gốc (hoặc tự tìm ảnh mở nếu bài thiếu thẻ img)
+  const rssSources = LIVE_WORLD_RECIPE_SOURCES.filter((s) => s.kind === 'rss2json');
+  const rssPoll = await pollLiveWorldNewRecipes(
+    [...INITIAL_RECIPES, ...INTERNATIONAL_RECIPES, ...existingExternal, ...added],
+    12,
+    undefined,
+    rssSources
+  );
+  for (const rssRecipe of rssPoll.added) {
+    pushUnique(rssRecipe);
   }
+  console.log(`[sync:recipes] Sau RSS ẩm thực quốc tế: +${added.length} món mới`);
+
+  // 4. GitHub: sami9644/Food-recipes-json-file (tự tìm ảnh món thật từ TheMealDB/Wikipedia/Wikimedia)
+  const bbcCap = process.argv.includes('--include-bbc') ? 15 : 6;
+  const bbcList = await fetchJson<GithubBbcRecipeRaw[]>(GITHUB_RECIPE_SOURCES[1].rawUrl);
+  if (Array.isArray(bbcList) && bbcList.length > 0) {
+    let bbcAdded = 0;
+    const dayIndex = Math.floor(Date.now() / 86_400_000) % bbcList.length;
+    for (let step = 0; step < Math.min(40, bbcList.length) && bbcAdded < bbcCap; step += 1) {
+      const idx = (dayIndex + step * 13) % bbcList.length;
+      const item = bbcList[idx];
+      const name = (item?.Name || '').trim();
+      if (!name || knownNames.has(normalizeDishName(name))) continue;
+      const image = await resolveDishImage(item.image, name, { excludeUrls: knownImages });
+      if (!image) continue;
+      if (pushUnique(buildRecipeFromGithubBbc({ ...item, image }, idx, now))) {
+        bbcAdded += 1;
+      }
+      await sleep(150);
+    }
+  }
+  console.log(`[sync:recipes] Sau Food-recipes-json-file (GitHub + tự tìm ảnh): +${added.length} món mới`);
 
   const translatedAdded =
     added.length > 0
       ? (await translateRecipesToVietnamese(added, { forceAllFromEn: true, concurrency: 4 })).map(sanitizeRecipe)
       : [];
-  const merged = [...translatedAdded, ...existingExternal].slice(0, MAX_STATIC_GITHUB_RECIPES);
+  const ready = translatedAdded.filter(hasVietnameseRecipeContent);
+  for (const recipe of translatedAdded) {
+    if (!ready.includes(recipe)) console.warn('[sync:recipes] Chờ duyệt bản dịch:', recipe.id);
+  }
+  const merged = [...ready, ...existingExternal];
   fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
   fs.writeFileSync(OUTPUT_PATH, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
   console.log(`[sync:recipes] Hoàn tất! Đã lưu tổng cộng ${merged.length} món từ nguồn GitHub & TheMealDB vào src/data/githubRecipes.json.`);

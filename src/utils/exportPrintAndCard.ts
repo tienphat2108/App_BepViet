@@ -1,4 +1,5 @@
 import { timeLabel } from './mealDbReview';
+import { formatVnd } from './i18n';
 import { resolveLocalImage } from '../assets/images';
 import type { Language, Recipe, WeeklyMealPlan } from '../types';
 import {
@@ -6,7 +7,8 @@ import {
   estimateDailyMealPlanCostVnd,
   WEEKDAY_ORDER,
 } from './mealRandomizer';
-import { scaleAmount, scaleFactor, scaleInstructionText } from './servings';
+import { scaleFactor, scaleInstructionText } from './servings';
+import { formatScaledMeasure } from './recipeLocalization';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -64,12 +66,16 @@ const BASE_PRINT_CSS = `
   .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid #e7e5e4; font-size: 10px; color: #78716c; display: flex; justify-content: space-between; }
 `;
 
+function portionCount(value: number, fallback: number) {
+  return Number.isFinite(value) ? Math.max(1, Math.round(value)) : fallback;
+}
+
 export function buildRecipePrintHtml(
   recipe: Recipe,
   options: { servings?: number; language?: Language } = {},
 ): string {
   const isEn = options.language === 'en';
-  const servings = Math.max(1, Math.round(options.servings ?? recipe.servings ?? 2));
+  const servings = portionCount(options.servings ?? recipe.servings, 2);
   const factor = scaleFactor(servings, recipe.servings || 2);
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
   const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
@@ -77,7 +83,7 @@ export function buildRecipePrintHtml(
   const ingredientsHtml = recipe.ingredients
     .map((ing) => {
       const name = isEn && ing.nameEn ? ing.nameEn : ing.name;
-      const qty = `${scaleAmount(ing.amount, factor)}${ing.unit ? ` ${ing.unit}` : ''}`.trim();
+      const qty = formatScaledMeasure(ing.amount, ing.unit, factor, options.language ?? 'vi');
       return `<li><span>${escapeHtml(name)}</span><strong class="num">${escapeHtml(qty)}</strong></li>`;
     })
     .join('');
@@ -103,10 +109,10 @@ export function buildRecipePrintHtml(
       <div class="brand">Bếp Việt · ${escapeHtml(recipe.country || 'Việt Nam')}</div>
       <h1>${escapeHtml(title)}</h1>
       <div class="meta">
-        <span>${servings} ${isEn ? 'servings' : 'khẩu phần'}</span>
-        <span>${timeLabel(recipe, isEn)}</span>
-        <span>${recipe.calories} kcal / ${isEn ? 'serving' : 'phần'}</span>
-        <span>P ${recipe.protein}g · C ${recipe.carbs}g · F ${recipe.fat}g</span>
+        <span>${escapeHtml(String(servings))} ${isEn ? 'servings' : 'khẩu phần'}</span>
+        <span>${escapeHtml(timeLabel(recipe, isEn))}</span>
+        <span>${Number.isFinite(Number(recipe.calories)) ? Math.round(Number(recipe.calories)) : 0} kcal / ${isEn ? 'serving' : 'phần'}</span>
+        <span>P ${Number.isFinite(Number(recipe.protein)) ? Math.round(Number(recipe.protein)) : 0}g · C ${Number.isFinite(Number(recipe.carbs)) ? Math.round(Number(recipe.carbs)) : 0}g · F ${Number.isFinite(Number(recipe.fat)) ? Math.round(Number(recipe.fat)) : 0}g</span>
       </div>
     </div>
   </div>
@@ -134,7 +140,7 @@ export function buildWeeklyMenuPrintHtml(
   options: { householdSize?: number; weeklyBudgetVnd?: number; language?: Language } = {},
 ): string {
   const isEn = options.language === 'en';
-  const householdSize = Math.max(1, Math.round(options.householdSize ?? 3));
+  const householdSize = portionCount(options.householdSize ?? 3, 3);
 
   const dishName = (recipe: Recipe | null) => {
     if (!recipe) return '-';
@@ -159,7 +165,7 @@ export function buildWeeklyMenuPrintHtml(
       <td>${dishName(plan.breakfast)}</td>
       <td>${lunchList || '-'}</td>
       <td>${dinnerList || '-'}</td>
-      <td class="num">${kcal.toLocaleString('vi-VN')} kcal<br/>~${Math.round(cost / 1000)}k đ</td>
+      <td class="num">${kcal.toLocaleString(isEn ? 'en-US' : 'vi-VN')} kcal<br/>~${formatVnd(cost, isEn ? 'en' : 'vi')}</td>
     </tr>`;
   }).join('');
 
@@ -176,10 +182,10 @@ export function buildWeeklyMenuPrintHtml(
       <div class="brand">Bếp Việt · ${escapeHtml(weeklyPlan.weekStartDate)}</div>
       <h1>${isEn ? '7-Day Family Meal Plan (Mon - Sun)' : 'Thực Đơn Gia Đình 7 Ngày (T2 - CN)'}</h1>
       <div class="meta">
-        <span>${householdSize} ${isEn ? 'people' : 'người ăn'}</span>
-        <span>${isEn ? 'Avg' : 'Trung bình'} ${Math.round(totalKcal / 7).toLocaleString('vi-VN')} kcal/${isEn ? 'day' : 'ngày'}</span>
-        <span>${isEn ? 'Est. total' : 'Dự toán 7 ngày'}: ~${totalCost.toLocaleString('vi-VN')} đ</span>
-        ${options.weeklyBudgetVnd ? `<span>${isEn ? 'Budget' : 'Định mức'}: ${options.weeklyBudgetVnd.toLocaleString('vi-VN')} đ</span>` : ''}
+        <span>${escapeHtml(String(householdSize))} ${isEn ? 'people' : 'người ăn'}</span>
+        <span>${isEn ? 'Avg' : 'Trung bình'} ${Math.round(totalKcal / 7).toLocaleString(isEn ? 'en-US' : 'vi-VN')} kcal/${isEn ? 'day' : 'ngày'}</span>
+        <span>${isEn ? 'Est. total' : 'Dự toán 7 ngày'}: ~${formatVnd(totalCost, isEn ? 'en' : 'vi')}</span>
+        ${Number.isFinite(Number(options.weeklyBudgetVnd)) && Number(options.weeklyBudgetVnd) > 0 ? `<span>${isEn ? 'Budget' : 'Định mức'}: ${formatVnd(Math.round(Number(options.weeklyBudgetVnd)), isEn ? 'en' : 'vi')}</span>` : ''}
       </div>
     </div>
   </div>
@@ -288,14 +294,19 @@ function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
 }
 
 function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string): boolean {
-  const url = canvas.toDataURL('image/png');
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  return true;
+  try {
+    const url = canvas.toDataURL('image/png');
+    if (!url.startsWith('data:image/png')) return false;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function exportRecipeCardPng(
@@ -304,7 +315,7 @@ export async function exportRecipeCardPng(
 ): Promise<boolean> {
   if (typeof document === 'undefined') return false;
   const isEn = options.language === 'en';
-  const servings = Math.max(1, Math.round(options.servings ?? recipe.servings ?? 2));
+  const servings = portionCount(options.servings ?? recipe.servings, 2);
   const factor = scaleFactor(servings, recipe.servings || 2);
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
 
@@ -359,8 +370,8 @@ export async function exportRecipeCardPng(
   const stats = [
     `${servings} ${isEn ? 'servings' : 'khẩu phần'}`,
     `${timeLabel(recipe, isEn)}`,
-    `${recipe.calories} kcal`,
-    `P ${recipe.protein}g · C ${recipe.carbs}g · F ${recipe.fat}g`,
+    `${Number.isFinite(recipe.calories) ? recipe.calories : 0} kcal`,
+    `P ${Number.isFinite(recipe.protein) ? recipe.protein : 0}g · C ${Number.isFinite(recipe.carbs) ? recipe.carbs : 0}g · F ${Number.isFinite(recipe.fat) ? recipe.fat : 0}g`,
   ];
   ctx.fillStyle = '#1c1917';
   ctx.font = '600 24px "Segoe UI", Arial, sans-serif';
@@ -376,7 +387,7 @@ export async function exportRecipeCardPng(
   ctx.font = '400 24px "Segoe UI", Arial, sans-serif';
   recipe.ingredients.slice(0, 8).forEach((ing) => {
     const name = isEn && ing.nameEn ? ing.nameEn : ing.name;
-    const qty = `${scaleAmount(ing.amount, factor)}${ing.unit ? ` ${ing.unit}` : ''}`.trim();
+    const qty = formatScaledMeasure(ing.amount, ing.unit, factor, options.language ?? 'vi');
     ctx.fillStyle = '#1c1917';
     ctx.fillText(`•  ${name}`, 64, ingY);
     ctx.fillStyle = '#57534e';
@@ -404,7 +415,8 @@ export async function exportWeeklyMenuCardPng(
 ): Promise<boolean> {
   if (typeof document === 'undefined') return false;
   const isEn = options.language === 'en';
-  const householdSize = Math.max(1, Math.round(options.householdSize ?? 3));
+  const householdSize = portionCount(options.householdSize ?? 3, 3);
+  if (WEEKDAY_ORDER.some(day => !weeklyPlan.days?.[day.key])) return false;
 
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -451,7 +463,7 @@ export async function exportWeeklyMenuCardPng(
     ctx.fillStyle = '#78716c';
     ctx.font = '600 18px "Segoe UI", Arial, sans-serif';
     ctx.fillText(`${kcal} kcal`, 76, y + 92);
-    ctx.fillText(`~${Math.round(cost / 1000)}k đ`, 76, y + 116);
+    ctx.fillText(`~${formatVnd(cost, isEn ? 'en' : 'vi')}`, 76, y + 116, 106);
 
     const pick = (r: Recipe | null) => (r ? (isEn && r.titleEn ? r.titleEn : r.title) : '-');
     const line1 = `${isEn ? 'Breakfast' : 'Sáng'}: ${pick(plan.breakfast)}`;
@@ -471,7 +483,7 @@ export async function exportWeeklyMenuCardPng(
 
   ctx.fillStyle = '#78716c';
   ctx.font = '500 20px "Segoe UI", Arial, sans-serif';
-  ctx.fillText('Bếp Việt Studio · Lưu ảnh chia sẻ gia đình hoặc in khổ A4', 56, 1314);
+  ctx.fillText(isEn ? 'Bếp Việt Studio · Share with family or print on A4' : 'Bếp Việt Studio · Lưu ảnh chia sẻ gia đình hoặc in khổ A4', 56, 1314);
 
   return downloadCanvasPng(canvas, `thuc-don-7-ngay-${weeklyPlan.weekStartDate}.png`);
 }

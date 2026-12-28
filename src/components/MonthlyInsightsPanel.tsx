@@ -105,7 +105,7 @@ export const MonthlyInsightsPanel: React.FC<MonthlyInsightsPanelProps> = ({
 
         <div className="rounded-2xl bg-stone-50 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 p-4">
           <span className="block text-xs text-stone-500 dark:text-stone-400">
-            {isEn ? 'World food passport' : 'Hộ chiếu 51 quốc gia'}
+            {isEn ? 'World food passport' : 'Hộ chiếu ẩm thực'}
           </span>
           <span className="mt-1 block text-2xl font-heading font-semibold text-stone-900 dark:text-stone-50">
             {insights.unlockedCountries}/{insights.totalCountries}

@@ -24,8 +24,10 @@ interface CommandPaletteModalProps {
   onSelectRecipe: (recipe: Recipe) => void;
   onSelectTab: (tab: string) => void;
   onOpenCase: () => void;
+  countryCount: number;
   onOpenWorldAtlas?: () => void;
   onOpenHandbook?: () => void;
+  onOpenAcademy?: () => void;
   onOpenOnboarding: () => void;
   onOpenSettings: () => void;
   onToggleTheme: () => void;
@@ -55,8 +57,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onSelectRecipe,
   onSelectTab,
   onOpenCase,
+  countryCount,
   onOpenWorldAtlas,
   onOpenHandbook,
+  onOpenAcademy,
   onOpenOnboarding,
   onOpenSettings,
   onToggleTheme,
@@ -160,7 +164,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             {
               id: 'act-world-atlas',
               group: 'kitchen' as const,
-              title: isEn ? 'World Food Atlas & Passport (51 countries)' : 'Bản đồ & Hộ chiếu ẩm thực 51 quốc gia',
+              title: isEn ? `World Food Atlas & Passport (${countryCount} countries)` : `Bản đồ & Hộ chiếu ẩm thực ${countryCount} quốc gia`,
               subtitle: isEn ? 'Explore dishes by continent and track stamped countries' : 'Khám phá món theo châu lục và mở khóa tem quốc gia đã nấu',
               keywords: 'ban do ho chieu the gioi quoc gia atlas passport world',
               onSelect: run(onOpenWorldAtlas),
@@ -175,14 +179,30 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         keywords: 'hom nay an gi quay ngau nhien random lucky',
         onSelect: run(onOpenCase),
       },
+      ...(onOpenAcademy
+        ? [
+            {
+              id: 'act-academy',
+              group: 'kitchen' as const,
+              title: isEn ? 'Cooking Academy & Skill Paths' : 'Học viện kỹ năng nấu ăn',
+              subtitle: isEn
+                ? 'Guided cooking lessons, quick quizzes and practice dishes'
+                : 'Lộ trình học nấu ăn, quiz kiểm tra nhanh và món thực hành',
+              keywords: 'hoc vien ky nang lo trinh bai hoc quiz academy skill learn',
+              onSelect: run(onOpenAcademy),
+            },
+          ]
+        : []),
       ...(onOpenHandbook
         ? [
             {
               id: 'act-handbook',
               group: 'kitchen' as const,
-              title: isEn ? 'Kitchen Handbook & Unit Converter' : 'Sổ tay mẹo bếp & quy đổi định lượng',
-              subtitle: isEn ? 'g/ml/cup converter, air-fryer timers and storage tips' : 'Quy đổi g/ml/chén, bấm giờ luộc/nồi chiên và mẹo bảo quản',
-              keywords: 'so tay meo bep quy doi don vi gram ml nhiet do bam gio handbook converter',
+              title: isEn ? 'Kitchen Handbook, Rescue & Unit Converter' : 'Sổ tay mẹo bếp, cứu món & quy đổi',
+              subtitle: isEn
+                ? 'Unit converter, appliance adapter, emergency dish rescue and timers'
+                : 'Quy đổi g/ml/chén, đổi thiết bị nấu, cứu món khẩn cấp và bấm giờ',
+              keywords: 'so tay meo bep quy doi don vi gram ml nhiet do bam gio cuu mon thiet bi handbook converter rescue appliance',
               onSelect: run(onOpenHandbook),
             },
           ]
@@ -229,8 +249,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onClose,
     onSelectTab,
     onOpenCase,
+    countryCount,
     onOpenWorldAtlas,
     onOpenHandbook,
+    onOpenAcademy,
     onOpenOnboarding,
     onOpenSettings,
     onToggleTheme,

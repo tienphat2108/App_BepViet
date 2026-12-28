@@ -1,5 +1,5 @@
 import { resolveLocalImage } from '../assets/images';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CustomSelect } from './ui/CustomSelect';
 import {
   ShoppingCart,
@@ -18,7 +18,7 @@ import {
   getRescueRecipesForExpiringItems,
   type QuickPantryPreset,
 } from '../utils/pantry';
-import { classifyIngredientAisle, normalizeIngredientName } from '../utils/shopping';
+import { classifyIngredientAisle, normalizeIngredientName, validShoppingQuantity } from '../utils/shopping';
 
 interface PantrySectionProps {
   items: PantryItem[];
@@ -39,7 +39,7 @@ interface PantrySectionProps {
   suggestedNames?: string[];
 }
 
-type ZoneFilter = 'all' | PantryZone | 'expiring';
+type ZoneFilter = 'all' | PantryZone | 'expiring' | 'expired';
 
 export const PantrySection: React.FC<PantrySectionProps> = ({
   items,
@@ -67,11 +67,22 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
   const [aisleManuallySet, setAisleManuallySet] = useState(false);
   const [inputZone, setInputZone] = useState<PantryZone>('fridge');
   const [inputExpiresAt, setInputExpiresAt] = useState<string>('');
+  const [addQuantityError, setAddQuantityError] = useState<string | null>(null);
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
+  const [qtyEditError, setQtyEditError] = useState<{ id: string; message: string } | null>(null);
+  const skipBlurCommitRef = useRef<string | null>(null);
   const [zoneFilter, setZoneFilter] = useState<ZoneFilter>('all');
   const [quickAisle, setQuickAisle] = useState<AisleType | 'all'>('all');
   const [showQuickAdd, setShowQuickAdd] = useState(items.length === 0);
 
   const alerts = useMemo(() => countExpiringPantryItems(items), [items]);
+  const cleanAddQuantity = inputQuantity.trim() || (isEn ? '1 portion' : '1 phần');
+  const addQuantityValid = validShoppingQuantity(cleanAddQuantity);
+  const activeZoneFilter: ZoneFilter =
+    (zoneFilter === 'expired' && alerts.expired === 0) ||
+    (zoneFilter === 'expiring' && alerts.soon === 0)
+      ? 'all'
+      : zoneFilter;
   const rescuePlan = useMemo(
     () =>
       pantryMatchMap && recipes.length > 0
@@ -136,12 +147,21 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
     e.preventDefault();
     const clean = inputName.trim();
     if (!clean) return;
+    if (!addQuantityValid) {
+      setAddQuantityError(
+        isEn
+          ? 'Invalid quantity. Use a positive amount (e.g. 500 g, 1.5 kg, 2 bunches).'
+          : 'Số lượng không hợp lệ. Hãy nhập số dương (vd: 500 g, 1.5 kg, 2 bó).',
+      );
+      return;
+    }
+    setAddQuantityError(null);
     const resolvedAisle = aisleManuallySet ? inputAisle : classifyIngredientAisle(clean, inputAisle);
     const defaultDays = defaultExpiryDaysForAisle(resolvedAisle);
     const newItem: PantryItem = {
       id: `pantry-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: clean,
-      quantity: inputQuantity.trim() || '1 phần',
+      quantity: cleanAddQuantity,
       aisle: resolvedAisle,
       zone: inputZone,
       expiresAt: inputExpiresAt.trim() || (defaultDays ? addDaysToIsoDate(defaultDays) : undefined),
@@ -149,9 +169,40 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
     };
     onAddItems([newItem]);
     setInputName('');
-    setInputQuantity('1 phần');
+    setInputQuantity(isEn ? '1 portion' : '1 phần');
     setInputExpiresAt('');
     setAisleManuallySet(false);
+  };
+
+  const handleInlineQuantityChange = (item: PantryItem, nextValue: string) => {
+    // Only hold the draft while typing; commit valid values on Enter/blur so intermediate keystrokes never overwrite stock.
+    setQtyDrafts((prev) => ({ ...prev, [item.id]: nextValue }));
+    if (qtyEditError?.id === item.id) setQtyEditError(null);
+  };
+
+  const handleInlineQuantityCommit = (item: PantryItem) => {
+    const draft = qtyDrafts[item.id];
+    if (draft === undefined) return;
+    const trimmed = draft.trim();
+    if (trimmed && validShoppingQuantity(trimmed)) {
+      if (trimmed !== item.quantity) {
+        onUpdateItem(item.id, { quantity: trimmed });
+      }
+      if (qtyEditError?.id === item.id) setQtyEditError(null);
+    } else {
+      setQtyEditError({
+        id: item.id,
+        message: isEn
+          ? `Invalid quantity for "${item.name}". Restored "${item.quantity}".`
+          : `Số lượng "${item.name}" không hợp lệ. Đã giữ nguyên "${item.quantity}".`,
+      });
+    }
+    setQtyDrafts((prev) => {
+      if (!(item.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
   };
 
   const handleQuickAddPreset = (preset: QuickPantryPreset) => {
@@ -171,12 +222,14 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
 
   const filteredItems = useMemo(() => {
     const list = items.filter((item) => {
-      if (zoneFilter === 'all') return true;
-      if (zoneFilter === 'expiring') {
-        const state = getExpiryStatus(item.expiresAt).state;
-        return state === 'expired' || state === 'soon';
+      if (activeZoneFilter === 'all') return true;
+      if (activeZoneFilter === 'expired') {
+        return getExpiryStatus(item.expiresAt).state === 'expired';
       }
-      return item.zone === zoneFilter;
+      if (activeZoneFilter === 'expiring') {
+        return getExpiryStatus(item.expiresAt).state === 'soon';
+      }
+      return item.zone === activeZoneFilter;
     });
 
     // Sap xep do da het han / sap het han len dau de de xu ly.
@@ -190,7 +243,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
       }
       return b.addedAt.localeCompare(a.addedAt);
     });
-  }, [items, zoneFilter]);
+  }, [items, activeZoneFilter]);
 
   const quickPresets = useMemo(
     () =>
@@ -362,15 +415,29 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                 ? `${items.length} ingredient${items.length === 1 ? '' : 's'} currently in your kitchen`
                 : `Đang có ${items.length} nguyên liệu trong bếp`}
             </p>
-            <p className="text-xs text-stone-500 dark:text-stone-400">
-              {alerts.totalAlert > 0
-                ? isEn
-                  ? `${alerts.expired} expired, ${alerts.soon} expiring within 2 days. Prioritize them first!`
-                  : `${alerts.expired > 0 ? `${alerts.expired} món đã quá hạn, ` : ''}${alerts.soon} món sắp hết hạn trong 2 ngày tới. Hãy ưu tiên nấu trước!`
-                : isEn
-                  ? 'Add ingredients on hand to see recipe match percentages and cook with what you have.'
-                  : 'Cập nhật đồ sẵn có để xem % khớp công thức và ưu tiên món dùng đồ sắp hết hạn.'}
-            </p>
+            <div className="space-y-1 text-xs">
+              {alerts.expired > 0 && (
+                <p className="text-rose-700 dark:text-rose-300 font-medium">
+                  {isEn
+                    ? `${alerts.expired} expired item${alerts.expired > 1 ? 's' : ''}. Inspect and clear instead of cooking with them.`
+                    : `${alerts.expired} món đã quá hạn. Hãy kiểm tra và dọn bỏ, không dùng để nấu.`}
+                </p>
+              )}
+              {alerts.soon > 0 && (
+                <p className="text-amber-700 dark:text-amber-300 font-medium">
+                  {isEn
+                    ? `${alerts.soon} item${alerts.soon > 1 ? 's' : ''} expiring within 2 days. Prioritize cooking them first.`
+                    : `${alerts.soon} món sắp hết hạn trong 2 ngày tới. Hãy ưu tiên nấu trước!`}
+                </p>
+              )}
+              {alerts.expired === 0 && alerts.soon === 0 && (
+                <p className="text-stone-500 dark:text-stone-400">
+                  {isEn
+                    ? 'Add ingredients on hand to see recipe match percentages and cook with what you have.'
+                    : 'Cập nhật đồ sẵn có để xem % khớp công thức và ưu tiên món dùng đồ sắp hết hạn.'}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -378,7 +445,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
               <button
                 type="button"
                 onClick={onCookFromPantry}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold inline-flex items-center shadow-xs transition-colors"
+                className="min-h-11 sm:min-h-9 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold inline-flex items-center shadow-xs transition-colors"
               >
                 {isEn ? 'Find recipes from pantry' : 'Gợi ý món từ Tủ lạnh'}
               </button>
@@ -388,7 +455,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
               <button
                 type="button"
                 onClick={onClearExpired}
-                className="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-semibold inline-flex items-center transition-colors"
+                className="min-h-11 sm:min-h-9 px-3.5 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-semibold inline-flex items-center transition-colors"
               >
                 {isEn ? `Clear expired (${alerts.expired})` : `Dọn đồ quá hạn (${alerts.expired})`}
               </button>
@@ -399,6 +466,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
         {/* Assume Basic Staples Toggle */}
         <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-3">
           <label
+            id="pantry-basic-staples-label"
             htmlFor="pantry-basic-staples-toggle"
             className="text-xs text-stone-600 dark:text-stone-300 cursor-pointer select-none"
           >
@@ -415,19 +483,24 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
             id="pantry-basic-staples-toggle"
             type="button"
             role="switch"
+            aria-labelledby="pantry-basic-staples-label"
             aria-checked={assumeBasicStaples}
             onClick={() => onToggleAssumeBasicStaples(!assumeBasicStaples)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-              assumeBasicStaples ? 'bg-stone-900 dark:bg-stone-100' : 'bg-stone-300 dark:bg-stone-700'
-            }`}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
           >
             <span
-              className={`inline-block h-4 w-4 transform rounded-full shadow-xs transition-transform ${
-                assumeBasicStaples
-                  ? 'translate-x-6 bg-white dark:bg-stone-900'
-                  : 'translate-x-1 bg-white'
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                assumeBasicStaples ? 'bg-stone-900 dark:bg-stone-100' : 'bg-stone-300 dark:bg-stone-700'
               }`}
-            />
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full shadow-xs transition-transform ${
+                  assumeBasicStaples
+                    ? 'translate-x-6 bg-white dark:bg-stone-900'
+                    : 'translate-x-1 bg-white'
+                }`}
+              />
+            </span>
           </button>
         </div>
       </div>
@@ -463,10 +536,18 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
             <input
               type="text"
               aria-label={isEn ? 'Quantity' : 'Số lượng'}
+              aria-invalid={!addQuantityValid}
               value={inputQuantity}
-              onChange={(e) => setInputQuantity(e.target.value)}
+              onChange={(e) => {
+                setInputQuantity(e.target.value);
+                if (addQuantityError) setAddQuantityError(null);
+              }}
               placeholder={isEn ? 'Qty (500 g)' : 'Số lượng (500 g)'}
-              className="w-full min-w-0 px-3 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none"
+              className={`w-full min-w-0 px-3 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none ${
+                !addQuantityValid
+                  ? 'border-rose-500 dark:border-rose-500 focus:ring-2 focus:ring-rose-500/30'
+                  : 'border-stone-200 dark:border-stone-700'
+              }`}
             />
           </div>
 
@@ -501,13 +582,22 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
           <div className="sm:col-span-2 lg:col-span-2 min-w-0">
             <button
               type="submit"
-              disabled={!inputName.trim()}
-              className="w-full h-full min-h-10 px-4 py-2.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={!inputName.trim() || !addQuantityValid}
+              className="w-full h-full min-h-11 sm:min-h-10 px-4 py-2.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>{isEn ? '+ Add' : '+ Thêm'}</span>
             </button>
           </div>
         </div>
+
+        {(!addQuantityValid || addQuantityError) && (
+          <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {addQuantityError ??
+              (isEn
+                ? 'Invalid quantity. Use a positive amount (e.g. 500 g, 1.5 kg, 2 bunches).'
+                : 'Số lượng không hợp lệ. Hãy nhập số dương (vd: 500 g, 1.5 kg, 2 bó).')}
+          </p>
+        )}
 
         {/* Optional Expiry Row with Quick Preset Buttons */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -526,7 +616,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
               key={days}
               type="button"
               onClick={() => setInputExpiresAt(addDaysToIsoDate(days))}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-amber-100 dark:hover:bg-amber-950/50 text-stone-700 dark:text-stone-300 transition-colors"
+              className="min-h-11 sm:min-h-8 px-3 py-1 rounded-lg text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-amber-100 dark:hover:bg-amber-950/50 text-stone-700 dark:text-stone-300 transition-colors"
             >
               +{days} {isEn ? 'days' : 'ngày'}
             </button>
@@ -535,7 +625,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
             <button
               type="button"
               onClick={() => setInputExpiresAt('')}
-              className="px-2 py-1 text-[11px] text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
+              className="min-h-11 sm:min-h-8 px-2.5 py-1 text-[11px] text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
             >
               {isEn ? 'Clear' : 'Bỏ HSD'}
             </button>
@@ -634,11 +724,19 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                 id: 'pantry',
                 label: `${isEn ? 'Dry pantry' : 'Tủ khô'} (${items.filter((i) => i.zone === 'pantry').length})`,
               },
-              ...(alerts.totalAlert > 0
+              ...(alerts.expired > 0
+                ? [
+                    {
+                      id: 'expired' as const,
+                      label: isEn ? `Expired (${alerts.expired})` : `Quá hạn (${alerts.expired})`,
+                    },
+                  ]
+                : []),
+              ...(alerts.soon > 0
                 ? [
                     {
                       id: 'expiring' as const,
-                      label: isEn ? `Expiring soon (${alerts.totalAlert})` : `Cần dùng gấp (${alerts.totalAlert})`,
+                      label: isEn ? `Expiring soon (${alerts.soon})` : `Sắp hết hạn (${alerts.soon})`,
                     },
                   ]
                 : []),
@@ -648,11 +746,13 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setZoneFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                zoneFilter === tab.id
-                  ? tab.id === 'expiring'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-stone-900 dark:bg-white text-white dark:text-stone-900'
+              className={`min-h-11 sm:min-h-9 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeZoneFilter === tab.id
+                  ? tab.id === 'expired'
+                    ? 'bg-rose-600 text-white'
+                    : tab.id === 'expiring'
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-stone-900 dark:bg-white text-white dark:text-stone-900'
                   : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-300'
               }`}
             >
@@ -660,6 +760,12 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
             </button>
           ))}
         </div>
+      )}
+
+      {qtyEditError && (
+        <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400 px-1">
+          {qtyEditError.message}
+        </p>
       )}
 
       {/* Pantry Items List */}
@@ -724,20 +830,55 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <input
                     type="text"
                     aria-label={isEn ? `Quantity of ${item.name}` : `Số lượng ${item.name}`}
-                    value={item.quantity}
-                    onChange={(e) => onUpdateItem(item.id, { quantity: e.target.value })}
-                    className="w-20 sm:w-24 px-2 py-1 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-100 dark:bg-stone-800 border border-transparent focus:border-stone-500 rounded-lg focus:outline-none text-center"
+                    aria-invalid={
+                      item.id in qtyDrafts &&
+                      (!qtyDrafts[item.id].trim() || !validShoppingQuantity(qtyDrafts[item.id].trim()))
+                    }
+                    value={qtyDrafts[item.id] ?? item.quantity}
+                    onChange={(e) => handleInlineQuantityChange(item, e.target.value)}
+                    onBlur={() => {
+                      if (skipBlurCommitRef.current === item.id) {
+                        skipBlurCommitRef.current = null;
+                        return;
+                      }
+                      handleInlineQuantityCommit(item);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        skipBlurCommitRef.current = item.id;
+                        handleInlineQuantityCommit(item);
+                        e.currentTarget.blur();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        skipBlurCommitRef.current = item.id;
+                        setQtyDrafts((prev) => {
+                          if (!(item.id in prev)) return prev;
+                          const next = { ...prev };
+                          delete next[item.id];
+                          return next;
+                        });
+                        if (qtyEditError?.id === item.id) setQtyEditError(null);
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className={`w-24 min-h-11 px-2 py-1 text-xs font-semibold text-stone-700 dark:text-stone-200 bg-stone-100 dark:bg-stone-800 border rounded-lg focus:outline-none text-center ${
+                      item.id in qtyDrafts &&
+                      (!qtyDrafts[item.id].trim() || !validShoppingQuantity(qtyDrafts[item.id].trim()))
+                        ? 'border-rose-500 focus:border-rose-600'
+                        : 'border-transparent focus:border-stone-500'
+                    }`}
                   />
 
                   <button
                     type="button"
                     onClick={() => onUpdateItem(item.id, { expiresAt: extendExpiryDate(item.expiresAt, -3) })}
                     title={isEn ? 'Shorten expiry by 3 days' : 'Giảm hạn sử dụng đi 3 ngày'}
-                    className="px-2 py-1 rounded-lg text-[11px] font-medium bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-colors tabular-nums"
+                    className="min-h-11 min-w-11 px-2.5 py-2 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-colors tabular-nums inline-flex items-center justify-center"
                   >
                     -3d
                   </button>
@@ -746,7 +887,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                     type="button"
                     onClick={() => onUpdateItem(item.id, { expiresAt: extendExpiryDate(item.expiresAt, 3) })}
                     title={isEn ? 'Extend expiry by +3 days' : 'Gia hạn thêm 3 ngày từ hạn hiện tại'}
-                    className="px-2 py-1 rounded-lg text-[11px] font-medium bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-colors tabular-nums"
+                    className="min-h-11 min-w-11 px-2.5 py-2 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-colors tabular-nums inline-flex items-center justify-center"
                   >
                     +3d
                   </button>
@@ -755,7 +896,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onRestockToShopping(item)}
-                      className="p-1.5 text-stone-400 hover:text-amber-600 transition-colors"
+                      className="min-h-11 min-w-11 p-2.5 rounded-lg text-stone-500 hover:text-amber-600 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center"
                       title={isEn ? 'Add back to Shopping List' : 'Thêm lại vào Giỏ Đi Chợ'}
                       aria-label={isEn ? `Restock ${item.name}` : `Mua bổ sung ${item.name}`}
                     >
@@ -766,7 +907,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                   <button
                     type="button"
                     onClick={() => onDeleteItem(item.id)}
-                    className="p-1.5 text-stone-400 hover:text-rose-500 transition-colors"
+                    className="min-h-11 min-w-11 p-2.5 rounded-lg text-stone-500 hover:text-rose-500 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center"
                     title={isEn ? 'Remove from pantry' : 'Xóa khỏi tủ lạnh'}
                     aria-label={isEn ? `Remove ${item.name}` : `Xóa ${item.name}`}
                   >

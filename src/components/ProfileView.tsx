@@ -284,7 +284,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAccountSettings}
-                    className="shrink-0 min-h-9 px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:border-amber-400 dark:hover:border-amber-600 hover:text-amber-700 dark:hover:text-amber-300 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors"
+                    className="shrink-0 min-h-11 sm:min-h-9 px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:border-amber-400 dark:hover:border-amber-600 hover:text-amber-700 dark:hover:text-amber-300 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors"
                   >
                     {isEn ? 'Account settings' : 'Chỉnh sửa hồ sơ'}
                   </button>
@@ -328,7 +328,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAccountSettings}
-                    className="w-full px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                    className="w-full min-h-11 sm:min-h-9 px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                   >
                     {isEn
                       ? 'Complete your profile (phone, city, short bio...)'
@@ -355,7 +355,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <button
               onClick={() => setVerificationOpen(true)}
-              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors shrink-0"
+              className="min-h-11 sm:min-h-8 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors shrink-0"
             >
               {verificationCta}
             </button>
@@ -414,7 +414,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             role="tab"
             aria-selected={tab === item.id}
             onClick={() => setTab(item.id)}
-            className={`flex items-center gap-1.5 whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold transition-colors ${
+            className={`flex items-center gap-1.5 whitespace-nowrap min-h-11 sm:min-h-9 px-4 py-2 rounded-full text-xs font-bold transition-colors ${
               tab === item.id
                 ? 'bg-amber-600 text-white shadow-md'
                 : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800'

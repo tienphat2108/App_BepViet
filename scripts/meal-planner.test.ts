@@ -4,6 +4,7 @@ import test from 'node:test';
 import { INITIAL_RECIPES } from '../src/data/recipes';
 import {
   calculateDailyMealPlanCalories,
+  filterSavedPlan,
   collectShoppingItemsFromPlans,
   generateDailyMealPlan,
   generateWeeklyMealPlan,
@@ -11,6 +12,50 @@ import {
   pickReplacementRecipe,
   WEEKDAY_ORDER,
 } from '../src/utils/mealRandomizer';
+
+test('budget planning never restores excluded fish through saved weeks and pins', () => {
+  const previousWeek = generateWeeklyMealPlan(INITIAL_RECIPES, { diet: 'vegetarian' });
+  const monday = previousWeek.days[WEEKDAY_ORDER[0].key];
+  monday.breakfast = { ...INITIAL_RECIPES[0], id: 'excluded', ingredients: [
+    { name: 'Cá tuyết muối', amount: '1', aisle: 'pantry', unit: 'g' },
+  ] };
+  monday.pinnedSlots = ['breakfast'];
+  const tofu = { ...monday.breakfast, id: 'tofu', ingredients: [
+    { ...monday.breakfast.ingredients[0], name: 'Đậu phụ' },
+  ] };
+  const repaired = filterSavedPlan(monday, [], [monday.breakfast, tofu]);
+  assert.equal(repaired.breakfast?.id, 'tofu');
+  assert.deepEqual(repaired.pinnedSlots, []);
+  assert.equal(filterSavedPlan(monday, [], [monday.breakfast]).breakfast, null);
+  const result = generateWeeklyMealPlan(INITIAL_RECIPES, {
+    previousWeek, diet: 'vegetarian', weeklyBudgetVnd: 1, estimateWeekCost: w => w === previousWeek ? 1 : 100,
+  });
+  assert.notEqual(result.days[WEEKDAY_ORDER[0].key].breakfast?.id, 'excluded');
+  monday.breakfast = { ...tofu, id: 'unknown', ingredients: [] };
+  const daily = generateDailyMealPlan(INITIAL_RECIPES, { diet: 'vegetarian', previousPlan: monday });
+  assert.notEqual(daily.breakfast?.id, 'unknown');
+});
+
+test('weekly optimization uses net basket cost and keeps a cheaper existing week', () => {
+  const previousWeek = generateWeeklyMealPlan(INITIAL_RECIPES, { diet: 'low_carb' });
+  const options = { diet: previousWeek.diet, previousWeek, weeklyBudgetVnd: 600000 };
+  const feasible = generateWeeklyMealPlan(INITIAL_RECIPES, {
+    ...options, estimateWeekCost: week => week === previousWeek ? 900000 : 550000,
+  });
+  assert.notEqual(feasible, previousWeek);
+  assert.equal(feasible.diet, 'low_carb');
+  const retained = generateWeeklyMealPlan(INITIAL_RECIPES, {
+    ...options, estimateWeekCost: week => week === previousWeek ? 800000 : 950000,
+  });
+  assert.equal(retained, previousWeek);
+  const improved = generateWeeklyMealPlan(INITIAL_RECIPES, {
+    ...options, estimateWeekCost: week => {
+      const changed = WEEKDAY_ORDER.filter(({ key }) => week.days[key] !== previousWeek.days[key]).length;
+      return changed === 1 ? 590000 : changed === 0 ? 800000 : 950000;
+    },
+  });
+  assert.equal(WEEKDAY_ORDER.filter(({ key }) => improved.days[key] !== previousWeek.days[key]).length, 1);
+});
 
 test('thực đơn mặc định ưu tiên 100% món Việt và bám sát TDEE 1676 kcal', () => {
   for (let i = 0; i < 10; i += 1) {
@@ -120,6 +165,8 @@ test('lập thực đơn 7 ngày T2 - CN đầy đủ và gom nguyên liệu c�
   }, 0);
   const consolidated = collectShoppingItemsFromPlans(allDayPlans);
   assert.ok(consolidated.length > 0);
+  const expired = { name: consolidated[0].name, expiresAt: "2000-01-01" };
+  assert.deepEqual(collectShoppingItemsFromPlans(allDayPlans, { pantryItems: [expired] }).map(i => i.name), consolidated.map(i => i.name));
   // Gom cả tuần phải gộp trùng ít hơn tổng thô rất nhiều
   assert.ok(consolidated.length < rawTotalIngredients);
 });

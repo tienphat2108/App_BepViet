@@ -118,6 +118,7 @@ export function publishedWorldDish(row: WorldDishRow): Recipe | null {
   if (row.status !== 'approved' || !validWorldDishReview(row.review)) return null;
   if (!/^\d+$/.test(row.source_id) || row.meal?.idMeal !== row.source_id || !row.meal.strMeal?.trim()) return null;
   const recipe = buildRecipeFromMeal(row.meal, row.imported_at);
+  if (!recipe) return null;
   return {
     ...recipe,
     calories: row.review.calories,
@@ -252,11 +253,14 @@ export async function fetchPublishedWorldRecipes(options: {
   maxPages?: number;
   bypassCache?: boolean;
 } = {}): Promise<Recipe[]> {
-  if (!options.bypassCache && cachedFullCatalog && Date.now() < cachedFullCatalog.expiresAt) {
+  if (options.maxPages === undefined && !options.bypassCache && cachedFullCatalog && Date.now() < cachedFullCatalog.expiresAt) {
     return cachedFullCatalog.recipes;
   }
   const pageSize = Math.min(MAX_PUBLISHED_PAGE_SIZE, Math.max(1, Math.trunc(options.pageSize ?? MAX_PUBLISHED_PAGE_SIZE)));
-  const maxPages = Math.min(20, Math.max(1, Math.trunc(options.maxPages ?? 10)));
+  if (options.maxPages !== undefined && (!Number.isInteger(options.maxPages) || options.maxPages < 1)) {
+    throw new Error('INVALID_MAX_PAGES');
+  }
+  const maxPages = options.maxPages ?? Infinity;
   const collected: Recipe[] = [];
   let cursor: PublishedWorldCursor | null = null;
 
@@ -264,11 +268,14 @@ export async function fetchPublishedWorldRecipes(options: {
     const res = await fetchPublishedWorldRecipesPage({ pageSize, cursor });
     collected.push(...res.recipes);
     if (!res.hasMore || !res.nextCursor) break;
+    if (cursor && cursor.importedAt === res.nextCursor.importedAt && cursor.sourceId === res.nextCursor.sourceId) {
+      throw new Error('REPEATED_CATALOG_CURSOR');
+    }
     cursor = res.nextCursor;
   }
 
   const merged = mergePublishedRecipesById([], collected);
-  cachedFullCatalog = { expiresAt: Date.now() + FULL_CATALOG_CACHE_TTL_MS, recipes: merged };
+  if (options.maxPages === undefined) cachedFullCatalog = { expiresAt: Date.now() + FULL_CATALOG_CACHE_TTL_MS, recipes: merged };
   return merged;
 }
 

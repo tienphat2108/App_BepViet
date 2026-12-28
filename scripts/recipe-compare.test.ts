@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INITIAL_RECIPES } from '../src/data/recipes';
+import { formatVnd } from '../src/utils/i18n';
+
+test('shopping currency follows the selected language', () => {
+  assert.equal(formatVnd(4500000, 'en'), '4,500,000 VND');
+  assert.equal(formatVnd(4500000, 'vi'), '4.500.000 đ');
+});
+
+test('two joint winners never favor the first dish', () => {
+  const dishes = [1, 2, 3].map(id => ({ ...INITIAL_RECIPES[0], id: String(id),
+    calories: id === 2 ? 400 : 300, protein: id === 2 ? 10 : 20 }));
+  for (const items of [dishes, [...dishes].reverse()]) {
+    const result = buildRecipeComparison(items);
+    assert.equal(result.lowestCalId, null);
+    assert.equal(result.highestProteinId, null);
+  }
+});
 import type { RecipePantryMatch } from '../src/types';
 import {
   buildRecipeComparison,

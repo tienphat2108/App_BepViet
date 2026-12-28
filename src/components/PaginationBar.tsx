@@ -111,7 +111,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 
           <span aria-hidden="true" className="w-px h-5 bg-stone-200/80 dark:bg-stone-800 shrink-0" />
 
-          <div className="flex items-center justify-evenly gap-0.5 flex-1 min-w-0">
+          <div className="flex flex-wrap items-center justify-center gap-0.5 flex-1 min-w-0">
             {renderPageItems(true)}
           </div>
 

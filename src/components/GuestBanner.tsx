@@ -32,7 +32,7 @@ export const GuestBanner: React.FC<GuestBannerProps> = ({ language, onOpenLogin,
           <button
             type="button"
             onClick={onOpenRegister}
-            className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap"
+            className="min-h-[44px] min-w-[44px] text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap"
           >
             {isEn ? 'Register' : 'Đăng ký'}
           </button>
@@ -40,7 +40,7 @@ export const GuestBanner: React.FC<GuestBannerProps> = ({ language, onOpenLogin,
         <button
           type="button"
           onClick={onOpenLogin}
-          className="hidden sm:inline-flex text-xs font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 underline underline-offset-2 shrink-0 whitespace-nowrap transition-colors"
+          className="hidden sm:inline-flex items-center max-lg:min-h-[44px] text-xs font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 underline underline-offset-2 shrink-0 whitespace-nowrap transition-colors"
         >
           {isEn ? 'Sign in now' : 'Đăng nhập ngay'}
         </button>

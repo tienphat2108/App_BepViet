@@ -1,3 +1,4 @@
+import { formatVnd } from '../src/utils/i18n';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INITIAL_RECIPES } from '../src/data/recipes';
@@ -8,6 +9,7 @@ import {
 } from '../src/utils/exportPrintAndCard';
 
 test('buildRecipePrintHtml renders A4 print layout with scaled ingredients and XSS escaping', () => {
+  assert.equal(formatVnd(NaN, 'vi'), '0 đ');
   const base = INITIAL_RECIPES[0];
   const recipe = {
     ...base,
@@ -38,4 +40,8 @@ test('buildWeeklyMenuPrintHtml includes all 7 weekdays, household size, and budg
   assert.ok(html.includes('4 người ăn'));
   assert.ok(html.includes('Thứ Hai'));
   assert.ok(html.includes('Chủ Nhật'));
+  assert.ok(html.includes('1.200.000 đ'));
+  const english = buildWeeklyMenuPrintHtml(week, { language: 'en', weeklyBudgetVnd: 1_200_000 });
+  assert.ok(english.includes('1,200,000 VND'));
+  assert.doesNotMatch(english, /\d+k? đ/);
 });

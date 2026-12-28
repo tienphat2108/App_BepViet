@@ -3,6 +3,57 @@ import { EXTENDED_RECIPES } from '../src/data/extendedRecipes';
 
 const catalogLinks = 'link[rel="modulepreload"][href*="/extendedRecipes-"]';
 
+test('mobile keyboard opens quick search once per Ctrl+K or Cmd+K press', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#discover-recipe-search')).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: /Bảng tìm kiếm và điều hướng nhanh/i });
+  await page.keyboard.press('Control+k');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  for (const modifier of ['Control', 'Meta']) {
+    await page.keyboard.down(modifier);
+    await page.keyboard.down('k');
+    await expect(dialog.getByRole('combobox')).toBeFocused();
+    await page.keyboard.down('k');
+    await page.keyboard.up('k');
+    await page.keyboard.up(modifier);
+    await dialog.getByRole('combobox').fill('hoc vien');
+    await expect(dialog.getByRole('option', { name: /Học viện kỹ năng/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+});
+
+test('Discover touch targets fit narrow phones without overlapping card actions', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('article').first()).toBeVisible();
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect.poll(() => page.locator('button:visible').evaluateAll(buttons => buttons
+      .filter(b => b instanceof HTMLButtonElement && (b.offsetWidth < 44 || b.offsetHeight < 44))
+      .map(b => b.ariaLabel || b.textContent))).toEqual([]);
+    const card = page.locator('article').first();
+    const download = await card.getByRole('button', { name: 'Tải xuống ngoại tuyến' }).boundingBox();
+    const favorite = await card.getByRole('button', { name: 'Thêm vào yêu thích' }).boundingBox();
+    expect(download!.x + download!.width).toBeLessThanOrEqual(favorite!.x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test('academy horizontal tabs follow arrow keys on phones', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-mobile-bottom-nav]').getByRole('button', { name: /Thêm/ }).tap();
+  await page.getByRole('dialog').getByRole('button', { name: /Học viện kỹ năng/ }).tap();
+  const tabs = page.getByRole('dialog', { name: /Học viện kỹ năng/i }).getByRole('tab');
+  await tabs.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(tabs.first()).toBeFocused();
+});
+
 test('the assistant stays accessible in the phone header without covering page actions', async ({ page }) => {
   await page.goto('/');
   const launcher = page.locator('header').getByRole('button', { name: 'Mở Trợ lý Bếp Việt' });
@@ -115,9 +166,107 @@ test('Compact header fits and recipe search exposes filters without losing the q
     expect(sizes[0].decodedBodySize).toBeLessThan(500_000);
     transferred += sizes[0].encodedBodySize;
   }
-  expect(transferred).toBeLessThan(343_000);
+  // Tính ngân sách theo số món để daily-recipe-sync thêm món mới không phá ngưỡng tĩnh mà vẫn bắt lỗi phình bundle.
+  const maxTransferred = Math.max(343_000, EXTENDED_RECIPES.length * 860);
+  expect(transferred).toBeLessThan(maxTransferred);
   await page.getByText('Lọc nhanh', { exact: true }).click();
   await expect(page.locator('#quick-recipe-filters')).toBeVisible();
   await page.getByText('Thu gọn bộ lọc').click();
   await expect(input).toHaveValue('Tonkatsu');
+});
+
+test('Cooking mode header wraps cleanly without clipping Rescue or Close on 320px and 375px phones', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('Thịt Kho Tàu Nước Dừa').first().click();
+  const recipeDialog = page.getByRole('dialog', { name: /Chi tiết công thức/i });
+  await expect(recipeDialog).toBeVisible();
+  await recipeDialog.getByRole('button', { name: /Bắt Đầu Nấu/i }).first().click();
+  await page.getByRole('button', { name: /Bắt đầu Bước 1/i }).click();
+
+  const cookingDialog = page.getByRole('dialog', { name: /Chế độ nấu ăn/i });
+  const closeBtn = cookingDialog.getByRole('button', { name: /Đóng chế độ nấu/i });
+  const rescueBtn = cookingDialog.getByRole('button', { name: /^Cứu món$/i });
+
+  for (const vp of [{ width: 375, height: 812 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(vp);
+    await expect(closeBtn).toBeInViewport({ ratio: 1 });
+    await expect(rescueBtn).toBeInViewport({ ratio: 1 });
+    const overflow = await cookingDialog.evaluate((el) => Math.max(0, el.scrollWidth - el.clientWidth));
+    expect(overflow).toBe(0);
+  }
+  await closeBtn.click();
+  await expect(cookingDialog).toBeHidden();
+});
+
+test('Feast, Shopping/Pantry, and Community primary mobile controls meet 44px touch targets with zero overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const bnav = page.locator('[data-mobile-bottom-nav="true"]');
+
+  // 1. Feast +/- buttons
+  await bnav.getByRole('button', { name: /Thực Đơn/i }).click();
+  await page.getByRole('tab', { name: /Nấu tiệc/i }).click();
+  for (const name of ['Giảm số khách', 'Tăng số khách']) {
+    const box = await page.getByRole('button', { name }).boundingBox();
+    expect(box && box.width >= 44 && box.height >= 44).toBe(true);
+  }
+  expect(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth))).toBe(0);
+
+  // 2. Shopping & Pantry tabs + basic staples switch
+  await bnav.getByRole('button', { name: /Đi Chợ/i }).click();
+  const fridgeTab = page.getByRole('tab', { name: /Tủ lạnh/i }).first();
+  const fridgeBox = await fridgeTab.boundingBox();
+  expect(fridgeBox && fridgeBox.height >= 44).toBe(true);
+  await fridgeTab.click();
+  const sw = page.getByRole('switch', { name: /Mặc định có sẵn gia vị cơ bản/i });
+  const swBox = await sw.boundingBox();
+  expect(swBox && swBox.width >= 44 && swBox.height >= 44).toBe(true);
+  expect(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth))).toBe(0);
+
+  // 3. Community write & post recipe buttons
+  await bnav.getByRole('button', { name: /Thêm/i }).click();
+  await page.getByRole('button', { name: /Cộng Đồng/i }).first().click();
+  const postBtn = page.getByRole('button', { name: /Đăng công thức/i }).first();
+  const postBox = await postBtn.boundingBox();
+  expect(postBox && postBox.height >= 44).toBe(true);
+  expect(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth))).toBe(0);
+});
+
+test('Round 5 mobile personas: 320px XL Settings & Login h1/44px, and 375px Compare cards without table overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+
+  // 1. Settings modal fits inside 320x568 with XL font size (19px)
+  await page.evaluate(() => {
+    localStorage.setItem('bepviet_text_size_v1', 'xl');
+    document.documentElement.style.fontSize = '19px';
+  });
+  await page.locator('header').getByRole('button', { name: /Cài Đặt/i }).click();
+  const settingsDialog = page.getByRole('dialog', { name: /Cài Đặt/i });
+  await expect(settingsDialog).toBeVisible();
+  const settingsBox = await settingsDialog.boundingBox();
+  expect(settingsBox && settingsBox.y >= 0 && settingsBox.y + settingsBox.height <= 569).toBe(true);
+  await settingsDialog.getByRole('button', { name: /Đóng cài đặt/i }).click();
+
+  // 2. Login view has visible h1 and >=44x44 Show password button on 320px mobile
+  await page.locator('header').getByRole('button', { name: /Đăng nhập/i }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const showPwBox = await page.getByRole('button', { name: /Hiện mật khẩu/i }).boundingBox();
+  expect(showPwBox && showPwBox.width >= 44 && showPwBox.height >= 44).toBe(true);
+
+  // 3. RecipeCompareModal stacks cards cleanly at 375px with zero horizontal overflow
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => {
+    localStorage.removeItem('bepviet_text_size_v1');
+    document.documentElement.style.fontSize = '16px';
+  });
+  await page.goto('/');
+  const compareBtns = page.getByRole('button', { name: /So sánh/i });
+  await compareBtns.nth(0).click();
+  await compareBtns.nth(1).click();
+  await page.getByRole('button', { name: /So sánh ngay \(2\/3\)/i }).click();
+  const compareDialog = page.getByRole('dialog', { name: /So sánh món ăn/i });
+  await expect(compareDialog).toBeVisible();
+  const compareOverflow = await compareDialog.evaluate((el) => Math.max(0, el.scrollWidth - el.clientWidth));
+  expect(compareOverflow).toBe(0);
 });

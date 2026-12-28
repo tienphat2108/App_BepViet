@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { CustomSelect } from './ui/CustomSelect';
 import type { ChatGroup, Language, Recipe } from '../types';
@@ -6,6 +6,7 @@ import {
   castPollVote,
   createDinnerPoll,
   formatPollShareText,
+  familyDisplay,
   getPollWinner,
   replacePollOption,
   type FamilyKitchenState,
@@ -45,8 +46,88 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
   const [newAllergens, setNewAllergens] = useState<string[]>([]);
   const [activeVoterId, setActiveVoterId] = useState(state.members[0]?.id ?? 'member-owner');
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
   const [sharingRecipeId, setSharingRecipeId] = useState<string | null>(null);
   const [quickGroupName, setQuickGroupName] = useState('');
+  const [pollNotice, setPollNotice] = useState<string | null>(null);
+
+  const validRecipes = useMemo(
+    () => recipes.filter((r) => Array.isArray(r.ingredients) && r.ingredients.length > 0),
+    [recipes]
+  );
+
+  const validRecipeMap = useMemo(
+    () => new Map(validRecipes.map((r) => [r.id, r])),
+    [validRecipes]
+  );
+
+  const effectiveVoterId = state.members.some((m) => m.id === activeVoterId)
+    ? activeVoterId
+    : (state.members[0]?.id ?? 'member-owner');
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  // Reconcile poll options whenever family members or allergen-filtered recipes change.
+  useEffect(() => {
+    const poll = state.activePoll;
+    if (!poll || poll.options.length === 0) return;
+    const hasInvalid = poll.options.some((opt) => !validRecipeMap.has(opt.recipeId));
+    if (!hasInvalid) return;
+
+    const usedIds = new Set(
+      poll.options.filter((opt) => validRecipeMap.has(opt.recipeId)).map((opt) => opt.recipeId)
+    );
+    const vnCandidates = validRecipes.filter(
+      (r) => (r.cuisineZone === 'vietnam' || r.countryCode === 'VN') && r.category === 'man'
+    );
+    const fallbackPool = vnCandidates.length > 0 ? [...vnCandidates, ...validRecipes] : validRecipes;
+
+    let replacedCount = 0;
+    const nextOptions = poll.options.flatMap((opt) => {
+      if (validRecipeMap.has(opt.recipeId)) return [opt];
+      replacedCount += 1;
+      const replacement = fallbackPool.find((r) => !usedIds.has(r.id));
+      if (!replacement) return [];
+      usedIds.add(replacement.id);
+      return [
+        {
+          recipeId: replacement.id,
+          title: replacement.title,
+          titleEn: replacement.titleEn || replacement.title,
+          image: replacement.image,
+          calories: replacement.calories,
+          voterIds: [],
+        },
+      ];
+    });
+
+    if (sharingRecipeId && !validRecipeMap.has(sharingRecipeId)) {
+      setSharingRecipeId(null);
+    }
+
+    if (replacedCount > 0) {
+      setPollNotice(
+        isEn
+          ? 'Updated poll options to remove dishes conflicting with family dietary restrictions.'
+          : 'Đã cập nhật lại bình chọn để loại món không phù hợp với dị ứng của thành viên.'
+      );
+      onUpdateState({
+        ...state,
+        activePoll: {
+          ...poll,
+          options: nextOptions,
+          winnerRecipeId:
+            poll.winnerRecipeId && validRecipeMap.has(poll.winnerRecipeId)
+              ? poll.winnerRecipeId
+              : undefined,
+        },
+      });
+    }
+  }, [state, validRecipes, validRecipeMap, isEn, onUpdateState, sharingRecipeId]);
 
   const handleAddMember = (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,19 +149,34 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
 
   const handleRemoveMember = (id: string) => {
     if (state.members.length <= 1) return;
+    const remaining = state.members.filter((m) => m.id !== id);
+    if (activeVoterId === id) {
+      setActiveVoterId(remaining[0]?.id ?? '');
+    }
+    const nextPoll = state.activePoll
+      ? {
+          ...state.activePoll,
+          options: state.activePoll.options.map((opt) => ({
+            ...opt,
+            voterIds: opt.voterIds.filter((voterId) => voterId !== id),
+          })),
+        }
+      : null;
     onUpdateState({
       ...state,
-      members: state.members.filter((m) => m.id !== id),
+      members: remaining,
+      activePoll: nextPoll,
     });
   };
 
   const handleStartPoll = () => {
-    const vnMains = recipes.filter(
+    const vnMains = validRecipes.filter(
       (r) => (r.cuisineZone === 'vietnam' || r.countryCode === 'VN') && r.category === 'man'
     );
-    const pool = vnMains.length >= 3 ? vnMains : recipes;
+    const pool = vnMains.length >= 3 ? vnMains : validRecipes;
     const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
     setSharingRecipeId(null);
+    setPollNotice(null);
     onUpdateState({
       ...state,
       activePoll: createDinnerPoll(
@@ -91,23 +187,23 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
   };
 
   const handleVote = (recipeId: string) => {
-    if (!state.activePoll) return;
+    if (!state.activePoll || !validRecipeMap.has(recipeId)) return;
     onUpdateState({
       ...state,
-      activePoll: castPollVote(state.activePoll, recipeId, activeVoterId),
+      activePoll: castPollVote(state.activePoll, recipeId, effectiveVoterId),
     });
   };
 
   const handleSwapOption = (optionIndex: number) => {
     if (!state.activePoll) return;
     const existingIds = new Set(state.activePoll.options.map((opt) => opt.recipeId));
-    const vnCandidates = recipes.filter(
+    const vnCandidates = validRecipes.filter(
       (r) =>
         !existingIds.has(r.id) &&
         (r.cuisineZone === 'vietnam' || r.countryCode === 'VN') &&
         r.category === 'man'
     );
-    const anyCandidates = recipes.filter((r) => !existingIds.has(r.id));
+    const anyCandidates = validRecipes.filter((r) => !existingIds.has(r.id));
     const pool = vnCandidates.length > 0 ? vnCandidates : anyCandidates;
     if (pool.length === 0) return;
 
@@ -127,54 +223,22 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
 
   const handleSharePoll = async () => {
     if (!state.activePoll) return;
-    const text = formatPollShareText(state, state.activePoll);
+    const text = formatPollShareText(state, state.activePoll, language);
     try {
       if (navigator.share) {
-        await navigator.share({ title: state.householdName, text });
+        await navigator.share({ title: display.householdName, text });
       } else {
         await navigator.clipboard.writeText(text);
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 2000);
+        if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
       }
     } catch {
       // User dismissed share sheet
     }
   };
 
-  const resolveOptionRecipe = (recipeId: string): Recipe | null => {
-    const found = recipes.find((r) => r.id === recipeId);
-    if (found) return found;
-    const opt = state.activePoll?.options.find((o) => o.recipeId === recipeId);
-    if (!opt) return null;
-    return {
-      id: opt.recipeId,
-      title: opt.title,
-      titleEn: opt.titleEn,
-      description: '',
-      descriptionEn: '',
-      category: 'man',
-      mealTime: 'toi',
-      prepTimeMinutes: 10,
-      cookTimeMinutes: 20,
-      servings: 2,
-      calories: opt.calories,
-      protein: 20,
-      carbs: 20,
-      fat: 10,
-      difficulty: 'easy',
-      region: 'all',
-      image: opt.image,
-      ingredients: [],
-      steps: [],
-      author: {
-        name: 'Bếp Việt',
-        avatar: '',
-      },
-      likesCount: 0,
-      comments: [],
-      tags: [],
-    };
-  };
+  const resolveOptionRecipe = (recipeId: string): Recipe | null => validRecipeMap.get(recipeId) ?? null;
 
   const sharingRecipe = sharingRecipeId ? resolveOptionRecipe(sharingRecipeId) : null;
 
@@ -188,9 +252,23 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
     setSharingRecipeId(null);
   };
 
-  const winner = state.activePoll ? getPollWinner(state.activePoll) : null;
+  const validPollOptions = state.activePoll
+    ? state.activePoll.options.filter((opt) => validRecipeMap.has(opt.recipeId))
+    : [];
+  const totalPollVotes = validPollOptions.reduce((sum, opt) => sum + opt.voterIds.length, 0);
+  const maxPollVotes = validPollOptions.reduce((max, opt) => Math.max(max, opt.voterIds.length), 0);
+  const pollLeaders =
+    maxPollVotes > 0 ? validPollOptions.filter((opt) => opt.voterIds.length === maxPollVotes) : [];
+  const isPollNoVotes = Boolean(state.activePoll) && totalPollVotes === 0;
+  const isPollTie = pollLeaders.length > 1;
+  const winner =
+    state.activePoll && !isPollNoVotes && !isPollTie && pollLeaders.length === 1
+      ? getPollWinner({ ...state.activePoll, options: validPollOptions })
+      : null;
   const winnerRecipe = winner ? resolveOptionRecipe(winner.recipeId) : null;
   const canSendToGroups = Boolean(onSendDishToGroup || onCreateGroupAndSendDish);
+
+  const display = familyDisplay(state, language);
 
   return (
     <section
@@ -200,7 +278,7 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-50">
-            {state.householdName}
+            {display.householdName}
           </h3>
           <p className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
             {isEn
@@ -220,7 +298,7 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
       {/* Members & Combined Allergens */}
       <div className="space-y-2">
         <div className="flex flex-wrap gap-2">
-          {state.members.map((m) => (
+          {display.members.map((m) => (
             <div
               key={m.id}
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 text-xs"
@@ -252,15 +330,17 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
+              aria-label={isEn ? 'Family member name' : 'Tên thành viên gia đình'}
               placeholder={isEn ? 'Add family member name' : 'Thêm tên thành viên (VD: Bé Bông)'}
-              className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs flex-1 min-w-[160px]"
+              className="min-h-11 sm:min-h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs flex-1 min-w-[160px]"
             />
             <input
               type="text"
               value={newRole}
               onChange={(e) => setNewRole(e.target.value)}
+              aria-label={isEn ? 'Family member role' : 'Vai trò thành viên'}
               placeholder={isEn ? 'Role (optional)' : 'Vai trò (VD: Con nhỏ)'}
-              className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs w-32"
+              className="min-h-11 sm:min-h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs w-32"
             />
             <div className="flex items-center gap-1">
               {QUICK_ALLERGENS.map((a) => {
@@ -305,13 +385,13 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
             <div className="flex items-center gap-2">
               {state.members.length > 1 && (
                 <CustomSelect
-                  value={activeVoterId}
+                  value={effectiveVoterId}
                   onChange={setActiveVoterId}
                   ariaLabel={isEn ? 'Vote as member' : 'Chọn người bình chọn'}
                   size="sm"
                   align="right"
                   menuMinWidth={170}
-                  options={state.members.map((m) => ({
+                  options={display.members.map((m) => ({
                     value: m.id,
                     label: isEn ? `Vote as ${m.name}` : `Bình chọn: ${m.name}`,
                   }))}
@@ -330,16 +410,11 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {state.activePoll.options.map((opt, idx) => {
-              const voted = opt.voterIds.includes(activeVoterId);
+              const liveRecipe = resolveOptionRecipe(opt.recipeId);
+              if (!liveRecipe) return null;
+              const voted = opt.voterIds.includes(effectiveVoterId);
               const isPickerOpen = sharingRecipeId === opt.recipeId;
-              const liveRecipe = recipes.find((r) => r.id === opt.recipeId);
-              const displayTitle = liveRecipe
-                ? isEn
-                  ? liveRecipe.titleEn || liveRecipe.title
-                  : liveRecipe.title
-                : isEn
-                  ? opt.titleEn
-                  : opt.title;
+              const displayTitle = isEn ? liveRecipe.titleEn || liveRecipe.title : liveRecipe.title;
 
               return (
                 <div
@@ -462,7 +537,41 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
             </div>
           )}
 
-          {winnerRecipe && (
+          {pollNotice && (
+            <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">
+              {pollNotice}
+            </p>
+          )}
+
+          {validPollOptions.length === 0 ? (
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              {isEn
+                ? 'No compatible dishes remain for the current family dietary restrictions.'
+                : 'Không còn món bình chọn nào phù hợp với hạn chế dị ứng hiện tại của gia đình.'}
+            </p>
+          ) : isPollNoVotes ? (
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              {isEn
+                ? 'No votes yet. Tap a dish above to cast the first vote.'
+                : 'Chưa có phiếu bình chọn nào. Bấm vào một món bên trên để bắt đầu bỏ phiếu.'}
+            </p>
+          ) : isPollTie ? (
+            <p className="text-xs text-amber-700 dark:text-amber-300 font-medium">
+              {isEn
+                ? `Tied at ${maxPollVotes}-${maxPollVotes} (${pollLeaders
+                    .map((o) => {
+                      const r = resolveOptionRecipe(o.recipeId);
+                      return r ? r.titleEn || r.title : o.titleEn;
+                    })
+                    .join(' & ')}). Cast another vote or switch a vote to set tonight's dinner.`
+                : `Đang hòa ${maxPollVotes}-${maxPollVotes} (${pollLeaders
+                    .map((o) => {
+                      const r = resolveOptionRecipe(o.recipeId);
+                      return r ? r.title : o.title;
+                    })
+                    .join(' & ')}). Hãy bỏ thêm phiếu hoặc đổi chọn để chốt bữa tối.`}
+            </p>
+          ) : winnerRecipe ? (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <span className="text-xs text-stone-600 dark:text-stone-300">
                 {isEn ? 'Leading: ' : 'Đang dẫn đầu: '}
@@ -471,12 +580,12 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onApplyWinnerToDinner(winnerRecipe)}
-                className="h-8 px-3.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+                className="min-h-11 sm:min-h-8 px-3.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
               >
                 {isEn ? 'Set as tonight dinner' : 'Chốt vào bữa tối hôm nay'}
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       )}
     </section>

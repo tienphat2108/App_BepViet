@@ -11,6 +11,8 @@ export interface SpendRecord {
   itemCount: number;
   byAisle: Partial<Record<AisleType, number>>;
   note?: string;
+  voided?: boolean;
+  updatedAt?: string;
 }
 
 export interface RescuedFoodRecord {
@@ -117,11 +119,23 @@ export function recordMarketTripSpend(
     amountVnd: Math.round(total),
     itemCount: boughtItems.length,
     byAisle,
+    note: boughtItems.map(item => item.name + ' ' + item.quantity).join(', ').slice(0, 500),
   };
 
   return {
     ...store,
     spendRecords: [record, ...store.spendRecords].slice(0, 120),
+  };
+}
+
+export function toggleSpend(store: KitchenFinanceStore, id: string, now = new Date()): KitchenFinanceStore {
+  const matches = store.spendRecords.filter(record => record.id === id);
+  if (matches.length !== 1) return store;
+  return {
+    ...store,
+    spendRecords: store.spendRecords.map(record => record.id === id
+      ? { ...record, voided: !record.voided, updatedAt: now.toISOString() }
+      : record),
   };
 }
 
@@ -191,7 +205,7 @@ export function summarizeMonthlyFinance(
 
   let totalSpentVnd = 0;
   for (const rec of store.spendRecords) {
-    if (!rec.date.startsWith(monthKey)) continue;
+    if (rec.voided || !rec.date.startsWith(monthKey)) continue;
     totalSpentVnd += rec.amountVnd;
     for (const aisle of Object.keys(byAisle) as AisleType[]) {
       byAisle[aisle] += rec.byAisle[aisle] ?? 0;

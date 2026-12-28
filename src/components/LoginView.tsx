@@ -22,7 +22,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { User, Language, SystemUserAccount, ThemeMode } from '../types';
-import { loadSystemUsers, saveSystemUsers, loadUser, GUEST_USER } from '../services/storage';
+import { loadSystemUsers, saveSystemUsers, loadUser, loadUserProfileByEmail, GUEST_USER } from '../services/storage';
 import { hasLocalPassword, saveLocalPassword, verifyLocalPassword } from '../services/localCredentials';
 import { isAdminRole } from '../utils/roles';
 import { checkPasswordRules, passwordRuleError } from '../utils/password';
@@ -516,15 +516,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
       setErrorMessage(isEn ? 'Incorrect password. Please try again.' : 'Mật khẩu không đúng. Vui lòng thử lại.');
       return;
     }
-    // Đăng nhập lại đúng tài khoản thì giữ hồ sơ đã lưu (món đã đăng, yêu thích,
-    // bài chia sẻ, hồ sơ sức khỏe); chỉ tài khoản khác mới bắt đầu hồ sơ trống.
-    const saved = loadUser();
+    // Khôi phục đúng hồ sơ đã lưu theo email (không bị mất yêu thích, ghi chú, bộ sưu tập khi đổi tài khoản).
+    const saved = loadUserProfileByEmail(cleanEmail) ?? loadUser();
     const sameAccount = saved.email.toLowerCase() === cleanEmail;
     const updatedUser: User = {
       ...(sameAccount ? saved : baseUser),
       id: existing?.id ?? `user-${cleanEmail.replace(/[^a-z0-9]/g, '-')}`,
       name: existing?.name ?? demoAccount?.name ?? cleanEmail.split('@')[0],
       email: cleanEmail,
+      birthDate: existing?.birthDate || (sameAccount ? saved.birthDate : undefined),
       role: demoAccount?.role ?? existing?.role ?? 'user',
       avatar: existing?.avatar || (sameAccount ? saved.avatar : ''),
       provider: 'email',
@@ -604,6 +604,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         dishesCooked: 0,
         status: 'active',
         phone: socialPhone,
+        birthDate: socialBirthDate || undefined,
       };
       saveSystemUsers([...systemUsers, created]);
       existing = created;
@@ -613,7 +614,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       });
     }
 
-    const saved = loadUser();
+    const saved = loadUserProfileByEmail(cleanEmail) ?? loadUser();
     const sameAccount = saved.email.toLowerCase() === cleanEmail;
     const nextUser: User = {
       ...(sameAccount ? saved : baseUser),
@@ -621,6 +622,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       name: existing.name || displayName,
       email: cleanEmail,
       phone: existing.phone || socialPhone || (sameAccount ? saved.phone : undefined),
+      birthDate: existing.birthDate || socialBirthDate || (sameAccount ? saved.birthDate : undefined),
       role: 'user',
       avatar: existing.avatar || (sameAccount ? saved.avatar : ''),
       provider: selectedSocial,
@@ -687,6 +689,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       dishesCooked: 0,
       xpPoints: 100,
       phone: '',
+      birthDate: regBirthDate || undefined,
       assignedBy: 'Tự đăng ký',
     };
     saveSystemUsers([newUserAccount, ...loadSystemUsers()]);
@@ -700,6 +703,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       id: newUserAccount.id,
       name: cleanName,
       email: cleanEmail,
+      birthDate: regBirthDate || undefined,
       role: 'user',
       avatar: '',
       provider: 'email',
@@ -766,9 +770,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </div>
 
           <div className="relative max-w-md space-y-6">
-            <h1 className="text-4xl xl:text-5xl font-heading font-semibold leading-tight tracking-[-0.025em]">
+            <p className="text-4xl xl:text-5xl font-heading font-semibold leading-tight tracking-[-0.025em]">
               {isEn ? 'Cook well, eat balanced, together.' : 'Nấu ngon mỗi ngày, dinh dưỡng trọn vị.'}
-            </h1>
+            </p>
             <p className="text-sm xl:text-base text-white/85 leading-relaxed">
               {isEn
                 ? 'One account for Vietnamese & world recipes, personalized nutrition, meal plans and a home-cook community.'
@@ -813,9 +817,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
 
             <div className="bg-white/95 dark:bg-stone-900/95 backdrop-blur-md rounded-3xl border border-stone-200 dark:border-stone-800 shadow-2xl p-5 sm:p-7 max-h-[86vh] overflow-y-auto custom-scrollbar animate-in fade-in slide-in-from-bottom-3 duration-300">
-              <h2 className="text-xl sm:text-2xl font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+              <h1 className="text-xl sm:text-2xl font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-100">
                 {recovery ? (isEn ? 'Set a new password' : 'Đặt mật khẩu mới') : isEn ? 'Welcome back' : 'Chào mừng trở lại'}
-              </h2>
+              </h1>
               <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
                 {isEn ? 'Sign in with your Bếp Việt account' : 'Đăng nhập bằng tài khoản Bếp Việt của bạn'}
               </p>
@@ -879,7 +883,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <button
                       type="button"
                       onClick={() => { setActiveTab('login'); setErrorMessage(''); }}
-                      className={`flex-1 py-2 text-xs font-bold rounded-lg transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${activeTab === 'login' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
+                      className={`flex-1 min-h-11 sm:min-h-9 py-2 text-xs font-bold rounded-lg transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${activeTab === 'login' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>{isEn ? 'Sign In' : 'Đăng Nhập'}</span>
@@ -887,7 +891,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <button
                       type="button"
                       onClick={() => { setActiveTab('register'); setErrorMessage(''); }}
-                      className={`flex-1 py-2 text-xs font-bold rounded-lg transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${activeTab === 'register' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
+                      className={`flex-1 min-h-11 sm:min-h-9 py-2 text-xs font-bold rounded-lg transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${activeTab === 'register' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
                     >
                       <UserPlus className="w-3.5 h-3.5" />
                       <span>{isEn ? 'Register' : 'Đăng Ký'}</span>
@@ -900,7 +904,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">Email</label>
                         <div className="relative">
                           <Mail className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder={isEn ? 'you@example.com...' : 'Email của bạn...'} className={inputClass} />
+                          <input type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} aria-label={isEn ? 'Email address' : 'Địa chỉ email'} placeholder={isEn ? 'you@example.com...' : 'Email của bạn...'} className={inputClass} />
                         </div>
                       </div>
                       <div>
@@ -914,8 +918,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         </div>
                         <div className="relative">
                           <Lock className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type={showLoginPass ? 'text' : 'password'} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder={isEn ? 'Your password...' : 'Mật khẩu của bạn...'} className={inputClass} />
-                          <button type="button" onClick={() => setShowLoginPass((v) => !v)} aria-label={showLoginPass ? (isEn ? 'Hide password' : 'Ẩn mật khẩu') : (isEn ? 'Show password' : 'Hiện mật khẩu')} className="absolute right-3 top-2.5 p-0.5 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200">
+                          <input type={showLoginPass ? 'text' : 'password'} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} aria-label={isEn ? 'Password' : 'Mật khẩu'} placeholder={isEn ? 'Your password...' : 'Mật khẩu của bạn...'} className={inputClass} />
+                          <button type="button" onClick={() => setShowLoginPass((v) => !v)} aria-label={showLoginPass ? (isEn ? 'Hide password' : 'Ẩn mật khẩu') : (isEn ? 'Show password' : 'Hiện mật khẩu')} className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-600 dark:hover:text-stone-200">
                             {showLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           </button>
                         </div>

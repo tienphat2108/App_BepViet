@@ -5,6 +5,8 @@ import {
   loadCustomRecipes,
   loadDishSyncState,
   loadWorldRecipes,
+  hydrateWorldRecipes,
+  worldRecipesRaw,
   ROOT_ADMIN_EMAIL,
   ROOT_ADMIN_ID,
   saveCustomRecipes,
@@ -12,7 +14,7 @@ import {
   saveWorldRecipes,
 } from '../services/storage';
 import { DAILY_DISH_LIMIT, fetchNewWorldDishes, todayKey, type DishSyncState } from '../services/dishSync';
-import { pollLiveWorldNewRecipes } from '../services/liveRecipeFeed';
+import { LIVE_WORLD_RECIPE_SOURCES, pollLiveWorldNewRecipes } from '../services/liveRecipeFeed';
 import {
   fetchPublishedWorldRecipesPage,
   fetchPublishedWorldRecipesSince,
@@ -22,14 +24,18 @@ import {
   PUBLISHED_PAGE_SIZE,
   type PublishedWorldCursor,
 } from '../services/worldCatalog';
-import { listCachedOfflineImageUrls } from '../services/offlineDownloads';
+import { listCachedOfflineImageUrls, preloadImage } from '../services/offlineDownloads';
+import { DISH_PLACEHOLDER_IMAGE, sanitizeExternalDishImageUrl } from '../assets/images';
+import { findBestDishImage } from '../services/dishImageResolver';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { isAdminRole } from '../utils/roles';
 import { isNonRecipeCommunityPost, isVisibleInDiscoverCatalog } from '../utils/communityPosts';
-import { localizeRecipe, recipeNeedsVietnameseTranslation } from '../utils/recipeLocalization';
+import { hasVietnameseRecipeContent, localizeRecipe, recipeNeedsVietnameseTranslation } from '../utils/recipeLocalization';
 import { translateRecipeToVietnamese } from '../services/recipeTranslator';
 
 interface UseRecipeCatalogParams {
+  language: 'vi' | 'en';
+  currentTab: string;
   systemUsers: SystemUserAccount[];
   postComments: Record<string, RecipeComment[]>;
   verificationStore: Record<string, VerificationRecord>;
@@ -39,8 +45,39 @@ interface UseRecipeCatalogParams {
 }
 
 const LIVE_POLL_INTERVAL_MS = 15 * 60 * 1000;
+const REPAIRED_IMAGES_STORAGE_KEY = 'bepviet_repaired_dish_images_v1';
+// The daily batch already fetches TheMealDB Latest.
+const RSS_SOURCES = LIVE_WORLD_RECIPE_SOURCES.filter(source => source.kind === 'rss2json');
+
+function loadRepairedDishImages(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(REPAIRED_IMAGES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [id, val] of Object.entries(parsed)) {
+      if (typeof val !== 'string') continue;
+      const safe = sanitizeExternalDishImageUrl(val);
+      if (safe && safe !== DISH_PLACEHOLDER_IMAGE) out[id] = safe;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveRepairedDishImages(map: Record<string, string>): void {
+  try {
+    localStorage.setItem(REPAIRED_IMAGES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Bỏ qua khi bộ nhớ đầy; các ảnh đã sửa vẫn còn trong phiên hiện tại.
+  }
+}
 
 export function useRecipeCatalog({
+  language,
+  currentTab,
   systemUsers,
   postComments,
   verificationStore,
@@ -60,26 +97,106 @@ export function useRecipeCatalog({
   const [loadingMorePublished, setLoadingMorePublished] = useState(false);
   const [catalogUnavailable, setCatalogUnavailable] = useState(false);
   const [cachedOfflineRecipeIds, setCachedOfflineRecipeIds] = useState<Set<string>>(() => new Set());
+  const [repairedImages, setRepairedImages] = useState<Record<string, string>>(() => loadRepairedDishImages());
 
   const catalogRequestRef = useRef(0);
   const lastReviewedAtRef = useRef<string | null>(null);
   const loadingMoreRef = useRef(false);
-  const dishSyncInFlightRef = useRef(false);
+  const dishSyncInFlightRef = useRef<AbortController | null>(null);
   const lastLivePollRef = useRef(0);
+  const worldRecipesRef = useRef(worldRecipes);
+  worldRecipesRef.current = worldRecipes;
+  const repairInFlightRef = useRef<Map<string, Promise<string | null>>>(new Map());
+  const repairAttemptedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     saveCustomRecipes(customRecipes);
   }, [customRecipes]);
 
+  const [archiveReady, setArchiveReady] = useState(() => worldRecipesRaw() !== undefined);
   useEffect(() => {
-    saveWorldRecipes(worldRecipes);
-  }, [worldRecipes]);
+    if (archiveReady) return;
+    let active = true;
+    void hydrateWorldRecipes().then(() => {
+      if (!active) return;
+      const saved = loadWorldRecipes();
+      setWorldRecipes(prev => mergePublishedRecipesById(saved, prev));
+      setArchiveReady(true);
+    }).catch(error => console.warn('Failed reading world archive', error));
+    return () => { active = false; };
+  }, [archiveReady]);
+
+  useEffect(() => {
+    if (archiveReady) void saveWorldRecipes(worldRecipes).catch(error => console.warn('Failed saving world recipes', error));
+  }, [worldRecipes, archiveReady]);
+
+  useEffect(() => {
+    saveRepairedDishImages(repairedImages);
+  }, [repairedImages]);
+
+  const updateRecipeImage = useCallback((recipeId: string, rawUrl: string): string | null => {
+    const safeUrl = sanitizeExternalDishImageUrl(rawUrl);
+    if (!recipeId || !safeUrl || safeUrl === DISH_PLACEHOLDER_IMAGE) return null;
+    setRepairedImages((prev) => (prev[recipeId] === safeUrl ? prev : { ...prev, [recipeId]: safeUrl }));
+    const patchList = (prev: Recipe[]) => {
+      let changed = false;
+      const next = prev.map((item) => {
+        if (item.id === recipeId && item.image !== safeUrl) {
+          changed = true;
+          return { ...item, image: safeUrl };
+        }
+        return item;
+      });
+      return changed ? next : prev;
+    };
+    setWorldRecipes(patchList);
+    setCustomRecipes(patchList);
+    setPublishedWorldRecipes(patchList);
+    return safeUrl;
+  }, []);
+
+  const requestRecipeImageRepair = useCallback(
+    async (recipe: Recipe, force = false): Promise<string | null> => {
+      if (!recipe?.id || !recipe.title) return null;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+      if (!force && repairAttemptedRef.current.has(recipe.id)) return null;
+      const existing = repairInFlightRef.current.get(recipe.id);
+      if (existing) return existing;
+
+      const task = (async () => {
+        const excludeUrls = new Set<string>();
+        if (recipe.image && /^https:\/\//i.test(recipe.image)) {
+          excludeUrls.add(recipe.image);
+        }
+        try {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const found = await findBestDishImage(recipe.title, { titleEn: recipe.titleEn, excludeUrls });
+            if (!found) break;
+            if (await preloadImage(found)) return updateRecipeImage(recipe.id, found);
+            excludeUrls.add(found);
+          }
+          repairAttemptedRef.current.add(recipe.id);
+          return null;
+        } catch {
+          repairAttemptedRef.current.add(recipe.id);
+          return null;
+        } finally {
+          repairInFlightRef.current.delete(recipe.id);
+        }
+      })();
+
+      repairInFlightRef.current.set(recipe.id, task);
+      return task;
+    },
+    [updateRecipeImage]
+  );
 
   // Chuẩn hóa bản Việt hóa cục bộ khi người dùng mở một công thức thế giới (không gọi Google Translate trực tiếp từ trình duyệt).
   const ensureRecipeVietnamese = useCallback(async (recipe: Recipe): Promise<Recipe> => {
     if (!recipe || recipe.isCustom || !recipeNeedsVietnameseTranslation(recipe)) return recipe;
     const translated = await translateRecipeToVietnamese(recipe, { forceStepsFromEn: true });
-    if (translated === recipe) return recipe;
+    // A local translation can clone unchanged content and retrigger the open recipe's effect forever.
+    if (translated === recipe || JSON.stringify(translated) === JSON.stringify(recipe)) return recipe;
     const applyOne = (prev: Recipe[]) => {
       let changed = false;
       const next = prev.map((item) => {
@@ -139,11 +256,24 @@ export function useRecipeCatalog({
   );
 
   // Bình luận, huy hiệu và trạng thái tải xuống không làm thay đổi danh mục gốc.
-  const worldCatalog = isRecipeCatalogConfigured ? publishedWorldRecipes : worldRecipes;
+  // Luôn gộp cả món hằng ngày đã lưu cục bộ khi bật Supabase để món đã đồng bộ không bao giờ biến mất.
+  const worldCatalog = useMemo(
+    () => (isRecipeCatalogConfigured ? mergePublishedRecipesById(worldRecipes, publishedWorldRecipes) : worldRecipes),
+    [worldRecipes, publishedWorldRecipes]
+  );
   const localizedRecipes = useMemo(
-    () => mergeWorldCatalog(builtInRecipes, worldCatalog, customRecipes)
-      .map((recipe) => recipe.isCustom ? recipe : localizeRecipe(recipe)),
-    [builtInRecipes, worldCatalog, customRecipes]
+    () => {
+      const imported = worldCatalog.map(localizeRecipe);
+      // Keep pending translations in storage so switching to English still shows the original.
+      const visible = language === 'vi' ? imported.filter(hasVietnameseRecipeContent) : imported;
+      const merged = mergeWorldCatalog(builtInRecipes.map(localizeRecipe), visible, customRecipes);
+      if (Object.keys(repairedImages).length === 0) return merged;
+      return merged.map((recipe) => {
+        const repaired = repairedImages[recipe.id];
+        return repaired && repaired !== recipe.image ? { ...recipe, image: repaired } : recipe;
+      });
+    },
+    [builtInRecipes, worldCatalog, customRecipes, language, repairedImages]
   );
 
   const prevAllRecipesRef = useRef<Recipe[]>([]);
@@ -265,30 +395,35 @@ export function useRecipeCatalog({
     (incoming: Recipe[]) => {
       if (incoming.length === 0) return 0;
       const existingIds = new Set(allRecipesRef.current.map((r) => r.id));
-      const addedItems = incoming.filter((r) => !existingIds.has(r.id));
+      for (const recipe of worldRecipesRef.current) existingIds.add(recipe.id);
+      const addedItems = incoming.filter((r) => !existingIds.has(r.id)).map(localizeRecipe);
       if (addedItems.length === 0) return 0;
       setWorldRecipes((prev) => {
         const prevIds = new Set(prev.map((r) => r.id));
         const fresh = addedItems.filter((r) => !prevIds.has(r.id));
         return fresh.length > 0 ? [...fresh, ...prev] : prev;
       });
-      onNewWorldRecipes?.(addedItems);
-      return addedItems.length;
+      const visible = language === 'vi' ? addedItems.filter(hasVietnameseRecipeContent) : addedItems;
+      if (visible.length) onNewWorldRecipes?.(visible);
+      return visible.length;
     },
-    [onNewWorldRecipes]
+    [onNewWorldRecipes, language]
   );
 
   // Đồng bộ đầy đủ từ cả nguồn món mới ra mắt toàn cầu (Live RSS/TheMealDB) và kho GitHub mở.
   const handleSyncDailyDishes = useCallback(async () => {
-    if (dishSyncInFlightRef.current) return;
-    dishSyncInFlightRef.current = true;
+    if (dishSyncInFlightRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    const controller = new AbortController();
+    dishSyncInFlightRef.current = controller;
     setSyncingDishes(true);
     try {
       const currentCatalog = allRecipesRef.current;
       const [liveResult, batchResult] = await Promise.allSettled([
-        pollLiveWorldNewRecipes(currentCatalog, 3),
-        fetchNewWorldDishes(currentCatalog, DAILY_DISH_LIMIT),
+        pollLiveWorldNewRecipes(currentCatalog, 3, controller.signal, RSS_SOURCES),
+        fetchNewWorldDishes(currentCatalog, DAILY_DISH_LIMIT, controller.signal),
       ]);
+      if (controller.signal.aborted) return;
+      lastLivePollRef.current = Date.now();
 
       const combined: Recipe[] = [];
       const seen = new Set<string>();
@@ -303,7 +438,7 @@ export function useRecipeCatalog({
       if (liveResult.status === 'fulfilled') collect(liveResult.value.added);
       if (batchResult.status === 'fulfilled') collect(batchResult.value.added);
 
-      prependWorldRecipes(combined);
+      const addedCount = prependWorldRecipes(combined);
 
       const batchErr = batchResult.status === 'fulfilled' ? batchResult.value.error : 'network';
       const nowIso = new Date().toISOString();
@@ -316,14 +451,16 @@ export function useRecipeCatalog({
             : batchErr && batchErr !== 'no-new-dishes'
               ? 'error'
               : 'up-to-date',
-        lastAddedCount: combined.length,
+        lastAddedCount: addedCount,
         ...(combined.length === 0 && batchErr ? { lastError: batchErr } : {}),
       };
       setDishSyncState(nextState);
       saveDishSyncState(nextState);
     } finally {
-      dishSyncInFlightRef.current = false;
-      setSyncingDishes(false);
+      if (dishSyncInFlightRef.current === controller) {
+        dishSyncInFlightRef.current = null;
+        setSyncingDishes(false);
+      }
     }
   }, [prependWorldRecipes]);
 
@@ -334,36 +471,56 @@ export function useRecipeCatalog({
     if (dishSyncInFlightRef.current) return;
     if (Date.now() - lastLivePollRef.current < 120_000) return;
 
-    lastLivePollRef.current = Date.now();
+    const controller = new AbortController();
+    dishSyncInFlightRef.current = controller;
     try {
-      const res = await pollLiveWorldNewRecipes(allRecipesRef.current, 3);
+      const res = await pollLiveWorldNewRecipes(allRecipesRef.current, 3, controller.signal);
+      if (controller.signal.aborted) return;
+      lastLivePollRef.current = Date.now();
       if (res.added.length > 0) {
-        prependWorldRecipes(res.added);
+        const addedCount = prependWorldRecipes(res.added);
         const nextState: DishSyncState = {
           lastRunDate: todayKey(),
           lastRunAt: new Date().toISOString(),
           lastStatus: 'success',
-          lastAddedCount: res.added.length,
+          lastAddedCount: addedCount,
         };
         setDishSyncState(nextState);
         saveDishSyncState(nextState);
       }
     } catch {
       // Bỏ qua lỗi mạng tạm thời, sẽ thử lại ở chu kỳ tiếp theo.
+    } finally {
+      if (dishSyncInFlightRef.current === controller) dishSyncInFlightRef.current = null;
     }
   }, [prependWorldRecipes]);
 
   useEffect(() => {
-    if (isRecipeCatalogConfigured) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const stop = () => {
+      dishSyncInFlightRef.current?.abort();
+      dishSyncInFlightRef.current = null;
+      setSyncingDishes(false);
+    };
+    window.addEventListener('offline', stop);
+    window.addEventListener('pagehide', stop);
+    return () => {
+      window.removeEventListener('offline', stop);
+      window.removeEventListener('pagehide', stop);
+      stop();
+    };
+  }, [currentTab]);
 
-    const initialTimer = window.setTimeout(() => {
+  useEffect(() => {
+    if (isRecipeCatalogConfigured || currentTab !== 'discover') return;
+    const onWake = () => {
+      if ((typeof navigator !== 'undefined' && !navigator.onLine) || document.visibilityState !== 'visible') return;
       if (dishSyncState.lastRunDate !== todayKey()) {
         void handleSyncDailyDishes();
       } else {
         void checkLiveReleases();
       }
-    }, 2200);
+    };
+    const initialTimer = window.setTimeout(onWake, 2200);
 
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -371,11 +528,6 @@ export function useRecipeCatalog({
       }
     }, LIVE_POLL_INTERVAL_MS);
 
-    const onWake = () => {
-      if (document.visibilityState === 'visible') {
-        void checkLiveReleases();
-      }
-    };
     window.addEventListener('online', onWake);
     document.addEventListener('visibilitychange', onWake);
 
@@ -385,7 +537,7 @@ export function useRecipeCatalog({
       window.removeEventListener('online', onWake);
       document.removeEventListener('visibilitychange', onWake);
     };
-  }, [checkLiveReleases, handleSyncDailyDishes, dishSyncState.lastRunDate]);
+  }, [currentTab, checkLiveReleases, handleSyncDailyDishes, dishSyncState.lastRunDate]);
 
   const refreshPublishedRecipes = useCallback(async (options?: { incremental?: boolean }) => {
     if (!isRecipeCatalogConfigured) return;
@@ -407,10 +559,15 @@ export function useRecipeCatalog({
 
       const firstPage = await fetchPublishedWorldRecipesPage({ pageSize: PUBLISHED_PAGE_SIZE });
       if (request !== catalogRequestRef.current) return;
-      setPublishedWorldRecipes(firstPage.recipes);
-      setPublishedCursor(firstPage.nextCursor);
-      setHasMorePublished(firstPage.hasMore);
-      lastReviewedAtRef.current = firstPage.latestReviewedAt;
+      setPublishedWorldRecipes((prev) => mergePublishedRecipesById(prev, firstPage.recipes));
+      setPublishedCursor((prev) => prev ?? firstPage.nextCursor);
+      setHasMorePublished((prev) => prev || firstPage.hasMore);
+      if (
+        firstPage.latestReviewedAt &&
+        (!lastReviewedAtRef.current || firstPage.latestReviewedAt > lastReviewedAtRef.current)
+      ) {
+        lastReviewedAtRef.current = firstPage.latestReviewedAt;
+      }
       setCatalogUnavailable(false);
     } catch (error) {
       if (request === catalogRequestRef.current) setCatalogUnavailable(true);
@@ -500,5 +657,7 @@ export function useRecipeCatalog({
     loadMorePublishedRecipes,
     handleDeleteRecipe,
     ensureRecipeVietnamese,
+    updateRecipeImage,
+    requestRecipeImageRepair,
   };
 }

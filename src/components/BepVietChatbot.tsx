@@ -11,10 +11,10 @@ import {
   Plus,
   Refrigerator,
   RotateCcw,
-  Send,
   Trash2,
   X,
 } from 'lucide-react';
+import { useAccountScopedState } from '../hooks/useAccountScopedState';
 import {
   CHATBOT_QUICK_PROMPTS,
   type ChatbotAction,
@@ -67,6 +67,7 @@ export interface BepVietChatbotProps {
   language: Language;
   recipes: Recipe[];
   userName?: string;
+  storageOwner?: string;
   extraKnowledge?: ChatbotKnowledgeEntry[];
   activeRecipe?: Recipe | null;
   pantryItems?: PantryItem[];
@@ -184,9 +185,14 @@ function createWelcomeMessage(language: Language, userName?: string): ChatMessag
   };
 }
 
-function loadHistory(language: Language, userName?: string): ChatMessage[] {
+function historyKeyFor(owner?: string): string {
+  const clean = (owner || 'guest').trim().toLowerCase() || 'guest';
+  return `${HISTORY_STORAGE_KEY}:${clean}`;
+}
+
+function loadHistory(language: Language, userName?: string, owner?: string): ChatMessage[] {
   try {
-    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const raw = localStorage.getItem(historyKeyFor(owner));
     if (raw) {
       const parsed = JSON.parse(raw) as ChatMessage[];
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -212,6 +218,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   language,
   recipes,
   userName,
+  storageOwner = 'guest',
   extraKnowledge,
   activeRecipe,
   pantryItems = [],
@@ -228,7 +235,42 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   const [btnPos, setBtnPos] = useState<Point>(() => loadSavedButtonPoint());
   const [panelPos, setPanelPos] = useState<Point>(() => computePanelPointFromButton(loadSavedButtonPoint()));
   const [dragging, setDragging] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>(() => loadHistory(language, userName));
+  const [messages, setMessages] = useAccountScopedState<ChatMessage[]>(
+    storageOwner,
+    () => loadHistory(language, userName, storageOwner),
+    (nextMessages) => {
+      try {
+        localStorage.setItem(historyKeyFor(storageOwner), JSON.stringify(nextMessages.slice(-40)));
+      } catch {
+        // Bỏ qua lỗi bộ nhớ trình duyệt.
+      }
+    },
+  );
+  const chatEpochRef = useRef(0);
+  const timersRef = useRef<Set<number>>(new Set());
+
+  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
+    return id;
+  }, []);
+
+  useEffect(() => {
+    chatEpochRef.current += 1;
+    setTyping(false);
+  }, [storageOwner]);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      chatEpochRef.current += 1;
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, []);
   const [draft, setDraft] = useState('');
   const [typing, setTyping] = useState(false);
   const [customEntries, setCustomEntries] = useState<ChatbotKnowledgeEntry[]>(() =>
@@ -257,14 +299,6 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   } | null>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(messages.slice(-40)));
-    } catch {
-      // Bỏ qua lỗi sessionStorage.
-    }
-  }, [messages]);
-
-  useEffect(() => {
     if (!open) return;
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -272,9 +306,9 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
 
   useEffect(() => {
     if (open) {
-      window.setTimeout(() => inputRef.current?.focus(), 60);
+      scheduleTimer(() => inputRef.current?.focus(), 60);
     }
-  }, [open]);
+  }, [open, scheduleTimer]);
 
   // Luôn giữ nút nổi và khung chat nằm gọn trong vùng an toàn (né thanh đầu trang và thanh điều hướng đáy).
   // Khi chuyển qua lại giữa giao diện máy tính và điện thoại, tự động hạ nút về góc dưới phải để tránh che tiêu đề.
@@ -312,6 +346,8 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   }, [setOpen]);
 
   const handleResetChat = () => {
+    chatEpochRef.current += 1;
+    setTyping(false);
     setMessages([createWelcomeMessage(language, userName)]);
     playSound('tap');
   };
@@ -447,6 +483,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
     setTyping(true);
     playSound('tap');
 
+    const epoch = chatEpochRef.current;
     const respond = async () => {
       const mergedExtra = [...customEntries, ...(extraKnowledge ?? [])];
       const today = dateKey();
@@ -504,6 +541,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
         }
       }
 
+      if (epoch !== chatEpochRef.current) return;
       setMessages((prev) => [
         ...prev,
         {
@@ -518,7 +556,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
       setTyping(false);
     };
 
-    window.setTimeout(() => {
+    scheduleTimer(() => {
       void respond();
     }, 180);
   };
@@ -571,7 +609,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
     const sampleQ = entry.keywords[0];
     if (!sampleQ) return;
     setMode('chat');
-    window.setTimeout(() => sendMessage(sampleQ), 40);
+    scheduleTimer(() => sendMessage(sampleQ), 40);
   };
 
   const handleSubmit = (e: React.FormEvent) => {

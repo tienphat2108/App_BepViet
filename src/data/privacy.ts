@@ -434,6 +434,7 @@ export const STORAGE_KEY_REGISTRY = {
   ],
   profileAndCommunity: [
     'bepviet_user_v1',
+    'bepviet_user_profiles_v1',
     'bepviet_system_users_v1',
     'bepviet_system_users_version_v1',
     'bepviet_verifications_v1',
@@ -448,6 +449,7 @@ export const STORAGE_KEY_REGISTRY = {
   recipesAndNutrition: [
     'bepviet_custom_recipes_v1',
     'bepviet_world_recipes_v1',
+    'bepviet_repaired_dish_images_v1',
     'bepviet_dish_sync_v1',
     'bepviet_downloaded_recipes',
     'bepviet_meal_plan_v1',

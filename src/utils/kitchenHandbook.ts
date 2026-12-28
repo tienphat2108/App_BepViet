@@ -34,9 +34,9 @@ export function convertKitchenMeasure(
   from: KitchenUnit,
   to: KitchenUnit,
   ingredientId = 'water',
-): number {
-  if (!Number.isFinite(value) || value < 0) return 0;
-  if (from === to) return Math.round(value * 100) / 100;
+): number | null {
+  if (!Number.isFinite(value) || value < 0) return null;
+  if (from === to) return roundMeasure(value);
 
   const density =
     INGREDIENT_DENSITIES.find((d) => d.id === ingredientId)?.gramsPerMl ?? 1.0;
@@ -55,19 +55,22 @@ export function convertKitchenMeasure(
       ? grams / toMeta.gramsPerUnit
       : grams / density / (toMeta.mlPerUnit ?? 1);
 
-  return Math.round(result * 100) / 100;
+  return roundMeasure(result);
+}
+
+function roundMeasure(value: number) {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isFinite(rounded) ? rounded : null;
 }
 
 export function convertTemperature(value: number, from: 'C' | 'F'): {
   celsius: number;
   fahrenheit: number;
   airFryerCelsius: number;
-} {
-  if (!Number.isFinite(value)) {
-    return { celsius: 180, fahrenheit: 356, airFryerCelsius: 160 };
-  }
+} | null {
   const celsius = from === 'C' ? value : ((value - 32) * 5) / 9;
   const fahrenheit = from === 'F' ? value : (value * 9) / 5 + 32;
+  if (!Number.isFinite(celsius) || !Number.isFinite(fahrenheit)) return null;
   // Nồi chiên không dầu luân chuyển khí nóng mạnh hơn lò nướng thường khoảng 15 - 20 độ C.
   const airFryerCelsius = Math.max(80, Math.round((celsius - 20) / 5) * 5);
   return {

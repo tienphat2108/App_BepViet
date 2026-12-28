@@ -1,6 +1,6 @@
 import type { FoodLogByDate, Language, Recipe, User } from '../types';
 import { summarizeMonthlyFinance, type KitchenFinanceStore } from '../services/kitchenFinance';
-import { buildCalorieTrendSeries, type DailyWellnessData } from '../services/wellnessLog';
+import { buildCalorieTrendSeries, isoWeekDateRange, type DailyWellnessData } from '../services/wellnessLog';
 import { buildWorldFoodAtlas } from './worldAtlas';
 import { localDateKey, localMonthKey } from './localDate';
 
@@ -106,9 +106,22 @@ export function buildMonthlyKitchenInsights(params: {
       ? Math.round(waterEntries.reduce((sum, [, ml]) => sum + ml, 0) / waterEntries.length)
       : 0;
 
-  const workoutDaysThisMonth = Object.entries(params.wellness?.workoutsByDate ?? {}).filter(
-    ([date, list]) => date.startsWith(monthKey) && Array.isArray(list) && list.length > 0,
-  ).length;
+  const days = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+  const codes = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  const workoutDates = new Set<string>();
+  for (const [key, list] of Object.entries(params.wellness?.workoutsByDate ?? {})) {
+    if (!Array.isArray(list) || !list.length) continue;
+    if (key.startsWith(monthKey + '-')) workoutDates.add(key);
+    const week = isoWeekDateRange(key);
+    if (!week) continue;
+    for (const day of list) {
+      const offset = Math.max(days.indexOf(day), codes.indexOf(day));
+      if (offset < 0) continue;
+      const date = new Date(Date.parse(week.start) + offset * 86400000).toISOString().slice(0, 10);
+      if (date.startsWith(monthKey)) workoutDates.add(date);
+    }
+  }
+  const workoutDaysThisMonth = workoutDates.size;
 
   return {
     monthKey,

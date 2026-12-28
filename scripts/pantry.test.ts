@@ -216,11 +216,24 @@ test('shopping items convert to pantry items and merge with existing stock', () 
     [makePantry({ id: 'p1', name: 'Thịt ba chỉ', quantity: '200 g', expiresAt: '2026-12-04' })],
     converted,
   );
-  assert.equal(merged.length, 2);
-  const pork = merged.find((i) => i.name === 'Thịt ba chỉ');
-  assert.ok(pork);
-  assert.equal(pork.quantity, '500 g');
-  assert.equal(pork.expiresAt, '2026-12-04'); // giu han som hon
+  assert.equal(merged.length, 3);
+  const sameLot = mergePantryItems(merged, [converted[0]]);
+  assert.equal(sameLot.find(i => i.id === converted[0].id)?.quantity, '600 g');
+  assert.equal(sameLot.find(i => i.id === 'p1')?.quantity, '200 g');
+  assert.equal(mergePantryItems(merged, [{ ...converted[0], id: 'cold', zone: 'freezer' }]).length, 4);
+});
+
+test('expired lots are neither matched nor deducted and the earliest usable id wins', () => {
+  const lots = ['2026-12-01', undefined, '2026-12-03', '2026-12-02'].map((expiresAt, i) =>
+    makePantry({ id: String(i), name: 'Cà chua', expiresAt }));
+  const recipe = makeRecipe('tomato', [{ name: 'Cà chua', amount: '200', unit: 'g', aisle: 'vegetable' }]);
+  const match = (now: Date) => evaluateRecipePantryMatch(recipe, lots, { now, assumeBasicStaples: false })
+    .ingredientStatuses[0].matchedPantryItem?.id;
+  assert.equal(match(now), '3');
+  assert.equal(match(new Date(2026, 11, 3)), '2');
+  assert.equal(match(new Date(2026, 11, 4)), '1');
+  const after = deductPantryAfterCooking(lots, ['0', '3'].map(pantryItemId => ({ pantryItemId, usedQuantity: '200 g' })), now);
+  assert.deepEqual(after.map(i => i.quantity), ['500 g', '500 g', '500 g', '300 g']);
 });
 
 test('deductPantryAfterCooking subtracts matching units and removes depleted items', () => {

@@ -131,6 +131,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     },
   ].filter(Boolean) as Array<{ id: string; title: string; desc: string; onClick: () => void; badge: number }>;
 
+  const handleSwitchAccountClick = () => {
+    if (cloud) {
+      setBusy(true);
+      void cloudSignOut().finally(() => {
+        setBusy(false);
+        onClose();
+        onSwitchAccount();
+      });
+      return;
+    }
+    onClose();
+    onSwitchAccount();
+  };
+
   const handleSignOut = () => {
     if (cloud) {
       setBusy(true);
@@ -452,11 +466,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                onSwitchAccount();
-              }}
-              className="px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors flex items-center justify-center"
+              disabled={busy}
+              onClick={handleSwitchAccountClick}
+              className="px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors flex items-center justify-center disabled:opacity-60"
             >
               {isEn ? 'Switch account' : 'Đổi tài khoản'}
             </button>

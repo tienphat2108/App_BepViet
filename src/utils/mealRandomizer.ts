@@ -10,7 +10,7 @@ import {
   WeeklyMealPlan,
 } from '../types';
 import { estimateIngredientPriceVnd, mergeShoppingItems } from './shopping';
-import { findExpiringItemsWithinDays, pantryItemMatchesIngredient } from './pantry';
+import { findExpiringItemsWithinDays, pantryItemMatchesIngredient, usablePantryItems } from './pantry';
 import { matchesDietaryExclusions } from './cookingHelpers';
 import { scaleAmount } from './servings';
 import { localDateKey } from './localDate';
@@ -88,6 +88,7 @@ export interface GenerateMealPlanOptions {
   leanMode?: boolean;
   pinnedSlots?: MealSlotKey[];
   previousPlan?: DailyMealPlan | null;
+  preferLowerCost?: boolean;
   prioritizeExpiringPantry?: PantryItem[];
 }
 
@@ -248,12 +249,16 @@ export function setRecipeSlot(plan: DailyMealPlan, slot: MealSlotKey, recipe: Re
 
 /** Recheck cached and pinned dishes, retaining all compatible slots. */
 export function filterSavedPlan(plan: DailyMealPlan, excluded: string[], recipes: Recipe[]): DailyMealPlan {
-  if (!excluded.length) return plan;
+  const vegetarian = plan.diet === 'vegetarian';
+  if (!excluded.length && !vegetarian) return plan;
+  const compatible = (dish: Recipe) =>
+    (!vegetarian || (dish.ingredients.length > 0 && !isMeatOrSeafoodRecipe(dish))) &&
+    !matchesDietaryExclusions(dish, excluded);
   let result = plan;
   for (const slot of ['breakfast', 'lunch.man', 'lunch.canh', 'lunch.xao', 'dinner.man', 'dinner.canh', 'dinner.xao'] as const) {
     const dish = getRecipeSlot(plan, slot);
-    if (!dish || !matchesDietaryExclusions(dish, excluded)) continue;
-    const replacement = recipes.find(r => r.category === dish.category && !matchesDietaryExclusions(r, excluded));
+    if (!dish || compatible(dish)) continue;
+    const replacement = recipes.find(r => r.category === dish.category && compatible(r));
     result = setRecipeSlot(result, slot, replacement ?? null);
     result.pinnedSlots = result.pinnedSlots?.filter(s => s !== slot);
   }
@@ -273,18 +278,16 @@ function recipeTextBlob(recipe: Recipe): string {
   return `${recipe.title} ${recipe.description} ${tagsText} ${ingText}`.toLowerCase();
 }
 
-function isMeatOrSeafoodRecipe(recipe: Recipe): boolean {
-  if (recipe.category === 'chay') return false;
-  const hasAnimalAisle = recipe.ingredients.some((i) => i.aisle === 'meat' || i.aisle === 'seafood');
-  if (hasAnimalAisle) {
-    // Cho phép món có trứng nếu đang lọc chay linh hoạt? Không, kiểm tra kỹ thịt/cá/tôm/mực
-    const animalKeywords = ['thịt', 'sườn', 'bò', 'heo', 'gà', 'vịt', 'cá', 'tôm', 'mực', 'ngao', 'xương', 'xúc xích'];
-    return recipe.ingredients.some((i) => {
-      const lower = i.name.toLowerCase();
-      return (i.aisle === 'meat' || i.aisle === 'seafood') && animalKeywords.some((kw) => lower.includes(kw));
-    });
-  }
-  return false;
+const animalIngredient = /(?:^|[^\p{L}])(?:cá|thịt|tôm|tép|mực|cua|ngao|nghêu|sò|hến|hàu|lươn|gà|vịt|heo|lợn|bò|cừu|sườn|xương|chả lụa|xúc xích|mắm|hải sản|fish|saltfish|seafood|cod|codfish|salmon|tuna|anchov(?:y|ies)|shrimp|prawns?|crab|squid|clams?|oysters?|beef|pork|meat|chicken|duck|turkey|lamb|veal|bacon|ham|sausages?|lard)(?!\p{L})/iu;
+
+export function isMeatOrSeafoodRecipe(recipe: Recipe): boolean {
+  const substitutes = /(?<!\p{L})(?:nấm đùi gà|đậu gà|nước tương hoặc nước mắm|nước mắm hoặc nước tương|(?:nước mắm|thịt|(?:thịt )?(?:gà|bò|heo|lợn)|cá|tôm) chay|(?:king )?oyster mushrooms?|soy sauce or fish sauce|vegan (?:oyster sauce|fish sauce|chicken|beef|pork|meat|fish|shrimp|sausages?))(?!\p{L})/giu;
+  return recipe.ingredients.some(i => {
+    const name = (i.name + ' / ' + (i.nameEn ?? '')).normalize('NFC');
+    const remaining = name.replace(substitutes, '');
+    return animalIngredient.test(remaining) ||
+      (remaining === name && (i.aisle === 'meat' || i.aisle === 'seafood'));
+  });
 }
 
 function isSpicyOrAdultRecipe(recipe: Recipe): boolean {
@@ -358,6 +361,7 @@ function getSlotPools(
   canh: Recipe[];
   xao: Recipe[];
 } {
+  if (diet === 'vegetarian') recipes = recipes.filter(r => r.ingredients.length && !isMeatOrSeafoodRecipe(r));
   const scoped = cuisine === 'vietnam' ? recipes.filter(isVietnameseRecipe) : recipes;
   const base = scoped.length >= 6 ? scoped : recipes;
 
@@ -401,7 +405,7 @@ function getSlotPools(
     if (leanXao.length >= 2) xao = leanXao;
     if (leanSang.length >= 2) sang = leanSang;
   } else if (diet === 'vegetarian') {
-    const vegBase = base.filter((r) => !isMeatOrSeafoodRecipe(r));
+    const vegBase = base;
     if (vegBase.length > 0) {
       const vegMains = vegBase.filter((r) => r.category === 'chay' || r.category === 'xao');
       if (vegMains.length > 0) man = vegMains;
@@ -472,7 +476,7 @@ function buildPlanCandidate(
   const lockedOr = (slot: MealSlotKey, fallback: () => Recipe | null): Recipe | null => {
     if (pinnedSet.has(slot) && previousPlan) {
       const existing = getRecipeSlot(previousPlan, slot);
-      if (existing) return existing;
+      if (existing && (diet !== 'vegetarian' || (existing.ingredients.length > 0 && !isMeatOrSeafoodRecipe(existing)))) return existing;
     }
     return fallback();
   };
@@ -522,7 +526,7 @@ export function generateDailyMealPlan(
   const pinnedSet = new Set<MealSlotKey>(options.pinnedSlots ?? options.previousPlan?.pinnedSlots ?? []);
 
   const targetCalories =
-    options.targetCalories && options.targetCalories > 0
+    options.targetCalories && Number.isFinite(options.targetCalories) && options.targetCalories > 0
       ? leanMode
         ? Math.min(options.targetCalories, 1480)
         : options.targetCalories
@@ -605,6 +609,11 @@ export function generateDailyMealPlan(
 
   scored.sort((a, b) => a.score - b.score);
   const bestScore = scored[0]?.score ?? 0;
+  if (options.preferLowerCost) {
+    const candidates = scored.filter(item => item.score <= bestScore + 100)
+      .map(({ plan }) => ({ plan, price: estimateDailyMealPlanCostVnd(plan) }));
+    return candidates.reduce((a, b) => a.price <= b.price ? a : b).plan;
+  }
   const topCandidates = scored.filter((item) => item.score <= bestScore + 65).slice(0, 4);
   return pickFrom(topCandidates).plan;
 }
@@ -646,7 +655,7 @@ export function pickReplacementRecipe(
   if (candidates.length === 0) return null;
 
   const target = options.targetCalories;
-  if (!target || target <= 0) {
+  if (!target || !Number.isFinite(target) || target <= 0) {
     return pickFrom(candidates);
   }
 
@@ -697,6 +706,8 @@ export function generateWeeklyMealPlan(
     cuisine?: MealCuisinePreference;
     diet?: MealDietPreset;
     previousWeek?: WeeklyMealPlan | null;
+    weeklyBudgetVnd?: number;
+    estimateWeekCost?: (plan: WeeklyMealPlan) => number;
     todayPlanOverride?: DailyMealPlan | null;
     prioritizeExpiringPantry?: PantryItem[];
   } = {}
@@ -737,27 +748,57 @@ export function generateWeeklyMealPlan(
     rollingPrev = days[dayInfo.key];
   });
 
-  return {
-    weekStartDate,
-    cuisine,
-    diet,
-    plannerVersion: MEAL_PLANNER_VERSION,
-    days,
-  };
+  const generated = { weekStartDate, cuisine, diet, plannerVersion: MEAL_PLANNER_VERSION, days };
+  const { weeklyBudgetVnd: budget, estimateWeekCost: cost, previousWeek } = options;
+  if (!cost || !budget || budget <= 0 || !Number.isFinite(budget)) return generated;
+
+  let best = generated;
+  let price = cost(best);
+  if (price <= budget) return best;
+  const allowed = new Set(recipes.filter(r => diet !== 'vegetarian' || (r.ingredients.length > 0 && !isMeatOrSeafoodRecipe(r))).map(r => r.id));
+  if (previousWeek && previousWeek.weekStartDate === weekStartDate &&
+      Object.values(previousWeek.days).every(day =>
+        [day.breakfast, ...Object.values(day.lunch), ...Object.values(day.dinner)].every(r => !r || allowed.has(r.id))) &&
+      previousWeek.diet === diet && previousWeek.cuisine === cuisine && !options.todayPlanOverride) {
+    const previousPrice = cost(previousWeek);
+    if (previousPrice <= price) {
+      best = previousWeek;
+      price = previousPrice;
+    }
+  }
+  // Price each change against the whole basket: pantry deductions and merged quantities are shared.
+  for (const { key } of WEEKDAY_ORDER) {
+    if (price <= budget) break;
+    const day = days[key];
+    if (options.todayPlanOverride?.date === day.date) continue;
+    const alternative = generateDailyMealPlan(recipes, {
+      dateStr: day.date, cuisine, diet, targetCalories: options.targetCalories,
+      pinnedSlots: day.pinnedSlots, previousPlan: day, preferLowerCost: true,
+    });
+    for (const replacement of [day, alternative]) {
+      if (best.days[key] === replacement) continue;
+      const candidate = { ...best, days: { ...best.days, [key]: { ...replacement, slotStates: day.slotStates } } };
+      const nextPrice = cost(candidate);
+      if (nextPrice < price) {
+        best = candidate;
+        price = nextPrice;
+        if (price <= budget) break;
+      }
+    }
+  }
+  return best;
 }
 
 export function collectShoppingItemsFromPlans(
   plans: DailyMealPlan[],
   options: {
     householdSize?: number;
-    pantryItems?: Array<{ name: string; aisle?: string }>;
+    pantryItems?: Array<{ name: string; aisle?: string; expiresAt?: string }>;
     assumeBasicStaples?: boolean;
   } = {}
 ): ShoppingItem[] {
   const rawItems: ShoppingItem[] = [];
-  const pantryNames = new Set(
-    (options.pantryItems ?? []).map((p) => p.name.trim().toLowerCase())
-  );
+  const pantry = usablePantryItems(options.pantryItems);
   const basicStapleSet = options.assumeBasicStaples
     ? new Set(['muối', 'đường', 'nước mắm', 'dầu ăn', 'tiêu', 'hạt tiêu', 'tỏi', 'hành tím', 'nước tương', 'hạt nêm'])
     : new Set<string>();
@@ -781,15 +822,12 @@ export function collectShoppingItemsFromPlans(
       // Bỏ qua bữa ăn ngoài hoặc bữa ăn lại đồ dư để không mua trùng nguyên liệu
       if (state === 'skip' || state === 'leftover') return;
       const ratio =
-        targetServings && dish.servings > 0 ? targetServings / dish.servings : 1;
+        targetServings && Number.isFinite(targetServings) && targetServings > 0 && dish.servings > 0 ? targetServings / dish.servings : 1;
 
       dish.ingredients.forEach((ing, ingIdx) => {
         const lowerName = ing.name.trim().toLowerCase();
         if (basicStapleSet.has(lowerName)) return;
-        if (
-          pantryNames.size > 0 &&
-          Array.from(pantryNames).some(name => pantryItemMatchesIngredient({ name }, ing))
-        ) {
+        if (pantry.some(p => pantryItemMatchesIngredient(p, ing))) {
           return;
         }
         const scaledAmount = scaleAmount(ing.amount, ratio);
@@ -827,7 +865,7 @@ export function estimateDailyMealPlanCostVnd(plan: DailyMealPlan, householdSize?
     if (!recipe) return sum;
     if (slotStates[key] === 'skip' || slotStates[key] === 'leftover') return sum;
     const baseCost = estimateRecipeCostVnd(recipe);
-    const ratio = targetServings && recipe.servings > 0 ? targetServings / recipe.servings : 1;
+    const ratio = targetServings && Number.isFinite(targetServings) && targetServings > 0 && recipe.servings > 0 ? targetServings / recipe.servings : 1;
     return sum + Math.round(baseCost * ratio);
   }, 0);
 }

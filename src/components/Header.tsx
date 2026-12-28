@@ -10,6 +10,7 @@ import {
   BookOpen,
   Compass,
   CalendarDays,
+  GraduationCap,
   Heart,
   ShoppingCart,
   Users,
@@ -37,6 +38,7 @@ interface HeaderProps {
   onOpenRegister: () => void;
   onOpenSettings: () => void;
   onOpenCommandPalette?: () => void;
+  onOpenAcademy?: () => void;
   onOpenAssistant: () => void;
   onOpenCreateRecipe: () => void;
   isAdmin: boolean;
@@ -58,6 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenRegister,
   onOpenSettings,
   onOpenCommandPalette,
+  onOpenAcademy,
   onOpenAssistant,
   onOpenCreateRecipe,
   isAdmin,
@@ -111,20 +114,20 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <>
     <header className="safe-top sticky top-0 z-40 bg-[#FAF8F4]/95 dark:bg-[#161412]/95 backdrop-blur-md border-b border-stone-200/80 dark:border-stone-800/90 transition-colors">
-      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 max-[359px]:px-1 sm:px-6 lg:px-8 max-lg:[&_button]:min-h-[44px] max-lg:[&_button]:min-w-[44px]">
         <div className="flex items-center justify-between gap-2 sm:gap-4 h-14 sm:h-16 min-w-0">
           {/* Trên màn hình lớn, logo đã có ở thanh bên. */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 max-lg:overflow-hidden lg:shrink-0">
             <button
               onClick={() => onSelectTab('discover')}
               aria-label={t.appName}
-              className="lg:hidden flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded-xl shrink-0"
+              className="lg:hidden flex items-center justify-center gap-2 sm:gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded-xl shrink-0"
             >
               <div className="w-9 h-9 shrink-0 rounded-xl bg-amber-600 flex items-center justify-center text-white shadow-xs transition-colors group-hover:bg-amber-700">
                 <UtensilsCrossed className="w-4 h-4" />
               </div>
-              <div className="min-w-0">
-                <span className="text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 hidden min-[390px]:block leading-tight whitespace-nowrap">
+              <div className="min-w-0 hidden min-[420px]:block">
+                <span className="block text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 leading-tight whitespace-nowrap">
                   {t.appName}
                 </span>
                 <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:block -mt-0.5 font-medium whitespace-nowrap">
@@ -145,7 +148,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-0.5 max-[359px]:gap-0 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenAssistant}
@@ -226,7 +229,7 @@ export const Header: React.FC<HeaderProps> = ({
               </>
             ) : (
               /* Góc đăng nhập của khách: hai nút Đăng nhập / Đăng ký */
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 max-[359px]:[&_button]:px-1">
                 <button
                   onClick={onOpenLogin}
                   className="h-9 sm:h-10 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-semibold text-stone-800 dark:text-stone-200 transition-colors whitespace-nowrap"
@@ -345,6 +348,21 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           );
         })}
+        {onOpenAcademy && (
+          <button
+            type="button"
+            onClick={() => {
+              onOpenAcademy();
+              setIsMoreOpen(false);
+            }}
+            className="h-full flex flex-col items-center justify-center gap-1.5 p-3 min-h-[76px] rounded-2xl border bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-300 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"
+          >
+            <GraduationCap className="w-5 h-5 shrink-0" />
+            <span className="text-center leading-tight line-clamp-2">
+              {isEn ? 'Cooking Academy' : 'Học viện kỹ năng'}
+            </span>
+          </button>
+        )}
         <button
           onClick={() => {
             onOpenCreateRecipe();

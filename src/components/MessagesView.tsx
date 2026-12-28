@@ -207,7 +207,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowCreateGroup((prev) => !prev)}
-                className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
+                className="min-h-11 sm:min-h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
               >
                 {showCreateGroup
                   ? isEn
@@ -223,6 +223,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             {showCreateGroup && (
               <form
                 onSubmit={handleCreateGroupSubmit}
+                aria-label={isEn ? 'Create a chat group' : 'Tạo nhóm trò chuyện mới'}
                 className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 space-y-2.5"
               >
                 <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">
@@ -233,8 +234,9 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   value={newGroupName}
                   onChange={(e) => setNewGroupName(e.target.value)}
                   maxLength={80}
+                  aria-label={isEn ? 'Group name' : 'Tên nhóm trò chuyện'}
                   placeholder={isEn ? 'Group name (e.g., Family Kitchen)' : 'Tên nhóm (VD: Gia đình, Hội nấu ăn)'}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-stone-900 dark:focus:border-stone-300"
+                  className="w-full min-h-11 sm:min-h-9 px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-stone-900 dark:focus:border-stone-300"
                 />
 
                 {friends.friends.length > 0 && (
@@ -274,26 +276,27 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   type="text"
                   value={manualMemberNames}
                   onChange={(e) => setManualMemberNames(e.target.value)}
+                  aria-label={isEn ? 'Add member names' : 'Thêm tên thành viên'}
                   placeholder={
                     isEn
                       ? 'Add member names (comma-separated, optional)'
                       : 'Thêm tên thành viên (cách nhau bằng dấu phẩy)'
                   }
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-stone-900 dark:focus:border-stone-300"
+                  className="w-full min-h-11 sm:min-h-9 px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-stone-900 dark:focus:border-stone-300"
                 />
 
                 <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowCreateGroup(false)}
-                    className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+                    className="min-h-11 sm:min-h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
                   >
                     {isEn ? 'Cancel' : 'Hủy'}
                   </button>
                   <button
                     type="submit"
                     disabled={!newGroupName.trim()}
-                    className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-40 text-white dark:text-stone-900 text-xs font-semibold"
+                    className="min-h-11 sm:min-h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white disabled:opacity-40 text-white dark:text-stone-900 text-xs font-semibold"
                   >
                     {isEn ? 'Create' : 'Tạo nhóm'}
                   </button>
@@ -307,8 +310,9 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                aria-label={isEn ? 'Search groups or friends' : 'Tìm nhóm hoặc bạn bè'}
                 placeholder={isEn ? 'Search groups or friends...' : 'Tìm nhóm hoặc bạn bè...'}
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-stone-100 dark:bg-stone-800 border border-transparent focus:border-stone-400 focus:bg-white dark:focus:bg-stone-900 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none transition-colors"
+                className="w-full min-h-11 sm:min-h-9 pl-9 pr-3 py-2 text-xs rounded-xl bg-stone-100 dark:bg-stone-800 border border-transparent focus:border-stone-400 focus:bg-white dark:focus:bg-stone-900 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none transition-colors"
               />
             </div>
           </div>
@@ -333,7 +337,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowCreateGroup(true)}
-                      className="h-7 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[11px] font-semibold"
+                      className="min-h-11 sm:min-h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold"
                     >
                       {isEn ? 'Create first group' : 'Tạo nhóm đầu tiên'}
                     </button>
@@ -408,7 +412,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenLogin}
-                    className="h-7 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[11px] font-semibold"
+                    className="min-h-11 sm:min-h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold"
                   >
                     {isEn ? 'Sign in' : 'Đăng nhập'}
                   </button>
@@ -423,7 +427,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   <button
                     type="button"
                     onClick={onGoCommunity}
-                    className="h-7 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-[11px] font-semibold"
+                    className="min-h-11 sm:min-h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-xs font-semibold"
                   >
                     {isEn ? 'Browse Community' : 'Khám phá Cộng đồng'}
                   </button>

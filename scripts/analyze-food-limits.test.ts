@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createRateLimiter } from '../netlify/functions/lib/rate-limit.mjs';
-import { MAX_BODY_BYTES, normalizeAnalysis, readImageBody, resolveRateKey } from '../netlify/functions/analyze-food.mjs';
+import { isProductionRuntime, MAX_BODY_BYTES, normalizeAnalysis, readImageBody, resolveRateKey } from '../netlify/functions/analyze-food.mjs';
 
 test('vision checks UTF-8 bytes even without Content-Length and accepts the exact limit', async () => {
   const request = (body: string) => new Request('http://localhost/api/analyze-food', { method: 'POST', body });
@@ -132,4 +132,13 @@ test('resolveRateKey rejects missing Authorization header when auth is enabled',
   const keyA = await resolveRateKey(spoofA, undefined, { authEnabled: false });
   const keyB = await resolveRateKey(spoofB, undefined, { authEnabled: false });
   assert.deepEqual(keyA, keyB);
+});
+
+test('isProductionRuntime detects AWS Lambda / Netlify runtime env and stays false in local dev', () => {
+  assert.equal(isProductionRuntime({ AWS_LAMBDA_FUNCTION_NAME: 'analyze-food' }), true);
+  assert.equal(isProductionRuntime({ URL: 'https://bepviet.netlify.app' }), true);
+  assert.equal(isProductionRuntime({ NETLIFY: 'true' }), true);
+  assert.equal(isProductionRuntime({ AWS_LAMBDA_FUNCTION_NAME: 'fn', NETLIFY_DEV: 'true' }), false);
+  assert.equal(isProductionRuntime({ URL: 'http://localhost:8888', NETLIFY_LOCAL: 'true' }), false);
+  assert.equal(isProductionRuntime({}), false);
 });

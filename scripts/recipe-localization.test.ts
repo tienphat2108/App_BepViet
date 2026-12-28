@@ -15,10 +15,14 @@ import {
   translateDishTitleToVi,
   translateIngredientNameToVi,
   translateTagToVi,
+  buildConsumerDescriptionVi,
 } from '../src/utils/recipeLocalization';
 import { translateRecipeToVietnamese } from '../src/services/recipeTranslator';
 
 describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
+  it('preserves longest phrase priority and case-insensitive matches', () => {
+    assert.match(translateIngredientNameToVi('EXTRA VIRGIN Olive Oil'), /dầu ô liu nguyên chất/i);
+  });
   it('localizes TheMealDB Vietnamese-style caramel pork cleanly to Vietnamese while preserving English', () => {
     const recipe = buildRecipeFromMeal({
       idMeal: '52999',
@@ -39,6 +43,7 @@ describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
       strInstructions:
         'Heat the oil in a large pan over medium heat.\nAdd pork belly and cook for 5 minutes until golden brown.\nAdd fish sauce, brown sugar and garlic cloves, simmer for 25 minutes until tender.\nServe hot with spring onions.',
     });
+    assert.ok(recipe);
 
     assert.equal(recipe.title, 'Thịt Heo Kho Caramel Kiểu Việt');
     assert.equal(recipe.titleEn, 'Vietnamese-style caramel pork');
@@ -75,6 +80,7 @@ describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
       {
         title: 'Creamy Garlic Butter Salmon',
         link: 'https://example.com/creamy-garlic-butter-salmon',
+        thumbnail: 'https://www.budgetbytes.com/wp-content/uploads/garlic-butter-salmon.jpg',
         description: 'A quick 20-minute weeknight salmon recipe in rich garlic butter sauce.',
       },
       'Budget Bytes',
@@ -178,6 +184,7 @@ describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
       strInstructions:
         'Next add all of the vegetables and then add sherry cooking wine and 3/4 cup of water.',
     });
+    assert.ok(halfEnglish);
     assert.equal(recipeNeedsVietnameseTranslation(halfEnglish), true);
   });
 
@@ -194,6 +201,7 @@ describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
       strInstructions:
         'Heat a large frying pan until very hot, add the courgettes and stir-fry for 5 minutes until browned all over.',
     });
+    assert.ok(raw);
 
     const dict: Record<string, string> = {
       'Smoky Chickpea Skillet': 'Chảo đậu gà hun khói',
@@ -244,4 +252,13 @@ describe('Bilingual recipe localization (VN default, EN on toggle)', () => {
     assert.equal(fallback.id, raw.id);
     assert.equal(fallback.ingredients[0].unit, 'muỗng canh');
   });
+});
+
+it('keeps savory dishes separate from sweets and matches whole origin words', () => {
+  for (const title of ['Bò kèm rau', 'Mì sốt kem', 'Tôm rim keo', 'Súp Lạnh Hạnh Nhân Tỏi Ajo Blanco']) {
+    assert.doesNotMatch(buildConsumerDescriptionVi(title, 'man', '', [], 20, 2), /tráng miệng|ngọt ăn vặt/);
+  }
+  assert.match(buildConsumerDescriptionVi('Súp Lạnh Hạnh Nhân Tỏi Ajo Blanco', 'canh', 'Tây Ban Nha', [], 15, 4), /súp lạnh/i);
+  assert.match(buildConsumerDescriptionVi('Kem dừa', 'trang_mieng', '', [], 20, 2), /tráng miệng/);
+  assert.match(buildConsumerDescriptionVi('Gà Thanh', 'man', 'Anh', [], 20, 2), /kiểu Anh/);
 });

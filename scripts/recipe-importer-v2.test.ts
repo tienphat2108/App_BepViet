@@ -1,5 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { sanitizeExternalDishImageUrl } from '../src/assets/images';
+
+test('dish images reject SVG data and paths outside the image directory', () => {
+  for (const raw of ['data:image/svg+xml;base64,AAAA', '/images/../a.png', '/images/%2e%2e/a.png', '/images/..\\a.png']) {
+    assert.equal(sanitizeExternalDishImageUrl(raw), '');
+  }
+  for (const raw of ['/images/dishes/pho-960w.webp', 'data:image/png;base64,AAAA']) {
+    assert.equal(sanitizeExternalDishImageUrl(raw), raw);
+  }
+});
 import {
   parseJsonLdRecipe,
   parseRawRecipeText,
@@ -16,6 +26,7 @@ test('parseJsonLdRecipe extracts schema.org/Recipe from HTML script tags and @gr
             "@type": "Recipe",
             "name": "Bún chả Hà Nội chuẩn vị",
             "description": "Thịt nướng than hoa thơm lừng ăn kèm nước chấm chua ngọt.",
+            "image": ["https://upload.wikimedia.org/wikipedia/commons/bun-cha.jpg"],
             "recipeYield": "4 servings",
             "prepTime": "PT20M",
             "cookTime": "PT35M",
@@ -42,6 +53,12 @@ test('parseJsonLdRecipe extracts schema.org/Recipe from HTML script tags and @gr
   assert.equal(parsed.ingredients.length, 3);
   assert.equal(parsed.steps.length, 2);
   assert.equal(parsed.steps[0].timerSeconds, 1800);
+  assert.equal(parsed.image, 'https://upload.wikimedia.org/wikipedia/commons/bun-cha.jpg');
+  const objectHtml = html.replace('["' + parsed.image + '"]', JSON.stringify({
+    '@type': 'ImageObject', url: 'data:image/svg+xml;base64,AAAA', contentUrl: parsed.image,
+  }));
+  assert.notEqual(objectHtml, html);
+  assert.equal(parseJsonLdRecipe(objectHtml)?.image, parsed.image);
 });
 
 test('parseRawRecipeText cleans YouTube/TikTok video descriptions, strips timestamps/hashtags and extracts videoUrl', () => {

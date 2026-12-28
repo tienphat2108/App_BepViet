@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pin, PinOff, RotateCw } from 'lucide-react';
 import { localImageSrcSet, resolveLocalImage } from '../assets/images';
 import type { Language, PantryItem, Recipe, ShoppingItem } from '../types';
+import { formatVnd } from '../utils/i18n';
 import {
   buildFeastMenu,
   buildFeastShoppingItems,
@@ -36,6 +37,19 @@ const STYLE_OPTIONS: Array<{ id: FeastStyle; labelVi: string; labelEn: string }>
   { id: 'vegetarian', labelVi: 'Mâm cỗ chay', labelEn: 'Vegetarian feast' },
   { id: 'international', labelVi: 'Tiệc món quốc tế', labelEn: 'World feast' },
 ];
+
+function formatFeastSlotLabel(slot: FeastSlot, style: FeastStyle, isEn: boolean): string {
+  if (isEn) {
+    return style === 'vegetarian' && slot.role === 'main'
+      ? slot.labelEn.replace(/main/i, 'vegetarian main')
+      : slot.labelEn;
+  }
+  if (style !== 'vegetarian') return slot.labelVi;
+  return slot.labelVi
+    .replace(/Món mặn/gi, 'Món chay')
+    .replace(/\/\s*mặn/gi, '/ chay')
+    .replace(/\bmặn\b/gi, 'chay');
+}
 
 export const FeastModePanel: React.FC<FeastModePanelProps> = ({
   recipes,
@@ -167,7 +181,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                   type="button"
                   onClick={() => setGuestCount((v) => Math.max(6, v - 1))}
                   aria-label={isEn ? 'Decrease guests' : 'Giảm số khách'}
-                  className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 text-sm font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                  className="min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 rounded-lg border border-stone-200 dark:border-stone-700 text-sm font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
                 >
                   -
                 </button>
@@ -178,7 +192,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                   type="button"
                   onClick={() => setGuestCount((v) => Math.min(20, v + 1))}
                   aria-label={isEn ? 'Increase guests' : 'Tăng số khách'}
-                  className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 text-sm font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                  className="min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 rounded-lg border border-stone-200 dark:border-stone-700 text-sm font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
                 >
                   +
                 </button>
@@ -191,7 +205,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                   type="button"
                   aria-pressed={guestCount === n}
                   onClick={() => setGuestCount(n)}
-                  className={`h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                  className={`min-h-11 sm:min-h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
                     guestCount === n
                       ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                       : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -215,7 +229,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                   type="button"
                   aria-pressed={dishCount === count}
                   onClick={() => handleChangeDishCount(count)}
-                  className={`h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                  className={`min-h-11 sm:min-h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
                     dishCount === count
                       ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                       : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -239,7 +253,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                   type="button"
                   aria-pressed={style === opt.id}
                   onClick={() => handleChangeStyle(opt.id)}
-                  className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors ${
+                  className={`min-h-11 sm:min-h-8 px-3 rounded-lg text-xs font-medium transition-colors ${
                     style === opt.id
                       ? 'bg-amber-700 dark:bg-amber-600 text-white'
                       : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -259,7 +273,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
               {isEn ? `Estimated total (${guestCount} guests)` : `Tổng dự toán (${guestCount} người)`}
             </p>
             <p className="mt-1 text-xl font-heading font-semibold text-stone-900 dark:text-stone-50">
-              {summary.totalCostVnd.toLocaleString('vi-VN')} đ
+              {formatVnd(summary.totalCostVnd, language)}
             </p>
           </div>
 
@@ -268,7 +282,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
               {isEn ? 'Cost per guest' : 'Chi phí bình quân / người'}
             </p>
             <p className="mt-1 text-xl font-heading font-semibold text-stone-900 dark:text-stone-50">
-              ~{summary.costPerGuestVnd.toLocaleString('vi-VN')} đ
+              ~{formatVnd(summary.costPerGuestVnd, language)}
             </p>
           </div>
 
@@ -361,7 +375,17 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
       </section>
 
       {/* Feast dishes grid */}
-      <section aria-label={isEn ? 'Feast dishes' : 'Danh sách món trên mâm tiệc'}>
+      <section aria-label={isEn ? 'Feast dishes' : 'Danh sách món trên mâm tiệc'} className="space-y-3">
+        {slots.length < dishCount && (
+          <div
+            role="status"
+            className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-xs font-medium text-amber-900 dark:text-amber-200"
+          >
+            {isEn
+              ? `Only ${slots.length} of ${dishCount} requested dishes match "${STYLE_OPTIONS.find((o) => o.id === style)?.labelEn ?? style}" in the current recipe catalog.`
+              : `Kho hiện có ${slots.length}/${dishCount} món phù hợp với phong cách "${STYLE_OPTIONS.find((o) => o.id === style)?.labelVi ?? style}" (đã loại các món không khớp tiêu chí).`}
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {slots.map((slot) => {
             const dish = slot.recipe;
@@ -376,7 +400,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
-                    {isEn ? slot.labelEn : slot.labelVi}
+                    {formatFeastSlotLabel(slot, style, isEn)}
                   </span>
                   <div className="flex items-center gap-1">
                     <button
@@ -384,7 +408,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                       onClick={() => handleTogglePin(slot.id)}
                       aria-pressed={Boolean(slot.pinned)}
                       aria-label={slot.pinned ? (isEn ? 'Unpin dish' : 'Bỏ ghim món') : (isEn ? 'Pin dish' : 'Ghim giữ món')}
-                      className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition-colors ${
+                      className={`min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 rounded-lg inline-flex items-center justify-center transition-colors ${
                         slot.pinned
                           ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                           : 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -396,7 +420,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                       type="button"
                       onClick={() => handleSwapSlot(slot.id)}
                       aria-label={isEn ? 'Swap dish' : 'Đổi món khác'}
-                      className="w-7 h-7 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors"
+                      className="min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
                     </button>
@@ -418,7 +442,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                     </h3>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
                       <span>{guestCount} {isEn ? 'servings' : 'phần'}</span>
-                      <span>~{dishCost.toLocaleString('vi-VN')} đ</span>
+                      <span>~{formatVnd(dishCost, language)}</span>
                       <span>{timeLabel(dish, isEn)}</span>
                     </div>
                   </div>

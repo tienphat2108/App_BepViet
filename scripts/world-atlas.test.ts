@@ -1,7 +1,51 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { INITIAL_RECIPES } from '../src/data/recipes';
-import { buildWorldFoodAtlas } from '../src/utils/worldAtlas';
+import { buildWorldFoodAtlas, filterWorldFoodAtlas } from '../src/utils/worldAtlas';
+import { deleteCook, journalRecipeIds, recordCook } from '../src/services/cookJournal';
+
+test('atlas counts unique public dishes and combines region, stamp and accent-free search', () => {
+  const vn = INITIAL_RECIPES.find(r => r.countryCode === 'VN')!;
+  const dish = { ...vn, title: 'Đậu sốt', titleEn: 'Braised tofu' };
+  const other = { ...vn, id: 'other', title: 'Bún', titleEn: 'Noodles' };
+  const jp = INITIAL_RECIPES.find(r => r.countryCode === 'JP')!;
+  const atlas = buildWorldFoodAtlas([{ ...dish, isPrivate: true }, dish, dish, other, jp], [dish.id, dish.id]);
+  assert.equal(atlas.totalRecipes, 3);
+  assert.equal(atlas.countries[0].cookedCount, 1);
+  const cooked = new Set([dish.id]);
+  for (const query of [' Viet Nam ', 'dau sot', 'TOFU']) {
+    const [match] = filterWorldFoodAtlas(atlas.countries, cooked, 'asia', 'unlocked', query);
+    assert.deepEqual(match.recipes, [dish]);
+    assert.equal(match.total, 2);
+  }
+  assert.deepEqual(filterWorldFoodAtlas(atlas.countries, cooked, 'all', 'unlocked', 'noodles'), []);
+  assert.deepEqual(filterWorldFoodAtlas(atlas.countries, cooked, 'europe', 'all', ''), []);
+  assert.deepEqual(filterWorldFoodAtlas(atlas.countries, cooked, 'all', 'unvisited', '').map(c => c.code), ['JP']);
+});
+
+test('journal stamps follow the current account and disappear after the last entry is deleted', t => {
+  const store = new Map<string, string>([['cookJournal:["a","bad"]', '{']]);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    get length() { return store.size; },
+    key: (i: number) => [...store.keys()][i],
+    getItem: store.get.bind(store), setItem: store.set.bind(store), removeItem: store.delete.bind(store),
+  } });
+  const input = { recipeId: 'pho', servings: 2, rating: 5, tasteOutcome: 'balanced', nextTimeNote: '' } as const;
+  recordCook('a', input);
+  const entries = recordCook('a', input)!;
+  assert.deepEqual(journalRecipeIds('a'), ['pho']);
+  assert.deepEqual(journalRecipeIds('b'), []);
+  assert.deepEqual(journalRecipeIds(undefined), []);
+  deleteCook('a', 'pho', entries[0].id);
+  assert.deepEqual(journalRecipeIds('a'), ['pho']);
+  deleteCook('a', 'pho', entries[1].id);
+  assert.deepEqual(journalRecipeIds('a'), []);
+});
 
 test('buildWorldFoodAtlas groups built-in catalog across 50+ countries and 5 continents', () => {
   const atlas = buildWorldFoodAtlas(INITIAL_RECIPES, []);

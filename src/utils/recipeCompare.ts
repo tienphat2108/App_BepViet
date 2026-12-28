@@ -43,26 +43,11 @@ export function toggleCompareRecipeId(
   return { nextIds: [...currentIds, recipeId], reachedLimit: false };
 }
 
-function pickMinId(rows: RecipeCompareRow[], selector: (row: RecipeCompareRow) => number): string | null {
+function uniqueBest(rows: RecipeCompareRow[], selector: (row: RecipeCompareRow) => number, best = Math.min) {
   if (rows.length < 2) return null;
-  let best = rows[0];
-  let allEqual = true;
-  for (let i = 1; i < rows.length; i += 1) {
-    if (selector(rows[i]) !== selector(best)) allEqual = false;
-    if (selector(rows[i]) < selector(best)) best = rows[i];
-  }
-  return allEqual ? null : best.recipe.id;
-}
-
-function pickMaxId(rows: RecipeCompareRow[], selector: (row: RecipeCompareRow) => number): string | null {
-  if (rows.length < 2) return null;
-  let best = rows[0];
-  let allEqual = true;
-  for (let i = 1; i < rows.length; i += 1) {
-    if (selector(rows[i]) !== selector(best)) allEqual = false;
-    if (selector(rows[i]) > selector(best)) best = rows[i];
-  }
-  return allEqual ? null : best.recipe.id;
+  const score = best(...rows.map(selector));
+  const winners = rows.filter(row => selector(row) === score);
+  return winners.length === 1 ? winners[0].recipe.id : null;
 }
 
 export function buildRecipeComparison(
@@ -95,12 +80,12 @@ export function buildRecipeComparison(
 
   return {
     items,
-    fastestId: pickMinId(items.filter(r => !unverifiedDuration(r.recipe)), (r) => r.totalMinutes),
-    lowestCalId: pickMinId(items, (r) => r.calories),
-    highestProteinId: pickMaxId(items, (r) => r.protein),
-    lowestGiId: pickMinId(items, (r) => r.gi.estimatedGi),
-    cheapestId: pickMinId(items, (r) => r.costPerServingVnd),
+    fastestId: uniqueBest(items.filter(r => !unverifiedDuration(r.recipe)), (r) => r.totalMinutes),
+    lowestCalId: uniqueBest(items, (r) => r.calories),
+    highestProteinId: uniqueBest(items, (r) => r.protein, Math.max),
+    lowestGiId: uniqueBest(items, (r) => r.gi.estimatedGi),
+    cheapestId: uniqueBest(items, (r) => r.costPerServingVnd),
     bestPantryId:
-      pantryRows.length >= 2 ? pickMaxId(pantryRows, (r) => r.pantryMatchPercent ?? -1) : null,
+      pantryRows.length >= 2 ? uniqueBest(pantryRows, (r) => r.pantryMatchPercent ?? -1, Math.max) : null,
   };
 }

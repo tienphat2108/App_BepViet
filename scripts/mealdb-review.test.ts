@@ -12,10 +12,11 @@ const meal = (id: string) => meals.find(r => r.source?.id === id)!;
 test('TheMealDB import keeps mixed measures scalable without altering temperature or minutes', () => {
   const r = buildRecipeFromMeal({
     idMeal: '99991', strMeal: 'Lime test', strCategory: 'Dessert', strArea: 'British',
-    strMealThumb: '', strIngredient1: 'Lime', strMeasure1: '1 sliced',
+    strMealThumb: 'https://www.themealdb.com/images/media/meals/lime-test.jpg', strIngredient1: 'Lime', strMeasure1: '1 sliced',
     strIngredient2: 'Flour', strMeasure2: '1 ½ cups',
     strInstructions: 'Preheat oven to 180C. Bake for 25 minutes.',
   });
+  assert.ok(r);
   assert.equal(r.ingredients[0].name, 'Chanh xanh, thái lát');
   assert.equal(r.ingredients[0].amount, '1');
   assert.equal(r.ingredients[1].amount, '1 1/2');

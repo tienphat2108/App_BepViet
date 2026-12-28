@@ -1,2 +1,5 @@
 [functions.daily-recipes]
 verify_jwt = false
+
+[functions.send-push-reminders]
+verify_jwt = false

@@ -17,6 +17,7 @@ test('Dinner Party Pot Roast dùng công thức đã đối chiếu cả khi d�
   const item = {
     title: 'dinner party pot roast',
     link: 'https://smittenkitchen.com/2026/12/dinner-party-pot-roast/?ref=rss',
+    thumbnail: 'https://smittenkitchen.com/wp-content/uploads/dinner-party-pot-roast.jpg',
     description: 'My two most deeply-held views on having people over for dinner',
   };
   const dish = buildRecipeFromRssItem(item, 'Smitten Kitchen');

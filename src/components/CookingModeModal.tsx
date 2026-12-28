@@ -25,7 +25,8 @@ import {
   getIngredientSubstitution,
   parseVoiceCookingCommand,
 } from '../utils/cookingHelpers';
-import { formatIngredientAmount, formatIngredientUnit } from '../utils/recipeLocalization';
+import { filterDishRescues } from '../utils/dishRescue';
+import { formatScaledMeasure, missingAmountsNotice } from '../utils/recipeLocalization';
 import type { PantryDeductionInput } from '../utils/pantry';
 
 import { useModalA11y } from '../hooks/useModalA11y';
@@ -72,6 +73,8 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const [timerFinishedNotice, setTimerFinishedNotice] = useState<string | null>(null);
   const [deductedDone, setDeductedDone] = useState(false);
   const [showIngredientsPanel, setShowIngredientsPanel] = useState(false);
+  const [showRescuePanel, setShowRescuePanel] = useState(false);
+  const [selectedRescueId, setSelectedRescueId] = useState<string>('');
   const [checkedIngredientIndices, setCheckedIngredientIndices] = useState<number[]>([]);
   const [checkedCookwareIds, setCheckedCookwareIds] = useState<string[]>([]);
   const [openSubIndex, setOpenSubIndex] = useState<number | null>(null);
@@ -83,7 +86,13 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const timerRef = useRef<any>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const recognitionRef = useRef<{ stop: () => void; start?: () => void } | null>(null);
+  const recognitionRef = useRef<{
+    stop: () => void;
+    start?: () => void;
+    onend?: (() => void) | null;
+    onresult?: ((event: unknown) => void) | null;
+    onerror?: (() => void) | null;
+  } | null>(null);
   const voiceWantedRef = useRef(false);
   const voiceActionRef = useRef<(transcript: string) => void>(() => {});
 
@@ -141,28 +150,34 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     setDeductedDone(true);
   };
 
+  const wakeRequest = useRef(0);
   const acquireWakeLock = async () => {
+    const request = ++wakeRequest.current;
     try {
       const nav = navigator as Navigator & {
         wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void>; addEventListener?: (type: string, cb: () => void) => void }> };
       };
-      if (nav.wakeLock) {
-        const sentinel = await nav.wakeLock.request('screen');
-        // Xóa ref khi hệ điều hành tự nhả Wake Lock lúc chuyển app để quay lại tự xin lại được.
-        sentinel.addEventListener?.('release', () => {
-          if (wakeLockRef.current === sentinel) wakeLockRef.current = null;
-        });
-        wakeLockRef.current = sentinel;
+      if (!nav.wakeLock) return;
+      const sentinel = await nav.wakeLock.request('screen');
+      if (request !== wakeRequest.current) {
+        await sentinel.release();
+        return;
       }
+      // Xóa ref khi hệ điều hành tự nhả Wake Lock lúc chuyển app để quay lại tự xin lại được.
+      sentinel.addEventListener?.('release', () => {
+        if (wakeLockRef.current === sentinel) wakeLockRef.current = null;
+      });
+      wakeLockRef.current = sentinel;
       setStayAwake(true);
     } catch {
-      setStayAwake(false);
+      if (request === wakeRequest.current) setStayAwake(false);
     }
   };
 
   // Tự giữ sáng màn hình khi bước vào nấu và tự khôi phục nếu người dùng chuyển tab rồi quay lại
   const toggleStayAwake = async () => {
     if (stayAwake) {
+      wakeRequest.current++;
       setUserDisabledWakeLock(true);
       try {
         await wakeLockRef.current?.release();
@@ -183,24 +198,41 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     }
   }, [phase, stayAwake, userDisabledWakeLock]);
 
+  const stayAwakeRef = useRef(stayAwake);
+  stayAwakeRef.current = stayAwake;
+
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'visible' && stayAwake && !wakeLockRef.current) {
+      if (document.visibilityState === 'visible' && stayAwakeRef.current && !wakeLockRef.current) {
         void acquireWakeLock();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      wakeRequest.current++;
       void wakeLockRef.current?.release().catch(() => {});
       wakeLockRef.current = null;
     };
-  }, [stayAwake]);
+  }, []);
 
-  const steps = recipe.steps;
-  const currentStep = steps[currentStepIndex];
+  const steps = useMemo(
+    () =>
+      recipe.steps.length > 0
+        ? recipe.steps
+        : [
+            {
+              stepNumber: 1,
+              instruction: 'Sơ chế nguyên liệu, nấu chín đều và nêm nếm vừa ăn trước khi thưởng thức.',
+              instructionEn: 'Prepare ingredients, cook thoroughly, and season to taste before serving.',
+            },
+          ],
+    [recipe.steps],
+  );
+  const safeStepIndex = Math.min(currentStepIndex, steps.length - 1);
+  const currentStep = steps[safeStepIndex];
   const scaledInstruction = scaleInstructionText(
-    isEn ? currentStep.instructionEn : currentStep.instruction,
+    isEn ? currentStep.instructionEn || currentStep.instruction : currentStep.instruction,
     factor
   );
   const recipeCookware = useMemo(() => extractRecipeCookware(recipe), [recipe]);
@@ -256,28 +288,26 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     }
   }, [currentStepIndex, currentStep, phase, autoRead]);
 
-  // Timer interval with spoken completion notice
+  // Timer interval (pure decrement without tearing down setInterval every second)
   useEffect(() => {
-    if (isTimerRunning && secondsRemaining > 0) {
-      timerRef.current = setInterval(() => {
-        setSecondsRemaining((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current);
-            setIsTimerRunning(false);
-            playSound('complete');
-            const doneText = isEn
-              ? `Timer finished for step ${currentStep?.stepNumber ?? currentStepIndex + 1}`
-              : `Đã hết giờ cho bước ${currentStep?.stepNumber ?? currentStepIndex + 1}`;
-            setTimerFinishedNotice(doneText);
-            speakText(doneText);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
+    if (!isTimerRunning) return;
+    timerRef.current = setInterval(() => {
+      setSecondsRemaining((prev) => Math.max(0, prev - 1));
+    }, 1000);
     return () => clearInterval(timerRef.current);
-  }, [isTimerRunning, secondsRemaining]);
+  }, [isTimerRunning]);
+
+  // Spoken & audio completion notice when timer hits zero
+  useEffect(() => {
+    if (!isTimerRunning || secondsRemaining > 0) return;
+    setIsTimerRunning(false);
+    playSound('complete');
+    const doneText = isEn
+      ? `Timer finished for step ${currentStep?.stepNumber ?? currentStepIndex + 1}`
+      : `Đã hết giờ cho bước ${currentStep?.stepNumber ?? currentStepIndex + 1}`;
+    setTimerFinishedNotice(doneText);
+    speakText(doneText);
+  }, [isTimerRunning, secondsRemaining, isEn, currentStep?.stepNumber, currentStepIndex]);
 
   // Handle SpeechSynthesis
   const toggleSpeech = () => {
@@ -429,6 +459,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         setVoiceActive(false);
       };
       recognition.onend = () => {
+        if (recognitionRef.current !== recognition) return;
         if (voiceWantedRef.current) {
           try {
             recognition.start();
@@ -454,12 +485,28 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     }
   };
 
+  const prioritizedRescues = useMemo(
+    () => filterDishRescues({ recipeCategory: recipe.category }),
+    [recipe.category],
+  );
+
   useEffect(() => {
     return () => {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
+      voiceWantedRef.current = false;
+      const rec = recognitionRef.current;
+      if (rec) {
+        rec.onend = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+        recognitionRef.current = null;
+      }
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
       }
     };
   }, []);
@@ -482,20 +529,30 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         aria-label={isEn ? 'Cooking mode' : 'Chế độ nấu ăn'}
         className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200"
       >
-        {/* Top Header Bar */}
-        <div className="p-4 sm:p-5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 truncate">
-              {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
-            </h2>
-            <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums mt-0.5">
-              {isEn
-                ? `Cooking for ${servings} · base ${recipe.servings}`
-                : `Nấu cho ${servings} người · công thức gốc ${recipe.servings} người`}
-            </p>
+        {/* Top Header Bar: tách hàng tiêu đề + nút Đóng khỏi dải công cụ để không cắt nút trên 320px/375px */}
+        <div className="p-3.5 sm:p-5 border-b border-stone-200 dark:border-stone-800 space-y-2.5">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 truncate">
+                {isEn && recipe.titleEn ? recipe.titleEn : recipe.title}
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums mt-0.5">
+                {isEn
+                  ? `Cooking for ${servings} · base ${recipe.servings}`
+                  : `Nấu cho ${servings} người · công thức gốc ${recipe.servings} người`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isEn ? 'Close cooking mode' : 'Đóng chế độ nấu'}
+              className="min-w-11 min-h-11 -mr-1.5 -mt-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 inline-flex items-center justify-center transition-colors shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setPhase((prev) => (prev === 'prep' ? 'cook' : 'prep'))}
@@ -525,7 +582,10 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowIngredientsPanel((prev) => !prev)}
+                  onClick={() => {
+                    setShowIngredientsPanel((prev) => !prev);
+                    setShowRescuePanel(false);
+                  }}
                   aria-pressed={showIngredientsPanel}
                   className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
                     showIngredientsPanel
@@ -535,6 +595,22 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                 >
                   {isEn ? 'Ingredients' : 'Nguyên liệu'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRescuePanel((prev) => !prev);
+                    setShowIngredientsPanel(false);
+                  }}
+                  aria-pressed={showRescuePanel}
+                  title={isEn ? 'Emergency dish rescue tips (too salty, spicy, sticking...)' : 'Cứu món khẩn cấp khi nấu lỗi vị hoặc lửa'}
+                  className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    showRescuePanel
+                      ? 'bg-amber-600 border-amber-600 text-white'
+                      : 'bg-white dark:bg-stone-900 border-amber-300 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                  }`}
+                >
+                  {isEn ? 'Rescue' : 'Cứu món'}
+                </button>
               </>
             )}
             {supportsVoice && (
@@ -542,6 +618,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                 type="button"
                 onClick={toggleVoiceControl}
                 aria-pressed={voiceActive}
+                aria-label={isEn ? 'Hands-free voice commands' : 'Điều khiển giọng nói rảnh tay'}
                 title={isEn ? 'Hands-free voice commands' : 'Điều khiển giọng nói rảnh tay'}
                 className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                   voiceActive
@@ -557,6 +634,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
               type="button"
               onClick={toggleStayAwake}
               aria-pressed={stayAwake}
+              aria-label={isEn ? 'Keep screen awake while cooking' : 'Giữ màn hình luôn sáng khi nấu'}
               title={isEn ? 'Keep screen awake while cooking' : 'Giữ màn hình luôn sáng khi nấu'}
               className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                 stayAwake
@@ -566,13 +644,6 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
             >
               <Sun className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{isEn ? 'Awake' : 'Giữ sáng'}</span>
-            </button>
-            <button
-              onClick={onClose}
-              aria-label={isEn ? 'Close cooking mode' : 'Đóng chế độ nấu'}
-              className="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-            >
-              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -687,9 +758,9 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                           : `2. Kiểm tra nguyên liệu (${checkedIngredientIndices.length}/${recipe.ingredients.length})`}
                       </h3>
                       <p className="text-xs text-stone-500 dark:text-stone-400">
-                        {isEn
+                        {missingAmountsNotice(recipe, language) || (isEn
                           ? `Amounts automatically scaled for ${servings} serving(s).`
-                          : `Định lượng đã tự tính theo ${servings} người ăn.`}
+                          : `Định lượng đã tự tính theo ${servings} người ăn.`)}
                       </p>
                     </div>
                     <button
@@ -742,8 +813,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                             </span>
                           </span>
                           <span className="font-semibold tabular-nums shrink-0 text-stone-700 dark:text-stone-300">
-                            {formatIngredientAmount(scaleAmount(ing.amount, factor), language)}{' '}
-                            {formatIngredientUnit(ing.unit, language)}
+                            {formatScaledMeasure(ing.amount, ing.unit, factor, language)}
                           </span>
                         </button>
                       );
@@ -756,6 +826,69 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                 key={`cook-step-${currentStepIndex}`}
                 className="space-y-5 animate-in fade-in duration-150"
               >
+                {showRescuePanel && (() => {
+                  const activeGuide =
+                    prioritizedRescues.find((g) => g.id === selectedRescueId) ?? prioritizedRescues[0];
+                  return (
+                    <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/25 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                            {isEn ? 'Emergency Dish Rescue' : 'Bác sĩ cứu món khẩn cấp'}
+                          </h3>
+                          <p className="text-[11px] text-stone-600 dark:text-stone-400">
+                            {isEn
+                              ? 'Tap the issue you ran into for an instant kitchen fix.'
+                              : 'Chọn nhanh tình huống đang gặp để xử lý ngay trên bếp.'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowRescuePanel(false)}
+                          className="text-[11px] font-semibold text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 shrink-0"
+                        >
+                          {isEn ? 'Collapse' : 'Thu gọn'}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {prioritizedRescues.slice(0, 8).map((guide) => {
+                          const isSelected = activeGuide?.id === guide.id;
+                          return (
+                            <button
+                              key={guide.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => setSelectedRescueId(guide.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                isSelected
+                                  ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                                  : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:border-amber-400'
+                              }`}
+                            >
+                              {isEn ? guide.symptomEn : guide.symptomVi}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {activeGuide && (
+                        <div className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-3 space-y-2 text-xs">
+                          <ul className="list-disc pl-4 space-y-1 text-stone-800 dark:text-stone-200">
+                            {(isEn ? activeGuide.quickFixesEn : activeGuide.quickFixesVi).map((fix, i) => (
+                              <li key={i}>{fix}</li>
+                            ))}
+                          </ul>
+                          <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-2.5 py-1.5">
+                            <strong>{isEn ? 'Avoid: ' : 'Tránh làm: '}</strong>
+                            {isEn ? activeGuide.avoidEn : activeGuide.avoidVi}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {showIngredientsPanel && (
                   <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/50 p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -802,8 +935,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                               </button>
                               <div className="flex items-center gap-1 shrink-0">
                                 <span className="font-semibold text-stone-800 dark:text-stone-200 tabular-nums">
-                                  {formatIngredientAmount(scaleAmount(ing.amount, factor), language)}{' '}
-                                  {formatIngredientUnit(ing.unit, language)}
+                                  {formatScaledMeasure(ing.amount, ing.unit, factor, language)}
                                 </span>
                                 {subTip && (
                                   <button
@@ -879,8 +1011,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                           >
                             {isEn && ing.nameEn ? ing.nameEn : ing.name} ·{' '}
                             <span className="font-semibold">
-                              {formatIngredientAmount(scaleAmount(ing.amount, factor), language)}{' '}
-                              {formatIngredientUnit(ing.unit, language)}
+                              {formatScaledMeasure(ing.amount, ing.unit, factor, language)}
                             </span>
                           </button>
                         );

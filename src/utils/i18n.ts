@@ -1,5 +1,10 @@
 import { Language } from '../types';
 
+export function formatVnd(amount: number, language: Language): string {
+  if (!Number.isFinite(amount)) amount = 0;
+  return language === 'en' ? amount.toLocaleString('en-US') + ' VND' : amount.toLocaleString('vi-VN') + ' đ';
+}
+
 export const TRANSLATIONS = {
   vi: {
     appName: 'Bếp Việt',

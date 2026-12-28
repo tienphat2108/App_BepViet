@@ -1,7 +1,8 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { User, UserRole } from '../types';
 import { normalizeUserRole } from '../utils/roles';
-import { loadUser } from './storage';
+import { hydrateWorldRecipes, worldRecipesRaw, mergeWorldRecipesRaw, saveWorldRecipes, loadUser, removeUserProfile } from './storage';
+import { removeOwnerChats } from './messages';
 import { PRIVACY_VERSION, clearConsent, hasCurrentConsent, readConsent, saveConsent } from '../data/privacy';
 
 const env = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {});
@@ -12,6 +13,7 @@ export const isCloudConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
 export const SYNC_KEYS = {
   profile: 'bepviet_user_v1',
+  worldRecipes: 'bepviet_world_recipes_v1',
   customRecipes: 'bepviet_custom_recipes_v1',
   downloadedRecipes: 'bepviet_downloaded_recipes',
   mealPlan: 'bepviet_meal_plan_v1',
@@ -30,6 +32,26 @@ export const SYNC_KEYS = {
 export type SyncKey = (typeof SYNC_KEYS)[keyof typeof SYNC_KEYS];
 const SYNC_KEY_LIST = Object.values(SYNC_KEYS) as SyncKey[];
 const PROFILE_KEY = SYNC_KEYS.profile;
+const EMAIL_STORES = new Set<SyncKey>([
+  SYNC_KEYS.shoppingList, SYNC_KEYS.pantry, SYNC_KEYS.downloadedRecipes,
+  SYNC_KEYS.kitchenFinance, SYNC_KEYS.familyKitchen,
+]);
+
+// Copy only the signed-in account between the shared device and its cloud row.
+export function syncEmailBucket(email: string | null, source: string, destination = ''): string {
+  const owner = email?.trim().toLowerCase();
+  if (!owner) throw new Error('Missing sync account');
+  const incoming: unknown = JSON.parse(source || '{}');
+  const current: unknown = JSON.parse(destination || '{}');
+  // Legacy lists have no verified owner. Keep them on this device.
+  const map = Array.isArray(current) ? { __legacy__: current } : current;
+  if (!isPlainObject(map)) throw new Error('Invalid local account map');
+  if (Array.isArray(incoming)) return destination;
+  if (!isPlainObject(incoming)) throw new Error('Invalid remote account map');
+  if (Object.prototype.hasOwnProperty.call(incoming, owner)) map[owner] = incoming[owner];
+  else if (!Object.keys(incoming).length) delete map[owner];
+  return Object.keys(map).length ? JSON.stringify(map) : '';
+}
 
 const META_KEY = 'bepviet_cloud_meta_v1';
 
@@ -219,9 +241,13 @@ let originalRemoveItem: Storage['removeItem'] | null = null;
 const pushTimers = new Map<SyncKey, number>();
 let authFlowActive = false;
 
+function readSyncValue(key: SyncKey) {
+  return (key === SYNC_KEYS.worldRecipes ? worldRecipesRaw() : localStorage.getItem(key)) ?? '';
+}
+
 function captureBaselines(): void {
   for (const key of SYNC_KEY_LIST) {
-    lastKnown[key] = localStorage.getItem(key) ?? '';
+    lastKnown[key] = readSyncValue(key);
   }
 }
 
@@ -245,7 +271,7 @@ function installStorageHook(): void {
   originalRemoveItem = proto.removeItem;
   proto.setItem = function patchedSetItem(key: string, value: string) {
     originalSetItem!.call(this, key, value);
-    if (this === window.localStorage) onLocalMutation(key, value);
+    if (this === window.localStorage) onLocalMutation(key, key === SYNC_KEYS.worldRecipes ? readSyncValue(key) : value);
   };
   proto.removeItem = function patchedRemoveItem(key: string) {
     originalRemoveItem!.call(this, key);
@@ -281,6 +307,8 @@ function writeLocal(key: SyncKey, value: string): void {
 
 /** Vai trò do máy chủ ký; không bao giờ đẩy trường này lên dữ liệu đồng bộ. */
 function serializeForCloud(key: SyncKey, raw: string): string {
+  if (key === SYNC_KEYS.worldRecipes && raw) return mergeWorldRecipesRaw('', raw);
+  if (EMAIL_STORES.has(key)) return syncEmailBucket(status.email, raw);
   if (key !== PROFILE_KEY || !raw) return raw;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -294,6 +322,10 @@ function serializeForCloud(key: SyncKey, raw: string): string {
 }
 
 function applyRemote(key: SyncKey, value: string): void {
+  if (EMAIL_STORES.has(key)) {
+    writeLocal(key, syncEmailBucket(status.email, value, localStorage.getItem(key) ?? ''));
+    return;
+  }
   if (key === PROFILE_KEY && value) {
     try {
       const incoming = JSON.parse(value) as User;
@@ -310,6 +342,35 @@ function applyRemote(key: SyncKey, value: string): void {
   writeLocal(key, value);
 }
 
+// user_sync limits each value to 2 MiB. Commit all parts and their count in one upsert.
+export function syncRows(uid: string, key: SyncKey, value: string) {
+  const first = { user_id: uid, data_key: String(key), value };
+  if (key !== SYNC_KEYS.worldRecipes || new Blob([value]).size <= 2_097_152) return [first];
+  const rows = [first];
+  for (let start = 0; start < value.length;) {
+    let end = Math.min(start + 690_000, value.length); // At most three UTF-8 bytes per UTF-16 unit.
+    if (end < value.length && /[\uD800-\uDBFF]/.test(value[end - 1])) end--;
+    rows.push({ user_id: uid, data_key: key + '_' + rows.length, value: value.slice(start, end) });
+    start = end;
+  }
+  first.value = 'parts:' + (rows.length - 1);
+  return rows;
+}
+
+export function readWorldParts(value: string, rows: { data_key: string; value: string }[]) {
+  if (!value.startsWith('parts:')) return value;
+  const count = Number(value.slice(6));
+  if (!Number.isInteger(count) || count < 1 || count >= rows.length) throw new Error('Invalid recipe part count');
+  const parts = new Map(rows.map(row => [row.data_key, row.value]));
+  let raw = '';
+  for (let i = 1; i <= count; i++) {
+    const part = parts.get(SYNC_KEYS.worldRecipes + '_' + i);
+    if (!part) throw new Error('Missing recipe part');
+    raw += part;
+  }
+  return raw;
+}
+
 async function pushKey(key: SyncKey): Promise<boolean> {
   if (!status.signedIn || !hasCurrentConsent()) return false;
   const meta = readMeta();
@@ -317,23 +378,22 @@ async function pushKey(key: SyncKey): Promise<boolean> {
   if (!uid || !initialized) return false;
   const sentDirtyAt = meta.dirtyAt[key];
   try {
-    const value = localStorage.getItem(key) ?? '';
+    const value = readSyncValue(key);
     const supabase = await getCloudClient();
     const { data, error } = await supabase
       .from('user_sync')
       .upsert(
-        { user_id: uid, data_key: key, value: serializeForCloud(key, value) },
+        syncRows(uid, key, serializeForCloud(key, value)),
         { onConflict: 'user_id,data_key' },
       )
-      .select('updated_at')
-      .single();
+      .select('data_key,updated_at');
     if (error) throw error;
-    const stamped = data?.updated_at;
+    const stamped = data?.find(row => row.data_key === key)?.updated_at;
     if (!stamped || !Number.isFinite(Date.parse(stamped))) throw new Error('Missing server timestamp');
     const fresh = readMeta();
     if (fresh.ownerId !== uid || !status.signedIn || !hasCurrentConsent()) return false;
     fresh.serverAt[key] = stamped;
-    if (fresh.dirtyAt[key] === sentDirtyAt && (localStorage.getItem(key) ?? '') === value) {
+    if (fresh.dirtyAt[key] === sentDirtyAt && readSyncValue(key) === value) {
       delete fresh.dirtyAt[key];
     }
     fresh.lastSyncAt = stamped;
@@ -399,15 +459,85 @@ function mergeIdArray(localList: unknown[], remoteList: unknown[]): unknown[] {
   return merged;
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+function mergeFinanceBucket(l: Record<string, unknown>, r: Record<string, unknown>): Record<string, unknown> {
+  const lMeals = (isPlainObject(l.homeMealsCookedByMonth) ? l.homeMealsCookedByMonth : {}) as Record<string, number>;
+  const rMeals = (isPlainObject(r.homeMealsCookedByMonth) ? r.homeMealsCookedByMonth : {}) as Record<string, number>;
+  const meals: Record<string, number> = { ...rMeals };
+  for (const [ym, cnt] of Object.entries(lMeals)) meals[ym] = Math.max(cnt, meals[ym] ?? 0);
+  return {
+    ...r,
+    ...l,
+    spendRecords: Array.isArray(l.spendRecords) && Array.isArray(r.spendRecords)
+      ? mergeIdArray(l.spendRecords, r.spendRecords)
+      : l.spendRecords ?? r.spendRecords ?? [],
+    rescuedRecords: Array.isArray(l.rescuedRecords) && Array.isArray(r.rescuedRecords)
+      ? mergeIdArray(l.rescuedRecords, r.rescuedRecords)
+      : l.rescuedRecords ?? r.rescuedRecords ?? [],
+    homeMealsCookedByMonth: meals,
+  };
+}
+
+function mergePantryBucket(l: unknown, r: unknown): unknown {
+  const toObj = (val: unknown) =>
+    Array.isArray(val)
+      ? { items: val, assumeBasicStaples: true }
+      : isPlainObject(val)
+        ? { items: Array.isArray(val.items) ? val.items : [], assumeBasicStaples: val.assumeBasicStaples ?? true }
+        : { items: [], assumeBasicStaples: true };
+  const lo = toObj(l);
+  const ro = toObj(r);
+  return { ...ro, ...lo, items: mergeIdArray(lo.items, ro.items) };
+}
+
+function mergeEmailBuckets(
+  local: Record<string, unknown>,
+  remote: Record<string, unknown>,
+  mergeBucket: (l: unknown, r: unknown) => unknown,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...remote };
+  for (const [email, lVal] of Object.entries(local)) {
+    out[email] = Object.prototype.hasOwnProperty.call(remote, email)
+      ? mergeBucket(lVal, remote[email])
+      : lVal;
+  }
+  return out;
+}
+
 /** Gộp dữ liệu khi hai thiết bị cùng sửa một khóa trước khi kịp đồng bộ (chống ghi đè mất mục mới thêm ở thiết bị kia). */
 export function mergeCloudValue(key: SyncKey, localRaw: string, remoteRaw: string): string {
+  if (key === SYNC_KEYS.worldRecipes && remoteRaw) return mergeWorldRecipesRaw(localRaw, remoteRaw);
   if (!remoteRaw || !localRaw || localRaw === remoteRaw) return localRaw;
   try {
     const local = JSON.parse(localRaw);
     const remote = JSON.parse(remoteRaw);
 
-    if (key === SYNC_KEYS.downloadedRecipes && Array.isArray(local) && Array.isArray(remote)) {
-      return JSON.stringify(Array.from(new Set([...local, ...remote].filter((v) => typeof v === 'string'))));
+    if (key === SYNC_KEYS.downloadedRecipes) {
+      if (Array.isArray(local) && Array.isArray(remote)) {
+        return JSON.stringify(Array.from(new Set([...local, ...remote].filter((v) => typeof v === 'string'))));
+      }
+      if (isPlainObject(local) && isPlainObject(remote)) {
+        return JSON.stringify(
+          mergeEmailBuckets(local, remote, (l, r) =>
+            Array.from(new Set([...(Array.isArray(l) ? l : []), ...(Array.isArray(r) ? r : [])].filter((v) => typeof v === 'string'))),
+          ),
+        );
+      }
+    }
+
+    if (key === SYNC_KEYS.shoppingList && isPlainObject(local) && isPlainObject(remote)) {
+      return JSON.stringify(
+        mergeEmailBuckets(local, remote, (l, r) =>
+          Array.isArray(l) && Array.isArray(r) ? mergeIdArray(l, r) : l,
+        ),
+      );
+    }
+
+    if (key === SYNC_KEYS.pantry && isPlainObject(local) && isPlainObject(remote)) {
+      return JSON.stringify(mergeEmailBuckets(local, remote, mergePantryBucket));
     }
 
     if (
@@ -474,28 +604,16 @@ export function mergeCloudValue(key: SyncKey, localRaw: string, remoteRaw: strin
       });
     }
 
-    if (
-      key === SYNC_KEYS.kitchenFinance &&
-      local && typeof local === 'object' && !Array.isArray(local) &&
-      remote && typeof remote === 'object' && !Array.isArray(remote)
-    ) {
-      const l = local as Record<string, unknown>;
-      const r = remote as Record<string, unknown>;
-      const lMeals = (l.homeMealsCookedByMonth ?? {}) as Record<string, number>;
-      const rMeals = (r.homeMealsCookedByMonth ?? {}) as Record<string, number>;
-      const meals: Record<string, number> = { ...rMeals };
-      for (const [ym, cnt] of Object.entries(lMeals)) meals[ym] = Math.max(cnt, meals[ym] ?? 0);
-      return JSON.stringify({
-        ...r,
-        ...l,
-        spendRecords: Array.isArray(l.spendRecords) && Array.isArray(r.spendRecords)
-          ? mergeIdArray(l.spendRecords, r.spendRecords)
-          : l.spendRecords,
-        rescuedRecords: Array.isArray(l.rescuedRecords) && Array.isArray(r.rescuedRecords)
-          ? mergeIdArray(l.rescuedRecords, r.rescuedRecords)
-          : l.rescuedRecords,
-        homeMealsCookedByMonth: meals,
-      });
+    if (key === SYNC_KEYS.kitchenFinance && isPlainObject(local) && isPlainObject(remote)) {
+      const isFlat = 'spendRecords' in local || 'spendRecords' in remote || 'homeMealsCookedByMonth' in local || 'homeMealsCookedByMonth' in remote;
+      if (isFlat) {
+        return JSON.stringify(mergeFinanceBucket(local, remote));
+      }
+      return JSON.stringify(
+        mergeEmailBuckets(local, remote, (l, r) =>
+          isPlainObject(l) && isPlainObject(r) ? mergeFinanceBucket(l, r) : l,
+        ),
+      );
     }
   } catch {
     return localRaw;
@@ -528,6 +646,23 @@ async function pullAndApply(uid: string): Promise<{ applied: SyncKey[]; serverKe
     serverKeys.add(row.data_key);
     const known = Date.parse(meta.serverAt[row.data_key] ?? '') || 0;
     const incoming = Date.parse(row.updated_at);
+    if (row.data_key === SYNC_KEYS.worldRecipes) {
+      if (!row.value || incoming < known || !Number.isFinite(incoming)) continue;
+      const remote = readWorldParts(row.value, data ?? []);
+      const current = readSyncValue(row.data_key);
+      const merged = mergeCloudValue(row.data_key, current, remote);
+      if (merged !== current) {
+        lastKnown[row.data_key] = merged;
+        await saveWorldRecipes(JSON.parse(merged));
+        requireSyncOwner(uid);
+        applied.push(row.data_key);
+      }
+      meta.serverAt[row.data_key] = row.updated_at;
+      if (merged !== remote) {
+        meta.dirtyAt[row.data_key] = Date.now();
+      }
+      continue;
+    }
     if (meta.dirtyAt[row.data_key] !== undefined) {
       if (incoming > known && row.value) {
         const localCurrent = localStorage.getItem(row.data_key) ?? '';
@@ -558,15 +693,30 @@ async function seedMissing(serverKeys: Set<string>): Promise<number> {
   return pushed;
 }
 
-function clearLocalSyncKeys(): void {
-  applyingRemote = true;
-  try {
-    for (const key of SYNC_KEY_LIST) {
-      originalRemoveItem!.call(window.localStorage, key);
-      lastKnown[key] = '';
+function clearLocalSyncKeys(email = status.email): void {
+  if (email) {
+    removeOwnerChats(email);
+    removeUserProfile(email);
+    const budgetPrefix = `bepviet_weekly_budget_v1:${email.trim().toLowerCase()}:`;
+    const budgetKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(budgetPrefix)) budgetKeys.push(k);
     }
-  } finally {
-    applyingRemote = false;
+    for (const k of budgetKeys) localStorage.removeItem(k);
+  }
+  for (const key of SYNC_KEY_LIST) {
+    if (key === SYNC_KEYS.worldRecipes) continue;
+    let remaining = '';
+    if (EMAIL_STORES.has(key)) {
+      try {
+        remaining = syncEmailBucket(email, '', localStorage.getItem(key) ?? '');
+      } catch {
+        // Keep unreadable buckets intact rather than deleting other accounts.
+        continue;
+      }
+    }
+    writeLocal(key, remaining);
   }
 }
 
@@ -617,7 +767,8 @@ async function adoptSession(session: Session): Promise<User> {
   const uid = session.user.id;
   if (meta.ownerId && meta.ownerId !== uid) {
     // Thiết bị đang giữ dữ liệu của tài khoản khác: xóa trước khi nhận tài khoản mới.
-    clearLocalSyncKeys();
+    const previous = loadUser();
+    clearLocalSyncKeys(status.email ?? (previous.id === meta.ownerId ? previous.email : null));
     pushTimers.forEach((timer) => window.clearTimeout(timer));
     pushTimers.clear();
     meta = { ...emptyMeta(), lastSyncAt: meta.lastSyncAt };
@@ -668,6 +819,8 @@ async function finishSession(supabase: SupabaseClient, session: Session): Promis
 
 async function syncData(uid: string): Promise<SyncResult> {
   requireSyncOwner(uid);
+  await hydrateWorldRecipes();
+  requireSyncOwner(uid);
   // Kéo bản server trước để gộp xung đột nếu thiết bị khác đã cập nhật cùng khóa khi máy này đang dirty.
   const { applied, serverKeys } = await pullAndApply(uid);
   requireSyncOwner(uid);
@@ -699,6 +852,7 @@ let bootstrapPromise: Promise<void> | null = null;
 async function bootstrap(): Promise<void> {
   let supabase: SupabaseClient;
   try {
+    await hydrateWorldRecipes();
     supabase = await getCloudClient();
   } catch (error) {
     status.error = error instanceof CloudError ? error.code : 'network';
@@ -867,17 +1021,25 @@ export async function cloudUpdateDisplayName(name: string): Promise<void> {
 export async function cloudSignOut(): Promise<void> {
   if (!isCloudConfigured) return;
   const supabase = await getCloudClient();
+  const email = status.email;
   if (status.signedIn) await flushDirty();
   try {
     await supabase.auth.signOut();
   } catch {
     // Vẫn đặt lại trạng thái cục bộ nếu mất mạng.
   }
-  // Đăng xuất là rút đồng ý: lần đăng nhập sau phải tích lại.
+  // Đăng xuất là rút đồng ý và dọn dữ liệu đồng bộ trên thiết bị dùng chung.
+  clearLocalSyncKeys(email);
+  try {
+    localStorage.removeItem(META_KEY);
+  } catch {
+    // bỏ qua
+  }
   clearConsent();
   status.signedIn = false;
   status.email = null;
   status.role = 'user';
+  status.lastSyncAt = null;
   emit();
 }
 

@@ -158,13 +158,6 @@ function formatDayLabel(key: string, isEn: boolean): string {
   return `${`${day}`.padStart(2, '0')}/${`${month}`.padStart(2, '0')}/${year}`;
 }
 
-function formatDateTime(value: string | null, isEn: boolean): string {
-  if (!value) return isEn ? 'not synced yet' : 'chưa đồng bộ';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(isEn ? 'en-GB' : 'vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
 export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
   language,
   targetCalories,
@@ -217,13 +210,53 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
     [recipeFoods],
   );
 
+  const skipLogSaveRef = useRef(false);
+  const skipWellnessSaveRef = useRef(false);
+
   useEffect(() => {
+    if (skipLogSaveRef.current) {
+      skipLogSaveRef.current = false;
+      return;
+    }
     saveFoodLog(log);
   }, [log]);
 
   useEffect(() => {
+    if (skipWellnessSaveRef.current) {
+      skipWellnessSaveRef.current = false;
+      return;
+    }
     saveWellnessLog(wellness);
   }, [wellness]);
+
+  useEffect(() => {
+    const syncExternalFoodLog = () => {
+      const latest = loadFoodLog();
+      setLog((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        skipLogSaveRef.current = true;
+        return latest;
+      });
+    };
+    const syncExternalWellness = () => {
+      const latest = loadWellnessLog();
+      setWellness((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        skipWellnessSaveRef.current = true;
+        return latest;
+      });
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === 'bepviet_food_log_v1') syncExternalFoodLog();
+      if (!event.key || event.key === 'bepviet_wellness_log_v1') syncExternalWellness();
+    };
+    window.addEventListener('bepviet:food-log-updated', syncExternalFoodLog);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('bepviet:food-log-updated', syncExternalFoodLog);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   useEffect(() => {
     setPage(1);
@@ -407,9 +440,16 @@ export const CalorieTracker: React.FC<CalorieTrackerProps> = ({
     const before = wellness.waterByDate[day] || 0;
     const next = addWaterIntake(wellness, day, deltaMl, today);
     const after = next.waterByDate[day] || 0;
-    setWellness(next);
+    const waterXpKey = `water-goal:${day}`;
+    const awardedKeys = next.xpAwardedKeys ?? [];
+    const shouldAwardWaterXp =
+      deltaMl > 0 && before < waterTargetMl && after >= waterTargetMl && !awardedKeys.includes(waterXpKey);
+    const finalWellness = shouldAwardWaterXp
+      ? { ...next, xpAwardedKeys: [...awardedKeys, waterXpKey].slice(-200) }
+      : next;
+    setWellness(finalWellness);
     playSound('tap');
-    if (deltaMl > 0 && before < waterTargetMl && after >= waterTargetMl) {
+    if (shouldAwardWaterXp) {
       onAddXP?.(10, isEn ? 'Reached daily water goal' : 'Hoàn thành mục tiêu uống nước');
       showFlash(
         isEn

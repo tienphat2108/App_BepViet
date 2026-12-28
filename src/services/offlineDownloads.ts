@@ -76,7 +76,7 @@ export function saveOfflineDownloads(user: User, ids: string[]): void {
   writeStore(store);
 }
 
-function preloadImage(url: string, signal?: AbortSignal): Promise<boolean> {
+export function preloadImage(url: string, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve(false);
     const image = new Image();

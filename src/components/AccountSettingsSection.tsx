@@ -4,7 +4,6 @@ import {
   Calendar,
   Check,
   ChevronDown,
-  Crown,
   Eye,
   EyeOff,
   KeyRound,
@@ -389,7 +388,7 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
           </label>
 
           {/* Email (read-only) */}
-          <div className="space-y-1.5">
+          <label className="block space-y-1.5">
             <span className="flex items-center justify-between text-[11px] font-bold text-stone-600 dark:text-stone-300">
               <span>{isEn ? 'Login email' : 'Email đăng nhập'}</span>
               <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -403,10 +402,11 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
                 value={user.email}
                 readOnly
                 disabled
+                aria-label={isEn ? 'Login email' : 'Email đăng nhập'}
                 className="w-full min-h-11 pl-9 pr-3 rounded-xl border border-stone-200/80 dark:border-stone-700/70 bg-stone-100/80 dark:bg-stone-900/50 text-xs font-medium text-stone-500 dark:text-stone-400 cursor-not-allowed"
               />
             </div>
-          </div>
+          </label>
 
           {/* Date of Birth */}
           <label className="block space-y-1.5">

@@ -16,6 +16,7 @@ import { getTranslation } from '../utils/i18n';
 import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
 import { countExpiringPantryItems, sortRecipesByPantryMatch } from '../utils/pantry';
 import { normalizeIngredientName } from '../utils/shopping';
+import { indexRecipe, matchesRecipe, searchWords } from '../utils/recipeSearch';
 import { estimateRecipeCostVnd } from '../utils/mealRandomizer';
 import { recipeMatchesWeatherMood, type WeatherMood } from '../utils/vnCalendar';
 import { isPublicUserRecipe } from '../utils/communityPosts';
@@ -56,10 +57,7 @@ interface SmartSearchProps {
   weatherMood?: WeatherMood;
 }
 
-interface RecipeSearchEntry {
-  fullText: string;
-  ingredientNames: string[];
-}
+type RecipeSearchEntry = ReturnType<typeof indexRecipe>;
 
 // Lưu đệm chỉ mục tìm kiếm và giá ước tính theo tham chiếu mảng recipes; chỉ xây khi người dùng thực sự lọc/tìm.
 const recipeCostCache = new WeakMap<Recipe[], Map<string, number>>();
@@ -82,16 +80,7 @@ function getRecipeSearchIndex(recipes: Recipe[]): Map<string, RecipeSearchEntry>
   const cached = recipeSearchIndexCache.get(recipes);
   if (cached) return cached;
   const map = new Map<string, RecipeSearchEntry>();
-  for (const r of recipes) {
-    const ingredientNames = r.ingredients.map((i) => normalizeIngredientName(i.name));
-    const fullText =
-      normalizeIngredientName(
-        `${r.title} ${r.titleEn || ''} ${r.description} ${r.country || ''} ${(r.tags || []).join(' ')}`
-      ) +
-      ' ' +
-      ingredientNames.join(' ');
-    map.set(r.id, { fullText, ingredientNames });
-  }
+  for (const r of recipes) map.set(r.id, indexRecipe(r));
   recipeSearchIndexCache.set(recipes, map);
   return map;
 }
@@ -187,13 +176,6 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const needsCostIndex = budgetTier !== 'all' || sortBy === 'budget';
   const needsTextIndex = Boolean(deferredSearchTerm.trim()) || selectedIngredients.length > 0;
   const needsApplianceIndex = selectedAppliance !== 'all';
-
-  // Tận dụng thời gian rảnh trước lần gõ đầu, vẫn tra cứu trực tiếp nếu người dùng gõ sớm.
-  useEffect(() => {
-    if (!window.requestIdleCallback || recipeSearchIndexCache.has(recipes)) return;
-    const id = window.requestIdleCallback(() => getRecipeSearchIndex(recipes));
-    return () => window.cancelIdleCallback(id);
-  }, [recipes]);
 
   const recipeCostMap = useMemo(
     () => (needsCostIndex ? getRecipeCostMap(recipes) : EMPTY_COST_MAP),
@@ -303,9 +285,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
   // Perform filtration
   const filtered = useMemo(() => {
-    const normalizedQuery = deferredSearchTerm.trim() ? normalizeIngredientName(deferredSearchTerm) : '';
+    const normalizedQuery = searchWords(deferredSearchTerm);
     const normalizedSelectedIngredients =
-      selectedIngredients.length > 0 ? selectedIngredients.map((ing) => normalizeIngredientName(ing)) : [];
+      selectedIngredients.map(searchWords).filter(Boolean);
 
     const matched = recipes.filter((r) => {
       // Cook from pantry mode: chi giu mon co it nhat 1 nguyen lieu trong tu lanh khop.
@@ -316,7 +298,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
       // Keyword search (hỗ trợ gõ không dấu tiếng Việt, VD: "thit kho" = "Thịt kho")
       if (normalizedQuery) {
         const indexed = recipeSearchIndex.get(r.id);
-        if (!indexed || !indexed.fullText.includes(normalizedQuery)) return false;
+        if (!indexed || !matchesRecipe(indexed, normalizedQuery)) return false;
       }
 
       // Seasonal / Weather mood filter
@@ -383,7 +365,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
       // Smart ingredient matching (AND = đủ tất cả, OR = có ít nhất 1)
       if (normalizedSelectedIngredients.length > 0) {
         const indexedIngs = recipeSearchIndex.get(r.id)?.ingredientNames || [];
-        const checkMatch = (norm: string) => indexedIngs.some((name) => name.includes(norm));
+        const checkMatch = (norm: string) => indexedIngs.some((name) => name.includes(' ' + norm + ' '));
         const hasMatchedIng =
           ingredientMatchMode === 'and'
             ? normalizedSelectedIngredients.every(checkMatch)

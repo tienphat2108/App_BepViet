@@ -8,15 +8,15 @@ const names: Record<string, string> = {
   'pitted dates': 'Chà là bỏ hạt', 'morning glory': 'Rau muống', 'scotch bonnet': 'Ớt Scotch bonnet',
   'bouquet garni': 'Bó rau thơm nấu nước dùng', 'water chestnut': 'Củ năng', 'wood ear mushrooms': 'Mộc nhĩ',
   'black eyed peas': 'Đậu mắt đen', 'butter beans': 'Đậu lima', 'ground nut oil': 'Dầu đậu phộng',
-  'dried leaves of summer savoury': 'Lá summer savory khô', 'ginger paste': 'Gừng nghiền',
+  'dried leaves of summer savoury': 'Lá húng mặn khô', 'ginger paste': 'Gừng nghiền',
   'ground cardamom': 'Bạch đậu khấu xay (cardamom)',
   'chicken liver': 'Gan gà', 'chicken legs': 'Đùi gà', 'lamb shanks': 'Bắp chân cừu',
   'lamb mince': 'Thịt cừu băm', 'lamb stock': 'Nước dùng cừu', 'beef shin': 'Bắp bò',
   'chicken stock cube': 'Viên nước dùng gà', 'vegetable stock cube': 'Viên nước dùng rau củ',
   'seafood stock': 'Nước dùng hải sản', 'salt cod': 'Cá tuyết muối', 'white fish': 'Cá thịt trắng',
-  'oyster mushrooms': 'Nấm bào ngư', 'duck sauce': 'Sốt chấm kiểu Hoa (duck sauce)',
+  'oyster mushrooms': 'Nấm bào ngư', 'duck sauce': 'Sốt chấm vịt kiểu Hoa',
   'semolina': 'Bột semolina', 'puff pastry': 'Bột bánh ngàn lớp', 'filo pastry': 'Lá bột filo',
-  'egg roll wrappers': 'Vỏ bánh cuốn chiên (egg roll)', 'egg wash': 'Trứng đánh để phết bánh',
+  'egg roll wrappers': 'Vỏ bánh chả giò', 'egg wash': 'Trứng đánh để phết bánh',
   'corn tortillas': 'Bánh tortilla ngô', 'flour tortillas': 'Bánh tortilla bột mì',
   'potato starch': 'Tinh bột khoai tây', 'rye flour': 'Bột lúa mạch đen', 'buckwheat flour': 'Bột kiều mạch',
   'bok choi': 'Cải thìa', celeriac: 'Củ cần tây', prunes: 'Mận khô',
@@ -60,6 +60,11 @@ export function reviewIngredient(i: Ingredient, rawMeasure: string): Ingredient 
   const translated = Object.hasOwn(names, key) ? names[key] : undefined;
   const name = translated && !i.name.startsWith(translated + ', ') ? translated : i.name;
   const base = { ...i, name, amount: i.amount.trim() || 'chưa ghi lượng' };
+  // Scale the number of nests, never their diameter.
+  if (key === 'meringue nests') {
+    const size = rawMeasure.trim().match(/^(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*cm$/i);
+    if (size) return { ...base, amount: size[1], unit: `cái (${size[2]} cm)` };
+  }
   const text = rawMeasure.trim().toLowerCase().replace(/\s+/g, ' ')
     .replace(/([½¼¾⅓⅔⅛])/g, (_, glyph) => ' ' + fractions[glyph]).trim().replace(/\s+/g, ' ');
   const quantity = (amount: string, unit: string, note = '') =>
@@ -185,8 +190,12 @@ export function reviewMealDb(r: Recipe, measures?: string[]): Recipe {
   const correctedTitle = correctTerms(r.title, r.titleEn || '');
   const title = reviewedTitles[id] || correctedTitle;
   const excerpt = ingredients.slice(0, 4).map(i => i.name.split(', ')[0]).join(', ');
-  const description = /Nguyên liệu chính gồm|Công thức rõ ràng|hoàn thành trong khoảng|phút cho \d+ người/.test(r.description) ? 'Nguyên liệu chính gồm ' + excerpt + '.' : correctTerms(r.description, r.descriptionEn || '');
-  const descriptionEn = /Main ingredients include|Easy step-by-step instructions ready/i.test(r.descriptionEn || '') ? 'Main ingredients include ' + ingredients.slice(0, 4).map(i => i.nameEn || i.name).join(', ') + '.' : r.descriptionEn;
+  const description = /0 phút|Công thức rõ ràng|hoàn thành trong khoảng|phút cho \d+ người/.test(r.description)
+    ? 'Nguyên liệu chính gồm ' + excerpt + '.'
+    : correctTerms(r.description, r.descriptionEn || '');
+  const descriptionEn = /Easy step-by-step instructions ready/i.test(r.descriptionEn || '')
+    ? 'Main ingredients include ' + ingredients.slice(0, 4).map(i => i.nameEn || i.name).join(', ') + '.'
+    : r.descriptionEn;
   // Zero is an unavailable duration, never a promise of instant cooking.
   const time = { prepTimeMinutes: published?.prep ?? 0, cookTimeMinutes: published?.cook ?? 0, servings: published?.servings ?? r.servings };
   return { ...r, ...time, title, ingredients, steps, description, descriptionEn };

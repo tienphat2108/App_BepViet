@@ -1,5 +1,5 @@
 import type { SyntheticEvent } from 'react';
-import type { Recipe, RecipeCategory } from '../types';
+import type { Recipe } from '../types';
 
 export const HERO_FEAST = {
   src: '/images/dishes/hero-feast-1440w.webp',
@@ -12,74 +12,13 @@ export const DISH_IMAGES = {
   phoBo: '/images/dishes/pho-bo-ha-noi-960w.webp',
 };
 
-const FALLBACK_DISH_POOLS: Record<RecipeCategory, string[]> = {
-  man: [
-    '/images/dishes/beef-bourguignon-france-960w.webp',
-    '/images/dishes/japanese-beef-curry-japan-960w.webp',
-    '/images/dishes/moussaka-greece-960w.webp',
-    '/images/dishes/ca-hap-gung-hanh-960w.webp',
-    '/images/dishes/thit-kho-tau-960w.webp',
-  ],
-  canh: [
-    '/images/dishes/tom-yum-goong-thailand-960w.webp',
-    '/images/dishes/french-onion-soup-france-960w.webp',
-    '/images/dishes/kimchi-jjigae-korea-960w.webp',
-    '/images/dishes/canh-chua-ca-loc-960w.webp',
-  ],
-  xao: [
-    '/images/dishes/thai-pineapple-rice-thailand-960w.webp',
-    '/images/dishes/nasi-goreng-indonesia-960w.webp',
-    '/images/dishes/bo-luc-lac-xao-khoai-960w.webp',
-    '/images/dishes/rau-muong-xao-toi-960w.webp',
-  ],
-  chay: [
-    '/images/dishes/dau-phu-sot-ca-chua-960w.webp',
-    '/images/dishes/rau-muong-xao-toi-960w.webp',
-  ],
-  sang: [
-    '/images/dishes/pho-bo-ha-noi-960w.webp',
-    '/images/dishes/pizza-margherita-italy-960w.webp',
-  ],
-  trang_mieng: [
-    '/images/dishes/che-khuc-bach-960w.webp',
-    '/images/dishes/che-buoi-an-giang-960w.webp',
-  ],
-};
+export const DISH_PLACEHOLDER_IMAGE = '/images/dishes/dish-placeholder.svg';
 
-function hashSeed(input: string): number {
-  let h = 0;
-  for (let i = 0; i < input.length; i += 1) {
-    h = (h * 31 + input.charCodeAt(i)) % 100000;
-  }
-  return Math.abs(h);
-}
-
-/** Chọn ảnh món cục bộ WebP phù hợp nhóm món/từ khóa khi ảnh gốc bị thiếu hoặc tải lỗi. */
+/** Ảnh giữ chỗ trung tính khi món tự tạo chưa tải ảnh hoặc ảnh ngoài lỗi - tuyệt đối không lấy ảnh thật của món khác thay thế. */
 export function getFallbackDishImage(
-  recipe?: Pick<Recipe, 'id' | 'category' | 'title'> | null
+  _recipe?: Pick<Recipe, 'id' | 'category' | 'title'> | null
 ): string {
-  const category = recipe?.category || 'man';
-  const titleNorm = (recipe?.title || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-
-  if (/\b(pizza)\b/.test(titleNorm)) return '/images/dishes/pizza-margherita-italy-960w.webp';
-  if (/\b(pho|bun|ramen|noodle)\b/.test(titleNorm)) return '/images/dishes/pho-bo-ha-noi-960w.webp';
-  if (/\b(ca|fish|salmon|tuna|cod|tom|shrimp|prawn|hai san|seafood)\b/.test(titleNorm) && category === 'man') {
-    return '/images/dishes/ca-hap-gung-hanh-960w.webp';
-  }
-  if (/\b(bo|beef|steak)\b/.test(titleNorm) && category === 'man') {
-    return '/images/dishes/beef-bourguignon-france-960w.webp';
-  }
-  if (/\b(ca ri|curry)\b/.test(titleNorm)) return '/images/dishes/japanese-beef-curry-japan-960w.webp';
-  if (/\b(dau phu|dau hu|tofu|salad|chay|vegan)\b/.test(titleNorm)) {
-    return '/images/dishes/dau-phu-sot-ca-chua-960w.webp';
-  }
-
-  const pool = FALLBACK_DISH_POOLS[category] || FALLBACK_DISH_POOLS.man;
-  const seed = hashSeed(`${recipe?.id || ''}|${recipe?.title || ''}`);
-  return pool[seed % pool.length];
+  return DISH_PLACEHOLDER_IMAGE;
 }
 
 const ALLOWED_EXTERNAL_IMAGE_HOSTS = [
@@ -87,11 +26,21 @@ const ALLOWED_EXTERNAL_IMAGE_HOSTS = [
   'cdn.dummyjson.com',
   'images.unsplash.com',
   'upload.wikimedia.org',
+  'thumb.wikimedia.org',
   'openfoodfacts.org',
   'budgetbytes.com',
   'smittenkitchen.com',
   'minimalistbaker.com',
+  'justonecookbook.com',
+  'thewoksoflife.com',
+  'recipetineats.com',
   'wp.com',
+  'images.production.immediate.co.uk',
+  'beptruong.edu.vn',
+  'delightfulplate.com',
+  'vickypham.com',
+  'savourydays.com',
+  'api.openverse.org',
 ];
 
 const NON_DISH_IMAGE_RE =
@@ -101,7 +50,10 @@ const NON_DISH_IMAGE_RE =
 export function sanitizeExternalDishImageUrl(raw: string | undefined | null): string {
   const clean = (raw || '').replace(/&amp;/g, '&').trim();
   if (!clean || clean.length > 2048) return '';
-  if (clean.startsWith('/images/') || clean.startsWith('data:image/')) return clean;
+  if (clean.startsWith('/images/')) {
+    return /^\/images\/(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)+$/.test(clean) ? clean : '';
+  }
+  if (/^data:image\/(?:jpeg|png|webp|gif|avif);base64,[a-z0-9+/]+={0,2}$/i.test(clean)) return clean;
   if (NON_DISH_IMAGE_RE.test(clean)) return '';
   try {
     const parsed = new URL(clean);

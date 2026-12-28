@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INITIAL_RECIPES } from '../src/data/recipes';
+
+test('vegetarian feast never fills gaps with mislabeled fish, including pins and swaps', () => {
+  const dish = (name: string, nameEn = '') => ({
+    ...INITIAL_RECIPES[0], id: name, category: 'chay' as const,
+    ingredients: [{ name, nameEn, amount: '1', unit: '', aisle: 'pantry' as const }],
+  });
+  for (const name of ['Nấm đùi gà', 'Đậu gà', 'Nước tương hoặc nước mắm', 'Vegan chicken', 'Thịt gà chay', 'Vegan oyster sauce']) {
+    const menu = buildFeastMenu([dish(name)], { style: 'vegetarian', guestCount: NaN, dishCount: NaN, seed: NaN });
+    assert.equal(menu.guestCount, 6);
+    assert.equal(menu.slots.length, 1, name);
+    assert.ok(buildFeastShoppingItems(menu.slots, NaN, { pantryItems: [{ name: ' ' }] }).length);
+  }
+  const veg = dish('Cà tím');
+  const fish = dish('Cá tuyết muối');
+  const recipes = [veg, fish, dish('Gia vị', 'Salted cod'), dish('Thịt xông khói'), dish('Đậu gà và thịt bò')];
+  const options = { style: 'vegetarian' as const, guestCount: 20, dishCount: 8 };
+  const { slots } = buildFeastMenu(recipes, options);
+  assert.deepEqual(slots.map(s => s.recipe), [veg]);
+  const pinnedSlots = [{ ...slots[0], recipe: fish, pinned: true }];
+  assert.deepEqual(buildFeastMenu(recipes, { ...options, pinnedSlots }).slots, slots);
+  assert.deepEqual(swapFeastSlot(slots, slots[0].id, recipes, 'vegetarian', 1), slots);
+  assert.equal(buildFeastMenu([fish], options).slots.length, 0);
+});
 import {
   buildFeastMenu,
   buildFeastShoppingItems,
@@ -52,6 +75,8 @@ test('swapFeastSlot replaces one dish without duplicating others and buildFeastS
 
   const allItems = buildFeastShoppingItems(swapped, 12, { assumeBasicStaples: false });
   assert.ok(allItems.length > 0);
+  const expired = { name: allItems[0].name, expiresAt: "2000-01-01" };
+  assert.deepEqual(buildFeastShoppingItems(swapped, 12, { pantryItems: [expired] }).map(i => i.name), allItems.map(i => i.name));
   const firstItemName = allItems[0].name;
 
   const afterPantry = buildFeastShoppingItems(swapped, 12, {

@@ -72,7 +72,32 @@ test('PostgreSQL schema enforces user_sync key/size bounds and persistent vision
       `insert into auth.users (id, raw_user_meta_data) values ($1, '{"consent_version":"2026-12-07.1","age_confirmed_16_plus":"true"}'::jsonb)`,
       [uid],
     );
+    await db.exec('alter table public.push_subscriptions drop constraint push_subscriptions_endpoint_https');
+    await db.query(`insert into public.push_subscriptions(user_id, endpoint, p256dh, auth)
+      values ($1, 'https://legacy.invalid/old', repeat('p', 32), repeat('a', 16))`, [uid]);
+    await db.exec(pushSql);
+    await assert.rejects(db.exec("update public.push_subscriptions set endpoint = 'https://legacy.invalid/new'"));
+    await db.exec("delete from public.push_subscriptions where endpoint = 'https://legacy.invalid/old'");
     await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${uid}', false);`);
+
+    const subscribe = (device: number) => db.query(
+      `insert into public.push_subscriptions(user_id, endpoint, p256dh, auth)
+       values ($1, $2, repeat('p', 32), repeat('a', 16))
+       on conflict (user_id, endpoint) do update set language = 'en'`,
+      [uid, 'https://fcm.googleapis.com/fcm/send/' + device],
+    );
+    const devices = async () => (await db.query<{ endpoint: string }>(
+      'select endpoint from public.push_subscriptions order by endpoint'
+    )).rows.map(row => row.endpoint);
+    for (let i = 0; i < 10; i++) await subscribe(i);
+    const original = await devices();
+    assert.equal(original.length, 10);
+    for (let i = 0; i < 10; i++) await subscribe(i);
+    assert.deepEqual(await devices(), original);
+    await subscribe(10);
+    const updated = await devices();
+    assert.equal(updated.length, 10);
+    assert.ok(updated.includes('https://fcm.googleapis.com/fcm/send/10'));
 
     // Khóa không mang tiền tố bepviet_ phải bị từ chối ở tầng DB.
     await assert.rejects(() =>

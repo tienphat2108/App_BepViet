@@ -192,6 +192,8 @@ export async function translateRecipeToVietnamese(
 ): Promise<Recipe> {
   if (!recipe || recipe.isCustom) return recipe;
   const base = localizeRecipe(recipe);
+  // The browser has no remote translator. Never feed an English echo back as a translation.
+  if (typeof window !== 'undefined' && !options.fetchFn) return base;
   if (isOssoBuco(base) || isDinnerPartyPotRoast(base)) return base;
   const forceAll = Boolean(options.forceAllFromEn);
   const forceSteps = Boolean(options.forceStepsFromEn || forceAll);
@@ -287,7 +289,9 @@ export async function translateRecipeToVietnamese(
             base.country,
             baseIngredients,
             totalMinutes,
-            base.servings
+            base.servings,
+            base.steps,
+            base.titleEn
           )
         : base.description,
       ingredients: baseIngredients,
@@ -295,7 +299,7 @@ export async function translateRecipeToVietnamese(
     });
   }
 
-  const translated = await translateTextsToVietnamese(queue, options.fetchFn ?? fetch);
+  const translated = await translateTextsToVietnamese(queue, options.fetchFn);
 
   let nextTitle = base.title;
   if (titleSlot >= 0) {
@@ -359,7 +363,9 @@ export async function translateRecipeToVietnamese(
           base.country,
           nextIngredients,
           totalMinutes,
-          base.servings
+          base.servings,
+          nextSteps,
+          base.titleEn
         )
       : base.description;
 

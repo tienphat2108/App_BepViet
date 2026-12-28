@@ -281,7 +281,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
   // 5. Mỹ (USA) - American Ribeye Steak
   {
     id: 'american-ribeye-steak-usa',
-    title: 'Bít Tết Bò Mỹ Áp Chảo Bơ Tỏi (Ribeye Steak)',
+    title: 'Bít Tết Thăn Lưng Bò Mỹ Áp Chảo Bơ Tỏi',
     titleEn: 'Pan-Seared American Ribeye Steak with Herb Butter',
     description: 'Thăn lưng bò Mỹ vân mỡ cẩm thạch dày 3cm áp chảo xém cạnh giòn rụm bên ngoài, bên trong mềm mọng nước hồng đào chuẩn Medium Rare, rưới sốt bơ tỏi thơm lừng lá hương thảo.',
     descriptionEn: 'Juicy American prime ribeye steak seared in a smoking cast-iron skillet, basted in melted butter, garlic, and fresh rosemary.',
@@ -827,7 +827,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
   // 13. Ấn Độ (India) - Butter Chicken
   {
     id: 'butter-chicken-india',
-    title: 'Gà Nướng Sốt Bơ Cà Chua Ấn Độ (Butter Chicken)',
+    title: 'Gà Nướng Sốt Bơ Cà Chua Ấn Độ',
     titleEn: 'Authentic Indian Butter Chicken (Murgh Makhani)',
     description: 'Món ăn biểu tượng của ẩm thực Ấn Độ với thịt gà ướp sữa chua và gia vị Masala nướng xém, chìm đắm trong nước sốt bơ cà chua béo ngậy nhung mượt thơm nức thảo mộc.',
     descriptionEn: 'Tender marinated chicken pieces simmered in a velvety smooth tomato, butter, and cream sauce with aromatic garam masala spices.',
@@ -860,7 +860,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
       { name: 'Ức gà hoặc đùi gà rút xương cắt miếng vuông', nameEn: 'Boneless chicken thighs/breasts cut in cubes', amount: '450', unit: 'g', aisle: 'meat' },
       { name: 'Sốt cà chua nhuyễn mịn', nameEn: 'Tomato puree', amount: '250', unit: 'g', aisle: 'vegetable' },
       { name: 'Bơ lạt nguyên chất', nameEn: 'Unsalted butter', amount: '40', unit: 'g', aisle: 'pantry' },
-      { name: 'Kem tươi béo Heavy Cream', nameEn: 'Heavy cream', amount: '80', unit: 'ml', aisle: 'pantry' },
+      { name: 'Kem tươi béo', nameEn: 'Heavy cream', amount: '80', unit: 'ml', aisle: 'pantry' },
       { name: 'Gia vị thảo mộc Garam Masala & bột ớt Kashmiri', nameEn: 'Garam Masala & Kashmiri chili', amount: '2', unit: 'muỗng cà phê', aisle: 'spice' },
       { name: 'Sữa chua không đường (để ướp gà)', nameEn: 'Plain yogurt', amount: '3', unit: 'muỗng canh', aisle: 'pantry' },
       { name: 'Gừng tỏi đập nhuyễn', nameEn: 'Ginger garlic paste', amount: '1.5', unit: 'muỗng canh', aisle: 'spice' },
@@ -966,7 +966,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
   // 15. Tây Ban Nha (Spain) - Paella
   {
     id: 'spanish-seafood-paella-spain',
-    title: 'Cơm Hải Sản Chảo Tây Ban Nha (Seafood Paella)',
+    title: 'Cơm Paella Hải Sản Tây Ban Nha',
     titleEn: 'Traditional Spanish Seafood Paella',
     description: 'Món cơm chảo huyền thoại xứ bò tót với hạt cơm hạt tròn Bomba ngấm đẫm nước hầm hải sản và nhụy hoa nghệ tây Saffron vàng rực, ngập tràn tôm sú, vẹm đen và mực tươi giòn.',
     descriptionEn: 'Iconic Spanish saffron rice cooked in a wide paella pan with fresh mussels, jumbo prawns, squid rings, and sweet bell peppers.',
@@ -1376,7 +1376,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
   // 15. Úc (Australia) - Americas & Oceania
   {
     id: 'meat-pie-australia',
-    title: 'Bánh Nướng Nhân Thịt Bò Hầm Australian Meat Pie',
+    title: 'Bánh Nướng Nhân Bò Hầm Kiểu Úc',
     titleEn: 'Classic Australian Beef Meat Pie',
     description: 'Bánh nướng vỏ bột ngàn lớp vàng óng giòn xốp bên ngoài, ôm trọn phần nhân thịt bò băm hầm mềm ngọt cùng nước sốt Gravy hành tây sánh đậm đà ngập tràn hương vị nước Úc.',
     descriptionEn: 'Iconic Aussie hand-sized meat pie packed with slow-cooked minced beef gravy, encased in golden flaky puff pastry.',
@@ -1405,7 +1405,7 @@ export const INTERNATIONAL_RECIPES: Recipe[] = [
     likesCount: 280,
     isCommunityShared: true,
     ingredients: [
-      { name: 'Vỏ bột ngàn lớp Puff Pastry', nameEn: 'Puff pastry sheets', amount: '2', unit: 'tấm', aisle: 'pantry' },
+      { name: 'Vỏ bánh ngàn lớp', nameEn: 'Puff pastry sheets', amount: '2', unit: 'tấm', aisle: 'pantry' },
       { name: 'Thịt bò băm nạc vai mềm', nameEn: 'Minced beef', amount: '350', unit: 'g', aisle: 'meat' },
       { name: 'Hành tây băm hạt lựu nhỏ', nameEn: 'Diced brown onion', amount: '1', unit: 'củ', aisle: 'vegetable' },
       { name: 'Nước dùng bò cô đặc', nameEn: 'Rich beef broth', amount: '250', unit: 'ml', aisle: 'pantry' },

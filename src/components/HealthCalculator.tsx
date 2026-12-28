@@ -665,21 +665,21 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               <button
                 type="button"
                 onClick={() => goToHubTab('log')}
-                className="flex-1 md:flex-initial px-4 min-h-10 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-semibold text-center transition-colors shadow-xs"
+                className="flex-1 md:flex-initial px-4 min-h-11 sm:min-h-10 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-semibold text-center transition-colors shadow-xs"
               >
                 {isEn ? 'Log Calories' : 'Ghi Nhật Ký Calo'}
               </button>
               <button
                 type="button"
                 onClick={() => goToHubTab('menus')}
-                className="flex-1 md:flex-initial px-4 min-h-10 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-semibold text-center transition-colors"
+                className="flex-1 md:flex-initial px-4 min-h-11 sm:min-h-10 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-semibold text-center transition-colors"
               >
                 {isEn ? 'Meal Plans' : 'Xem Thực Đơn'}
               </button>
               <button
                 type="button"
                 onClick={() => goToHubTab('exercise')}
-                className="flex-1 md:flex-initial px-4 min-h-10 bg-white/70 hover:bg-white dark:bg-stone-900/60 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 rounded-xl text-xs font-semibold text-center transition-colors"
+                className="flex-1 md:flex-initial px-4 min-h-11 sm:min-h-10 bg-white/70 hover:bg-white dark:bg-stone-900/60 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 rounded-xl text-xs font-semibold text-center transition-colors"
               >
                 {isEn ? 'Workouts' : 'Lịch Tập Thể Dục'}
               </button>
@@ -704,7 +704,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               <button
                 type="button"
                 onClick={() => setGender('male')}
-                className={`py-2 px-3 rounded-xl text-sm font-semibold border transition-[color,background-color,border-color,box-shadow,transform] ${
+                className={`min-h-11 sm:min-h-9 py-2 px-3 rounded-xl text-sm font-semibold border transition-[color,background-color,border-color,box-shadow,transform] ${
                   gender === 'male'
                     ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
                     : 'bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700'
@@ -715,7 +715,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
               <button
                 type="button"
                 onClick={() => setGender('female')}
-                className={`py-2 px-3 rounded-xl text-sm font-semibold border transition-[color,background-color,border-color,box-shadow,transform] ${
+                className={`min-h-11 sm:min-h-9 py-2 px-3 rounded-xl text-sm font-semibold border transition-[color,background-color,border-color,box-shadow,transform] ${
                   gender === 'female'
                     ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
                     : 'bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700'
@@ -794,7 +794,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 { value: 'active', label: t.activityActive },
                 { value: 'very_active', label: t.activityVeryActive },
               ]}
-              buttonClassName="min-h-9 px-3 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              buttonClassName="min-h-11 sm:min-h-9 px-3 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
             />
           </div>
 
@@ -813,7 +813,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 { value: 'maintain', label: t.goalMaintain },
                 { value: 'gain', label: t.goalGain },
               ]}
-              buttonClassName="min-h-9 px-3 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
+              buttonClassName="min-h-11 sm:min-h-9 px-3 py-2 text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-200"
             />
           </div>
 
@@ -880,7 +880,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 type="button"
                 disabled={goal === 'maintain'}
                 onClick={() => setTargetWeight(goal === 'gain' ? calculated.healthyWeightRange.min : calculated.healthyWeightRange.max)}
-                className="shrink-0 px-3 min-h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
+                className="shrink-0 px-3 min-h-11 sm:min-h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
               >
                 {isEn ? 'Healthy mark' : 'Mốc khỏe mạnh'}
               </button>
@@ -898,7 +898,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
           </p>}
           <button disabled={fieldsInvalid}
             onClick={handleSave}
-            className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2"
+            className="w-full min-h-11 sm:min-h-10 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2"
           >
             {savedSuccess ? (
               <>
@@ -1059,7 +1059,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                     <button
                       type="button"
                       onClick={() => handleApplyCombo(autoMealCombo)}
-                      className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[13px] font-semibold transition-colors"
+                      className="min-h-11 sm:min-h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[13px] font-semibold transition-colors"
                     >
                       {isComboApplied(autoMealCombo)
                         ? isEn ? 'Applied' : 'Đã áp dụng'
@@ -1069,7 +1069,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                       type="button"
                       disabled={isComboShopped(autoMealCombo)}
                       onClick={() => handleAddComboToShopping(autoMealCombo)}
-                      className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-[13px] font-semibold transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+                      className="min-h-11 sm:min-h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 text-[13px] font-semibold transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
                     >
                       {isComboShopped(autoMealCombo)
                         ? isEn ? 'Added to grocery' : 'Đã gom đi chợ'
@@ -1583,7 +1583,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                   <button
                     type="button"
                     onClick={() => handleApplyCombo(selectedCombo)}
-                    className="px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold shadow-xs transition-colors"
+                    className="min-h-11 sm:min-h-9 px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-bold shadow-xs transition-colors"
                   >
                     <span>
                       {isComboApplied(selectedCombo)
@@ -1595,7 +1595,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                     type="button"
                     disabled={isComboShopped(selectedCombo)}
                     onClick={() => handleAddComboToShopping(selectedCombo)}
-                    className="px-3.5 py-2 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-xl text-xs font-bold transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+                    className="min-h-11 sm:min-h-9 px-3.5 py-2 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-xl text-xs font-bold transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
                   >
                     <span>
                       {isComboShopped(selectedCombo)
@@ -1770,7 +1770,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             {onSelectRecipe && (
                               <button
                                 onClick={() => onSelectRecipe(dish)}
-                                className="min-h-9 px-2 inline-flex items-center text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
+                                className="min-h-11 sm:min-h-9 px-2 inline-flex items-center text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
                               >
                                 {isEn ? 'Details' : 'Chi tiết'}
                               </button>
@@ -1778,7 +1778,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             {onStartCooking && (
                               <button
                                 onClick={() => onStartCooking(dish)}
-                                className="min-h-9 px-2.5 inline-flex items-center bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
+                                className="min-h-11 sm:min-h-9 px-2.5 inline-flex items-center bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
                               >
                                 {isEn ? 'Cook dish' : 'Nấu món'}
                               </button>
@@ -1832,7 +1832,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             {onSelectRecipe && (
                               <button
                                 onClick={() => onSelectRecipe(dish)}
-                                className="min-h-9 px-2 inline-flex items-center text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
+                                className="min-h-11 sm:min-h-9 px-2 inline-flex items-center text-xs text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 font-medium"
                               >
                                 {isEn ? 'Details' : 'Chi tiết'}
                               </button>
@@ -1840,7 +1840,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                             {onStartCooking && (
                               <button
                                 onClick={() => onStartCooking(dish)}
-                                className="min-h-9 px-2.5 inline-flex items-center bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
+                                className="min-h-11 sm:min-h-9 px-2.5 inline-flex items-center bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-bold"
                               >
                                 {isEn ? 'Cook dish' : 'Nấu món'}
                               </button>
@@ -1957,13 +1957,13 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleAddSteps(1000)}
-                    className="px-3 py-1.5 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700 rounded-lg text-xs font-bold transition-colors"
+                    className="min-h-11 sm:min-h-8 px-3 py-1.5 bg-white hover:bg-stone-100 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700 rounded-lg text-xs font-bold transition-colors"
                   >
                     {isEn ? '+1,000 steps' : '+1,000 bước'}
                   </button>
                   <button
                     onClick={() => handleAddSteps(2500)}
-                    className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-lg text-xs font-bold transition-colors"
+                    className="min-h-11 sm:min-h-8 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900 rounded-lg text-xs font-bold transition-colors"
                   >
                     {isEn ? '+2,500 steps' : '+2,500 bước'}
                   </button>
@@ -2045,7 +2045,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
 
                       <button
                         onClick={() => handleToggleWorkoutDay(item.dayVi)}
-                        className={`self-end sm:self-auto px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0 ${
+                        className={`self-end sm:self-auto min-h-11 sm:min-h-8 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                           isDone
                             ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                             : 'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -2172,7 +2172,7 @@ export const HealthCalculator: React.FC<HealthCalculatorProps> = ({
                           type="button"
                           onClick={() => handleToggleHabit(habitId)}
                           aria-pressed={isDoneToday}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors shrink-0 ${
+                          className={`min-h-11 sm:min-h-8 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors shrink-0 ${
                             isDoneToday
                               ? 'bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900'
                               : 'bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700'

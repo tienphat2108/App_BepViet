@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" role="img" aria-label="Chưa có ảnh món ăn">
+  <rect width="960" height="640" fill="#F5EFE6"/>
+  <circle cx="480" cy="296" r="138" fill="#EFE6D8" stroke="#D8C7B2" stroke-width="4"/>
+  <circle cx="480" cy="296" r="96" fill="#FAF7F2" stroke="#E5D8C7" stroke-width="3"/>
+  <g fill="none" stroke="#9A5B36" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M442 246v100"/>
+    <path d="M430 246v34c0 12 24 12 24 0v-34"/>
+    <path d="M442 292v54"/>
+    <path d="M512 246c14 14 14 48 0 62v38"/>
+    <path d="M512 246v100"/>
+  </g>
+  <text x="480" y="486" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="24" font-weight="600" fill="#7A5A43">Chưa có ảnh món ăn</text>
+</svg>

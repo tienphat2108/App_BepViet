@@ -1,9 +1,10 @@
 import { CookingStep, CuisineZone, Ingredient, Recipe, RecipeCategory } from '../types';
-import { getFallbackDishImage, sanitizeExternalDishImageUrl } from '../assets/images';
+import { sanitizeExternalDishImageUrl } from '../assets/images';
 import { COUNTRIES } from '../data/countries';
 import { SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { localizeRecipe } from '../utils/recipeLocalization';
 import { translateRecipesToVietnamese } from './recipeTranslator';
+import { resolveDishImage } from './dishImageResolver';
 
 /**
  * Daily world-dish & GitHub open-dataset recipe sync.
@@ -104,12 +105,15 @@ interface MealDbMeal {
   [key: string]: string | null | undefined;
 }
 
-async function getJson<T>(url: string): Promise<T | null> {
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T | null> {
+  signal?.throwIfAborted();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
   try {
-    const response = await fetch(url, { headers: { Accept: 'application/json' } });
+    const response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {
+    signal?.throwIfAborted();
     return null;
   }
 }
@@ -131,6 +135,15 @@ function simpleHash(value: string): number {
     hash = (hash * 31 + value.charCodeAt(i)) % 100000;
   }
   return hash;
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
 }
 
 function pickRandom<T>(items: T[]): T | null {
@@ -358,6 +371,7 @@ function buildIngredients(meal: MealDbMeal): Ingredient[] {
 
 function stripStepNumbering(line: string): string {
   return line
+    .replace(/^\s*(?:▢|\d{1,2})\s*$/, '')
     .replace(/^\s*(?:step\s*\d+\s*[:.)-]?|\d{1,2}\s*[.)-])\s*/i, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -401,7 +415,12 @@ function buildSteps(meal: MealDbMeal): CookingStep[] {
   }));
 }
 
-export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISOString()): Recipe {
+export async function resolveMeal(meal: MealDbMeal, now: string, excludeUrls: Set<string>, signal?: AbortSignal) {
+  const strMealThumb = await resolveDishImage(meal.strMealThumb, meal.strMeal, { signal, excludeUrls });
+  return strMealThumb ? buildRecipeFromMeal({ ...meal, strMealThumb }, now) : null;
+}
+
+export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISOString()): Recipe | null {
   const seed = simpleHash(meal.idMeal);
   const country = resolveCountry(meal);
   const { category } = resolveCategory(meal);
@@ -415,6 +434,9 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
     .split(',')
     .map((tag) => tag.trim())
     .filter(Boolean);
+
+  // Approved catalog dishes can request a replacement from the card even without a photo.
+  const image = typeof meal.strMealThumb === 'string' ? sanitizeExternalDishImageUrl(meal.strMealThumb) : '';
 
   return localizeRecipe({
     id: `world-${meal.idMeal}`,
@@ -436,9 +458,7 @@ export function buildRecipeFromMeal(meal: MealDbMeal, addedAt = new Date().toISO
     country: country.label,
     countryCode: country.code || undefined,
     cuisineZone: country.zone,
-    image:
-      sanitizeExternalDishImageUrl(meal.strMealThumb) ||
-      getFallbackDishImage({ id: `world-${meal.idMeal}`, category, title: meal.strMeal }),
+    image,
     ingredients: buildIngredients(meal),
     steps,
     author: { ...SYNC_ADMIN_AUTHOR },
@@ -481,6 +501,7 @@ export interface GithubBbcRecipeRaw {
   Description?: string;
   Ingredients?: string[];
   Method?: string[];
+  image?: string;
 }
 
 export interface GithubKodecoRecipeRaw {
@@ -515,42 +536,6 @@ const CUISINE_TO_AREA: Record<string, string> = {
   hawaiian: 'american',
 };
 
-const FALLBACK_IMAGES_BY_CATEGORY: Record<RecipeCategory, string[]> = {
-  man: [
-    '/images/dishes/beef-bourguignon-france-960w.webp',
-    '/images/dishes/japanese-beef-curry-japan-960w.webp',
-    '/images/dishes/moussaka-greece-960w.webp',
-    '/images/dishes/ca-hap-gung-hanh-960w.webp',
-  ],
-  canh: [
-    '/images/dishes/tom-yum-goong-thailand-960w.webp',
-    '/images/dishes/french-onion-soup-france-960w.webp',
-    '/images/dishes/kimchi-jjigae-korea-960w.webp',
-  ],
-  xao: [
-    '/images/dishes/thai-pineapple-rice-thailand-960w.webp',
-    '/images/dishes/nasi-goreng-indonesia-960w.webp',
-    '/images/dishes/bo-luc-lac-xao-khoai-960w.webp',
-  ],
-  chay: [
-    '/images/dishes/dau-phu-sot-ca-chua-960w.webp',
-    '/images/dishes/rau-muong-xao-toi-960w.webp',
-  ],
-  sang: [
-    '/images/dishes/pho-bo-ha-noi-960w.webp',
-    '/images/dishes/pizza-margherita-italy-960w.webp',
-  ],
-  trang_mieng: [
-    '/images/dishes/che-khuc-bach-960w.webp',
-    '/images/dishes/che-buoi-an-giang-960w.webp',
-  ],
-};
-
-function pickFallbackImage(category: RecipeCategory, seed: number): string {
-  const pool = FALLBACK_IMAGES_BY_CATEGORY[category] || FALLBACK_IMAGES_BY_CATEGORY.man;
-  return pool[Math.abs(seed) % pool.length];
-}
-
 function parseIngredientLine(line: string): Ingredient {
   const clean = line.replace(/\s+/g, ' ').trim();
   const m = clean.match(/^(\d+(?:[.,/]\d+)?(?:\s+\d+\/\d+)?)\s*(g|kg|ml|l|tbsp|tsp|cup|cups|oz|lb|cloves?|slices?|cans?|bunch|pinch|dash)?\s+(.+)$/i);
@@ -563,8 +548,8 @@ function parseIngredientLine(line: string): Ingredient {
     };
   }
   return {
-    amount: '1',
-    unit: 'phần',
+    amount: /\bto taste\b/i.test(clean) ? 'tùy khẩu vị' : 'chưa ghi lượng',
+    unit: '',
     name: clean,
     aisle: classifyAisle(clean),
   };
@@ -637,9 +622,8 @@ export function buildRecipeFromDummyJson(
   const prepTimeMinutes = Math.max(5, Number(raw.prepTimeMinutes) || 15);
   const cookTimeMinutes = Math.max(5, Number(raw.cookTimeMinutes) || 20);
   const servings = Math.min(12, Math.max(1, Number(raw.servings) || 4));
-  const image =
-    sanitizeExternalDishImageUrl(raw.image) ||
-    getFallbackDishImage({ id: `gh-dummy-${raw.id}`, category, title: name });
+  const image = sanitizeExternalDishImageUrl(raw.image);
+  if (!image) return null;
 
   return localizeRecipe({
     id: `gh-dummy-${raw.id}`,
@@ -696,7 +680,12 @@ export function buildRecipeFromGithubBbc(
   const rawSteps = Array.isArray(raw.Method) ? raw.Method.filter(Boolean) : [];
   if (!name || rawIngredients.length < 3 || rawSteps.length < 2) return null;
 
+  const image = sanitizeExternalDishImageUrl(raw.image);
+  if (!image) return null;
+
   const seed = simpleHash(`bbc-${index}-${name}`);
+  const piernik = /^piernik \(polish gingerbread\)$/i.test(name);
+  const country = piernik ? AREA_INFO.polish : AREA_INFO.british;
   const category = inferCategoryFromText(`${name} ${raw.Description || ''}`);
   const nutrition = estimateNutrition(category, seed);
   const steps: CookingStep[] = rawSteps.slice(0, 10).map((step, idx) => ({
@@ -714,19 +703,19 @@ export function buildRecipeFromGithubBbc(
     descriptionEn: (raw.Description || '').trim(),
     category,
     mealTime: category === 'sang' ? 'sang' : category === 'trang_mieng' ? 'all' : 'toi',
-    prepTimeMinutes: 15 + (seed % 15),
-    cookTimeMinutes: 20 + (seed % 35),
-    servings: 4,
+    prepTimeMinutes: piernik ? 60 : 15 + (seed % 15),
+    cookTimeMinutes: piernik ? 65 : 20 + (seed % 35),
+    servings: piernik ? 10 : 4,
     calories: nutrition.calories,
     protein: nutrition.protein,
     carbs: nutrition.carbs,
     fat: nutrition.fat,
     difficulty: steps.length <= 3 ? 'easy' : steps.length <= 6 ? 'medium' : 'hard',
     region: 'all',
-    country: 'Anh (UK)',
-    countryCode: 'GB',
+    country: country.vi,
+    countryCode: country.code,
     cuisineZone: 'western',
-    image: pickFallbackImage(category, seed),
+    image,
     ingredients: rawIngredients.slice(0, 18).map(parseIngredientLine),
     steps,
     author: { ...SYNC_ADMIN_AUTHOR },
@@ -737,7 +726,7 @@ export function buildRecipeFromGithubBbc(
     comments: [],
     isCustom: false,
     isApproved: true,
-    tags: ['Quốc tế', 'Anh (UK)'],
+    tags: ['Quốc tế', country.vi],
     source: {
       provider: 'github-bbc',
       id: String(index),
@@ -766,9 +755,8 @@ export function buildRecipeFromKodeco(
   const timers = Array.isArray(raw.timers) ? raw.timers : [];
   const totalCookMins = timers.reduce((acc, m) => acc + (Number(m) > 0 ? Number(m) : 0), 0);
 
-  const image =
-    sanitizeExternalDishImageUrl(raw.imageURL) ||
-    getFallbackDishImage({ id: `gh-kodeco-${index}`, category, title: name });
+  const image = sanitizeExternalDishImageUrl(raw.imageURL);
+  if (!image) return null;
 
   const slug = normalizeDishName(name).replace(/\s+/g, '-').slice(0, 40) || String(index);
   return localizeRecipe({
@@ -822,41 +810,36 @@ export function buildRecipeFromKodeco(
   });
 }
 
-async function fetchDishesByArea(area: string): Promise<{ idMeal: string; strMeal: string }[]> {
+async function fetchDishesByArea(area: string, signal?: AbortSignal): Promise<{ idMeal: string; strMeal: string }[]> {
   const data = await getJson<{ meals: { idMeal: string; strMeal: string }[] | null }>(
-    `${API_V1}/${TEST_KEY}/filter.php?a=${encodeURIComponent(area)}`
+    `${API_V1}/${TEST_KEY}/filter.php?a=${encodeURIComponent(area)}`, signal
   );
   return Array.isArray(data?.meals) ? data!.meals : [];
 }
 
-async function fetchAreas(): Promise<string[]> {
-  const data = await getJson<{ meals: { strArea: string }[] | null }>(`${API_V1}/${TEST_KEY}/list.php?a=list`);
+async function fetchAreas(signal?: AbortSignal): Promise<string[]> {
+  const data = await getJson<{ meals: { strArea: string }[] | null }>(`${API_V1}/${TEST_KEY}/list.php?a=list`, signal);
   return (data?.meals || []).map((item) => item.strArea).filter(Boolean);
 }
 
-async function lookupMeal(id: string): Promise<MealDbMeal | null> {
-  const data = await getJson<{ meals: MealDbMeal[] | null }>(`${API_V1}/${TEST_KEY}/lookup.php?i=${encodeURIComponent(id)}`);
+async function lookupMeal(id: string, signal?: AbortSignal): Promise<MealDbMeal | null> {
+  const data = await getJson<{ meals: MealDbMeal[] | null }>(`${API_V1}/${TEST_KEY}/lookup.php?i=${encodeURIComponent(id)}`, signal);
   return Array.isArray(data?.meals) && data!.meals.length ? data!.meals[0] : null;
 }
 
-async function fetchRandomMeal(): Promise<MealDbMeal | null> {
-  const data = await getJson<{ meals: MealDbMeal[] | null }>(`${API_V1}/${TEST_KEY}/random.php`);
+async function fetchRandomMeal(signal?: AbortSignal): Promise<MealDbMeal | null> {
+  const data = await getJson<{ meals: MealDbMeal[] | null }>(`${API_V1}/${TEST_KEY}/random.php`, signal);
   return Array.isArray(data?.meals) && data!.meals.length ? data!.meals[0] : null;
 }
 
-async function fetchLatestMeals(): Promise<MealDbMeal[]> {
+async function fetchLatestMeals(signal?: AbortSignal): Promise<MealDbMeal[]> {
   // Not part of the free tier contract: returns 1 item with the test key, more for supporters.
-  const data = await getJson<{ meals: MealDbMeal[] | null }>(`${API_V2}/${TEST_KEY}/latest.php`);
+  const data = await getJson<{ meals: MealDbMeal[] | null }>(`${API_V2}/${TEST_KEY}/latest.php`, signal);
   return Array.isArray(data?.meals) ? data!.meals.filter((meal) => meal && meal.idMeal) : [];
 }
 
-async function fetchGithubDummyJson(): Promise<DummyJsonRecipeRaw[]> {
-  const data = await getJson<DummyJsonRecipeRaw[]>(GITHUB_RECIPE_SOURCES[0].rawUrl);
-  return Array.isArray(data) ? data : [];
-}
-
-async function fetchGithubBbcCatalog(): Promise<GithubBbcRecipeRaw[]> {
-  const data = await getJson<GithubBbcRecipeRaw[]>(GITHUB_RECIPE_SOURCES[1].rawUrl);
+async function fetchGithubDummyJson(signal?: AbortSignal): Promise<DummyJsonRecipeRaw[]> {
+  const data = await getJson<DummyJsonRecipeRaw[]>(GITHUB_RECIPE_SOURCES[0].rawUrl, signal);
   return Array.isArray(data) ? data : [];
 }
 
@@ -868,14 +851,16 @@ async function fetchGithubBbcCatalog(): Promise<GithubBbcRecipeRaw[]> {
  */
 export async function fetchNewWorldDishes(
   existing: Recipe[],
-  limit: number = DAILY_DISH_LIMIT
+  limit: number = DAILY_DISH_LIMIT,
+  signal?: AbortSignal
 ): Promise<DishSyncResult> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { added: [], skippedDuplicates: 0, attempted: 0, error: 'offline' };
   }
 
   const knownIds = new Set<string>(existing.map((r) => r.id));
   const knownNames = new Set<string>();
+  const knownImages = new Set<string>(existing.map((r) => r.image).filter(Boolean));
   existing.forEach((recipe) => {
     knownNames.add(normalizeDishName(recipe.title));
     knownNames.add(normalizeDishName(recipe.titleEn));
@@ -891,38 +876,43 @@ export async function fetchNewWorldDishes(
     if (!recipe || !recipe.id || !recipe.title) return false;
     attempted += 1;
     const key = normalizeDishName(recipe.title);
-    if (knownIds.has(recipe.id) || knownNames.has(key)) {
+    if (knownIds.has(recipe.id) || knownNames.has(key) || (recipe.image && knownImages.has(recipe.image))) {
       skippedDuplicates += 1;
       return false;
     }
     knownIds.add(recipe.id);
     knownNames.add(key);
+    if (recipe.image) knownImages.add(recipe.image);
     collected.push(recipe);
     return true;
   };
 
   // 1. GitHub Ovi/DummyJSON (50 structured recipes with CDN images & calories)
   if (collected.length < limit) {
-    const ghDummy = await fetchGithubDummyJson();
-    const shuffled = [...ghDummy].sort(() => Math.random() - 0.5);
+    const ghDummy = await fetchGithubDummyJson(signal);
+    const shuffled = shuffle(ghDummy);
     for (const item of shuffled) {
       if (collected.length >= Math.min(limit, 2)) break;
-      acceptRecipe(buildRecipeFromDummyJson(item, addedAt));
+      if (knownIds.has(`gh-dummy-${item.id}`) || knownNames.has(normalizeDishName(item.name))) {
+        skippedDuplicates += 1;
+        continue;
+      }
+      acceptRecipe(buildRecipeFromDummyJson({ ...item, image: await resolveDishImage(item.image, item.name, { signal, excludeUrls: knownImages }) }, addedAt));
     }
   }
 
   // 2. TheMealDB newest dishes worldwide
   if (collected.length < limit) {
-    const latest = await fetchLatestMeals();
+    const latest = await fetchLatestMeals(signal);
     for (const meal of latest) {
       if (collected.length >= limit) break;
-      acceptRecipe(buildRecipeFromMeal(meal, addedAt));
+      acceptRecipe(await resolveMeal(meal, addedAt, knownImages, signal));
     }
   }
 
   // 3. TheMealDB cuisines (prioritizing Vietnam/Asia + unexplored areas)
   if (collected.length < limit) {
-    const areas = await fetchAreas();
+    const areas = await fetchAreas(signal);
     const preferredAreas = ['Vietnamese', 'Thai', 'Japanese', 'Chinese', 'Korean', 'Malaysian', 'Filipino'];
     const unexplored = areas.filter((area) => {
       const info = AREA_INFO[normalizeDishName(area)];
@@ -930,44 +920,48 @@ export async function fetchNewWorldDishes(
     });
     const candidateAreas = [
       ...preferredAreas.filter((a) => areas.includes(a)),
-      ...unexplored.sort(() => Math.random() - 0.5),
+      ...shuffle(unexplored),
     ];
 
-    for (const area of candidateAreas.slice(0, 8)) {
+    for (const area of [...new Set(candidateAreas)].slice(0, 8)) {
       if (collected.length >= limit) break;
-      const dishes = await fetchDishesByArea(area);
+      const dishes = await fetchDishesByArea(area, signal);
       if (!dishes.length) continue;
       const freshCandidates = dishes.filter((d) => !knownNames.has(normalizeDishName(d.strMeal)));
       const candidate = pickRandom(freshCandidates);
       if (!candidate) continue;
-      const meal = await lookupMeal(candidate.idMeal);
-      if (meal) acceptRecipe(buildRecipeFromMeal(meal, addedAt));
+      const meal = await lookupMeal(candidate.idMeal, signal);
+      if (meal) acceptRecipe(await resolveMeal(meal, addedAt, knownImages, signal));
     }
   }
 
-  // 4. GitHub Food-recipes-json-file (1,600+ BBC Good Food recipes) for guaranteed daily abundance
+  // 4. Random TheMealDB fallback (mỗi món đều có ảnh thật từ TheMealDB)
+  let guard = 0;
+  while (collected.length < limit && guard < limit * 2) {
+    guard += 1;
+    const meal = await fetchRandomMeal(signal);
+    if (!meal) break;
+    acceptRecipe(await resolveMeal(meal, addedAt, knownImages, signal));
+  }
+
+  // 5. GitHub BBC Recipes kèm tự tìm ảnh món từ nguồn mở (chỉ nhận khi tìm được ảnh đạt chuẩn)
   if (collected.length < limit) {
-    const bbcList = await fetchGithubBbcCatalog();
-    if (bbcList.length > 0) {
-      const daySeed = simpleHash(todayKey());
-      const startOffset = daySeed % bbcList.length;
-      for (let step = 0; step < Math.min(40, bbcList.length); step += 1) {
-        if (collected.length >= limit) break;
-        const idx = (startOffset + step * 17) % bbcList.length;
-        acceptRecipe(buildRecipeFromGithubBbc(bbcList[idx], idx, addedAt));
+    const bbcList = await getJson<GithubBbcRecipeRaw[]>(GITHUB_RECIPE_SOURCES[1].rawUrl, signal);
+    if (Array.isArray(bbcList) && bbcList.length > 0) {
+      const start = Math.floor(Date.now() / 86_400_000) % bbcList.length;
+      for (let step = 0; step < Math.min(10, bbcList.length) && collected.length < limit; step += 1) {
+        const idx = (start + step * 17) % bbcList.length;
+        const candidate = bbcList[idx];
+        const name = (candidate?.Name || '').trim();
+        if (!name || knownNames.has(normalizeDishName(name))) continue;
+        const image = await resolveDishImage(candidate.image, name, { signal, excludeUrls: knownImages });
+        if (!image) continue;
+        acceptRecipe(buildRecipeFromGithubBbc({ ...candidate, image }, idx, addedAt));
       }
     }
   }
 
-  // 5. Random TheMealDB fallback
-  let guard = 0;
-  while (collected.length < limit && guard < limit * 2) {
-    guard += 1;
-    const meal = await fetchRandomMeal();
-    if (!meal) break;
-    acceptRecipe(buildRecipeFromMeal(meal, addedAt));
-  }
-
+  signal?.throwIfAborted();
   if (!collected.length) {
     return { added: [], skippedDuplicates, attempted, error: attempted ? 'no-new-dishes' : 'network' };
   }

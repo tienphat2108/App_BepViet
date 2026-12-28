@@ -13,20 +13,35 @@ export interface ScannedPantryDraft {
   selected: boolean;
 }
 
-const SKIP_RECEIPT_LINES = /^(tong|tong cong|thanh tien|tien mat|tien thua|chiet khau|giam gia|vat|thue|hoa don|cam on|tui nilon|tui xop|phi giao|ngay|gio|nhan vien|quay|ma gd)\b/i;
+const DECLARED_TOTAL = /^(?:tong(?: cong| thanh toan| tien)?|thanh tien|can thanh toan|grand total|total)\b/i;
+const RECEIPT_SEPARATOR = /[\r\n;]+|(?<!\d),|,(?!\d)/;
+const SKIP_RECEIPT_LINES = /^(tien mat|tien khach (?:dua|tra)|khach dua|tien thua|chiet khau|giam gia|vat|thue|hoa don|cam on|tui nilon|tui xop|phi giao|ngay|gio(?=\s*(?:in\b|ban\b|:|\d{1,2}:))|nhan vien|quay|ma gd)\b/i;
 
 function parseVndToken(raw: string): number | undefined {
-  const kMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*k\b/i);
+  const kMatch = raw.match(/^(\d+(?:[.,]\d+)?)\s*k$/i);
   if (kMatch) {
     const val = Math.round(Number(kMatch[1].replace(',', '.')) * 1000);
-    return Number.isFinite(val) && val > 0 ? val : undefined;
+    return val > 0 && val <= 20_000_000 ? val : undefined;
   }
-  const vndMatch = raw.match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*(?:đ|d|vnd)?$/i);
+  const vndMatch = raw.match(/^(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*(?:đ|d|vnd)?$/i);
   if (vndMatch) {
     const digits = Number(vndMatch[1].replace(/[.,]/g, ''));
     return Number.isFinite(digits) && digits >= 1000 && digits <= 20_000_000 ? digits : undefined;
   }
   return undefined;
+}
+
+export function extractDeclaredReceiptTotalVnd(rawText: string): number | null {
+  let total: number | null = null;
+  for (const line of rawText.split(RECEIPT_SEPARATOR)) {
+    const folded = normalizeIngredientName(line.replace(/^[-•*\s]+/, ''));
+    if (!DECLARED_TOTAL.test(folded)) continue;
+    const amount = parseVndToken(folded.replace(DECLARED_TOTAL, '').replace(/^\s*[:|]?\s*/, ''));
+    if (amount === undefined) continue;
+    if (total !== null && amount !== total) return null;
+    total = amount;
+  }
+  return total;
 }
 
 function formatGrams(grams?: number): string {
@@ -44,16 +59,14 @@ function formatGrams(grams?: number): string {
  */
 export function parseReceiptOrFridgeText(rawText: string): ScannedPantryDraft[] {
   const lines = rawText
-    .split(/[\r\n,;]+/)
+    .split(RECEIPT_SEPARATOR)
     .map((line) => line.replace(/^[-•*\d.)\s]+/, '').trim())
     .filter(Boolean);
 
   const drafts: ScannedPantryDraft[] = [];
-  const seen = new Set<string>();
-
   lines.forEach((line, idx) => {
     const folded = normalizeIngredientName(line);
-    if (!folded || folded.length < 2 || SKIP_RECEIPT_LINES.test(folded)) return;
+    if (!folded || folded.length < 2 || DECLARED_TOTAL.test(folded) || SKIP_RECEIPT_LINES.test(folded)) return;
 
     let working = line;
     let priceVnd: number | undefined;
@@ -70,7 +83,7 @@ export function parseReceiptOrFridgeText(rawText: string): ScannedPantryDraft[] 
 
     // Tách định lượng phổ biến (500g, 1.5 kg, 2 bó, 10 quả, 1 vỉ, 500ml...)
     let quantity = '1 phần';
-    const qtyMatch = working.match(/(\d+(?:[.,]\d+)?)\s*(kg|g|gr|gam|lạng|lang|ml|lít|lit|l|quả|qua|trái|trai|bó|bo|mớ|mo|vỉ|vi|hộp|hop|gói|goi|chai|lon|bìa|bia|củ|cu|nhánh|nhanh|con|miếng|mieng)\b/i);
+    const qtyMatch = working.match(/(\d+(?:[.,]\d+)?)\s*(kg|g|gr|gam|lạng|lang|ml|lít|lit|l|quả|qua|trái|trai|bó|bo|mớ|mo|vỉ|vi|hộp|hop|gói|goi|chai|lon|bìa|bia|củ|cu|nhánh|nhanh|con|miếng|mieng)(?![\p{L}\p{M}\d])/iu);
     if (qtyMatch) {
       quantity = `${qtyMatch[1].replace(',', '.')} ${qtyMatch[2].toLowerCase()}`;
       working = `${working.slice(0, qtyMatch.index)} ${working.slice((qtyMatch.index ?? 0) + qtyMatch[0].length)}`
@@ -81,8 +94,7 @@ export function parseReceiptOrFridgeText(rawText: string): ScannedPantryDraft[] 
 
     const name = working.replace(/^[-:|]+|[-:|]+$/g, '').trim();
     const key = normalizeIngredientName(name);
-    if (!key || key.length < 2 || seen.has(key) || SKIP_RECEIPT_LINES.test(key)) return;
-    seen.add(key);
+    if (!key || key.length < 2 || SKIP_RECEIPT_LINES.test(key)) return;
 
     const aisle = classifyIngredientAisle(name, 'vegetable');
     drafts.push({

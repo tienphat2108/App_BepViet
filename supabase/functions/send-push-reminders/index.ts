@@ -21,13 +21,32 @@ interface PushSubscriptionRow {
   last_notified_slot?: string;
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(a)),
+    crypto.subtle.digest('SHA-256', encoder.encode(b)),
+  ]);
+  const left = new Uint8Array(ha);
+  const right = new Uint8Array(hb);
   let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < left.length; i++) {
+    diff |= left[i] ^ right[i];
   }
   return diff === 0;
+}
+
+const ALLOWED_PUSH_HOST_RE = /^(?:fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/i;
+
+function isAllowedPushEndpoint(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password || parsed.port) return false;
+    return ALLOWED_PUSH_HOST_RE.test(parsed.hostname);
+  } catch {
+    return false;
+  }
 }
 
 function parseMinutes(hhmm: string | undefined, fallback: number): number {
@@ -133,7 +152,7 @@ Deno.serve(async (req: Request) => {
 
   const expectedSecret = (Deno.env.get('CRON_SECRET') ?? '').trim();
   const providedSecret = (req.headers.get('x-cron-secret') ?? '').trim();
-  if (!expectedSecret || !timingSafeEqual(expectedSecret, providedSecret)) {
+  if (!expectedSecret || !(await timingSafeEqual(expectedSecret, providedSecret))) {
     return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), { status: 401 });
   }
 
@@ -149,18 +168,27 @@ Deno.serve(async (req: Request) => {
   const canDeliver = Boolean(vapidPublic && vapidPrivate && vapidSubject);
 
   const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
-  const { data, error } = await supabase
-    .from('push_subscriptions')
-    .select('id, user_id, endpoint, p256dh, auth, topics, quiet_hours, reminder_times, timezone, language, last_notified_slot')
-    .limit(1000);
-
-  if (error) {
-    return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500 });
+  const PAGE_SIZE = 250;
+  const MAX_PAGES = 40;
+  const rows: PushSubscriptionRow[] = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const from = page * PAGE_SIZE;
+    const { data, error } = await supabase
+      .from('push_subscriptions')
+      .select('id, user_id, endpoint, p256dh, auth, topics, quiet_hours, reminder_times, timezone, language, last_notified_slot')
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500 });
+    }
+    const batch = (data ?? []) as PushSubscriptionRow[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
   }
 
   const now = new Date();
-  const rows = (data ?? []) as PushSubscriptionRow[];
   const due = rows
+    .filter((row) => isAllowedPushEndpoint(row.endpoint))
     .map((row) => ({ row, scheduled: pickScheduledMessage(row, now) }))
     .filter((item): item is { row: PushSubscriptionRow; scheduled: NonNullable<ReturnType<typeof pickScheduledMessage>> } => item.scheduled !== null);
 
@@ -185,27 +213,32 @@ Deno.serve(async (req: Request) => {
   let prunedCount = 0;
   let failedCount = 0;
 
-  for (const { row, scheduled } of due) {
-    try {
-      await webpush.sendNotification(
-        { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
-        JSON.stringify(scheduled.payload),
-        { TTL: 3600 },
-      );
-      sentCount += 1;
-      await supabase
-        .from('push_subscriptions')
-        .update({ last_notified_slot: scheduled.slotKey })
-        .eq('id', row.id);
-    } catch (err: any) {
-      const code = Number(err?.statusCode ?? 0);
-      if (code === 404 || code === 410) {
-        prunedCount += 1;
-        await supabase.from('push_subscriptions').delete().eq('id', row.id);
-      } else {
-        failedCount += 1;
-      }
-    }
+  const CONCURRENCY = 10;
+  for (let i = 0; i < due.length; i += CONCURRENCY) {
+    const slice = due.slice(i, i + CONCURRENCY);
+    const results = await Promise.allSettled(
+      slice.map(async ({ row, scheduled }) => {
+        try {
+          await webpush.sendNotification(
+            { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+            JSON.stringify(scheduled.payload),
+            { TTL: 3600, timeout: 5000 },
+          );
+        } catch (err: unknown) {
+          const code = err && typeof err === 'object' && 'statusCode' in err ? Number(err.statusCode) : 0;
+          if (code !== 404 && code !== 410) throw err;
+          const { error } = await supabase.from('push_subscriptions').delete().eq('id', row.id);
+          if (error) throw error;
+          prunedCount += 1;
+          return;
+        }
+        const { error } = await supabase.from('push_subscriptions')
+          .update({ last_notified_slot: scheduled.slotKey }).eq('id', row.id);
+        if (error) throw error;
+        sentCount += 1;
+      }),
+    );
+    failedCount += results.filter(result => result.status === 'rejected').length;
   }
 
   return new Response(

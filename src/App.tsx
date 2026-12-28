@@ -1,3 +1,4 @@
+import { journalRecipeIds } from './services/cookJournal';
 import { loadGuestProfile, saveGuestProfile } from './utils/guestProfile';
 /**
  * @license
@@ -46,7 +47,7 @@ import {
 } from './types';
 import { CORE_VIETNAMESE_RECIPES } from './data/coreRecipes';
 import { LEGAL_OWNER, PRIVACY_CONTACT } from './data/legal';
-import { INITIAL_BADGES, INITIAL_CHALLENGES, WEEKLY_CHALLENGE_POOL, INITIAL_LEADERBOARD } from './data/gamification';
+import { INITIAL_BADGES, WEEKLY_CHALLENGE_POOL, INITIAL_LEADERBOARD } from './data/gamification';
 import {
   buildSyncedLeaderboard,
   computeUserLevel,
@@ -71,7 +72,7 @@ import {
   deleteRecipeCollection,
   toggleRecipeInCollection,
 } from './utils/collections';
-import { mergeShoppingItems } from './utils/shopping';
+import { mergeShoppingItems, validShoppingQuantity } from './utils/shopping';
 import {
   addDaysToIsoDate,
   buildPantryMatchMap,
@@ -96,6 +97,7 @@ import {
   incrementHomeMealCount,
   loadKitchenFinance,
   recordMarketTripSpend,
+  toggleSpend,
   recordRescuedPantryItems,
   saveKitchenFinance,
   type KitchenFinanceStore,
@@ -142,7 +144,7 @@ import { SYSTEM_LOGO_AVATAR } from './utils/avatar';
 import { createCommunityPostRecord, isNonRecipeCommunityPost } from './utils/communityPosts';
 import { useRecipeCatalog } from './hooks/useRecipeCatalog';
 import { useSocialActions } from './hooks/useSocialActions';
-import { useDiscoverPagination } from './hooks/useDiscoverPagination';
+
 import { authorKey, buildPeopleDirectory, emailKey, nameKey, userKey } from './utils/people';
 import {
   acceptFriendRequest,
@@ -170,11 +172,14 @@ import {
   sendGroupMessage,
 } from './services/messages';
 import { loadPreferences, prefersReducedMotion } from './services/preferences';
+import { isCloudConfigured } from './services/cloudSync';
+import type { ResetScope } from './services/dataManager';
 import { playSound } from './services/sound';
 import { notify } from './services/notifications';
 import { loadVerificationStore, toRestaurantPageInfo, withdrawVerification } from './services/verification';
 import { useScrollReveal } from './hooks/useScrollReveal';
 import { useKitchenTimerPresence } from './hooks/useBackgroundTimers';
+import { buildWorldFoodAtlas } from './utils/worldAtlas';
 import { localDateKey } from './utils/localDate';
 import { useKitchenReminders } from './hooks/useKitchenReminders';
 
@@ -285,6 +290,9 @@ const WorldFoodAtlasModal = React.lazy(() =>
 const KitchenHandbookModal = React.lazy(() =>
   import('./components/KitchenHandbookModal').then((m) => ({ default: m.KitchenHandbookModal }))
 );
+const CookingAcademyModal = React.lazy(() =>
+  import('./components/CookingAcademyModal').then((m) => ({ default: m.CookingAcademyModal }))
+);
 
 const ViewFallback = () => (
   <div className="py-10 space-y-4" role="status" aria-live="polite">
@@ -307,6 +315,8 @@ const ModalFallback = () => (
 );
 
 const ACTIVE_TAB_KEY = 'bepviet_active_tab_v1';
+const EMPTY_PANTRY_MATCH_MAP = new Map<string, ReturnType<typeof buildPantryMatchMap> extends Map<string, infer V> ? V : never>();
+const EMPTY_PEOPLE_MAP: ReturnType<typeof buildPeopleDirectory> = new Map();
 const PERSISTED_TABS = ['discover', 'my-recipes', 'daily-menu', 'nutrition', 'shopping', 'community', 'messages', 'profile', 'challenges', 'admin'];
 const GUEST_BLOCKED_TABS = ['profile', 'my-recipes', 'challenges'];
 
@@ -318,6 +328,7 @@ function resolveAllowedTab(tab: string | null | undefined, isGuest: boolean, isA
 }
 
 export default function App() {
+
   // Persistence state
   const [user, setUser] = useState<User>(() => {
     if (!loadAuthSession()) return { ...GUEST_USER, dietaryProfile: loadGuestProfile() };
@@ -327,8 +338,8 @@ export default function App() {
     const stillExists = accounts.some(
       (account) => account.email.toLowerCase() === saved.email.toLowerCase()
     );
-    // Phiên của tài khoản mẫu đã bị xóa không được giữ lại sau khi làm mới danh sách.
-    if (!stillExists && !isGuestSession) {
+    // Phiên của tài khoản mẫu đã bị xóa không được giữ lại sau khi làm mới danh sách (chỉ chế độ cục bộ; chế độ Cloud xác thực theo Supabase).
+    if (!stillExists && !isGuestSession && !isCloudConfigured) {
       saveAuthSession(false);
       return GUEST_USER;
     }
@@ -392,9 +403,26 @@ export default function App() {
     });
   }, []);
 
+  // Tab & Modal navigation
+  // Tab đang mở được ghi nhớ theo URL hash (#tab) và localStorage để F5 & nút Back hoạt động tự nhiên.
+  const [currentTab, setCurrentTab] = useState<string>(() => {
+    const isGuest = user.provider === 'guest';
+    const isAdmin = isAdminRole(user.role);
+    try {
+      const hash = window.location.hash.slice(1);
+      if (isGuest && GUEST_BLOCKED_TABS.includes(hash)) return 'discover';
+      const hashTab = resolveAllowedTab(hash, isGuest, isAdmin);
+      if (hashTab) return hashTab;
+      const saved = resolveAllowedTab(localStorage.getItem(ACTIVE_TAB_KEY), isGuest, isAdmin);
+      return saved ?? 'discover';
+    } catch {
+      return 'discover';
+    }
+  });
   const {
     customRecipes,
     setCustomRecipes,
+    worldRecipes,
     allRecipes,
     extendedCatalogReady,
     catalogRecipes,
@@ -410,7 +438,10 @@ export default function App() {
     loadMorePublishedRecipes,
     handleDeleteRecipe: removeRecipeFromCatalog,
     ensureRecipeVietnamese,
+    requestRecipeImageRepair,
   } = useRecipeCatalog({
+    language,
+    currentTab,
     systemUsers,
     postComments,
     verificationStore,
@@ -428,8 +459,8 @@ export default function App() {
   const [mealPlan, setMealPlan] = useState<DailyMealPlan>(() =>
     loadDailyMealPlan(CORE_VIETNAMESE_RECIPES, user.healthProfile.targetDailyCalories)
   );
-  const [filteredRecipes, setFilteredRecipes] = useState<Recipe[]>(publicRecipes);
-  const discoverPagination = useDiscoverPagination(filteredRecipes);
+
+
 
   // Gamification state (đồng bộ 1 nguồn dữ liệu duy nhất từ user + submissions + community)
   const [badges] = useState<Badge[]>(INITIAL_BADGES);
@@ -447,20 +478,6 @@ export default function App() {
     [communityLeaderboard, user, badges, language, systemUsers]
   );
 
-  // Tab & Modal navigation
-  // Tab đang mở được ghi nhớ theo URL hash (#tab) và localStorage để F5 & nút Back hoạt động tự nhiên.
-  const [currentTab, setCurrentTab] = useState<string>(() => {
-    const isGuest = user.provider === 'guest';
-    const isAdmin = isAdminRole(user.role);
-    try {
-      const hashTab = resolveAllowedTab(window.location.hash.replace(/^#/, ''), isGuest, isAdmin);
-      if (hashTab) return hashTab;
-      const saved = resolveAllowedTab(localStorage.getItem(ACTIVE_TAB_KEY), isGuest, isAdmin);
-      return saved ?? 'discover';
-    } catch {
-      return 'discover';
-    }
-  });
   const tabMountRef = useRef(false);
   const fromHistoryRef = useRef(false);
   const currentTabRef = useRef(currentTab);
@@ -497,6 +514,7 @@ export default function App() {
   const [isOpenCaseOpening, setIsOpenCaseOpening] = useState(false);
   const [isOpenWorldAtlas, setIsOpenWorldAtlas] = useState(false);
   const [isOpenHandbook, setIsOpenHandbook] = useState(false);
+  const [isOpenAcademy, setIsOpenAcademy] = useState(false);
   // Chỉ tải trợ lý khi mở lần đầu, giữ cuộc trò chuyện khi thu gọn.
   const [chatbotOpen, setChatbotOpen] = useState<boolean | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -556,7 +574,8 @@ export default function App() {
   }, [catalogRecipes, extendedCatalogReady]);
 
   const cookedRecipeIds = useMemo(() => {
-    const ids = new Set<string>();
+    if (!isOpenWorldAtlas) return [];
+    const ids = new Set(journalRecipeIds(user.id));
     for (const entry of user.cookingHistory ?? []) {
       if (entry.recipeId) ids.add(entry.recipeId);
     }
@@ -566,13 +585,16 @@ export default function App() {
       }
     }
     return Array.from(ids);
-  }, [user, submissions]);
+  }, [isOpenWorldAtlas, user, submissions]);
+  const atlasRecipes = publicRecipes.length ? publicRecipes : allRecipes;
+  const atlas = useMemo(() => buildWorldFoodAtlas(atlasRecipes, cookedRecipeIds), [atlasRecipes, cookedRecipeIds]);
 
-  // Global Cmd+K / Ctrl+K shortcut for Command Palette
-  useEffect(() => {
+  // Register before the first paint so an immediate keyboard shortcut is not lost.
+  React.useLayoutEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
+        if (event.repeat) return;
         setIsOpenCommandPalette((prev) => !prev);
       }
     };
@@ -606,7 +628,9 @@ export default function App() {
   const [friendState, setFriendState] = useState<FriendState>(emptyFriendState);
   const [conversations, setConversations] = useState<ConversationMap>({});
   const [activeChatFriendKey, setActiveChatFriendKey] = useState<string | null>(null);
-  const [chatGroups, setChatGroups] = useState<ChatGroup[]>([]);
+  const groupOwner = authed && user.provider !== 'guest' ? user.email : 'guest';
+  const [loadedGroupOwner, setLoadedGroupOwner] = useState<string | null>(null);
+  const [chatGroups, setChatGroups] = useState<ChatGroup[]>(() => loadChatGroups(groupOwner));
   const [activeChatGroupId, setActiveChatGroupId] = useState<string | null>(null);
   const [publicPersonKey, setPublicPersonKey] = useState<string | null>(null);
 
@@ -694,8 +718,28 @@ export default function App() {
 
   // Mở bài viết trực tiếp từ liên kết chia sẻ (?post=<id> hoặc ?recipe=<id>).
   const deepLinkHandledRef = useRef(false);
+  const pendingDeepLinkIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (deepLinkHandledRef.current || allRecipes.length === 0) return;
+    if (allRecipes.length === 0) return;
+    if (pendingDeepLinkIdRef.current && authed) {
+      const targetId = pendingDeepLinkIdRef.current;
+      pendingDeepLinkIdRef.current = null;
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('post');
+        cleanUrl.searchParams.delete('recipe');
+        window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+      } catch {
+        // ignore URL cleanup errors
+      }
+      const matched = allRecipes.find((r) => r.id === targetId);
+      if (matched && (!matched.isPrivate || isRecipeOwnedBy(matched, user))) {
+        setCurrentTab('community');
+        setCommunityPost(matched);
+      }
+      return;
+    }
+    if (deepLinkHandledRef.current) return;
     try {
       const url = new URL(window.location.href);
       const postId = url.searchParams.get('post') || url.searchParams.get('recipe');
@@ -706,18 +750,24 @@ export default function App() {
       const matched = allRecipes.find((r) => r.id === postId);
       if (matched) {
         deepLinkHandledRef.current = true;
-        url.searchParams.delete('post');
-        url.searchParams.delete('recipe');
-        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
         const canView = !matched.isPrivate || (authed && isRecipeOwnedBy(matched, user));
-        if (!canView) return;
+        if (!canView && authed) {
+          url.searchParams.delete('post');
+          url.searchParams.delete('recipe');
+          window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+          return;
+        }
         if (!authed) {
+          pendingDeepLinkIdRef.current = matched.id;
           setGatePrompt({
             vi: 'Đăng nhập để mở bài viết và công thức được chia sẻ.',
             en: 'Sign in to view this shared post and recipe.',
           });
           return;
         }
+        url.searchParams.delete('post');
+        url.searchParams.delete('recipe');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
         setCurrentTab('community');
         setCommunityPost(matched);
       }
@@ -728,38 +778,39 @@ export default function App() {
 
   // Danh sách đi chợ và tủ lạnh đi theo tài khoản; khách luôn bắt đầu trống và thao tác chỉ sống trong phiên.
   const shoppingIdentity = `${authed ? 'auth' : 'guest'}|${user.email.toLowerCase()}|${user.provider}`;
-  const shoppingOwnerRef = useRef(shoppingIdentity);
+  const [loadedShoppingIdentity, setLoadedShoppingIdentity] = useState(shoppingIdentity);
 
   useEffect(() => {
     // Bỏ qua lần render đổi tài khoản khi state còn chứa danh sách của tài khoản cũ.
-    if (shoppingOwnerRef.current !== shoppingIdentity) return;
+    if (loadedShoppingIdentity !== shoppingIdentity) return;
     saveShoppingForUser(user, shoppingList);
-  }, [shoppingList, shoppingIdentity]);
+  }, [shoppingList, shoppingIdentity, loadedShoppingIdentity]);
 
   useEffect(() => {
-    if (shoppingOwnerRef.current !== shoppingIdentity) return;
+    if (loadedShoppingIdentity !== shoppingIdentity) return;
     savePantryForUser(user, pantryItems, assumeBasicStaples);
-  }, [pantryItems, assumeBasicStaples, shoppingIdentity]);
+  }, [pantryItems, assumeBasicStaples, shoppingIdentity, loadedShoppingIdentity]);
 
   useEffect(() => {
-    shoppingOwnerRef.current = shoppingIdentity;
+    if (loadedShoppingIdentity === shoppingIdentity) return;
     setShoppingList(loadShoppingForUser(user));
     const loadedPantry = loadPantryForUser(user);
     setPantryItems(loadedPantry.items);
     setAssumeBasicStaples(loadedPantry.assumeBasicStaples);
     setKitchenFinance(loadKitchenFinance(user));
     setFamilyKitchen(loadFamilyKitchen(user));
-  }, [shoppingIdentity]);
+    setLoadedShoppingIdentity(shoppingIdentity);
+  }, [shoppingIdentity, loadedShoppingIdentity]);
 
   useEffect(() => {
-    if (shoppingOwnerRef.current !== shoppingIdentity) return;
+    if (loadedShoppingIdentity !== shoppingIdentity) return;
     saveKitchenFinance(user, kitchenFinance);
-  }, [kitchenFinance, shoppingIdentity]);
+  }, [kitchenFinance, shoppingIdentity, loadedShoppingIdentity]);
 
   useEffect(() => {
-    if (shoppingOwnerRef.current !== shoppingIdentity) return;
+    if (loadedShoppingIdentity !== shoppingIdentity) return;
     saveFamilyKitchen(user, familyKitchen);
-  }, [familyKitchen, shoppingIdentity]);
+  }, [familyKitchen, shoppingIdentity, loadedShoppingIdentity]);
 
   const handleKitchenActivity = useCallback(() => {
     if (!authed) return;
@@ -786,19 +837,19 @@ export default function App() {
     return Array.from(combined);
   }, [user.dietaryProfile?.excludedAllergens, familyKitchen]);
 
-  const suggestedRecipes = useMemo(() => catalogRecipes.filter(r =>
-    !matchesDietaryExclusions(r, effectiveExcludedAllergens)), [catalogRecipes, effectiveExcludedAllergens]);
+  const suggestedRecipes = useMemo(() => (effectiveExcludedAllergens.length === 0 ? catalogRecipes : catalogRecipes.filter(r =>
+    !matchesDietaryExclusions(r, effectiveExcludedAllergens))), [catalogRecipes, effectiveExcludedAllergens]);
   const suggestedPlan = useMemo(() => filterSavedPlan(mealPlan, effectiveExcludedAllergens, suggestedRecipes),
     [mealPlan, effectiveExcludedAllergens, suggestedRecipes]);
 
   const pantryMatchMap = useMemo(
-    () => buildPantryMatchMap(allRecipes, pantryItems, { assumeBasicStaples }),
+    () => (pantryItems.length === 0 ? EMPTY_PANTRY_MATCH_MAP : buildPantryMatchMap(allRecipes, pantryItems, { assumeBasicStaples })),
     [allRecipes, pantryItems, assumeBasicStaples],
   );
 
   // Nạp nền các màn hình chính khi trình duyệt rảnh để lần bấm đầu tiên không phải chờ tải chunk.
   useEffect(() => {
-    if (!extendedCatalogReady) return;
+    if (!extendedCatalogReady || window.matchMedia('(pointer: coarse)').matches) return;
     let cancelled = false;
     const prefetch = () => {
       if (cancelled) return;
@@ -1041,25 +1092,23 @@ export default function App() {
     );
   };
 
-  const handleDeleteUserAccount = (userId: string) => {
-    if (!isAdminRole(user.role)) {
-      return;
-    }
+  const handleDeleteUserAccount = (userId: string): boolean => {
+    if (!isAdminRole(user.role)) return false;
     // Vai trò trong localStorage không đủ tin cậy để xoá dữ liệu trên bản phát hành;
     // thao tác phá huỷ chỉ chạy ở môi trường phát triển cho tới khi có xác thực server.
     if (!import.meta.env.DEV) {
       window.alert(
         'Chức năng xóa tài khoản hiện chưa khả dụng trên phiên bản này.'
       );
-      return;
+      return false;
     }
 
     const target = systemUsers.find((u) => u.id === userId);
-    if (!target || target.id === ROOT_ADMIN_ID) return;
+    if (!target || target.id === ROOT_ADMIN_ID) return false;
 
     // Safety: Cannot delete current logged-in user
     if (target.email.toLowerCase() === user.email.toLowerCase() || target.id === user.id) {
-      return;
+      return false;
     }
 
     setSystemUsers((prev) => prev.filter((u) => u.id !== userId));
@@ -1068,6 +1117,7 @@ export default function App() {
     if (withdrawVerification(target.email)) {
       setVerificationVersion((v) => v + 1);
     }
+    return true;
   };
 
   // Safe hash navigation for #admin
@@ -1331,7 +1381,11 @@ export default function App() {
 
   const handleDeleteCustomRecipe = (recipeId: string) => {
     setCustomRecipes((prev) => prev.filter((r) => r.id !== recipeId));
-    setFilteredRecipes((prev) => prev.filter((r) => r.id !== recipeId));
+
+    setSelectedRecipeForDetail((prev) => (prev?.id === recipeId ? null : prev));
+    setCommunityPost((prev) => (prev?.id === recipeId ? null : prev));
+    setPreviewPost((prev) => (prev?.id === recipeId ? null : prev));
+    setShareModalRecipe((prev) => (prev?.id === recipeId ? null : prev));
     setUser((prev) => {
       const nextReactions = prev.postReactions ? { ...prev.postReactions } : undefined;
       if (nextReactions) delete nextReactions[recipeId];
@@ -1408,11 +1462,23 @@ export default function App() {
   };
 
   const handleAddPantryItems = (items: PantryItem[]) => {
-    setPantryItems((prev) => mergePantryItems(prev, items));
+    const validItems = items.filter((item) => item.name.trim().length > 0 && validShoppingQuantity(item.quantity.trim()));
+    if (validItems.length === 0) return;
+    setPantryItems((prev) => mergePantryItems(prev, validItems));
   };
 
   const handleUpdatePantryItem = (id: string, patch: Partial<PantryItem>) => {
-    setPantryItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    const nextPatch = { ...patch };
+    if (nextPatch.quantity !== undefined) {
+      const trimmedQty = nextPatch.quantity.trim();
+      if (!trimmedQty || !validShoppingQuantity(trimmedQty)) {
+        delete nextPatch.quantity;
+      } else {
+        nextPatch.quantity = trimmedQty;
+      }
+    }
+    if (Object.keys(nextPatch).length === 0) return;
+    setPantryItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...nextPatch } : item)));
   };
 
   const handleDeletePantryItem = (id: string) => {
@@ -1593,7 +1659,7 @@ export default function App() {
     (recipeId: string) => {
       removeRecipeFromCatalog(recipeId);
       pruneRecipeFromUser(recipeId);
-      setFilteredRecipes((prev) => prev.filter((r) => r.id !== recipeId));
+
       setSelectedRecipeForDetail((prev) => (prev?.id === recipeId ? null : prev));
       setCommunityPost((prev) => (prev?.id === recipeId ? null : prev));
       setPreviewPost((prev) => (prev?.id === recipeId ? null : prev));
@@ -1614,8 +1680,12 @@ export default function App() {
     [submitPostReport]
   );
 
-  const handleRewardUserXP = (userName: string, xpAmount: number) => {
-    const isTargetCurrentUser = userName === user.name || userName.includes('Bạn');
+  const handleRewardUserXP = (userIdOrName: string, xpAmount: number) => {
+    const targetById = systemUsers.find((account) => account.id === userIdOrName);
+    const isTargetCurrentUser = targetById
+      ? targetById.id === user.id || targetById.email.toLowerCase() === user.email.toLowerCase()
+      : userIdOrName === user.id;
+
     if (isTargetCurrentUser) {
       setUser((prev) => {
         const nextXP = prev.xpPoints + xpAmount;
@@ -1625,21 +1695,62 @@ export default function App() {
           level: computeUserLevel(nextXP),
         };
       });
-      return;
     }
 
     setSystemUsers((prev) =>
       prev.map((account) =>
-        account.name === userName
+        (targetById ? account.id === targetById.id : account.name === userIdOrName)
           ? { ...account, xpPoints: account.xpPoints + xpAmount }
           : account
       )
     );
+    const matchName = targetById?.name ?? userIdOrName;
     setCommunityLeaderboard((prev) =>
       prev.map((item) =>
-        item.name === userName ? { ...item, xp: item.xp + xpAmount } : item
+        item.name === matchName ? { ...item, xp: item.xp + xpAmount } : item
       )
     );
+  };
+
+  const handleResolvePostReport = (reportId: string, status: 'reviewed' | 'dismissed') => {
+    setPostReports((prev) => status === 'dismissed' ? prev.filter((rep) => rep.id !== reportId) : prev.map((rep) => (rep.id === reportId ? { ...rep, status: 'reviewed' } : rep)));
+  };
+
+  const handleDataReset = (scope: ResetScope) => {
+    if (scope === 'log' || scope === 'all') {
+      setTodayLoggedIntake(getTodayLoggedIntake());
+      window.dispatchEvent(new Event(FOOD_LOG_UPDATED_EVENT));
+    }
+    if (scope === 'shopping' || scope === 'all') {
+      setShoppingList(loadShoppingForUser(user));
+      const loadedPantry = loadPantryForUser(user);
+      setPantryItems(loadedPantry.items);
+      setAssumeBasicStaples(loadedPantry.assumeBasicStaples);
+    }
+    if (scope === 'custom' || scope === 'all') {
+      setCustomRecipes((prev) => prev.filter((r) => !isRecipeOwnedBy(r, user)));
+      setDownloadedRecipeIds((prev) => { const next = loadOfflineDownloads(user); return prev.length === next.length && prev.every((id, idx) => id === next[idx]) ? prev : next; });
+    }
+    if (scope === 'all') {
+      setKitchenFinance(loadKitchenFinance(user));
+      setFamilyKitchen(loadFamilyKitchen(user));
+      setChatGroups(loadChatGroups(groupOwner));
+      setActiveChatGroupId(null);
+      if (authed && user.provider !== 'guest') {
+        const reloadedFriends = loadFriendState(user.email, peopleRef.current);
+        setFriendState(reloadedFriends);
+        setConversations(loadConversations(user.email, userKey(user), reloadedFriends));
+      } else {
+        setFriendState((prev) => (prev.friends.length === 0 && prev.incoming.length === 0 && prev.outgoing.length === 0 ? prev : emptyFriendState()));
+        setConversations((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      }
+      setActiveChatFriendKey((prev) => (prev === null ? prev : null));
+      setReminders(loadReminders());
+      setMealPlan(loadDailyMealPlan(allRecipes, user.healthProfile.targetDailyCalories));
+      setSubmissions(loadSubmissions());
+      setPostComments(loadPostComments());
+      setPostReports(loadPostReports());
+    }
   };
 
   const handleCreateCollection = (name: string, initialRecipeId?: string) => {
@@ -2009,7 +2120,9 @@ export default function App() {
   };
 
   // Bạn bè và trang cá nhân công khai: lưu cục bộ theo từng tài khoản.
+  const needsPeopleDirectory = authed || Boolean(publicPersonKey) || currentTab === 'community' || currentTab === 'messages' || currentTab === 'profile' || currentTab === 'admin';
   const people = useMemo(() => {
+    if (!needsPeopleDirectory) return EMPTY_PEOPLE_MAP;
     const directory = buildPeopleDirectory(allRecipes, systemUsers, leaderboard, user);
     Object.entries(verificationStore).forEach(([email, record]) => {
       if (record.status !== 'approved') return;
@@ -2021,19 +2134,19 @@ export default function App() {
       if (restaurant) person.restaurant = restaurant;
     });
     return directory;
-  }, [allRecipes, systemUsers, leaderboard, user, verificationStore]);
+  }, [needsPeopleDirectory, allRecipes, systemUsers, leaderboard, user, verificationStore]);
   const peopleRef = useRef(people);
   peopleRef.current = people;
   const selfKey = userKey(user);
 
   useEffect(() => {
-    const groupOwner = authed && user.provider !== 'guest' ? user.email : 'guest';
+    setLoadedGroupOwner(groupOwner);
     setChatGroups(loadChatGroups(groupOwner));
     setActiveChatGroupId(null);
     if (!authed || user.provider === 'guest') {
-      setFriendState(emptyFriendState());
-      setConversations({});
-      setActiveChatFriendKey(null);
+      setFriendState((prev) => (prev.friends.length === 0 && prev.incoming.length === 0 && prev.outgoing.length === 0 ? prev : emptyFriendState()));
+      setConversations((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      setActiveChatFriendKey((prev) => (prev === null ? prev : null));
       return;
     }
     const loadedFriends = loadFriendState(user.email, peopleRef.current);
@@ -2042,21 +2155,20 @@ export default function App() {
   }, [authed, user.email, user.provider]);
 
   useEffect(() => {
-    const groupOwner = authed && user.provider !== 'guest' ? user.email : 'guest';
-    saveChatGroups(groupOwner, chatGroups);
-  }, [chatGroups, authed, user.email, user.provider]);
+    if (loadedGroupOwner === groupOwner) saveChatGroups(groupOwner, chatGroups);
+  }, [chatGroups, groupOwner, loadedGroupOwner]);
 
   useEffect(() => {
-    if (authed && user.provider !== 'guest') saveFriendState(user.email, friendState);
-  }, [friendState, authed, user.email, user.provider]);
+    if (loadedGroupOwner === groupOwner && authed && user.provider !== 'guest') saveFriendState(user.email, friendState);
+  }, [friendState, authed, user.email, user.provider, groupOwner, loadedGroupOwner]);
 
   useEffect(() => {
-    if (authed && user.provider !== 'guest') saveConversations(user.email, conversations);
-  }, [conversations, authed, user.email, user.provider]);
+    if (loadedGroupOwner === groupOwner && authed && user.provider !== 'guest') saveConversations(user.email, conversations);
+  }, [conversations, authed, user.email, user.provider, groupOwner, loadedGroupOwner]);
 
   // Danh sách tải ngoại tuyến đổi theo tài khoản đang đăng nhập; khách thì danh sách trống.
   useEffect(() => {
-    setDownloadedRecipeIds(loadOfflineDownloads(user));
+    setDownloadedRecipeIds((prev) => { const next = loadOfflineDownloads(user); return prev.length === next.length && prev.every((id, idx) => id === next[idx]) ? prev : next; });
   }, [authed, user.email, user.provider]);
 
   // Ghi nhớ tab đang mở cho lần tải lại trang.
@@ -2070,7 +2182,7 @@ export default function App() {
     const nextHash = currentTab === 'discover' ? '' : `#${currentTab}`;
     if (!tabMountRef.current) {
       tabMountRef.current = true;
-      if (nextHash && window.location.hash !== nextHash) {
+      if ((nextHash || (!authed && GUEST_BLOCKED_TABS.includes(window.location.hash.slice(1)))) && window.location.hash !== nextHash) {
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
       }
       return;
@@ -2087,6 +2199,9 @@ export default function App() {
   useEffect(() => {
     const syncFromHistory = () => {
       const rawHash = window.location.hash.replace(/^#/, '');
+      if (!authed && GUEST_BLOCKED_TABS.includes(rawHash)) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
       const nextTab = rawHash
         ? resolveAllowedTab(rawHash, !authed, isAdminRole(user.role)) ?? 'discover'
         : 'discover';
@@ -2102,6 +2217,29 @@ export default function App() {
     };
   }, [authed, user.role]);
 
+  const deletableRecipeIds = useMemo(
+    () => new Set([...customRecipes.map((r) => r.id), ...worldRecipes.map((r) => r.id)]),
+    [customRecipes, worldRecipes],
+  );
+  const chatbotRecipes = useMemo(
+    () => { const base = publicRecipes.length > 0 ? publicRecipes : allRecipes; return effectiveExcludedAllergens.length === 0 ? base : base.filter((r) => !matchesDietaryExclusions(r, effectiveExcludedAllergens)); },
+    [publicRecipes, allRecipes, effectiveExcludedAllergens],
+  );
+  const selectTabRef = useRef(selectTab);
+  selectTabRef.current = selectTab;
+  const handleSelectTabStable = useCallback((tab: string) => selectTabRef.current(tab), []);
+  const handleOpenPantryStable = useCallback(() => { setShoppingSubTab('pantry'); setCurrentTab('shopping'); }, []);
+  const handleOpenCommandPalette = useCallback(() => setIsOpenCommandPalette(true), []);
+  const handleOpenWorldAtlas = useCallback(() => setIsOpenWorldAtlas(true), []);
+  const handleOpenHandbook = useCallback(() => setIsOpenHandbook(true), []);
+  const handleOpenCaseStable = useCallback(() => setIsOpenCaseOpening(true), []);
+  const handleOpenOnboarding = useCallback(() => setIsOpenOnboarding(true), []);
+  const handleRetryCatalog = useCallback(() => { void refreshPublishedRecipes().catch(() => {}); }, [refreshPublishedRecipes]);
+  const handleLoadMorePublished = useCallback(() => { void loadMorePublishedRecipes(); }, [loadMorePublishedRecipes]);
+  const handleApplyVegetarianMenu = useCallback(() => {
+    setMealPlan(generateDailyMealPlan(suggestedRecipes, { targetCalories: user.healthProfile.targetDailyCalories, cuisine: 'vietnam', diet: 'vegetarian' }));
+    setCurrentTab('daily-menu');
+  }, [suggestedRecipes, user.healthProfile.targetDailyCalories]);
   const publicPerson = publicPersonKey ? (people.get(publicPersonKey) ?? null) : null;
   const publicPersonRecipes = useMemo(
     () =>
@@ -2417,10 +2555,12 @@ export default function App() {
       </a>
 
       <AppSidebar
+        countryCount={atlas.totalCountries}
         currentTab={currentTab}
         onSelectTab={selectTab}
         onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
         onOpenHandbook={() => setIsOpenHandbook(true)}
+        onOpenAcademy={() => setIsOpenAcademy(true)}
         user={user}
         isAdmin={hasAdminAccess}
         unreadMessages={unreadMessagesCount}
@@ -2443,6 +2583,7 @@ export default function App() {
           onOpenRegister={openRegister}
           onOpenSettings={() => openSettings()}
           onOpenCommandPalette={() => setIsOpenCommandPalette(true)}
+          onOpenAcademy={() => setIsOpenAcademy(true)}
           onOpenCreateRecipe={openCreateRecipe}
           isAdmin={hasAdminAccess}
           isOffline={isOffline}
@@ -2472,47 +2613,39 @@ export default function App() {
             authed={authed}
             user={user}
             publicRecipes={publicRecipes}
-            filteredRecipes={filteredRecipes}
-            onFilteredResults={setFilteredRecipes}
+
+
             pantryItems={pantryItems}
             pantryMatchMap={pantryMatchMap}
             cookFromPantryOnly={cookFromPantryOnly}
             onToggleCookFromPantry={setCookFromPantryOnly}
-            onOpenPantry={handleOpenPantryTab}
+            onOpenPantry={handleOpenPantryStable}
             effectiveExcludedAllergens={effectiveExcludedAllergens}
             weatherMood={weatherMood}
             onSelectWeatherMood={setWeatherMood}
-            onApplyVegetarianMenu={() => {
-              setMealPlan(
-                generateDailyMealPlan(suggestedRecipes, {
-                  targetCalories: user.healthProfile.targetDailyCalories,
-                  cuisine: 'vietnam',
-                  diet: 'vegetarian',
-                }),
-              );
-              setCurrentTab('daily-menu');
-            }}
+            onApplyVegetarianMenu={handleApplyVegetarianMenu}
             catalogUnavailable={catalogUnavailable}
-            onRetryCatalog={() => void refreshPublishedRecipes().catch(() => {})}
+            onRetryCatalog={handleRetryCatalog}
             hasMorePublished={hasMorePublished}
             loadingMorePublished={loadingMorePublished}
-            onLoadMorePublished={() => void loadMorePublishedRecipes()}
+            onLoadMorePublished={handleLoadMorePublished}
             cachedOfflineRecipeIds={cachedOfflineRecipeIds}
             downloadedRecipeIds={downloadedRecipeIds}
-            discoverPagination={discoverPagination}
+
             todayLoggedCalories={todayLoggedIntake.calories}
             todayLoggedCount={todayLoggedIntake.count}
             shoppingCount={shoppingList.length}
-            onSelectTab={selectTab}
-            onOpenCommandPalette={() => setIsOpenCommandPalette(true)}
-            onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
-            onOpenHandbook={() => setIsOpenHandbook(true)}
-            onOpenCase={openCase}
-            onOpenOnboarding={() => setIsOpenOnboarding(true)}
+            onSelectTab={handleSelectTabStable}
+            onOpenCommandPalette={handleOpenCommandPalette}
+            onOpenWorldAtlas={handleOpenWorldAtlas}
+            onOpenHandbook={handleOpenHandbook}
+            onOpenCase={handleOpenCaseStable}
+            onOpenOnboarding={handleOpenOnboarding}
             onToggleFavorite={toggleFavorite}
             onToggleDownload={toggleDownload}
             onSelectRecipe={openRecipeDetail}
             onStartCooking={startCooking}
+            onRepairRecipeImage={requestRecipeImageRepair}
             recentRecipeIds={recentRecipeIds}
             onClearRecentRecipes={clearRecentRecipes}
           />
@@ -2594,7 +2727,7 @@ export default function App() {
                 onSelectRecipe={openRecipeDetail}
                 onStartCooking={startCooking}
                 onAddIngredientsToShopping={handleAddAllIngredientsToShopping}
-                onSelectTab={selectTab}
+                onSelectTab={handleSelectTabStable}
                 onAddXP={handleAddXP}
                 mealPlan={suggestedPlan}
                 onKitchenActivity={handleKitchenActivity}
@@ -2610,6 +2743,7 @@ export default function App() {
           {currentTab === 'shopping' && (
             <div className="animate-in fade-in slide-in-from-bottom-3 duration-300">
               <ShoppingListView
+                guest={user.provider === 'guest'}
                 items={shoppingList}
                 onToggleItem={handleToggleShoppingItem}
                 onUpdateItem={handleUpdateShoppingItem}
@@ -2632,6 +2766,7 @@ export default function App() {
                 suggestedIngredientNames={suggestedIngredientNames}
                 initialSubTab={shoppingSubTab}
                 kitchenFinance={kitchenFinance}
+                onToggleSpend={(id) => setKitchenFinance(prev => toggleSpend(prev, id))}
                 onUpdateMonthlyBudget={(budgetVnd) =>
                   setKitchenFinance((prev) => ({ ...prev, monthlyBudgetVnd: budgetVnd }))
                 }
@@ -2656,16 +2791,32 @@ export default function App() {
                 onDeletePost={handleDeleteRecipe}
                 onRequireAuth={requireAuth}
                 onToggleFavorite={toggleFavorite}
-                onToggleLike={handleToggleLike}
-                onSelectReaction={handleSelectReaction}
+                onToggleLike={(id) => {
+                  if (requireAuth('Đăng nhập để thích bài viết cộng đồng.', 'Sign in to like community posts.')) {
+                    handleToggleLike(id);
+                  }
+                }}
+                onSelectReaction={(id, reaction) => {
+                  if (requireAuth('Đăng nhập để thả cảm xúc cho bài viết.', 'Sign in to react to community posts.')) {
+                    handleSelectReaction(id, reaction);
+                  }
+                }}
                 onToggleDownload={toggleDownload}
                 onShare={handleSharePost}
                 onOpenPost={(r) => openCommunityPost(r, false)}
                 onOpenComments={(r) => openCommunityPost(r, true)}
                 onPreviewPost={openPreviewPost}
-                onHide={handleHidePost}
+                onHide={(id) => {
+                  if (requireAuth('Đăng nhập để ẩn bài viết khỏi bảng tin.', 'Sign in to hide posts from your feed.')) {
+                    handleHidePost(id);
+                  }
+                }}
                 onUnhide={handleUnhidePost}
-                onReport={(r) => setReportPost(r)}
+                onReport={(r) => {
+                  if (requireAuth('Đăng nhập để gửi báo cáo vi phạm.', 'Sign in to report a post.')) {
+                    setReportPost(r);
+                  }
+                }}
                 onOpenAuthor={handleOpenAuthor}
                 language={language}
               />
@@ -2785,6 +2936,9 @@ export default function App() {
                   onApproveSubmission={handleApproveSubmission}
                   onRejectSubmission={handleRejectSubmission}
                   onDeleteRecipe={handleDeleteRecipe}
+                  deletableRecipeIds={deletableRecipeIds}
+                  postReports={postReports}
+                  onResolveReport={handleResolvePostReport}
                   onOpenCreateRecipe={openCreateRecipe}
                   onSelectRecipeForDetail={openRecipeDetail}
                   onRewardUserXP={handleRewardUserXP}
@@ -2859,6 +3013,7 @@ export default function App() {
         {/* 1. Recipe Detail & Video Modal */}
         {activeRecipeForDetail && (
           <RecipeDetailModal
+            key={activeRecipeForDetail.id}
             recipe={activeRecipeForDetail}
             excludedAllergens={effectiveExcludedAllergens}
             onClose={() => setSelectedRecipeForDetail(null)}
@@ -2870,6 +3025,7 @@ export default function App() {
             onDeductPantry={handleDeductPantry}
             onToggleFavorite={toggleFavorite}
             onToggleDownload={toggleDownload}
+            onRepairImage={requestRecipeImageRepair}
             onStartCooking={(r, scaledServings) => {
               setSelectedRecipeForDetail(null);
               startCooking(r, scaledServings);
@@ -2922,12 +3078,24 @@ export default function App() {
             }}
             onAddShoppingItem={handleAddShoppingItem}
             onAddAllIngredientsToShopping={handleAddAllIngredientsToShopping}
-            onAddComment={handleAddComment}
+            onAddComment={(recipeId, comment) => {
+              if (requireAuth('Đăng nhập để gửi bình luận và chia sẻ ảnh Cooksnap.', 'Sign in to post comments and Cooksnaps.')) {
+                handleAddComment(recipeId, comment);
+              }
+            }}
             currentUser={user}
             healthProfile={user.healthProfile}
             collections={user.recipeCollections ?? []}
-            onCreateCollection={handleCreateCollection}
-            onToggleRecipeInCollection={handleToggleRecipeInCollection}
+            onCreateCollection={(name, initialRecipeId) => {
+              if (requireAuth('Đăng nhập để tạo bộ sưu tập công thức.', 'Sign in to create recipe collections.')) {
+                handleCreateCollection(name, initialRecipeId);
+              }
+            }}
+            onToggleRecipeInCollection={(colId, recipeId) => {
+              if (requireAuth('Đăng nhập để lưu món vào bộ sưu tập.', 'Sign in to save dishes to collections.')) {
+                handleToggleRecipeInCollection(colId, recipeId);
+              }
+            }}
             language={language}
             defaultServings={prefs.defaultServings}
           />
@@ -3085,6 +3253,7 @@ export default function App() {
               openAccount();
             }}
             onOpenPrivacy={() => setIsOpenPolicy(true)}
+            onDataReset={handleDataReset}
           />
         )}
 
@@ -3125,12 +3294,12 @@ export default function App() {
           />
         )}
 
-        {/* 7b. World Food Atlas & Culinary Passport (51 countries) */}
+        {/* 7b. World Food Atlas & Culinary Passport */}
         {isOpenWorldAtlas && (
           <WorldFoodAtlasModal
             open={isOpenWorldAtlas}
             onClose={() => setIsOpenWorldAtlas(false)}
-            recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
+            atlas={atlas}
             cookedRecipeIds={cookedRecipeIds}
             language={language}
             onSelectRecipe={(recipe) => {
@@ -3150,6 +3319,17 @@ export default function App() {
             onClose={() => setIsOpenHandbook(false)}
             onStartTimer={(label, seconds) => handlePinBackgroundTimer(label, seconds)}
             language={language}
+          />
+        )}
+
+        {isOpenAcademy && (
+          <CookingAcademyModal
+            open={isOpenAcademy}
+            onClose={() => setIsOpenAcademy(false)}
+            userId={user?.id}
+            recipes={allRecipes}
+            language={language}
+            onSelectRecipe={(recipe) => openRecipeDetail(recipe)}
           />
         )}
 
@@ -3249,6 +3429,7 @@ export default function App() {
 
         {isOpenCommandPalette && (
           <CommandPaletteModal
+            countryCount={atlas.totalCountries}
             open={isOpenCommandPalette}
             onClose={() => setIsOpenCommandPalette(false)}
             language={language}
@@ -3256,11 +3437,12 @@ export default function App() {
             recipes={publicRecipes.length > 0 ? publicRecipes : allRecipes}
             hasAdminAccess={hasAdminAccess}
             onSelectRecipe={openRecipeDetail}
-            onSelectTab={selectTab}
-            onOpenWorldAtlas={() => setIsOpenWorldAtlas(true)}
-            onOpenHandbook={() => setIsOpenHandbook(true)}
-            onOpenCase={openCase}
-            onOpenOnboarding={() => setIsOpenOnboarding(true)}
+            onSelectTab={handleSelectTabStable}
+            onOpenWorldAtlas={handleOpenWorldAtlas}
+            onOpenHandbook={handleOpenHandbook}
+            onOpenAcademy={() => setIsOpenAcademy(true)}
+            onOpenCase={handleOpenCaseStable}
+            onOpenOnboarding={handleOpenOnboarding}
             onOpenSettings={() => openSettings()}
             onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             onToggleLanguage={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
@@ -3280,14 +3462,16 @@ export default function App() {
 
         {chatbotOpen !== null && (
           <BepVietChatbot
+            key={authed ? user.email || user.id : 'guest'}
             language={language}
-            recipes={(publicRecipes.length > 0 ? publicRecipes : allRecipes).filter(r => !matchesDietaryExclusions(r, effectiveExcludedAllergens))}
+            recipes={chatbotRecipes}
             userName={authed ? user.name : undefined}
+            storageOwner={authed ? (user.email || user.id) : 'guest'}
             activeRecipe={selectedRecipeForDetail ?? selectedRecipeForCooking}
             pantryItems={pantryItems}
             pantryMatchMap={pantryMatchMap}
             healthProfile={user.healthProfile}
-            mealPlan={mealPlan}
+            mealPlan={suggestedPlan}
             dietaryProfile={user.dietaryProfile}
             open={chatbotOpen}
             setOpen={setChatbotOpen}

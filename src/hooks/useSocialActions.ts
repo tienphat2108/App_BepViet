@@ -98,11 +98,17 @@ export function pruneDeletedRecipeFromUser(user: User, recipeId: string): User {
   };
 }
 
+import { isRecipeCatalogConfigured } from '../services/worldCatalog';
+
 /** Tự động loại bỏ các mã bài viết ẩn không còn tồn tại trong danh sách công thức hiện hành. */
-export function pruneMissingHiddenPostIds(user: User, existingRecipeIds: Set<string>): User {
+export function pruneMissingHiddenPostIds(
+  user: User,
+  existingRecipeIds: Set<string>,
+  preserveUnloadedRemote = isRecipeCatalogConfigured,
+): User {
   const hidden = user.hiddenPostIds ?? [];
   if (hidden.length === 0) return user;
-  const alive = hidden.filter((id) => existingRecipeIds.has(id));
+  const alive = hidden.filter((id) => isRecipeAlive(id, existingRecipeIds, preserveUnloadedRemote));
   if (alive.length === hidden.length) return user;
   return {
     ...user,
@@ -110,11 +116,25 @@ export function pruneMissingHiddenPostIds(user: User, existingRecipeIds: Set<str
   };
 }
 
+const REMOTE_PUBLISHED_ID_RE = /^(?:world-|mealdb-|published-)/i;
+
+function isRecipeAlive(
+  id: string,
+  existingRecipeIds: Set<string>,
+  preserveUnloadedRemote = isRecipeCatalogConfigured,
+): boolean {
+  return existingRecipeIds.has(id) || (preserveUnloadedRemote && REMOTE_PUBLISHED_ID_RE.test(id));
+}
+
 /**
  * Tự động dọn sạch mọi tham chiếu bài viết đã bị xóa (bài chia sẻ, bài ẩn, thích, cảm xúc, yêu thích, công thức đã tạo)
  * để bộ đếm trên Trang Cá Nhân và Cộng Đồng luôn khớp thực tế (về 0 ngay khi không còn bài).
  */
-export function pruneMissingRecipeReferences(user: User, existingRecipeIds: Set<string>): User {
+export function pruneMissingRecipeReferences(
+  user: User,
+  existingRecipeIds: Set<string>,
+  preserveUnloadedRemote = isRecipeCatalogConfigured,
+): User {
   const prevHidden = user.hiddenPostIds ?? [];
   const prevShared = user.sharedPosts ?? [];
   const prevLiked = user.likedRecipeIds ?? [];
@@ -122,21 +142,21 @@ export function pruneMissingRecipeReferences(user: User, existingRecipeIds: Set<
   const prevCreated = user.createdRecipeIds;
   const prevReactions = user.postReactions;
 
-  const nextHidden = prevHidden.filter((id) => existingRecipeIds.has(id));
-  const nextShared = prevShared.filter((s) => existingRecipeIds.has(s.recipeId));
-  const nextLiked = prevLiked.filter((id) => existingRecipeIds.has(id));
-  const nextFav = prevFav.filter((id) => existingRecipeIds.has(id));
-  const nextCreated = prevCreated.filter((id) => existingRecipeIds.has(id));
+  const nextHidden = prevHidden.filter((id) => isRecipeAlive(id, existingRecipeIds, preserveUnloadedRemote));
+  const nextShared = prevShared.filter((s) => isRecipeAlive(s.recipeId, existingRecipeIds, preserveUnloadedRemote));
+  const nextLiked = prevLiked.filter((id) => isRecipeAlive(id, existingRecipeIds, preserveUnloadedRemote));
+  const nextFav = prevFav.filter((id) => isRecipeAlive(id, existingRecipeIds, preserveUnloadedRemote));
+  const nextCreated = prevCreated.filter((id) => isRecipeAlive(id, existingRecipeIds, preserveUnloadedRemote));
 
   let reactionsChanged = false;
   let nextReactions = prevReactions;
   if (prevReactions) {
     const keys = Object.keys(prevReactions);
-    if (keys.some((id) => !existingRecipeIds.has(id))) {
+    if (keys.some((id) => !isRecipeAlive(id, existingRecipeIds, preserveUnloadedRemote))) {
       reactionsChanged = true;
       nextReactions = {};
       for (const id of keys) {
-        if (existingRecipeIds.has(id)) {
+        if (isRecipeAlive(id, existingRecipeIds, preserveUnloadedRemote)) {
           nextReactions[id] = prevReactions[id];
         }
       }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  fetchPublishedWorldRecipes,
   fetchPublishedWorldRecipesPage,
   fetchPublishedWorldRecipesSince,
   fetchWorldDishQueue,
@@ -132,4 +133,18 @@ test('catalog search sanitizer strips PostgREST filter operators and merges pagi
   const merged = mergePublishedRecipesById([older, newer], [updatedNewer]);
   assert.deepEqual(merged.map((r) => r.id), [newer.id, older.id]);
   assert.equal(merged[0].calories, 450);
+});
+
+test('explicit catalog limits must be positive whole pages', async () => {
+  for (const maxPages of [0, -1, 1.5, NaN]) {
+    await assert.rejects(fetchPublishedWorldRecipes({ maxPages }), /INVALID_MAX_PAGES/);
+  }
+});
+
+test('approved recipes remain repairable without a trusted photo', () => {
+  for (const strMealThumb of ['', 'https://untrusted.invalid/photo.jpg']) {
+    const recipe = publishedWorldDish({ ...row, meal: { ...row.meal, strMealThumb } });
+    assert.equal(recipe?.image, '');
+    assert.equal(recipe?.steps.length, 18);
+  }
 });

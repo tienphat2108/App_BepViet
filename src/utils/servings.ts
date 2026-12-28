@@ -56,6 +56,14 @@ export function scaleFactor(servings: number, baseServings: number): number {
   return servings / baseServings;
 }
 
+export function scaledGrams(amount: string, unit: string, factor: number): number | null {
+  if (!/^(?:lbs?|oz)$/i.test(unit.trim())) return null;
+  const value = parseAmount(amount);
+  if (value === null || !Number.isFinite(value) || value <= 0) return null;
+  // Convert before rounding so fractional pounds scale correctly.
+  return value * factor * 453.59237 / (unit.trim().toLowerCase() === 'oz' ? 16 : 1);
+}
+
 const CULINARY_UNITS = [
   'muỗng canh',
   'muỗng cà phê',
@@ -78,6 +86,7 @@ const CULINARY_UNITS = [
   'cups?',
   'chén',
   'cốc',
+  'ly',
   'litres?',
   'liters?',
   'grams?',
@@ -110,7 +119,12 @@ const STEP_AMOUNT_REGEX = new RegExp(
  */
 export function scaleInstructionText(text: string, factor: number): string {
   if (!text || !Number.isFinite(factor) || Math.abs(factor - 1) < 0.001) return text;
-  return text.replace(STEP_AMOUNT_REGEX, (_match, rawNum: string, space: string, unit: string) => {
+  // The English Eton Mess source spells out both counts.
+  const count = scaleAmount('4', factor);
+  const counted = text
+    .replace(/reserving four for decoration/i, `reserving ${count} for decoration`)
+    .replace(/into four cold wine glasses/i, `into ${count} cold wine ${count === '1' ? 'glass' : 'glasses'}`);
+  return counted.replace(STEP_AMOUNT_REGEX, (_match, rawNum: string, space: string, unit: string) => {
     const trimmedNum = rawNum.trim();
     const cleanFraction = trimmedNum.replace(/\s*\/\s*/, '/');
     const scaled = scaleAmount(cleanFraction, factor);

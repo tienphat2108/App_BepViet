@@ -84,21 +84,32 @@ export function isRewardableCooksnap(comment: RecipeComment): boolean {
   return Boolean(comment.isCooksnap && comment.cooksnapPhotoUrl && comment.cooksnapPhotoUrl.trim().length > 0);
 }
 
+const ALLOWED_COOKSNAP_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_COOKSNAP_FILE_BYTES = 8 * 1024 * 1024;
+
 /**
  * Nén ảnh Cooksnap bằng canvas tối đa 720px để hiển thị sắc nét mà không làm đầy bộ nhớ cục bộ.
  */
 export function compressCooksnapImage(file: File, maxDimension = 720): Promise<string> {
   return new Promise((resolve, reject) => {
+    if (!ALLOWED_COOKSNAP_MIME.has(file.type)) {
+      reject(new Error('Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.'));
+      return;
+    }
+    if (file.size > MAX_COOKSNAP_FILE_BYTES) {
+      reject(new Error('Ảnh quá lớn (tối đa 8 MB).'));
+      return;
+    }
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) {
-        reject(new Error('Dữ liệu ảnh trống.'));
+      if (!dataUrl || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(dataUrl)) {
+        reject(new Error('Dữ liệu ảnh không hợp lệ.'));
         return;
       }
       const img = new Image();
-      img.onerror = () => resolve(dataUrl);
+      img.onerror = () => reject(new Error('Không thể giải mã tệp ảnh.'));
       img.onload = () => {
         const scale = Math.min(1, maxDimension / Math.max(img.width || 1, img.height || 1));
         const width = Math.max(1, Math.round(img.width * scale));
@@ -108,14 +119,14 @@ export function compressCooksnapImage(file: File, maxDimension = 720): Promise<s
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(dataUrl);
+          reject(new Error('Trình duyệt không hỗ trợ xử lý ảnh.'));
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
         try {
           resolve(canvasToCompactDataUrl(canvas, 0.78));
         } catch {
-          resolve(dataUrl);
+          reject(new Error('Không thể nén ảnh đã chọn.'));
         }
       };
       img.src = dataUrl;

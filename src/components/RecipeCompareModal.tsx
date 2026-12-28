@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { useModalA11y } from '../hooks/useModalA11y';
 import type { Language, Recipe, RecipePantryMatch } from '../types';
+import { formatVnd } from '../utils/i18n';
 import { buildRecipeComparison } from '../utils/recipeCompare';
 
 interface RecipeCompareModalProps {
@@ -74,14 +75,111 @@ export const RecipeCompareModal: React.FC<RecipeCompareModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close comparison' : 'Đóng bảng so sánh'}
-            className="w-9 h-9 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors shrink-0"
+            className="min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex-1 overflow-auto p-4 sm:p-6">
-          <table className="w-full min-w-[560px] border-collapse text-left text-xs sm:text-sm">
+          {/* Mobile stacked comparison cards (avoids horizontal table overflow on narrow phones) */}
+          <div className="sm:hidden space-y-3">
+            {comparison.items.map((row) => {
+              const title = isEn && row.recipe.titleEn ? row.recipe.titleEn : row.recipe.title;
+              return (
+                <article
+                  key={`mobile-${row.recipe.id}`}
+                  className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-800/40 p-3.5 space-y-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <img
+                      src={resolveLocalImage(row.recipe.image)}
+                      srcSet={localImageSrcSet(row.recipe.image)}
+                      sizes="96px"
+                      alt={title}
+                      className="w-20 h-16 rounded-xl object-cover shrink-0 bg-stone-200 dark:bg-stone-800"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-heading font-semibold text-sm text-stone-900 dark:text-stone-50 leading-snug line-clamp-2">
+                        {title}
+                      </p>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                        {(row.recipe.country || 'Việt Nam').replace(/\s*\([^)]*\)$/, '')} · {difficultyLabel(row.recipe.difficulty)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveRecipe(row.recipe.id)}
+                      aria-label={isEn ? `Remove ${title}` : `Bỏ ${title}`}
+                      className="min-h-11 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-medium text-stone-600 dark:text-stone-300 shrink-0"
+                    >
+                      {isEn ? 'Remove' : 'Bỏ'}
+                    </button>
+                  </div>
+
+                  <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+                    <div className="rounded-xl bg-white dark:bg-stone-900 p-2 border border-stone-200/70 dark:border-stone-800">
+                      <dt className="text-[11px] text-stone-500">{isEn ? 'Time' : 'Thời gian'}</dt>
+                      <dd className={comparison.fastestId === row.recipe.id ? bestText : normalText}>{timeLabel(row.recipe, isEn)}</dd>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-stone-900 p-2 border border-stone-200/70 dark:border-stone-800">
+                      <dt className="text-[11px] text-stone-500">{isEn ? 'Calories' : 'Calo / phần'}</dt>
+                      <dd className={comparison.lowestCalId === row.recipe.id ? bestText : normalText}>{row.calories} kcal</dd>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-stone-900 p-2 border border-stone-200/70 dark:border-stone-800">
+                      <dt className="text-[11px] text-stone-500">{isEn ? 'Protein' : 'Đạm'}</dt>
+                      <dd className={comparison.highestProteinId === row.recipe.id ? bestText : normalText}>{row.protein} g</dd>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-stone-900 p-2 border border-stone-200/70 dark:border-stone-800">
+                      <dt className="text-[11px] text-stone-500">GI</dt>
+                      <dd className={comparison.lowestGiId === row.recipe.id ? bestText : normalText}>
+                        {isEn ? row.gi.labelEn : row.gi.labelVi} ({row.gi.estimatedGi})
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-stone-900 p-2 border border-stone-200/70 dark:border-stone-800">
+                      <dt className="text-[11px] text-stone-500">{isEn ? 'Est. cost' : 'Chi phí'}</dt>
+                      <dd className={comparison.cheapestId === row.recipe.id ? bestText : normalText}>
+                        ~{formatVnd(row.costPerServingVnd, language)}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-stone-900 p-2 border border-stone-200/70 dark:border-stone-800">
+                      <dt className="text-[11px] text-stone-500">{isEn ? 'Fridge' : 'Tủ lạnh'}</dt>
+                      <dd className={comparison.bestPantryId === row.recipe.id ? bestText : normalText}>
+                        {hasPantryItems && row.pantryMatchPercent !== null
+                          ? `${row.pantryMatchedCount}/${row.pantryTotalCount} (${row.pantryMatchPercent}%)`
+                          : isEn ? 'Empty' : 'Chưa nhập'}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onSelectRecipe(row.recipe);
+                      }}
+                      className="flex-1 min-h-11 px-3 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-800 dark:text-stone-200"
+                    >
+                      {isEn ? 'Details' : 'Chi tiết'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onStartCooking(row.recipe);
+                      }}
+                      className="flex-1 min-h-11 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold"
+                    >
+                      {isEn ? 'Cook' : 'Vào bếp'}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <table className="hidden sm:table w-full min-w-[560px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-stone-200 dark:border-stone-800 align-top">
                 <th scope="col" className="w-40 pb-4 pr-3 text-xs font-medium text-stone-500 dark:text-stone-400">
@@ -203,7 +301,7 @@ export const RecipeCompareModal: React.FC<RecipeCompareModalProps> = ({
                 {comparison.items.map((row) => (
                   <td key={row.recipe.id} className="py-3 px-3">
                     <span className={comparison.cheapestId === row.recipe.id ? bestText : normalText}>
-                      ~{row.costPerServingVnd.toLocaleString('vi-VN')} đ
+                      ~{formatVnd(row.costPerServingVnd, language)}
                     </span>
                   </td>
                 ))}

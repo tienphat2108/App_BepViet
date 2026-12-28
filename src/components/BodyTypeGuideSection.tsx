@@ -337,7 +337,7 @@ export const BodyTypeGuideSection: React.FC<BodyTypeGuideSectionProps> = ({
             <button
               type="button"
               onClick={() => onApplyGoal(guide.goal)}
-              className="h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-semibold transition-colors"
+              className="min-h-11 sm:min-h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-semibold transition-colors"
             >
               {isEn ? 'Use this goal' : 'Chọn mục tiêu này'}
             </button>

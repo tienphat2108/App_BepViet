@@ -34,7 +34,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-2 max-lg:[&_button]:min-h-[44px] max-lg:[&_button]:min-w-[44px]">
           <button onClick={() => onSelectTab('discover')} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
             {t.navDiscover}
           </button>

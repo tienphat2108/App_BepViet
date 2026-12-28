@@ -135,13 +135,18 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
   const [muted, setMuted] = useState(() => isCaseMuted());
   const reelRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const targetOffsetRef = useRef<number | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const filterMountRef = useRef(true);
+
   useEffect(() => {
-    if (phase !== 'spinning') {
-      setSpin(filteredPool.length > 0 ? buildSpin(filteredPool) : null);
-      setPhase('idle');
+    if (filterMountRef.current) {
+      filterMountRef.current = false;
+      return;
     }
+    setSpin(filteredPool.length > 0 ? buildSpin(filteredPool) : null);
+    setPhase('idle');
   }, [quickFilter]);
 
   useModalA11y(true, onClose);
@@ -151,13 +156,14 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
     preloadCaseSounds();
   }, []);
 
-  // Let the overlay fade in before the reel takes off, like a case-opening screen.
+  // Tự động kích hoạt quay mỗi khi vào trạng thái idle (lúc mở modal hoặc sau khi đổi bộ lọc).
   useEffect(() => {
+    if (phase !== 'idle' || !spin) return;
     const timer = window.setTimeout(() => {
       setPhase((current) => (current === 'idle' ? 'spinning' : current));
-    }, 380);
+    }, 320);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [phase, spin]);
 
   useEffect(() => {
     if (phase !== 'spinning' || !spin) return;
@@ -176,11 +182,13 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
       ? winnerCard.offsetLeft + winnerCard.offsetWidth / 2
       : spin.winnerIndex * CELL_WIDTH + CARD_WIDTH / 2;
     const target = winnerCenter - viewportWidth / 2 + jitter;
+    targetOffsetRef.current = target;
 
     reel.style.transition = 'none';
     reel.style.transform = 'translate3d(0, 0, 0)';
     void reel.offsetWidth;
 
+    let confettiTimer: number | undefined;
     const land = () => {
       setPhase('result');
       if (reducedMotion) return;
@@ -195,7 +203,7 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
         ticks: 170,
         disableForReducedMotion: reducedMotion,
       });
-      window.setTimeout(() => {
+      confettiTimer = window.setTimeout(() => {
         confetti({ angle: 60, spread: 55, origin: { x: 0, y: 0.7 }, particleCount: 55, colors: gold, disableForReducedMotion: reducedMotion });
         confetti({ angle: 120, spread: 55, origin: { x: 1, y: 0.7 }, particleCount: 55, colors: gold, disableForReducedMotion: reducedMotion });
       }, 180);
@@ -204,7 +212,9 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
     if (reducedMotion) {
       reel.style.transform = `translate3d(${-target}px, 0, 0)`;
       land();
-      return;
+      return () => {
+        if (confettiTimer !== undefined) window.clearTimeout(confettiTimer);
+      };
     }
 
     let raf = 0;
@@ -236,7 +246,10 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
     };
 
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (confettiTimer !== undefined) window.clearTimeout(confettiTimer);
+    };
   }, [phase, spin, reducedMotion]);
 
   const winnerTitle = spin ? (isEn && spin.winner.titleEn ? spin.winner.titleEn : spin.winner.title) : '';
@@ -250,6 +263,15 @@ export const CaseOpeningModal: React.FC<CaseOpeningModalProps> = ({
 
   const handleInstantReveal = () => {
     if (!spin) return;
+    const reel = reelRef.current;
+    const viewport = viewportRef.current;
+    if (reel && viewport) {
+      const target =
+        targetOffsetRef.current ??
+        spin.winnerIndex * CELL_WIDTH + CARD_WIDTH / 2 - viewport.clientWidth / 2;
+      reel.style.transition = 'none';
+      reel.style.transform = `translate3d(${-target}px, 0, 0)`;
+    }
     setPhase('result');
     playCaseReveal();
   };

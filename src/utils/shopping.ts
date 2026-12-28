@@ -1,7 +1,7 @@
 import type { AisleType, ShoppingItem } from '../types';
 
 const COMBINED_SEPARATOR = ' + ';
-const PART_SPLITTER = /\s\+\s/;
+const PART_SPLITTER = /\s*\+\s*/;
 
 /** Bỏ dấu tiếng Việt để "Thịt ba chỉ" và "thit ba chi" được coi là cùng một nguyên liệu. */
 export function normalizeIngredientName(name: string): string {
@@ -40,16 +40,25 @@ export function parseQuantityPart(raw: string): QuantityPart | null {
   const match = text.match(/^(\d+(?:\s+\d+\s*\/\s*\d+|\s*\/\s*\d+|[.,]\d+)?)\s*(.*)$/);
   if (!match) return null;
   const value = parseNumberToken(match[1].trim());
-  if (value === null) return null;
+  if (value === null || !Number.isFinite(value)) return null;
   return { value, unit: match[2].trim() };
 }
 
+export function validShoppingQuantity(raw: string): boolean {
+  return raw.split(PART_SPLITTER).every(part => {
+    const text = part.trim();
+    if (/^\p{L}/u.test(text)) return true;
+    const parsed = parseQuantityPart(text);
+    return !!parsed && parsed.value > 0 && !/^[\/.,]/.test(parsed.unit);
+  });
+}
+
 export function formatQuantityValue(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  if (Math.abs(rounded - 0.5) < 0.011) return '1/2';
-  if (Math.abs(rounded - 0.25) < 0.011) return '1/4';
-  if (Math.abs(rounded - 0.75) < 0.011) return '3/4';
-  return Number.isInteger(rounded) ? String(rounded) : String(Number(rounded.toFixed(1)));
+  const rounded = Number(value.toFixed(3));
+  if (rounded === 0.5) return '1/2';
+  if (rounded === 0.25) return '1/4';
+  if (rounded === 0.75) return '3/4';
+  return String(rounded || value);
 }
 
 export function formatQuantityPart(part: QuantityPart): string {
@@ -70,11 +79,15 @@ export function mergeQuantities(previous: string, next: string): string {
   const segments: Segment[] = [];
 
   // Gom các phần đã nối trước đó: "1 củ + 2 củ" -> "3 củ".
-  for (const rawPart of previousText.split(PART_SPLITTER)) {
+  const descriptions = new Set<string>();
+  for (const rawPart of [previousText, nextText].flatMap(q => q.split(PART_SPLITTER))) {
     const text = rawPart.trim();
     if (!text) continue;
     const parsed = parseQuantityPart(text);
     if (!parsed) {
+      const normalized = normalizeIngredientName(text);
+      if (descriptions.has(normalized)) continue;
+      descriptions.add(normalized);
       segments.push({ kind: 'text', text });
       continue;
     }
@@ -87,26 +100,6 @@ export function mergeQuantities(previous: string, next: string): string {
     } else {
       segments.push({ kind: 'part', part: parsed });
     }
-  }
-
-  const incoming = parseQuantityPart(nextText);
-  if (incoming) {
-    const sameUnit = segments.find(
-      (segment): segment is { kind: 'part'; part: QuantityPart } =>
-        segment.kind === 'part' && normalizeUnit(segment.part.unit) === normalizeUnit(incoming.unit),
-    );
-    if (sameUnit) {
-      sameUnit.part.value += incoming.value;
-    } else {
-      segments.push({ kind: 'part', part: incoming });
-    }
-  } else {
-    const normalizedNext = normalizeIngredientName(nextText);
-    const duplicated = segments.some(
-      (segment) => segment.kind === 'text' && normalizeIngredientName(segment.text) === normalizedNext,
-    );
-    if (duplicated) return previousText;
-    segments.push({ kind: 'text', text: nextText });
   }
 
   return segments
@@ -698,40 +691,40 @@ export function normalizeShoppingItem(item: ShoppingItem): ShoppingItem {
  */
 export function mergeShoppingItems(existing: ShoppingItem[], incoming: ShoppingItem[]): ShoppingItem[] {
   const result = existing.map((item) => ({ ...item }));
-  let insertAt = 0;
+  const added: ShoppingItem[] = [];
+  const byKey = new Map<string, ShoppingItem>();
+  for (const item of result) {
+    const key = item.aisle + ':' + normalizeIngredientName(item.name);
+    if (!byKey.has(key)) byKey.set(key, item);
+  }
 
   for (const raw of incoming) {
     const aisle = resolveShoppingAisle(raw);
     const item = aisle === raw.aisle ? raw : { ...raw, aisle, estimatedPriceVnd: undefined };
-    const normalizedName = normalizeIngredientName(item.name);
-    const index = result.findIndex(
-      (candidate) =>
-        candidate.aisle === item.aisle && normalizeIngredientName(candidate.name) === normalizedName,
-    );
-
-    if (index === -1) {
+    const key = aisle + ':' + normalizeIngredientName(item.name);
+    const previous = byKey.get(key);
+    if (!previous) {
       const estimatedPriceVnd =
         item.estimatedPriceVnd && item.estimatedPriceVnd > 0
           ? item.estimatedPriceVnd
           : estimateIngredientPriceVnd(item.name, item.quantity, item.aisle);
-      result.splice(insertAt, 0, { ...item, estimatedPriceVnd });
-      insertAt += 1;
+      const entry = { ...item, estimatedPriceVnd };
+      added.push(entry);
+      byKey.set(key, entry);
       continue;
     }
 
-    const previous = result[index];
     const quantity = mergeQuantities(previous.quantity, item.quantity);
-    result[index] = {
-      ...previous,
+    Object.assign(previous, {
       nameEn: previous.nameEn || item.nameEn,
       quantity,
       checked: quantity === previous.quantity ? previous.checked : false,
       recipeOrigin: mergeOrigins(previous.recipeOrigin, item.recipeOrigin),
       estimatedPriceVnd: estimateIngredientPriceVnd(previous.name, quantity, previous.aisle),
-    };
+    });
   }
 
-  return result;
+  return [...added, ...result];
 }
 
 export interface RecipeShoppingGroup {
@@ -865,7 +858,8 @@ export function formatKitchenMeasure(
     );
     const isSpiceOrCondiment =
       isPowderOrFlour ||
-      ['muoi', 'duong', 'hat nem', 'bot ngot', 'bo ', 'butter', 'sot', 'tuong', 'mam', 'dau ', 'mat ong', 'giam', 'salt', 'sugar', 'oil', 'sauce', 'honey', 'me ', 'vung', 'sesame'].some((kw) =>
+      /(?:^|\s)dầu(?:\s|$)/iu.test(ingredientName) ||
+      ['muoi', 'duong', 'hat nem', 'bot ngot', 'bo ', 'butter', 'sot', 'tuong', 'mam', 'mat ong', 'giam', 'salt', 'sugar', 'oil', 'sauce', 'honey', 'me ', 'vung', 'sesame'].some((kw) =>
         nameNorm.includes(kw)
       );
     const isGrainOrDry = ['gao', 'nep', 'yen mach', 'dau xanh', 'dau do', 'dau den', 'hat ', 'rice', 'oats', 'quinoa', 'lentil', 'bean', 'couscous'].some((kw) =>

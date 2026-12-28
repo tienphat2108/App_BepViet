@@ -252,10 +252,11 @@ test('Ảnh món mới đưa lên: lọc URL lỗi/pixel/ngoài danh sách và l
 
   for (const category of ['man', 'canh', 'xao', 'chay', 'sang', 'trang_mieng'] as const) {
     const img = getFallbackDishImage({ id: `test-${category}`, category, title: 'Món thử nghiệm' });
-    assert.ok(img.startsWith('/images/dishes/') && img.endsWith('-960w.webp'));
+    assert.equal(img, '/images/dishes/dish-placeholder.svg');
     assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public', img.slice(1))), true, `Missing fallback image: ${img}`);
   }
 
+  // Bài RSS không có ảnh thật hợp lệ phải bị loại thay vì mượn ảnh món khác.
   const rssWithBadImg = buildRecipeFromRssItem(
     {
       title: 'Garlic Butter Shrimp',
@@ -265,8 +266,19 @@ test('Ảnh món mới đưa lên: lọc URL lỗi/pixel/ngoài danh sách và l
     },
     'Budget Bytes'
   );
-  assert.ok(rssWithBadImg);
-  assert.ok(rssWithBadImg.image.startsWith('/images/dishes/'));
+  assert.equal(rssWithBadImg, null);
+
+  const rssWithRealImg = buildRecipeFromRssItem(
+    {
+      title: 'Garlic Butter Shrimp',
+      link: 'https://www.budgetbytes.com/garlic-butter-shrimp/',
+      thumbnail: 'https://www.budgetbytes.com/wp-content/uploads/garlic-shrimp.jpg',
+      description: 'Quick shrimp dinner.',
+    },
+    'Budget Bytes'
+  );
+  assert.ok(rssWithRealImg);
+  assert.equal(rssWithRealImg.image, 'https://www.budgetbytes.com/wp-content/uploads/garlic-shrimp.jpg');
 });
 
 test('Trang Cá Nhân: dọn sạch bài chia sẻ đã xóa về 0 và gộp Bài chia sẻ + Công thức cộng đồng kèm nhãn rõ ràng', () => {

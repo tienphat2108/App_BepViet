@@ -72,6 +72,7 @@ interface SettingsModalProps {
   onOfflineImagesChanged: () => void;
   onOpenAuth: () => void;
   onOpenPrivacy: () => void;
+  onDataReset?: (scope: ResetScope) => void;
 }
 
 const SECTIONS: { id: SettingsSectionId; vi: string; en: string }[] = [
@@ -254,6 +255,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOfflineImagesChanged,
   onOpenAuth,
   onOpenPrivacy,
+  onDataReset,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
@@ -418,8 +420,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     window.setTimeout(() => setTestResult((prev) => ({ ...prev, [category]: false })), 2600);
   };
 
+  const effectiveUserId = authed ? user.id : 'guest';
+
   const handleExport = () => {
-    const info = downloadBackup(language);
+    setImportError(null);
+    let info;
+    try {
+      info = downloadBackup(language, effectiveUserId);
+    } catch {
+      setExportInfo(null);
+      setImportError(isEn ? 'Backup failed. Check your saved data.' : 'Không thể sao lưu. Hãy kiểm tra dữ liệu đã lưu.');
+      return;
+    }
     setExportInfo(
       isEn
         ? `Saved ${info.filename} · ${info.keys} items · ${formatBytes(info.bytes, language)}`
@@ -436,15 +448,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
+    setPendingImport(null);
     setImportError(null);
     setImportDone(null);
     try {
-      const bundle = await readBackup(file);
+      const bundle = await readBackup(file, effectiveUserId);
       setPendingImport({ name: file.name, keys: Object.keys(bundle.data).length, bundle });
     } catch (error) {
       const code = error instanceof Error ? error.message : 'invalid';
       setImportError(
-        isEn
+        code === 'invalid-key-or-profile'
+          ? (isEn ? 'Invalid data or a different profile. Check the file and account.' : 'Dữ liệu không hợp lệ hoặc khác hồ sơ. Hãy kiểm tra tệp và tài khoản.')
+          : isEn
           ? `Cannot read this file (${code}). Choose a backup file exported from Bếp Việt.`
           : `Không đọc được tệp (${code}). Hãy chọn tệp sao lưu được xuất từ Bếp Việt.`,
       );
@@ -454,7 +469,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleApplyImport = () => {
     if (!pendingImport) return;
     try {
-      const result = applyBackup(pendingImport.bundle);
+      const result = applyBackup(pendingImport.bundle, effectiveUserId);
       setImportDone(result.keys);
       setPendingImport(null);
       playSound('complete');
@@ -466,11 +481,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleReset = (scope: ResetScope) => {
-    const result = resetScope(scope);
+    const result = resetScope(scope, effectiveUserId);
     setResetDone({ scope, keys: result.keys.length, snapshot: result.snapshot });
     setConfirmReset(null);
     playSound('warn');
     setUsageTick((tick) => tick + 1);
+    onDataReset?.(scope);
   };
 
   const handleUndoReset = () => {
@@ -528,12 +544,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const activeFontLabel = isEn ? activeFontMeta.en : activeFontMeta.vi;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-6 overflow-y-auto overscroll-contain animate-in fade-in duration-200">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t.settings}
-        className="bg-white dark:bg-stone-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in zoom-in-95 duration-200"
+        className="bg-white dark:bg-stone-900 w-full max-w-2xl max-h-[92dvh] rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in zoom-in-95 duration-200"
       >
         <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -572,8 +588,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        <div className="px-4 sm:px-5 pt-3 border-b border-stone-200 dark:border-stone-800">
-          <div className="flex flex-wrap gap-1.5 pb-3" role="tablist" aria-label={isEn ? 'Settings sections' : 'Các nhóm cài đặt'}>
+        <div className="px-4 sm:px-5 pt-2.5 border-b border-stone-200 dark:border-stone-800 shrink-0">
+          <div className="flex overflow-x-auto sm:flex-wrap gap-1.5 pb-2.5 custom-scrollbar" role="tablist" aria-label={isEn ? 'Settings sections' : 'Các nhóm cài đặt'}>
             {SECTIONS.map((item) => {
               const active = section === item.id;
               return (
@@ -582,7 +598,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(item.id)}
-                  className={`shrink-0 min-h-9 px-3.5 rounded-xl text-xs font-bold flex items-center transition-colors ${
+                  className={`shrink-0 min-h-11 sm:min-h-9 px-3.5 rounded-xl text-xs font-bold flex items-center transition-colors ${
                     active
                       ? 'bg-amber-600 text-white shadow-xs'
                       : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -595,7 +611,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-4 custom-scrollbar">
+        <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 custom-scrollbar">
           {section === 'account' && (
             <AccountSettingsSection
               user={user}

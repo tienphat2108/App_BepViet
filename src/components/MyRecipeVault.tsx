@@ -252,7 +252,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
       <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-4 sm:p-5 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Main Vault Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs max-sm:[&_button]:min-h-11">
             <button
               type="button"
               onClick={() => setActiveTab('all')}
@@ -464,7 +464,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
         )}
 
         {/* Category Pills inside vault */}
-        <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs">
+        <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs max-sm:[&_button]:min-h-11">
           <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider pl-1 pr-1 shrink-0">
             {isEn ? 'Category:' : 'Danh mục:'}
           </span>
@@ -727,10 +727,10 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
 
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-2 leading-relaxed">
             {effectiveTab === 'private'
-              ? 'Lưu lại những món gia truyền độc quyền của bạn để chỉ mình bạn xem và thực hành.'
+              ? (isEn ? 'Save your private family recipes so only you can view and practice them.' : 'Lưu lại những món gia truyền độc quyền của bạn để chỉ mình bạn xem và thực hành.')
               : effectiveTab === 'public'
-              ? 'Chia sẻ công thức nấu nướng của bạn với cộng đồng Bếp Việt.'
-              : 'Hãy lưu giữ món ăn tâm đắc của bản thân hoặc bấm yêu thích các món ngon trên ứng dụng.'}
+              ? (isEn ? 'Share your favorite recipes with the Bếp Việt community.' : 'Chia sẻ công thức nấu nướng của bạn với cộng đồng Bếp Việt.')
+              : (isEn ? 'Save your own signature dishes or bookmark recipes you love across the app.' : 'Hãy lưu giữ món ăn tâm đắc của bản thân hoặc bấm yêu thích các món ngon trên ứng dụng.')}
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

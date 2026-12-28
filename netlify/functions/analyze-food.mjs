@@ -13,7 +13,19 @@ const BURST_LIMIT = 5;
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const AUTH_ENABLED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
-const IS_NETLIFY_PROD = process.env.NETLIFY === 'true' && process.env.NETLIFY_DEV !== 'true';
+
+export function isProductionRuntime(env = process.env) {
+  if (env.NETLIFY_DEV === 'true' || env.NETLIFY_LOCAL === 'true') return false;
+  return Boolean(
+    env.AWS_LAMBDA_FUNCTION_NAME ||
+    env.URL ||
+    env.DEPLOY_URL ||
+    env.SITE_ID ||
+    env.NETLIFY === 'true'
+  );
+}
+
+const IS_NETLIFY_PROD = isProductionRuntime();
 
 // shortcut: bộ đếm chỉ tồn tại trong một tiến trình, cần kho chung khi áp hạn mức toàn hệ thống.
 const limiter = createRateLimiter({ dailyLimit: DAILY_LIMIT, burstLimit: BURST_LIMIT });
@@ -341,6 +353,13 @@ export default async (request, context) => {
 
   const bearerToken = (request.headers.get('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || '';
   const remoteDecision = await checkSupabaseVisionQuota(bearerToken);
+  if (AUTH_ENABLED && IS_NETLIFY_PROD && remoteDecision === null) {
+    return json(503, {
+      ok: false,
+      code: 'quota_unavailable',
+      error: 'Không kiểm tra được hạn mức AI lúc này. Thử lại sau ít phút.',
+    });
+  }
   const decision = remoteDecision ?? limiter.check(identity.key);
   if (!decision.allowed) {
     return json(

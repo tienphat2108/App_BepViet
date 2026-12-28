@@ -61,9 +61,10 @@ export const WellnessTrendsPanel: React.FC<WellnessTrendsPanelProps> = ({
   }, []);
 
   const waterLoggedMl = wellness.waterByDate[day] || 0;
-  const waterPct = waterTargetMl > 0 ? Math.min(100, Math.round((waterLoggedMl / waterTargetMl) * 100)) : 0;
-  const cupsLogged = Math.round((waterLoggedMl / 250) * 10) / 10;
-  const cupsTarget = Math.max(1, Math.round(waterTargetMl / 250));
+  const waterPct = waterTargetMl > 0 ? Math.min(100, Math.floor((waterLoggedMl / waterTargetMl) * 100)) : 0;
+  const waterLocale = isEn ? 'en-US' : 'vi-VN';
+  const cupsLogged = (waterLoggedMl / 250).toLocaleString(waterLocale);
+  const cupsTarget = (waterTargetMl / 250).toLocaleString(waterLocale);
   const waterReached = waterLoggedMl >= waterTargetMl && waterTargetMl > 0;
 
   const calorieSeries = useMemo(
@@ -131,7 +132,7 @@ export const WellnessTrendsPanel: React.FC<WellnessTrendsPanelProps> = ({
                 {isEn ? 'Daily Water Intake' : 'Lượng Nước Uống Hôm Nay'}
               </h4>
               <span className="text-xs font-extrabold text-sky-700 dark:text-sky-300 tabular-nums">
-                {waterLoggedMl.toLocaleString('vi-VN')} / {waterTargetMl.toLocaleString('vi-VN')} ml
+                {waterLoggedMl.toLocaleString(waterLocale)} / {waterTargetMl.toLocaleString(waterLocale)} ml
               </span>
               <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
                 ({cupsLogged}/{cupsTarget} {isEn ? 'glasses' : 'ly'})
@@ -151,7 +152,7 @@ export const WellnessTrendsPanel: React.FC<WellnessTrendsPanelProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-sm:[&_button]:min-h-[44px]">
             <button
               type="button"
               onClick={() => onAddWater(-250)}
@@ -183,7 +184,8 @@ export const WellnessTrendsPanel: React.FC<WellnessTrendsPanelProps> = ({
           <div
             className="h-2.5 w-full rounded-full bg-sky-100 dark:bg-stone-800 overflow-hidden"
             role="progressbar"
-            aria-valuenow={waterLoggedMl}
+            aria-valuenow={Math.min(waterLoggedMl, waterTargetMl)}
+            aria-valuetext={`${waterLoggedMl} / ${waterTargetMl} ml`}
             aria-valuemin={0}
             aria-valuemax={waterTargetMl}
             aria-label={isEn ? 'Daily water progress' : 'Tiến độ uống nước trong ngày'}
@@ -223,7 +225,7 @@ export const WellnessTrendsPanel: React.FC<WellnessTrendsPanelProps> = ({
                 type="button"
                 aria-pressed={rangeDays === days}
                 onClick={() => setRangeDays(days)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
+                className={`min-h-11 sm:min-h-8 px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
                   rangeDays === days
                     ? 'bg-white dark:bg-stone-900 text-amber-700 dark:text-amber-300 shadow-xs'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
@@ -402,7 +404,7 @@ export const WellnessTrendsPanel: React.FC<WellnessTrendsPanelProps> = ({
               <span className="text-[11px] text-stone-400">kg</span>
               <button
                 type="submit"
-                className="ml-auto px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors"
+                className="ml-auto min-h-11 sm:min-h-8 px-3.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
               >
                 {weightSavedFlash
                   ? isEn

@@ -360,12 +360,11 @@ export function pantryItemMatchesIngredient(
   return false;
 }
 
-const EXPIRY_PRIORITY: Record<PantryExpiryState, number> = {
-  soon: 0,
-  expired: 1,
-  fresh: 2,
-  none: 3,
-};
+export function usablePantryItems(items?: Pick<PantryItem, 'name' | 'expiresAt'>[], now = new Date()) {
+  return Array.isArray(items) ? items.filter(item =>
+    typeof item?.name === 'string' && item.name.trim() && getExpiryStatus(item.expiresAt, now).state !== 'expired'
+  ) : [];
+}
 
 interface PreparedPantryEntry {
   item: PantryItem;
@@ -378,15 +377,16 @@ interface PreparedPantryEntry {
 function preparePantryEntries(pantry: PantryItem[], now: Date): PreparedPantryEntry[] {
   return pantry
     .map((item) => {
-      const state = getExpiryStatus(item.expiresAt, now).state;
+      const { state, daysLeft } = getExpiryStatus(item.expiresAt, now);
       return {
         item,
         state,
-        priority: EXPIRY_PRIORITY[state],
+        priority: daysLeft ?? Infinity,
         vi: item.name?.trim() ? prepareName(item.name) : null,
         en: item.nameEn?.trim() ? prepareName(item.nameEn) : null,
       };
     })
+    .filter(entry => entry.state !== 'expired')
     .sort((left, right) => left.priority - right.priority);
 }
 
@@ -422,7 +422,7 @@ function evaluateRecipeWithPreparedPantry(
 
     if (chosenEntry) {
       const { item: chosen, state } = chosenEntry;
-      const isExpiring = state === 'soon' || state === 'expired';
+      const isExpiring = state === 'soon';
       pantryMatchedCount += 1;
       matchedPantryItemIds.add(chosen.id);
       if (isExpiring) expiringItemNames.add(chosen.name);
@@ -620,15 +620,6 @@ export function getRescueRecipesForExpiringItems(
   };
 }
 
-function pickEarlierDate(a?: string, b?: string): string | undefined {
-  if (!a) return b;
-  if (!b) return a;
-  return a <= b ? a : b;
-}
-
-/**
- * Gop nguyen lieu moi vao tu lanh: cung ten (bo dau) va cung nganh hang thi cong don so luong.
- */
 export function mergePantryItems(existing: PantryItem[], incoming: PantryItem[]): PantryItem[] {
   const result = existing.map((item) => ({ ...item }));
   let insertAt = 0;
@@ -638,7 +629,8 @@ export function mergePantryItems(existing: PantryItem[], incoming: PantryItem[])
     if (!normalized) continue;
     const index = result.findIndex(
       (candidate) =>
-        candidate.aisle === item.aisle && normalizeIngredientName(candidate.name) === normalized,
+        candidate.aisle === item.aisle && candidate.zone === item.zone &&
+        candidate.expiresAt === item.expiresAt && normalizeIngredientName(candidate.name) === normalized,
     );
 
     if (index === -1) {
@@ -652,7 +644,6 @@ export function mergePantryItems(existing: PantryItem[], incoming: PantryItem[])
       ...previous,
       nameEn: previous.nameEn || item.nameEn,
       quantity: mergeQuantities(previous.quantity, item.quantity),
-      expiresAt: pickEarlierDate(previous.expiresAt, item.expiresAt),
     };
   }
 
@@ -729,6 +720,7 @@ export interface PantryDeductionInput {
 export function deductPantryAfterCooking(
   pantry: PantryItem[],
   deductions: PantryDeductionInput[],
+  now = new Date(),
 ): PantryItem[] {
   const byId = new Map<string, PantryDeductionInput>();
   for (const d of deductions) {
@@ -738,7 +730,7 @@ export function deductPantryAfterCooking(
   const next: PantryItem[] = [];
   for (const item of pantry) {
     const deduction = byId.get(item.id);
-    if (!deduction) {
+    if (!deduction || getExpiryStatus(item.expiresAt, now).state === 'expired') {
       next.push(item);
       continue;
     }

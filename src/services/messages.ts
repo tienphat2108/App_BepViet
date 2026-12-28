@@ -156,6 +156,17 @@ export function countTotalUnreadMessages(
 // ==========================================
 
 export const CHAT_GROUPS_STORAGE_KEY = 'bepviet_chat_groups_v1';
+export const CHAT_HISTORY_PREFIX = 'bepviet_chatbot_history_persisted_v1:';
+
+export function removeOwnerChats(email: string) {
+  const owner = groupOwnerKey(email);
+  localStorage.removeItem(CHAT_HISTORY_PREFIX + owner);
+  const store = readAllChatGroups();
+  if (!Object.hasOwn(store.byOwner, owner) || Array.isArray(store.byOwner)) return;
+  delete store.byOwner[owner];
+  if (Object.keys(store.byOwner).length) writeAllChatGroups(store);
+  else localStorage.removeItem(CHAT_GROUPS_STORAGE_KEY);
+}
 
 interface StoredChatGroups {
   byOwner: Record<string, ChatGroup[]>;

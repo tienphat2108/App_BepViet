@@ -1,4 +1,4 @@
-import type { Recipe, User } from '../types';
+import type { Language, Recipe, User } from '../types';
 import { localDateKey } from '../utils/localDate';
 
 export const FAMILY_KITCHEN_KEY = 'bepviet_family_kitchen_v1';
@@ -50,15 +50,47 @@ function ownerKey(user: Pick<User, 'email' | 'provider'>): string {
   return user.email.trim().toLowerCase();
 }
 
+function householdName(name: string, language: Language) {
+  if (language === 'en') return name ? `${name}'s Kitchen` : 'Family Kitchen';
+  return name ? `Bếp nhà ${name}` : 'Bếp Gia Đình';
+}
+
+const host = { vi: 'Chủ bếp', en: 'Kitchen Host' };
+
+// Translate generated labels at display time without rewriting stored family names.
+export function familyDisplay(state: FamilyKitchenState, language: Language) {
+  const owner = state.members.find(m => m.id === 'member-owner');
+  const members = state.members.map(m => {
+    const isOwner = m === owner;
+    let name = m.name;
+    if (isOwner && language === 'en') {
+      if (name === 'Khách Ghé Thăm') name = 'Guest';
+      if (name === 'Người nấu chính') name = 'Main cook';
+    }
+    let roleLabel = m.roleLabel;
+    if (isOwner && roleLabel === host.vi) roleLabel = host[language];
+    if (!isOwner && ['Thành viên', 'Family member'].includes(roleLabel)) {
+      roleLabel = language === 'en' ? 'Family member' : 'Thành viên';
+    }
+    return { ...m, name, roleLabel };
+  });
+  let title = state.householdName;
+  if (title === householdName('', 'vi')) title = householdName('', language);
+  else if (owner && title === householdName(owner.name, 'vi')) {
+    title = householdName(members[state.members.indexOf(owner)].name, language);
+  }
+  return { householdName: title, members };
+}
+
 export function createDefaultFamilyState(user: Pick<User, 'name' | 'dietaryProfile'>): FamilyKitchenState {
   return {
-    householdName: user.name ? `Bếp nhà ${user.name}` : 'Bếp Gia Đình',
+    householdName: householdName(user.name, 'vi'),
     inviteCode: makeInviteCode(),
     members: [
       {
         id: 'member-owner',
         name: user.name || 'Người nấu chính',
-        roleLabel: 'Chủ bếp',
+        roleLabel: host.vi,
         allergens: user.dietaryProfile?.excludedAllergens ?? [],
       },
     ],
@@ -158,15 +190,16 @@ export function replacePollOption(
 }
 
 export function getPollWinner(poll: DinnerPoll): DinnerPollOption | null {
-  if (poll.options.length === 0) return null;
-  return [...poll.options].sort((a, b) => b.voterIds.length - a.voterIds.length)[0] ?? null;
+  const [first, second] = [...poll.options].sort((a, b) => b.voterIds.length - a.voterIds.length);
+  return first && first.voterIds.length > (second?.voterIds.length ?? 0) ? first : null;
 }
 
-export function formatPollShareText(state: FamilyKitchenState, poll: DinnerPoll): string {
+export function formatPollShareText(state: FamilyKitchenState, poll: DinnerPoll, language: Language = 'vi'): string {
+  const en = language === 'en';
   const lines = [
-    `[${state.householdName}] ${poll.question}`,
-    ...poll.options.map((opt, idx) => `${idx + 1}. ${opt.title} (${opt.calories} kcal) - ${opt.voterIds.length} phiếu`),
-    `Mã nhóm bếp: ${state.inviteCode}`,
+    `[${familyDisplay(state, language).householdName}] ${poll.question}`,
+    ...poll.options.map((opt, idx) => `${idx + 1}. ${en ? opt.titleEn : opt.title} (${opt.calories} kcal) - ${opt.voterIds.length} ${en ? 'votes' : 'phiếu'}`),
+    `${en ? 'Invite code' : 'Mã nhóm bếp'}: ${state.inviteCode}`,
   ];
   return lines.join('\n');
 }

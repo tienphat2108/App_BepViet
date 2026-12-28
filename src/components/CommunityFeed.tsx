@@ -218,7 +218,7 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
               <button
                 type="button"
                 onClick={() => openComposerModal('photo')}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-[#231F1B] border border-stone-200/90 dark:border-stone-700/75 hover:border-amber-500/60 transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-[#231F1B] border border-stone-200/90 dark:border-stone-700/75 hover:border-amber-500/60 transition-colors"
               >
                 <ImagePlus className="w-3.5 h-3.5 shrink-0 text-stone-500 dark:text-stone-400" strokeWidth={1.75} />
                 <span>{isEn ? 'Attach photo' : 'Đính kèm ảnh'}</span>
@@ -237,14 +237,14 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
               <button
                 type="button"
                 onClick={() => openComposerModal('none')}
-                className="sm:hidden inline-flex items-center justify-center h-8 px-3.5 rounded-xl text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 transition-colors"
+                className="sm:hidden inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 transition-colors"
               >
                 <span>{isEn ? 'Write' : 'Viết bài'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => openComposerModal('photo')}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-[#231F1B] border border-stone-200/90 dark:border-stone-700/75 hover:border-amber-500/60 transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-[#231F1B] border border-stone-200/90 dark:border-stone-700/75 hover:border-amber-500/60 transition-colors"
               >
                 <ImagePlus className="w-3.5 h-3.5 shrink-0 text-stone-500 dark:text-stone-400" strokeWidth={1.75} />
                 <span>{isEn ? 'Food photo' : 'Ảnh món ăn'}</span>
@@ -252,7 +252,7 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
               <button
                 type="button"
                 onClick={() => openComposerModal('feeling')}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-[#231F1B] border border-stone-200/90 dark:border-stone-700/75 hover:border-amber-500/60 transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-[#231F1B] border border-stone-200/90 dark:border-stone-700/75 hover:border-amber-500/60 transition-colors"
               >
                 <Smile className="w-3.5 h-3.5 shrink-0 text-stone-500 dark:text-stone-400" strokeWidth={1.75} />
                 <span>{isEn ? 'Mood' : 'Trạng thái'}</span>
@@ -260,7 +260,7 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
               <button
                 type="button"
                 onClick={onOpenCreateRecipe}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors sm:ml-auto"
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors sm:ml-auto"
               >
                 <ChefHat className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
                 <span>{isEn ? 'Post recipe' : 'Đăng công thức'}</span>
@@ -283,7 +283,7 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
                   setFeedFilter(chip.id);
                   setVisibleCount(12);
                 }}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`min-h-11 sm:min-h-8 px-3.5 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
                   active
                     ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
                     : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'

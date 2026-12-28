@@ -28,11 +28,33 @@ export function shiftDateKey(key: string, deltaDays: number): string {
   return dateKey(new Date(year, month - 1, day + deltaDays));
 }
 
+/** Quy đổi khóa tuần ISO ("YYYY-Www") sang ngày thứ Hai và Chủ nhật ("YYYY-MM-DD"). */
+export function isoWeekDateRange(weekKey: string): { start: string; end: string } | null {
+  const match = weekKey.match(/^(\d{4})-W(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+  if (week < 1 || week > 53) return null;
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Dow = jan4.getUTCDay() || 7;
+  const monday = new Date(jan4.getTime() + ((week - 1) * 7 - (jan4Dow - 1)) * 86400000);
+  const sunday = new Date(monday.getTime() + 6 * 86400000);
+  return {
+    start: monday.toISOString().slice(0, 10),
+    end: sunday.toISOString().slice(0, 10),
+  };
+}
+
 function pruneMap<T>(record: Record<string, T> | undefined, cutoff: string): Record<string, T> {
   if (!record || typeof record !== 'object') return {};
   const next: Record<string, T> = {};
   for (const [key, value] of Object.entries(record)) {
-    if (key >= cutoff) next[key] = value;
+    const weekRange = isoWeekDateRange(key);
+    if (weekRange) {
+      if (weekRange.end >= cutoff) next[key] = value;
+    } else if (key >= cutoff) {
+      next[key] = value;
+    }
   }
   return next;
 }

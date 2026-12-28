@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { formatVnd } from '../utils/i18n';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -7,7 +8,7 @@ import {
 } from 'lucide-react';
 import { ShoppingItem, AisleType, Language, PantryItem, Recipe, RecipePantryMatch } from '../types';
 import { getTranslation } from '../utils/i18n';
-import { countExpiringPantryItems, findExpiringItemsWithinDays } from '../utils/pantry';
+import { countExpiringPantryItems, findExpiringItemsWithinDays, getExpiryStatus } from '../utils/pantry';
 import {
   classifyIngredientAisle,
   estimateIngredientPriceVnd,
@@ -15,6 +16,7 @@ import {
   normalizeIngredientName,
   removeOriginFromString,
   splitRecipeOrigins,
+  validShoppingQuantity,
 } from '../utils/shopping';
 import { PantrySection } from './PantrySection';
 import { KitchenBudgetPanel } from './KitchenBudgetPanel';
@@ -22,6 +24,7 @@ import { CustomSelect } from './ui/CustomSelect';
 import type { KitchenFinanceStore } from '../services/kitchenFinance';
 
 interface ShoppingListViewProps {
+  guest: boolean;
   items: ShoppingItem[];
   onToggleItem: (id: string) => void;
   onUpdateItem?: (id: string, patch: Partial<ShoppingItem>) => void;
@@ -44,12 +47,14 @@ interface ShoppingListViewProps {
   suggestedIngredientNames?: string[];
   initialSubTab?: 'shopping' | 'pantry';
   kitchenFinance?: KitchenFinanceStore;
+  onToggleSpend: (id: string) => void;
   onUpdateMonthlyBudget?: (budgetVnd: number) => void;
   onRecordReceiptSpend?: (items: ShoppingItem[]) => void;
   language: Language;
 }
 
 export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
+  guest,
   items,
   onToggleItem,
   onUpdateItem,
@@ -72,6 +77,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   suggestedIngredientNames = [],
   initialSubTab = 'shopping',
   kitchenFinance,
+  onToggleSpend,
   onUpdateMonthlyBudget,
   onRecordReceiptSpend,
   language,
@@ -86,7 +92,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     setSubTab(initialSubTab);
   }, [initialSubTab]);
   const [inputName, setInputName] = useState('');
-  const [inputQuantity, setInputQuantity] = useState('1 phần');
+  const [inputQuantity, setInputQuantity] = useState('');
+  const cleanQty = inputQuantity.trim() || (isEn ? '1 portion' : '1 phần');
+  const quantityValid = validShoppingQuantity(cleanQty);
   const [inputAisle, setInputAisle] = useState<AisleType>('vegetable');
   const [aisleManuallyPicked, setAisleManuallyPicked] = useState(false);
   const [copiedNotification, setCopiedNotification] = useState(false);
@@ -140,8 +148,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   const handleClearExpiredPantryWithUndo = () => {
     const now = new Date();
-    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const expired = pantryItems.filter((item) => Boolean(item.expiresAt) && item.expiresAt! < todayIso);
+    const expired = pantryItems.filter((item) => getExpiryStatus(item.expiresAt, now).state === 'expired');
     if (expired.length > 0) {
       setUndoEntry({
         kind: 'pantry',
@@ -171,9 +178,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   const previewPriceVnd = useMemo(() => {
     const trimmed = inputName.trim();
-    if (!trimmed) return null;
-    return estimateIngredientPriceVnd(trimmed, inputQuantity.trim() || '1 phần', inputAisle);
-  }, [inputName, inputQuantity, inputAisle]);
+    if (!trimmed || !quantityValid) return null;
+    return estimateIngredientPriceVnd(trimmed, cleanQty, inputAisle);
+  }, [inputName, cleanQty, inputAisle, quantityValid]);
 
   const handleNameChange = (nextName: string) => {
     setInputName(nextName);
@@ -204,7 +211,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     if (!inputName.trim()) return;
 
     const cleanName = inputName.trim();
-    const cleanQty = inputQuantity.trim() || '1 phần';
+    if (!quantityValid) return;
     const resolvedAisle = aisleManuallyPicked
       ? inputAisle
       : classifyIngredientAisle(cleanName, inputAisle);
@@ -220,14 +227,14 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     };
     onAddItem(newItem);
     setInputName('');
-    setInputQuantity('1 phần');
+    setInputQuantity('');
     setAisleManuallyPicked(false);
   };
 
   const handleCopyList = async () => {
     if (items.length === 0) return;
     const groupedLines: string[] = [
-      `DANH SACH DI CHO - BEP VIET (${new Date().toLocaleDateString('vi-VN')}):`,
+      `${isEn ? 'SHOPPING LIST' : 'DANH SÁCH ĐI CHỢ'} - BẾP VIỆT (${new Date().toLocaleDateString(isEn ? 'en-US' : 'vi-VN')}):`,
       '--------------------------------',
     ];
     for (const aisle of aisles) {
@@ -239,7 +246,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
       }
     }
     groupedLines.push('--------------------------------');
-    groupedLines.push(`Tong du toan: ~${totalCost.toLocaleString('vi-VN')} d`);
+    groupedLines.push(`${isEn ? 'Estimated total' : 'Tổng dự toán'}: ~${formatVnd(totalCost, language)}`);
     const payload = groupedLines.join('\n');
     try {
       if (navigator.share) {
@@ -256,7 +263,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   const pantryNameIndex = useMemo(() => {
     const map = new Map<string, PantryItem>();
+    const now = new Date();
     for (const p of pantryItems) {
+      if (getExpiryStatus(p.expiresAt, now).state === 'expired') continue;
       map.set(normalizeIngredientName(p.name), p);
     }
     return map;
@@ -405,7 +414,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             />
           ) : (
             <span className="text-xs font-semibold text-stone-700 dark:text-stone-300 tabular-nums min-w-[68px] text-right">
-              ~{getItemPrice(item).toLocaleString('vi-VN')} đ
+              ~{formatVnd(getItemPrice(item), language)}
             </span>
           )}
 
@@ -455,7 +464,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               role="tab"
               aria-selected={subTab === 'shopping'}
               onClick={() => setSubTab('shopping')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`min-h-11 sm:min-h-9 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                 subTab === 'shopping'
                   ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
                   : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
@@ -471,7 +480,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               role="tab"
               aria-selected={subTab === 'pantry'}
               onClick={() => setSubTab('pantry')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`min-h-11 sm:min-h-9 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                 subTab === 'pantry'
                   ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
                   : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
@@ -547,11 +556,11 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                 <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 tabular-nums">
                   <span>
                     {isEn
-                      ? `Checked ${checkedCount} of ${items.length} items (${progressPercent}%)`
+                      ? `Checked ${checkedCount} of ${items.length} ${items.length === 1 ? 'item' : 'items'} (${progressPercent}%)`
                       : `Đã mua ${checkedCount} / ${items.length} món (${progressPercent}%)`}
                   </span>
                   <span className="font-semibold text-stone-700 dark:text-stone-200">
-                    ~{totalCost.toLocaleString('vi-VN')} đ
+                    ~{formatVnd(totalCost, language)}
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
@@ -570,8 +579,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         <div className="p-3.5 bg-stone-100 dark:bg-stone-800/80 text-stone-800 dark:text-stone-200 rounded-2xl text-xs font-medium flex flex-wrap items-center justify-between gap-2 border border-stone-200 dark:border-stone-700 animate-in fade-in">
           <span>
             {isEn
-              ? `Removed ${skippedPantryNotice.count} ingredient(s) already in your Fridge (est. ~${skippedPantryNotice.savedVnd.toLocaleString('vi-VN')} VND saved).`
-              : `Đã bỏ qua ${skippedPantryNotice.count} nguyên liệu có sẵn trong Tủ lạnh (ước tính tiết kiệm ~${skippedPantryNotice.savedVnd.toLocaleString('vi-VN')} đ).`}
+              ? `Removed ${skippedPantryNotice.count} ingredient(s) already in your Fridge (est. ~${formatVnd(skippedPantryNotice.savedVnd, language)} saved).`
+              : `Đã bỏ qua ${skippedPantryNotice.count} nguyên liệu có sẵn trong Tủ lạnh (ước tính tiết kiệm ~${formatVnd(skippedPantryNotice.savedVnd, language)}).`}
           </span>
           <button
             type="button"
@@ -680,7 +689,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             aria-label={isEn ? 'Quantity' : 'Số lượng'}
             value={inputQuantity}
             onChange={(e) => setInputQuantity(e.target.value)}
-            placeholder="Số lượng (vd: 500g)"
+            aria-invalid={!quantityValid}
+            aria-describedby={!quantityValid ? 'shopping-quantity-error' : undefined}
+            placeholder={isEn ? 'Quantity (e.g. 500g)' : 'Số lượng (vd: 500g)'}
             className="w-full sm:w-32 px-3 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none"
           />
 
@@ -698,7 +709,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
           <button
             type="submit"
-            disabled={!inputName.trim()}
+            disabled={!inputName.trim() || !quantityValid}
             title={!inputName.trim() ? (isEn ? 'Type an ingredient name first' : 'Nhập tên nguyên liệu trước') : undefined}
             className="w-full sm:w-auto h-10 px-5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-semibold transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -706,6 +717,12 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           </button>
         </div>
 
+        {!quantityValid && <p id="shopping-quantity-error" role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+          {isEn ? 'Enter a positive quantity, e.g. 1/2 kg.' : 'Nhập số lượng lớn hơn 0, ví dụ 1/2 kg.'}
+        </p>}
+        {guest && <p className="text-xs text-stone-600 dark:text-stone-300">
+          {isEn ? 'Guest lists are cleared on reload.' : 'Danh sách của khách sẽ mất khi tải lại trang.'}
+        </p>}
         {previewPriceVnd !== null && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400 px-1">
             <span>
@@ -716,8 +733,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             </span>
             <span className="font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
               {isEn
-                ? `Est. ~${previewPriceVnd.toLocaleString('vi-VN')} VND`
-                : `Ước tính ~${previewPriceVnd.toLocaleString('vi-VN')} đ`}
+                ? `Est. ~${formatVnd(previewPriceVnd, language)}`
+                : `Ước tính ~${formatVnd(previewPriceVnd, language)}`}
             </span>
           </div>
         )}
@@ -803,10 +820,10 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                         </h3>
                         <div className="flex items-center gap-2.5 text-xs tabular-nums">
                           <span className="font-semibold text-stone-800 dark:text-stone-200">
-                            ~{aisleSubtotal.toLocaleString('vi-VN')} đ
+                            ~{formatVnd(aisleSubtotal, language)}
                           </span>
                           <span className="text-stone-400">
-                            {aisleItems.length} {isEn ? 'items' : 'món'}
+                            {aisleItems.length} {isEn ? (aisleItems.length === 1 ? 'item' : 'items') : 'món'}
                           </span>
                         </div>
                       </div>
@@ -841,7 +858,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                           </h3>
                           <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
                             {checkedInGroup}/{group.items.length} {isEn ? 'bought' : 'đã mua'} · ~
-                            {groupSubtotal.toLocaleString('vi-VN')} đ
+                            {formatVnd(groupSubtotal, language)}
                           </span>
                         </div>
                         <button
@@ -869,12 +886,12 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             <span className="text-stone-600 dark:text-stone-400 font-medium tabular-nums">
               {isEn ? 'In basket:' : 'Đã bỏ giỏ:'}{' '}
               <strong className="text-stone-900 dark:text-stone-100">{checkedCount}/{items.length}</strong>{' '}
-              ({spentCost.toLocaleString('vi-VN')} đ)
+              ({formatVnd(spentCost, language)})
             </span>
             <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
               {isEn ? 'Remaining:' : 'Còn cần chi:'}{' '}
               <span className="text-base text-stone-900 dark:text-stone-50">
-                ~{remainingCost.toLocaleString('vi-VN')} đ
+                ~{formatVnd(remainingCost, language)}
               </span>
             </span>
           </div>
@@ -884,6 +901,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
       {kitchenFinance && onUpdateMonthlyBudget && (
         <KitchenBudgetPanel
           store={kitchenFinance}
+          onToggleSpend={onToggleSpend}
           onUpdateBudget={onUpdateMonthlyBudget}
           language={language}
         />

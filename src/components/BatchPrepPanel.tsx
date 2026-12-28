@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { formatVnd } from '../utils/i18n';
 import { localImageSrcSet, resolveLocalImage } from '../assets/images';
 import type { Language, PantryItem, Recipe, ShoppingItem } from '../types';
 import {
@@ -68,7 +69,7 @@ export const BatchPrepPanel: React.FC<BatchPrepPanelProps> = ({
                     type="button"
                     aria-pressed={boxCount === n}
                     onClick={() => setBoxCount(n)}
-                    className={`h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                    className={`min-h-11 sm:min-h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
                       boxCount === n
                         ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                         : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300'
@@ -91,7 +92,7 @@ export const BatchPrepPanel: React.FC<BatchPrepPanelProps> = ({
                     type="button"
                     aria-pressed={servingsPerBox === s}
                     onClick={() => setServingsPerBox(s)}
-                    className={`h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                    className={`min-h-11 sm:min-h-8 px-3 rounded-lg text-xs font-medium tabular-nums transition-colors ${
                       servingsPerBox === s
                         ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                         : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300'
@@ -151,19 +152,27 @@ export const BatchPrepPanel: React.FC<BatchPrepPanelProps> = ({
 
           <div className="rounded-2xl bg-stone-50 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 px-4 py-3">
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              {isEn ? 'Estimated cost per box' : 'Chi phí bình quân / hộp'}
+              {isEn
+                ? `Estimated cost / box (${servingsPerBox} ${servingsPerBox > 1 ? 'servings' : 'serving'})`
+                : `Chi phí / hộp (${servingsPerBox} khẩu phần)`}
             </p>
             <p className="mt-1 text-xl font-heading font-semibold text-stone-900 dark:text-stone-50">
-              ~{plan.costPerBoxVnd.toLocaleString('vi-VN')} đ
+              ~{formatVnd(plan.costPerBoxVnd, language)}
+              <span className="ml-1.5 text-xs font-normal text-stone-500 dark:text-stone-400">
+                / {isEn ? 'box' : 'hộp'}
+              </span>
             </p>
           </div>
 
           <div className="rounded-2xl bg-stone-50 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 px-4 py-3">
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              {isEn ? 'Average energy per box' : 'Năng lượng TB / hộp'}
+              {isEn ? 'Average energy / serving' : 'Năng lượng TB / khẩu phần'}
             </p>
             <p className="mt-1 text-xl font-heading font-semibold text-stone-900 dark:text-stone-50">
               ~{plan.avgCaloriesPerBox} kcal
+              <span className="ml-1.5 text-xs font-normal text-stone-500 dark:text-stone-400">
+                / {isEn ? 'serving' : 'khẩu phần'}
+              </span>
             </p>
           </div>
         </div>
@@ -220,7 +229,7 @@ export const BatchPrepPanel: React.FC<BatchPrepPanelProps> = ({
                     {title}
                   </h3>
                   <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
-                    {box.recipe.calories} kcal · {box.recipe.protein}g {isEn ? 'protein' : 'đạm'}
+                    {box.recipe.calories} kcal / {isEn ? 'serving' : 'khẩu phần'} · {box.recipe.protein}g {isEn ? 'protein' : 'đạm'}
                   </p>
                 </div>
               </div>

@@ -188,7 +188,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
                     ) : canClaim ? (
                       <button
                         onClick={() => handleClaim(ch)}
-                        className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm ring-2 ring-amber-400/50 transition-colors"
+                        className="min-h-11 sm:min-h-8 px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm ring-2 ring-amber-400/50 transition-colors"
                       >
                         {t.claimBadge}
                       </button>
@@ -208,7 +208,9 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
         <div className="lg:col-span-5 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 shadow-xs space-y-4">
           <div className="pb-3 border-b border-stone-100 dark:border-stone-800">
             <h3 className="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100">
-              Huy Hiệu Đầu Bếp ({user.unlockedBadgeIds.length}/{badges.length})
+              {isEn
+                ? `Chef Badges (${user.unlockedBadgeIds.length}/${badges.length})`
+                : `Huy Hiệu Đầu Bếp (${user.unlockedBadgeIds.length}/${badges.length})`}
             </h3>
           </div>
 
@@ -251,10 +253,12 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100 dark:border-stone-800">
           <div>
             <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
-              Nhật Ký Món Nấu & Ảnh Đã Duyệt Nhận Điểm
+              {isEn ? 'Cooked Dish Log & Verified Photos' : 'Nhật Ký Món Nấu & Ảnh Đã Duyệt Nhận Điểm'}
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-              Tất cả món ăn đều phải chụp ảnh và qua kiểm duyệt thẩm định của Hội Đồng Bếp Trưởng mới được cộng điểm BXH
+              {isEn
+                ? 'Submitted dish photos are reviewed before leaderboard XP is awarded.'
+                : 'Tất cả món ăn đều phải chụp ảnh và qua kiểm duyệt thẩm định của Hội Đồng Bếp Trưởng mới được cộng điểm BXH'}
             </p>
           </div>
 
@@ -277,7 +281,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
             type="button"
             onClick={() => setSubmissionScope('all')}
             aria-pressed={submissionScope === 'all'}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+            className={`min-h-11 sm:min-h-8 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
               submissionScope === 'all'
                 ? 'bg-amber-600 text-white shadow-xs'
                 : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -289,7 +293,7 @@ export const GamificationView: React.FC<GamificationViewProps> = ({
             type="button"
             onClick={() => setSubmissionScope('mine')}
             aria-pressed={submissionScope === 'mine'}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+            className={`min-h-11 sm:min-h-8 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
               submissionScope === 'mine'
                 ? 'bg-amber-600 text-white shadow-xs'
                 : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'

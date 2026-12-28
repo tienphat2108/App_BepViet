@@ -1,6 +1,6 @@
 import { timeLabel } from '../utils/mealDbReview';
 import { getFallbackDishImage, handleRecipeImageError, resolveLocalImage } from '../assets/images';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RotateCw,
   Pin,
@@ -22,7 +22,7 @@ import {
   UserDietaryProfile,
   ChatGroup,
 } from '../types';
-import { getTranslation } from '../utils/i18n';
+import { formatVnd, getTranslation } from '../utils/i18n';
 import {
   calculateDailyMealPlanCalories,
   collectShoppingItemsFromPlans,
@@ -44,7 +44,7 @@ import {
   type MealSlotKey,
 } from '../utils/mealRandomizer';
 import { findExpiringItemsWithinDays } from '../utils/pantry';
-import { loadWeeklyMealPlan, saveWeeklyMealPlan } from '../services/storage';
+import { loadAuthSession, loadUser, loadWeeklyMealPlan, saveWeeklyMealPlan } from '../services/storage';
 import { DishPickerModal } from './DishPickerModal';
 import { MealPrepTimelineModal } from './MealPrepTimelineModal';
 import { FamilyKitchenPanel } from './FamilyKitchenPanel';
@@ -126,6 +126,44 @@ const DISLIKE_LABELS: Record<string, { vi: string; en: string }> = {
   spicy: { vi: 'Đồ cay / ớt', en: 'Spicy / Chili' },
 };
 
+function resolveWeeklyBudgetStorage(): { storage: Storage; owner: string } | null {
+  try {
+    if (loadAuthSession()) {
+      const user = loadUser();
+      const email = user.email?.trim().toLowerCase();
+      if (email && user.provider !== 'guest' && user.id !== 'guest') {
+        return { storage: window.localStorage, owner: email };
+      }
+    }
+    return { storage: window.sessionStorage, owner: 'guest' };
+  } catch {
+    return null;
+  }
+}
+
+function readStoredWeeklyBudget(weekStartDate: string): number | null {
+  const ctx = resolveWeeklyBudgetStorage();
+  if (!ctx) return null;
+  try {
+    const raw = ctx.storage.getItem(`bepviet_weekly_budget_v1:${ctx.owner}:${weekStartDate}`);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 100_000 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredWeeklyBudget(weekStartDate: string, budgetVnd: number): void {
+  const ctx = resolveWeeklyBudgetStorage();
+  if (!ctx || !Number.isFinite(budgetVnd) || budgetVnd < 100_000) return;
+  try {
+    ctx.storage.setItem(`bepviet_weekly_budget_v1:${ctx.owner}:${weekStartDate}`, String(budgetVnd));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 function getReadableProfileLabel(
   labels: Record<string, { vi: string; en: string }>,
   key: string,
@@ -188,17 +226,22 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   }, [plan.householdSize]);
   const [subtractPantryOnExport, setSubtractPantryOnExport] = useState(true);
   const [prioritizeExpiring, setPrioritizeExpiring] = useState(true);
-  const [weeklyBudgetVnd, setWeeklyBudgetVnd] = useState<number>(() =>
-    dietaryProfile?.monthlyBudgetVnd ? Math.max(300_000, Math.round(dietaryProfile.monthlyBudgetVnd / 4 / 50_000) * 50_000) : 1_200_000
-  );
-  const [showWeeklyGroceryPreview, setShowWeeklyGroceryPreview] = useState(true);
-  const [copiedWeeklyList, setCopiedWeeklyList] = useState(false);
-  const [timelineState, setTimelineState] = useState<{ label: string; dishes: Recipe[] } | null>(null);
   const [storedWeek, setWeeklyPlan] = useState<WeeklyMealPlan>(() =>
     loadWeeklyMealPlan(recipes, targetDailyCalories, plan)
   );
+  const [weeklyBudgetVnd, setWeeklyBudgetVnd] = useState<number>(() => {
+    const saved = readStoredWeeklyBudget(storedWeek.weekStartDate);
+    if (saved !== null) return saved;
+    return dietaryProfile?.monthlyBudgetVnd
+      ? Math.max(300_000, Math.round(dietaryProfile.monthlyBudgetVnd / 4 / 50_000) * 50_000)
+      : 1_200_000;
+  });
+  const [optimizedWeek, setOptimizedWeek] = useState<WeeklyMealPlan | null>(null);
+  const [showWeeklyGroceryPreview, setShowWeeklyGroceryPreview] = useState(true);
+  const [copiedWeeklyList, setCopiedWeeklyList] = useState(false);
+  const [timelineState, setTimelineState] = useState<{ label: string; dishes: Recipe[] } | null>(null);
   const weeklyPlan = useMemo(() => {
-    if (!excludedAllergens.length) return storedWeek;
+    if (!excludedAllergens.length && storedWeek.diet !== 'vegetarian') return storedWeek;
     const days = { ...storedWeek.days };
     for (const { key } of WEEKDAY_ORDER) days[key] = filterSavedPlan(days[key], excludedAllergens, recipes);
     return { ...storedWeek, days };
@@ -212,6 +255,12 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   useEffect(() => {
     saveWeeklyMealPlan(storedWeek);
   }, [storedWeek]);
+
+  const handleSelectWeeklyBudget = (nextBudget: number) => {
+    setWeeklyBudgetVnd(nextBudget);
+    writeStoredWeeklyBudget(weeklyPlan.weekStartDate, nextBudget);
+    setOptimizedWeek(null);
+  };
 
   // Đồng bộ 2 chiều giữa ngày hôm nay ở chế độ 1 ngày và ngày hôm nay trong lịch tuần
   const activePlan: DailyMealPlan =
@@ -286,9 +335,20 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     [weeklyPlan, activeWeekdayKey]
   );
 
+  const noticeTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
   const showShoppingFlash = (msg: string) => {
     setShoppingNotice(msg);
-    window.setTimeout(() => setShoppingNotice(null), 3500);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setShoppingNotice(null), 3500);
   };
 
   const handleToggleCarryOverDinner = () => {
@@ -592,28 +652,32 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     pantry: { vi: 'Đồ khô & Lương thực', en: 'Pantry & Grains' },
   };
 
+  const estimateWeeklyNetCost = (targetWeek: WeeklyMealPlan): number => {
+    const allDays = WEEKDAY_ORDER.map((d) => targetWeek.days[d.key]);
+    const netItems = collectShoppingItemsFromPlans(allDays, {
+      householdSize,
+      pantryItems: subtractPantryOnExport ? pantryItems : [],
+      assumeBasicStaples: subtractPantryOnExport ? assumeBasicStaples : false,
+    });
+    return netItems.reduce((sum, item) => sum + (item.estimatedPriceVnd || 0), 0);
+  };
+
+  const overageVnd = weeklyShoppingSummary.netCostVnd - weeklyBudgetVnd;
   const handleOptimizeWeekForBudgetAndBody = () => {
-    const recommendedDiet: MealDietPreset =
-      weeklyShoppingSummary.netCostVnd > weeklyBudgetVnd
-        ? 'budget'
-        : userBmi && userBmi >= 23
-          ? 'eat_clean'
-          : activeDiet;
+    writeStoredWeeklyBudget(weeklyPlan.weekStartDate, weeklyBudgetVnd);
     const nextWeek = generateWeeklyMealPlan(recipes, {
       weekStartDate: weeklyPlan.weekStartDate,
       targetCalories: targetDailyCalories,
       cuisine: activeCuisine,
-      diet: recommendedDiet,
+      diet: activeDiet,
       previousWeek: weeklyPlan,
+      weeklyBudgetVnd,
+      estimateWeekCost: estimateWeeklyNetCost,
       prioritizeExpiringPantry: prioritizeExpiring ? pantryItems : undefined,
     });
     setWeeklyPlan(nextWeek);
+    setOptimizedWeek(nextWeek);
     onUpdatePlan(nextWeek.days[todayKey]);
-    showShoppingFlash(
-      isEn
-        ? `Rebuilt 7-day menu tailored to your ${weeklyBudgetVnd.toLocaleString('en-US')} VND budget and TDEE.`
-        : `Đã lên lại thực đơn 7 ngày tối ưu theo ngân sách ${weeklyBudgetVnd.toLocaleString('vi-VN')} đ/tuần và thể trạng.`
-    );
   };
 
   const handleCopyWeeklyShoppingList = async () => {
@@ -632,13 +696,14 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     lines.push('--------------------------------');
     lines.push(
       isEn
-        ? `Estimated total: ~${weeklyShoppingSummary.netCostVnd.toLocaleString('en-US')} VND`
-        : `Dự toán cả tuần: ~${weeklyShoppingSummary.netCostVnd.toLocaleString('vi-VN')} đ`
+        ? `Estimated total: ~${formatVnd(weeklyShoppingSummary.netCostVnd, language)}`
+        : `Dự toán cả tuần: ~${formatVnd(weeklyShoppingSummary.netCostVnd, language)}`
     );
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopiedWeeklyList(true);
-      window.setTimeout(() => setCopiedWeeklyList(false), 2500);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedWeeklyList(false), 2500);
     } catch {
       showShoppingFlash(isEn ? 'Could not copy to clipboard.' : 'Không thể sao chép vào bộ nhớ tạm.');
     }
@@ -860,7 +925,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   const activeDayMeta = WEEKDAY_ORDER.find((d) => d.key === selectedWeekday);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-sm:[&_button]:min-h-[44px] max-sm:[&_button]:min-w-[44px]">
       {/* Saved Kitchen Profile Card - permanent home for 60s setup */}
       {dietaryProfile ? (
         <section
@@ -877,7 +942,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 {dietaryProfile.householdSize} {isEn ? 'people' : 'người ăn'}
               </span>
               <span className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 font-semibold">
-                {dietaryProfile.monthlyBudgetVnd.toLocaleString('vi-VN')} đ/{isEn ? 'mo' : 'tháng'}
+                {formatVnd(dietaryProfile.monthlyBudgetVnd, language)}/{isEn ? 'mo' : 'tháng'}
               </span>
               <span className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 font-medium">
                 {getReadableProfileLabel(REGION_LABELS, dietaryProfile.regionPreference, isEn)}
@@ -1320,14 +1385,15 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
               </span>
               {[600_000, 900_000, 1_200_000, 1_800_000].map((preset) => {
                 const active = weeklyBudgetVnd === preset;
-                const label = preset >= 1_000_000 ? `${(preset / 1_000_000).toString().replace('.', ',')}tr` : `${preset / 1000}k`;
+                const label = preset < 1_000_000 ? `${preset / 1000}k`
+                  : isEn ? `${preset / 1_000_000}M` : `${(preset / 1_000_000).toString().replace('.', ',')}tr`;
                 return (
                   <button
                     key={preset}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setWeeklyBudgetVnd(preset)}
-                    className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border tabular-nums transition-colors ${
+                    onClick={() => handleSelectWeeklyBudget(preset)}
+                    className={`min-h-11 min-w-11 sm:min-h-7 px-2.5 rounded-lg text-[11px] font-semibold border tabular-nums transition-colors ${
                       active
                         ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
                         : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400'
@@ -1341,6 +1407,20 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           </div>
 
           {/* 3 Weekly KPI Cards */}
+          {optimizedWeek === storedWeek && (
+            <div
+              role="status"
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                overageVnd > 0
+                  ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
+                  : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+              }`}
+            >
+              {overageVnd > 0
+                ? (isEn ? 'This plan still exceeds the budget by +' : 'Thực đơn vẫn vượt hạn mức +') + formatVnd(overageVnd, language)
+                : (isEn ? 'This plan is within budget.' : 'Thực đơn trong hạn mức.')}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700/80 p-3.5 space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
@@ -1348,12 +1428,12 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                 <span className={`font-semibold ${weeklyShoppingSummary.netCostVnd <= weeklyBudgetVnd ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                   {weeklyShoppingSummary.netCostVnd <= weeklyBudgetVnd
                     ? (isEn ? 'Within budget' : 'Trong định mức')
-                    : (isEn ? `Over ${(weeklyShoppingSummary.netCostVnd - weeklyBudgetVnd).toLocaleString('en-US')} đ` : `Vượt ${(weeklyShoppingSummary.netCostVnd - weeklyBudgetVnd).toLocaleString('vi-VN')} đ`)}
+                    : (isEn ? `Over ${formatVnd(weeklyShoppingSummary.netCostVnd - weeklyBudgetVnd, language)}` : `Vượt ${formatVnd(weeklyShoppingSummary.netCostVnd - weeklyBudgetVnd, language)}`)}
                 </span>
               </div>
               <div className="text-lg font-bold text-stone-900 dark:text-stone-50 tabular-nums">
-                ~{weeklyShoppingSummary.netCostVnd.toLocaleString('vi-VN')} đ
-                <span className="text-xs font-normal text-stone-500 ml-1">/ {weeklyBudgetVnd.toLocaleString('vi-VN')} đ</span>
+                ~{formatVnd(weeklyShoppingSummary.netCostVnd, language)}
+                <span className="text-xs font-normal text-stone-500 ml-1">/ {formatVnd(weeklyBudgetVnd, language)}</span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-stone-200 dark:bg-stone-700 overflow-hidden">
                 <div
@@ -1536,7 +1616,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
                         {isEn ? weeklyAisleLabels[group.aisle].en : weeklyAisleLabels[group.aisle].vi} ({group.items.length})
                       </span>
                       <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 tabular-nums">
-                        ~{group.costVnd.toLocaleString('vi-VN')} đ
+                        ~{formatVnd(group.costVnd, language)}
                       </span>
                     </div>
                     <ul className="space-y-1 max-h-40 overflow-y-auto pr-1 text-[11px]">
@@ -1608,7 +1688,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           <div className="flex items-center gap-6">
             <div className="text-right">
               <span className="text-xs text-stone-500 dark:text-stone-400 block">
-                {viewMode === 'week' ? (isEn ? 'Selected day' : 'Tổng ngày đang xem') : 'Thực đơn hôm nay'}
+                {viewMode === 'week' ? (isEn ? 'Selected day' : 'Tổng ngày đang xem') : (isEn ? "Today's menu" : 'Thực đơn hôm nay')}
               </span>
               <span className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
                 {caloriesBreakdown.total.toLocaleString()} <span className="text-xs font-normal text-stone-500">kcal</span>
@@ -1649,13 +1729,13 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400">
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-amber-400" /> Sáng ({caloriesBreakdown.breakfast} kcal)
+                <span className="w-2 h-2 rounded-full bg-amber-400" /> {isEn ? 'Breakfast' : 'Sáng'} ({caloriesBreakdown.breakfast} kcal)
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-amber-600" /> Trưa ({caloriesBreakdown.lunch} kcal)
+                <span className="w-2 h-2 rounded-full bg-amber-600" /> {isEn ? 'Lunch' : 'Trưa'} ({caloriesBreakdown.lunch} kcal)
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-orange-600" /> Tối ({caloriesBreakdown.dinner} kcal)
+                <span className="w-2 h-2 rounded-full bg-orange-600" /> {isEn ? 'Dinner' : 'Tối'} ({caloriesBreakdown.dinner} kcal)
               </span>
             </div>
 
@@ -1857,7 +1937,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           </div>
 
           <div className="inline-flex items-center px-3 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-200 font-semibold tabular-nums">
-            {isEn ? 'Est. day cost:' : 'Dự toán hôm nay:'} ~{estimatedDayCostVnd.toLocaleString('vi-VN')} đ
+            {isEn ? 'Est. day cost:' : 'Dự toán hôm nay:'} ~{formatVnd(estimatedDayCostVnd, language)}
           </div>
         </div>
 
@@ -1955,16 +2035,35 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           onSendDishToGroup={onSendDishToGroup}
           onCreateGroupAndSendDish={onCreateGroupAndSendDish}
           onApplyWinnerToDinner={(winner) => {
-            commitActivePlan({
-              ...setRecipeSlot(activePlan, 'dinner.man', winner),
+            const liveWinner = recipes.find((r) => r.id === winner.id);
+            if (!liveWinner || liveWinner.ingredients.length === 0) {
+              showShoppingFlash(
+                isEn
+                  ? `Cannot set "${winner.titleEn || winner.title}" because it is no longer eligible for this household.`
+                  : `Không thể chốt "${winner.title}" vì món không còn nằm trong danh sách phù hợp của gia đình.`
+              );
+              return;
+            }
+            const candidatePlan: DailyMealPlan = {
+              ...setRecipeSlot(activePlan, 'dinner.man', liveWinner),
               cuisine: activeCuisine,
               diet: activeDiet,
               plannerVersion: MEAL_PLANNER_VERSION,
-            });
+            };
+            const validatedPlan = filterSavedPlan(candidatePlan, excludedAllergens, recipes);
+            if (validatedPlan.dinner.man?.id !== liveWinner.id) {
+              showShoppingFlash(
+                isEn
+                  ? `Cannot set "${liveWinner.titleEn || liveWinner.title}" because it conflicts with current dietary or allergen settings.`
+                  : `Không thể chốt "${liveWinner.title}" vì không phù hợp với chế độ ăn hoặc dị ứng hiện tại.`
+              );
+              return;
+            }
+            commitActivePlan(validatedPlan);
             showShoppingFlash(
               isEn
-                ? `Updated tonight dinner main dish to "${winner.titleEn || winner.title}".`
-                : `Đã chốt "${winner.title}" vào món mặn Bữa Tối hôm nay.`
+                ? `Updated tonight dinner main dish to "${liveWinner.titleEn || liveWinner.title}".`
+                : `Đã chốt "${liveWinner.title}" vào món mặn Bữa Tối hôm nay.`
             );
           }}
         />

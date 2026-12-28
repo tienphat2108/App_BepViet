@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GripHorizontal, Search, X } from 'lucide-react';
 import type { Language, PantryItem, Recipe, RecipePantryMatch, User } from '../types';
 import type { WeatherMood } from '../utils/vnCalendar';
 import { HERO_FEAST } from '../assets/images';
 import { getTranslation } from '../utils/i18n';
 import { MAX_COMPARE_RECIPES, toggleCompareRecipeId } from '../utils/recipeCompare';
+import { useDiscoverPagination } from '../hooks/useDiscoverPagination';
 import { SmartSearch } from './SmartSearch';
 import { RecipeCard } from './RecipeCard';
 import { PaginationBar } from './PaginationBar';
@@ -15,13 +16,13 @@ const RecipeCompareModal = React.lazy(() =>
   import('./RecipeCompareModal').then((m) => ({ default: m.RecipeCompareModal })),
 );
 
-interface DiscoverPaginationState {
-  topAnchorRef: React.RefObject<HTMLDivElement | null>;
-  pagedRecipes: Recipe[];
-  currentPage: number;
-  totalPages: number;
-  pageSize: number;
-  goToPage: (page: number) => void;
+function sameRecipeList(a: Recipe[], b: Recipe[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 interface DiscoverTabViewProps {
@@ -29,8 +30,6 @@ interface DiscoverTabViewProps {
   authed: boolean;
   user: User;
   publicRecipes: Recipe[];
-  filteredRecipes: Recipe[];
-  onFilteredResults: (results: Recipe[]) => void;
   pantryItems: PantryItem[];
   pantryMatchMap: Map<string, RecipePantryMatch>;
   cookFromPantryOnly: boolean;
@@ -47,7 +46,6 @@ interface DiscoverTabViewProps {
   onLoadMorePublished: () => void;
   cachedOfflineRecipeIds: Set<string>;
   downloadedRecipeIds: string[];
-  discoverPagination: DiscoverPaginationState;
   todayLoggedCalories: number;
   todayLoggedCount: number;
   shoppingCount: number;
@@ -61,6 +59,7 @@ interface DiscoverTabViewProps {
   onToggleDownload: (recipe: Recipe, action?: 'remove' | 'download') => void | Promise<boolean | undefined>;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe, servings?: number) => void;
+  onRepairRecipeImage?: (recipe: Recipe, force?: boolean) => Promise<string | null>;
   recentRecipeIds?: string[];
   onClearRecentRecipes?: () => void;
 }
@@ -71,8 +70,6 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   authed,
   user,
   publicRecipes,
-  filteredRecipes,
-  onFilteredResults,
   pantryItems,
   pantryMatchMap,
   cookFromPantryOnly,
@@ -89,7 +86,6 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   onLoadMorePublished,
   cachedOfflineRecipeIds,
   downloadedRecipeIds,
-  discoverPagination,
   todayLoggedCalories,
   todayLoggedCount,
   shoppingCount,
@@ -103,9 +99,17 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   onToggleDownload,
   onSelectRecipe,
   onStartCooking,
+  onRepairRecipeImage,
   recentRecipeIds = [],
   onClearRecentRecipes,
 }) => {
+  const [filteredRecipes, setFilteredRecipes] = useState<Recipe[]>(publicRecipes);
+  const handleFilteredResults = useCallback((next: Recipe[]) => {
+    startTransition(() => {
+      setFilteredRecipes((prev) => (sameRecipeList(prev, next) ? prev : next));
+    });
+  }, []);
+  const discoverPagination = useDiscoverPagination(filteredRecipes);
   const t = getTranslation(language);
   const isEn = language === 'en';
   const targetKcal = Math.max(1200, user.healthProfile.targetDailyCalories || 2000);
@@ -233,7 +237,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
   }, []);
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-300">
+    <div className="space-y-8 max-lg:[&_button]:min-h-[44px] max-lg:[&_button]:min-w-[44px]">
       {/* Editorial Bento Grid Overview */}
       <section
         aria-label={isEn ? 'Kitchen editorial overview' : 'Tổng quan căn bếp hôm nay'}
@@ -248,7 +252,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
             alt={isEn ? 'Vietnamese family dinner table' : 'Mâm cơm gia đình Việt Nam'}
             referrerPolicy="no-referrer"
             fetchPriority="high"
-            decoding="async"
+            decoding="sync"
             className="absolute inset-0 w-full h-full object-cover object-center hero-settle"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-stone-950/88 via-stone-950/50 to-stone-950/15" />
@@ -288,7 +292,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
               <button
                 type="button"
                 onClick={onOpenOnboarding}
-                className="min-h-11 px-3 sm:px-4 py-2.5 bg-stone-950/45 hover:bg-white/25 text-white rounded-xl text-sm font-semibold backdrop-blur-sm transition-colors border border-white/25 inline-flex items-center justify-center"
+                className="min-h-11 px-3 sm:px-4 py-2.5 bg-stone-950/60 sm:bg-stone-950/45 hover:bg-white/25 text-white rounded-xl text-sm font-semibold sm:backdrop-blur-sm transition-colors border border-white/25 inline-flex items-center justify-center"
               >
                 <span>{user.dietaryProfile ? (isEn ? 'Edit kitchen' : 'Sửa hồ sơ bếp') : (isEn ? 'Kitchen setup' : 'Thiết lập bếp')}</span>
               </button>
@@ -395,7 +399,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
               <button
                 type="button"
                 onClick={onOpenWorldAtlas}
-                title={isEn ? 'Open World Food Atlas (51 countries)' : 'Mở Bản đồ & Hộ chiếu ẩm thực 51 quốc gia'}
+                title={isEn ? 'Open World Food Atlas' : 'Mở Bản đồ & Hộ chiếu ẩm thực thế giới'}
                 className="py-1 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
               >
                 <span className="block text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
@@ -454,10 +458,10 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
       />
 
       {/* Smart Search & Fridge Ingredients Engine (Public recipes only) */}
-      <div data-reveal>
+      <div>
         <SmartSearch
           recipes={publicRecipes}
-          onFilteredResults={onFilteredResults}
+          onFilteredResults={handleFilteredResults}
           language={language}
           canDownloadOffline={authed}
           pantryItems={pantryItems}
@@ -607,6 +611,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
                 onToggleCompare={handleToggleCompare}
                 onSelectRecipe={onSelectRecipe}
                 onStartCooking={onStartCooking}
+                onRepairImage={onRepairRecipeImage}
                 language={language}
               />
             ))}

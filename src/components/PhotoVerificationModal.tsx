@@ -80,6 +80,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequest = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Stop camera and timers when unmounting
@@ -91,7 +92,18 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
     };
   }, []);
 
+  // Gắn luồng camera sau khi thẻ <video> đã render trong DOM (tránh màn hình đen do videoRef.current còn null).
+  useEffect(() => {
+    if (!isCapturingCamera || !streamRef.current || !videoRef.current) return;
+    const video = videoRef.current;
+    if (video.srcObject !== streamRef.current) {
+      video.srcObject = streamRef.current;
+    }
+    void video.play().catch(() => {});
+  }, [isCapturingCamera]);
+
   const startCamera = async () => {
+    const request = ++cameraRequest.current;
     setCameraError(null);
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -101,14 +113,15 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
         video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
+      if (request !== cameraRequest.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
       }
+      streamRef.current = stream;
       setIsCapturingCamera(true);
       setMode('camera');
     } catch (err: any) {
+      if (request !== cameraRequest.current) return;
       console.warn('Camera access error:', err);
       setCameraError('Không thể mở camera (quyền truy cập bị từ chối hoặc đang trong môi trường bảo mật). Bạn hãy chọn tải ảnh từ máy nhé!');
       setMode('upload');
@@ -116,6 +129,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
   };
 
   const stopCamera = () => {
+    cameraRequest.current++;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -160,12 +174,16 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
       return;
     }
 
+    stopCamera();
+    const request = cameraRequest.current;
     compressCooksnapImage(file, 800)
       .then((compressed) => {
+        if (request !== cameraRequest.current) return;
         setPhotoUrl(compressed);
         setMode('upload');
       })
       .catch(() => {
+        if (request !== cameraRequest.current) return;
         setFileError('Không thể đọc tệp ảnh. Vui lòng thử lại với ảnh khác.');
       });
   };
@@ -234,6 +252,7 @@ export const PhotoVerificationModal: React.FC<PhotoVerificationModalProps> = ({
 
           <button
             onClick={onClose}
+            aria-label={isEn ? 'Close camera dialog' : 'Đóng cửa sổ chụp ảnh'}
             className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded-full"
           >
             <X className="w-5 h-5" />

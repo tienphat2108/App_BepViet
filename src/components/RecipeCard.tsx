@@ -1,8 +1,8 @@
 import { timeLabel } from '../utils/mealDbReview';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Heart, ChefHat, Download, Check } from 'lucide-react';
 import { Recipe, Language, RecipePantryMatch } from '../types';
-import { getFallbackDishImage, localImageSrcSet, resolveLocalImage } from '../assets/images';
+import { DISH_PLACEHOLDER_IMAGE, getFallbackDishImage, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { defaultAvatarDataUrl } from '../utils/avatar';
 import {
   getRecipeKeyIngredientsPreview,
@@ -24,6 +24,7 @@ interface RecipeCardProps {
   onToggleCompare?: (recipeId: string) => void;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe) => void;
+  onRepairImage?: (recipe: Recipe) => Promise<string | null>;
   language: Language;
 }
 
@@ -70,6 +71,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   onToggleCompare,
   onSelectRecipe,
   onStartCooking,
+  onRepairImage,
   language,
 }) => {
   const isEn = language === 'en';
@@ -79,6 +81,16 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   const resolvedImage = resolveLocalImage(recipe.image) || fallbackImage;
   const [useFallbackImg, setUseFallbackImg] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const repairAttemptKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!onRepairImage) return;
+    if (recipe.image && resolvedImage !== DISH_PLACEHOLDER_IMAGE) return;
+    const key = `${recipe.id}|${recipe.image || 'empty'}`;
+    if (repairAttemptKeyRef.current === key) return;
+    repairAttemptKeyRef.current = key;
+    void onRepairImage(recipe);
+  }, [onRepairImage, recipe, resolvedImage]);
 
   useEffect(() => {
     setUseFallbackImg(false);
@@ -115,6 +127,13 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
             onError={() => {
               if (!useFallbackImg && activeImageSrc !== fallbackImage) {
                 setUseFallbackImg(true);
+                if (onRepairImage) {
+                  const key = `${recipe.id}|err|${activeImageSrc}`;
+                  if (repairAttemptKeyRef.current !== key) {
+                    repairAttemptKeyRef.current = key;
+                    void onRepairImage(recipe);
+                  }
+                }
               } else {
                 setImgFailed(true);
               }
@@ -148,7 +167,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
                   ? isEn ? 'Click to finish saving offline copy' : 'Nhấn để hoàn tất lưu xem ngoại tuyến'
                   : isEn ? 'Download to view offline' : 'Tải xuống để xem khi không có internet'
             }
-            className={`absolute top-3 right-12 p-2 rounded-full transition-colors ${
+            className={`absolute top-3 right-12 max-lg:right-[calc(0.75rem+48px)] grid place-items-center p-2 rounded-full transition-colors ${
               isDownloaded
                 ? 'bg-emerald-600 text-white shadow-sm'
                 : 'bg-black/45 hover:bg-black/65 text-white'
@@ -164,8 +183,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
             e.stopPropagation();
             onToggleFavorite(recipe.id);
           }}
-          aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
-          className={`absolute top-3 right-3 p-2 rounded-full transition-colors ${
+          aria-label={isEn ? (isFavorite ? 'Remove favorite' : 'Add favorite') : (isFavorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích')}
+          className={`absolute top-3 right-3 grid place-items-center p-2 rounded-full transition-colors ${
             isFavorite
               ? 'bg-rose-500 text-white shadow-sm'
               : 'bg-black/45 hover:bg-black/65 text-white'

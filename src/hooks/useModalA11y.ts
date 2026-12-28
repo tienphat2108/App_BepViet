@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 interface ModalEntry {
   id: number;
@@ -7,6 +7,7 @@ interface ModalEntry {
 
 const stack: ModalEntry[] = [];
 let nextId = 1;
+let savedRootOverflow = '';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -39,16 +40,18 @@ export function useModalA11y(isOpen: boolean, onClose: () => void) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
 
     const entry: ModalEntry = { id: nextId++, close: () => closeRef.current() };
+    if (stack.length === 0) savedRootOverflow = document.documentElement.style.overflow;
     stack.push(entry);
     const isTop = () => stack[stack.length - 1]?.id === entry.id;
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    document.body.style.overflow = 'hidden';
+    // html có overflow-x: clip nên phải khóa trên documentElement mới chặn được cuộn viewport mà không làm nhảy khối sticky.
+    document.documentElement.style.overflow = 'hidden';
 
     const focusFirst = () => {
       if (!isTop()) return;
@@ -104,7 +107,7 @@ export function useModalA11y(isOpen: boolean, onClose: () => void) {
       document.removeEventListener('keydown', handleKeyDown);
       const index = stack.findIndex((item) => item.id === entry.id);
       if (index !== -1) stack.splice(index, 1);
-      if (stack.length === 0) document.body.style.overflow = '';
+      if (stack.length === 0) document.documentElement.style.overflow = savedRootOverflow;
 
       if (previousFocus && document.contains(previousFocus)) {
         window.requestAnimationFrame(() => {

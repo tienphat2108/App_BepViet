@@ -1,3 +1,4 @@
+import { usablePantryItems } from './pantry';
 import type { AisleType, PantryItem, Recipe, ShoppingItem } from '../types';
 import { getRecipePracticalTags } from './cookingHelpers';
 import { estimateRecipeCostVnd, isVietnameseRecipe } from './mealRandomizer';
@@ -161,9 +162,9 @@ export function buildBatchPrepPlan(
 
 export function buildBatchPrepShoppingItems(
   plan: BatchPrepPlan,
-  options: { pantryItems?: Pick<PantryItem, 'name'>[]; assumeBasicStaples?: boolean } = {},
+  options: { pantryItems?: Pick<PantryItem, 'name' | 'expiresAt'>[]; assumeBasicStaples?: boolean } = {},
 ): ShoppingItem[] {
-  const pantryNames = new Set((options.pantryItems ?? []).map((p) => normalizeIngredientName(p.name)));
+  const pantryNames = new Set(usablePantryItems(options.pantryItems).map(p => normalizeIngredientName(p.name)));
   const raw: ShoppingItem[] = [];
 
   plan.boxes.forEach((box, boxIdx) => {

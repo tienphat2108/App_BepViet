@@ -181,7 +181,7 @@ function foodVisionApi(): Plugin {
 }
 
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const catalogParts = new Map<string, string>();
   const env = loadEnv(mode, process.cwd(), '');
   const serverKey = env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? env.GEMINI_API_KEY : '';
@@ -198,7 +198,6 @@ export default defineConfig(({ mode }) => {
       devDemoAccounts(),
       {
         name: 'bepviet-catalog',
-        apply: 'build',
         enforce: 'pre',
         resolveId(source, importer) {
           if (catalogParts.has(source)) return '\0' + source;
@@ -211,7 +210,12 @@ export default defineConfig(({ mode }) => {
           if (id !== '\0bepviet-catalog') return;
           const file = path.resolve(import.meta.dirname, 'src/data/githubRecipes.json');
           this.addWatchFile(file);
-          return catalogModule(JSON.parse(fs.readFileSync(file, 'utf8')), catalogParts);
+          const recipes = JSON.parse(fs.readFileSync(file, 'utf8'));
+          // Tránh biến danh mục thành mã JS kèm source map lớn trong Vite dev.
+          if (command === 'serve') {
+            return { code: 'export default JSON.parse(' + JSON.stringify(JSON.stringify(recipes)) + ')', map: { mappings: '' } };
+          }
+          return catalogModule(recipes, catalogParts);
         },
         transformIndexHtml(_, { bundle }) {
           // Tải song song với giao diện, vẫn để useRecipeCatalog khởi tạo khi trình duyệt rảnh.
@@ -295,8 +299,12 @@ export default defineConfig(({ mode }) => {
                   'images.openfoodfacts.org',
                   'images.unsplash.com',
                   'upload.wikimedia.org',
+                  'thumb.wikimedia.org',
                   'www.themealdb.com',
                   'cdn.dummyjson.com',
+                  'www.justonecookbook.com',
+                  'thewoksoflife.com',
+                  'www.recipetineats.com',
                 ].includes(url.hostname);
               },
               handler: 'CacheFirst',

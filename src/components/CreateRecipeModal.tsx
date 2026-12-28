@@ -1,5 +1,5 @@
-import { resolveLocalImage } from '../assets/images';
-import React, { useMemo, useState } from 'react';
+import { handleRecipeImageError, resolveLocalImage } from '../assets/images';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CustomSelect } from './ui/CustomSelect';
 import { 
   X, 
@@ -10,7 +10,9 @@ import {
   Check,
   Lock,
   Globe,
-  ClipboardPaste
+  ClipboardPaste,
+  Search,
+  Loader2
 } from 'lucide-react';
 import { Recipe, RecipeCategory, Difficulty, Region, Language, User, AisleType } from '../types';
 
@@ -20,6 +22,7 @@ import { isAdminRole } from '../utils/roles';
 import { classifyIngredientAisle } from '../utils/shopping';
 import { parseRawRecipeText } from '../utils/recipeImporter';
 import { compressCooksnapImage } from '../utils/collections';
+import { searchDishImages, type DishImageCandidate } from '../services/dishImageResolver';
 import {
   applyTastePresetsToRecipe,
   TASTE_CUSTOMIZATION_PRESETS,
@@ -83,6 +86,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   const [difficulty, setDifficulty] = useState<Difficulty>(() => initialRecipe?.difficulty ?? 'medium');
   const [region, setRegion] = useState<Region>(() => initialRecipe?.region ?? 'all');
   const [image, setImage] = useState(() => initialRecipe?.image || '/images/dishes/thit-kho-tau-960w.webp');
+  const [autoImages, setAutoImages] = useState<DishImageCandidate[]>([]);
+  const [searchingImages, setSearchingImages] = useState(false);
+  const [imageSearchHint, setImageSearchHint] = useState<string | null>(null);
+  const imageTouchedRef = useRef(mode !== 'create' && Boolean(initialRecipe?.image));
+  const imageSearchAbortRef = useRef<AbortController | null>(null);
+  const imageTimer = useRef<number | undefined>(undefined);
   const [showImportBox, setShowImportBox] = useState(false);
   const [rawImportText, setRawImportText] = useState('');
   const [importedVideoUrl, setImportedVideoUrl] = useState<string | undefined>(initialRecipe?.videoPreviewUrl);
@@ -130,10 +139,72 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
         ]
   );
 
+  const runAutoImageSearch = useCallback(
+    async (rawQuery: string, applyFirstIfUntouched: boolean, showEmptyHint = false) => {
+      const q = rawQuery.trim();
+      if (q.length < 2) return;
+      window.clearTimeout(imageTimer.current);
+      imageSearchAbortRef.current?.abort();
+      const controller = new AbortController();
+      imageSearchAbortRef.current = controller;
+      setSearchingImages(true);
+      setImageSearchHint(null);
+      try {
+        const candidates = await searchDishImages(q, { limit: 4, signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setAutoImages(candidates);
+        if (candidates.length > 0 && applyFirstIfUntouched && !imageTouchedRef.current) {
+          setImage(candidates[0].url);
+        } else if (candidates.length === 0 && showEmptyHint) {
+          setImageSearchHint(
+            isEn
+              ? 'No matching photo found. Pick a preset or upload your own.'
+              : 'Chưa tìm thấy ảnh khớp tên món. Bạn có thể chọn ảnh mẫu hoặc tải ảnh lên.'
+          );
+        }
+      } catch {
+        // Bỏ qua lỗi mạng/hủy yêu cầu để không cản luồng nhập công thức.
+      } finally {
+        if (imageSearchAbortRef.current === controller) {
+          imageSearchAbortRef.current = null;
+          setSearchingImages(false);
+        }
+      }
+    },
+    [isEn]
+  );
+
+  useEffect(() => {
+    return () => {
+      imageSearchAbortRef.current?.abort();
+    };
+  }, []);
+
+  // Tự động kiếm ảnh theo tên món mới khi người dùng chưa chọn ảnh riêng.
+  useEffect(() => {
+    if (mode !== 'create' || imageTouchedRef.current) return;
+    const trimmed = title.trim();
+    if (trimmed.length < 3) return;
+    imageTimer.current = window.setTimeout(() => {
+      if (!imageTouchedRef.current) void runAutoImageSearch(trimmed, true, false);
+    }, 700);
+    return () => window.clearTimeout(imageTimer.current);
+  }, [mode, title, runAutoImageSearch]);
+
+  const changeTitle = (next: string) => {
+    if (next.trim() !== title.trim()) {
+      imageSearchAbortRef.current?.abort();
+      window.clearTimeout(imageTimer.current);
+      setAutoImages([]);
+      setImageSearchHint(null);
+    }
+    setTitle(next);
+  };
+
   const handleApplyRawImport = () => {
     if (!rawImportText.trim()) return;
     const parsed = parseRawRecipeText(rawImportText);
-    if (parsed.title) setTitle(parsed.title);
+    if (parsed.title) changeTitle(parsed.title);
     if (parsed.description) setDescription(parsed.description);
     setCategory(parsed.category);
     setServings(parsed.servings);
@@ -144,6 +215,15 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     setIngredients(parsed.ingredients);
     setSteps(parsed.steps.map((s) => ({ ...s, timerSeconds: s.timerSeconds ?? 0 })));
     if (parsed.videoUrl) setImportedVideoUrl(parsed.videoUrl);
+    if (parsed.image) {
+      imageTouchedRef.current = true;
+      setImage(parsed.image);
+    } else if (parsed.title) {
+      imageTouchedRef.current = false;
+      if (mode !== 'create' || parsed.title.trim() === title.trim()) {
+        void runAutoImageSearch(parsed.title, true, false);
+      }
+    }
     setShowImportBox(false);
     setRawImportText('');
     setImportFeedback(
@@ -158,6 +238,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     if (!file) return;
     try {
       const compressed = await compressCooksnapImage(file);
+      imageTouchedRef.current = true;
       setImage(compressed);
     } catch {
       // Giữ nguyên ảnh hiện tại nếu tệp lỗi
@@ -190,6 +271,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   };
 
   const [honeypot, setHoneypot] = useState('');
+  const [stepError, setStepError] = useState('');
 
   const toggleTastePreset = (presetId: TastePresetId) => {
     const nextPresets = selectedTastePresets.includes(presetId)
@@ -234,16 +316,22 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       .filter((i) => i.name.length > 0);
 
     const safeSteps = steps
-      .map((s, idx) => {
+      .map((s) => {
         const rawSec = Number(s.timerSeconds) || 0;
         return {
-          stepNumber: idx + 1,
           instruction: s.instruction.trim().slice(0, 600),
           instructionEn: s.instructionEn ? s.instructionEn.trim().slice(0, 600) : '',
           ...(rawSec >= 30 ? { timerSeconds: Math.min(rawSec, 7200) } : {}),
         };
       })
-      .filter((s) => s.instruction.length > 0);
+      .filter((s) => s.instruction.length > 0)
+      .map((s, idx) => ({ stepNumber: idx + 1, ...s }));
+
+    if (safeSteps.length === 0) {
+      setStepError(isEn ? 'Please add at least 1 cooking step.' : 'Vui lòng nhập ít nhất 1 bước chế biến.');
+      return;
+    }
+    setStepError('');
 
     const isEditing = mode === 'edit' && Boolean(initialRecipe?.id);
     // Item 9: Chặn sửa Field (Protected Fields: ID độc nhất, Author thông tin cố định từ session, likesCount an toàn)
@@ -282,12 +370,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
         isVerified: true,
         badgeTitle: isAdministrator ? 'Quản Trị Viên' : 'Đầu Bếp Thành Viên',
       },
-      likesCount: 0,
-      createdAt: new Date().toISOString(),
+      likesCount: isEditing && initialRecipe ? (initialRecipe.likesCount ?? 0) : 0,
+      createdAt: isEditing && initialRecipe?.createdAt ? initialRecipe.createdAt : new Date().toISOString(),
       isPrivate: finalIsPrivate,
       // Công thức của Admin chỉ hiển thị ở mục Khám Phá; công thức công khai của Người dùng hiện cả Cộng Đồng và Khám Phá.
       isCommunityShared: !isAdministrator && !finalIsPrivate,
-      comments: [],
+      comments: isEditing && Array.isArray(initialRecipe?.comments) ? initialRecipe.comments : [],
       isCustom: true,
       ...(mode === 'fork' && initialRecipe
         ? {
@@ -495,11 +583,30 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 <span>{isEn ? 'Import from pasted text (FB/Zalo/Blog)' : 'Nhập nhanh từ văn bản (Facebook, Zalo, Blog)'}</span>
               </button>
 
-              <label className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors">
-                <ImageIcon className="w-3.5 h-3.5 text-stone-600 dark:text-stone-300" />
-                <span>{isEn ? 'Upload cover photo' : 'Tải ảnh món lên'}</span>
-                <input type="file" accept="image/*" onChange={handleCoverUpload} className="sr-only" />
-              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={title.trim().length < 2 || searchingImages}
+                  onClick={() => {
+                    imageTouchedRef.current = false;
+                    void runAutoImageSearch(title, true, true);
+                  }}
+                  className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
+                >
+                  {searchingImages ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+                  ) : (
+                    <Search className="w-3.5 h-3.5 text-stone-600 dark:text-stone-300" />
+                  )}
+                  <span>{isEn ? 'Auto-find photo' : 'Tìm ảnh theo tên'}</span>
+                </button>
+
+                <label className="h-9 px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                  <ImageIcon className="w-3.5 h-3.5 text-stone-600 dark:text-stone-300" />
+                  <span>{isEn ? 'Upload cover photo' : 'Tải ảnh món lên'}</span>
+                  <input type="file" accept="image/*" onChange={handleCoverUpload} className="sr-only" />
+                </label>
+              </div>
             </div>
 
             {showImportBox && (
@@ -545,6 +652,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               <img
                 src={resolveLocalImage(image)}
                 alt={title || 'Cover'}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleRecipeImageError(e)}
                 className="w-16 h-12 rounded-xl object-cover border border-stone-200 dark:border-stone-700 shrink-0"
               />
               <div className="flex items-center gap-1.5">
@@ -552,7 +661,10 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                   <button
                     key={preset.url}
                     type="button"
-                    onClick={() => setImage(preset.url)}
+                    onClick={() => {
+                      imageTouchedRef.current = true;
+                      setImage(preset.url);
+                    }}
                     className={`px-2.5 py-1 rounded-lg border text-[11px] whitespace-nowrap transition-colors ${
                       image === preset.url
                         ? 'bg-amber-600 border-amber-600 text-white font-semibold'
@@ -564,6 +676,48 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 ))}
               </div>
             </div>
+
+            {autoImages.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                  {isEn ? 'Suggested photos from open sources (tap to choose):' : 'Ảnh gợi ý tự động từ nguồn mở (chạm để chọn):'}
+                </span>
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {autoImages.map((candidate) => {
+                    const selected = image === candidate.url;
+                    return (
+                      <button
+                        key={candidate.url}
+                        type="button"
+                        title={`${candidate.title} (${candidate.source})`}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          imageTouchedRef.current = true;
+                          setImage(candidate.url);
+                        }}
+                        className={`relative w-16 h-12 rounded-xl overflow-hidden border-2 shrink-0 transition-all ${
+                          selected
+                            ? 'border-amber-600 ring-2 ring-amber-500/30'
+                            : 'border-stone-200 dark:border-stone-700 hover:border-stone-400'
+                        }`}
+                      >
+                        <img
+                          src={candidate.url}
+                          alt={candidate.title}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleRecipeImageError(e)}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {imageSearchHint && (
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">{imageSearchHint}</p>
+            )}
           </div>
 
           {/* Title & Category */}
@@ -576,7 +730,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 type="text"
                 required
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => changeTitle(e.target.value)}
                 placeholder="Ví dụ: Cá Bống Kho Tiêu Cay Nồng"
                 className="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 font-medium"
               />
@@ -649,8 +803,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               </label>
               <input
                 type="number"
-                min="50"
-                max="1200"
+                min="10"
+                max="3000"
                 value={calories}
                 onChange={(e) => setCalories(Number(e.target.value))}
                 className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100"
@@ -698,9 +852,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     type="text"
                     value={ing.name}
                     onChange={(e) => {
-                      const updated = [...ingredients];
-                      updated[idx].name = e.target.value;
-                      setIngredients(updated);
+                      const val = e.target.value;
+                      setIngredients((prev) => prev.map((item, i) => (i === idx ? { ...item, name: val } : item)));
                     }}
                     placeholder="Tên nguyên liệu"
                     className="flex-1 px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
@@ -709,9 +862,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     type="text"
                     value={ing.amount}
                     onChange={(e) => {
-                      const updated = [...ingredients];
-                      updated[idx].amount = e.target.value;
-                      setIngredients(updated);
+                      const val = e.target.value;
+                      setIngredients((prev) => prev.map((item, i) => (i === idx ? { ...item, amount: val } : item)));
                     }}
                     placeholder="Lượng"
                     className="w-20 px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
@@ -720,9 +872,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     type="text"
                     value={ing.unit}
                     onChange={(e) => {
-                      const updated = [...ingredients];
-                      updated[idx].unit = e.target.value;
-                      setIngredients(updated);
+                      const val = e.target.value;
+                      setIngredients((prev) => prev.map((item, i) => (i === idx ? { ...item, unit: val } : item)));
                     }}
                     placeholder="Đơn vị"
                     className="w-20 px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
@@ -767,9 +918,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                     rows={2}
                     value={st.instruction}
                     onChange={(e) => {
-                      const updated = [...steps];
-                      updated[idx].instruction = e.target.value;
-                      setSteps(updated);
+                      const val = e.target.value;
+                      setSteps((prev) => prev.map((item, i) => (i === idx ? { ...item, instruction: val } : item)));
                     }}
                     placeholder={`Hướng dẫn chi tiết bước ${st.stepNumber}...`}
                     className="flex-1 px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100"
@@ -788,6 +938,11 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             </div>
           </div>
 
+          {stepError && (
+            <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+              {stepError}
+            </p>
+          )}
           <div className="pt-4 border-t border-stone-200 dark:border-stone-800 flex items-center justify-end gap-3">
             <button
               type="button"

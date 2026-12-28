@@ -1,4 +1,6 @@
 import { reviewMealDb } from './mealDbReview';
+import { scaleAmount, scaledGrams } from './servings';
+import { applyVietnameseReview } from './recipeVietnamese';
 import { applyOssoBuco, isOssoBuco } from './ossoBuco';
 import type { CookingStep, Ingredient, Language, Recipe, RecipeCategory } from '../types';
 import { applyDinnerPartyPotRoast, isDinnerPartyPotRoast } from './dinnerPartyPotRoast';
@@ -14,7 +16,7 @@ const VIETNAMESE_DIACRITICS_RE =
   /[ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i;
 
 const LEGACY_SYNC_DESC_RE =
-  /(cập nhật tự động|cơ sở dữ liệu themealdb|nguyên liệu và hướng dẫn giữ nguyên bản|đồng bộ từ kho dữ liệu mở|food-recipes-json-file|ovi\/dummyjson|kodecocodes\/recipes|auto-imported from|imported from the open github|xem hướng dẫn chi tiết tại nguồn themealdb|món ăn mới vừa ra mắt trên thế giới từ)/i;
+  /(cập nhật tự động|cơ sở dữ liệu themealdb|nguyên liệu và hướng dẫn giữ nguyên bản|đồng bộ từ kho dữ liệu mở|food-recipes-json-file|ovi\/dummyjson|kodecocodes\/recipes|auto-imported from|imported from the open github|xem hướng dẫn chi tiết tại nguồn themealdb|món ăn mới vừa ra mắt trên thế giới từ|rất thích hợp để đổi vị cho bữa cơm nhà|công thức rõ ràng từng bước, hoàn thành trong khoảng|easy step-by-step instructions ready)/i;
 
 export function hasVietnameseText(text: string | undefined | null): boolean {
   if (!text) return false;
@@ -26,6 +28,7 @@ function normKey(text: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/đ/g, 'd')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
@@ -61,6 +64,7 @@ export function toVietnameseTitleCase(text: string): string {
 
 /** Từ điển ánh xạ tên món chính xác cho các món phổ biến từ TheMealDB, GitHub & ẩm thực thế giới. */
 const EXACT_DISH_TITLE_MAP: Record<string, string> = {
+  'tomato salad': 'Salad Cà Chua',
   // Món Việt trên TheMealDB / BBC / DummyJSON
   'vietnamese style caramel pork': 'Thịt Heo Kho Caramel Kiểu Việt',
   'vietnamese grilled pork bun thit nuong': 'Bún Thịt Nướng Kiểu Việt',
@@ -211,6 +215,19 @@ const EXACT_DISH_TITLE_MAP: Record<string, string> = {
 
 /** Cụm từ ẩm thực dài ưu tiên dịch trước khi dịch từng từ lẻ (sắp xếp dài -> ngắn). */
 const INGREDIENT_PHRASES: [string, string][] = [
+  ['beef tomatoes', 'cà chua quả lớn'],
+  ['tahini paste', 'sốt mè tahini'],
+  ['makrut lime leaves', 'lá chanh makrut'],
+  ['lime leaves', 'lá chanh'],
+  ['paella rice', 'gạo nấu paella'],
+  ['clear honey', 'mật ong trong'],
+  ['lemon vinaigrette dressing', 'sốt dầu giấm chanh vàng'],
+  ['feta cheese', 'phô mai feta'],
+  ['fresh mint leaves', 'lá bạc hà tươi'],
+  ['ginger cordial', 'siro gừng'],
+  ['meringue nests', 'bánh trứng đường meringue dạng tổ'],
+  ['finely chopped', 'băm nhuyễn'],
+  ['peeled and deveined', 'bóc vỏ, rút chỉ lưng'],
   ['extra virgin olive oil', 'dầu ô liu nguyên chất'],
   ['extra-virgin olive oil', 'dầu ô liu nguyên chất'],
   ['freshly ground black pepper', 'tiêu đen xay mới'],
@@ -333,6 +350,9 @@ const INGREDIENT_PHRASES: [string, string][] = [
   ['aubergines', 'cà tím'],
   ['aubergine', 'cà tím'],
   ['granulated sugar', 'đường cát trắng'],
+  ['white sugar', 'đường trắng'],
+  ['broccoli florets', 'bông cải xanh cắt nhánh'],
+  ['cauliflower florets', 'súp lơ trắng cắt nhánh'],
   ['icing sugar', 'đường bột'],
   ['powdered sugar', 'đường bột'],
   ['palm sugar', 'đường thốt nốt'],
@@ -593,6 +613,13 @@ const INGREDIENT_PHRASES: [string, string][] = [
 
 /** Từ đơn nguyên liệu & tính từ sơ chế phổ biến. */
 const INGREDIENT_WORDS: Record<string, string> = {
+  halved: 'bổ đôi',
+  crumbled: 'bóp vụn',
+  shredded: 'bào sợi',
+  softened: 'để mềm',
+  cubed: 'cắt khối',
+  blanched: 'chần sơ',
+  deveined: 'rút chỉ lưng',
   // Thịt & hải sản
   pork: 'thịt heo',
   beef: 'thịt bò',
@@ -978,6 +1005,38 @@ const UNIT_VI_TO_EN: Record<string, string> = {
   miếng: 'pieces',
   lá: 'leaves',
   phần: 'serving',
+  bông: 'flowers',
+  con: 'pcs',
+  cái: 'pcs',
+  bắp: 'heads',
+  chai: 'bottles',
+  giọt: 'drops',
+  túi: 'bags',
+  dải: 'strips',
+  viên: 'balls',
+  'nhánh nhỏ': 'sprigs',
+  'lát dày': 'thick slices',
+  'gói nhỏ': 'sachets',
+  'phi lê': 'fillets',
+  tấm: 'sheets',
+  'gói gia vị': 'seasoning packet',
+  bìa: 'blocks',
+  'củ nhỏ': 'small bulbs',
+  'củ to': 'large bulbs',
+  'chén nhỏ': 'small cups',
+  'bát nhỏ': 'small bowls',
+  'nhúm nhỏ': 'small pinches',
+  'dĩa nhỏ': 'small plates',
+  cuộn: 'rolls',
+  vỏ: 'shells',
+  chiếc: 'pcs',
+  xiên: 'skewers',
+  'lòng đỏ': 'yolks',
+  pinta: 'pints',
+  'bắp/củ': 'heads',
+  nụ: 'buds',
+  khoanh: 'rounds',
+  muỗng: 'spoons',
   lít: 'L',
   'vừa đủ': 'to taste',
 };
@@ -987,15 +1046,41 @@ export function formatIngredientUnit(unit: string, language: Language): string {
   if (!clean) return '';
   const lower = clean.toLowerCase();
   if (language === 'en') {
-    return UNIT_VI_TO_EN[lower] ?? clean;
+    const base = lower.split(' (')[0];
+    return Object.hasOwn(UNIT_VI_TO_EN, base) ? UNIT_VI_TO_EN[base] + clean.slice(base.length) : clean;
   }
   return UNIT_EN_TO_VI[lower] ?? clean;
+}
+
+export function missingAmountsNotice(recipe: Recipe, language: Language): string {
+  if (!recipe.ingredients.length || !recipe.ingredients.every(i =>
+    i.amount === 'chưa ghi lượng' || i.amount === 'tùy khẩu vị')) return '';
+  return language === 'en'
+    ? 'The source lists ingredients without quantities. Serving changes cannot scale them.'
+    : 'Nguồn không ghi định lượng nguyên liệu nên không thể quy đổi theo số người ăn.';
+}
+
+export function formatScaledMeasure(amount: string, unit: string, factor: number, language: Language): string {
+  const grams = scaledGrams(amount, unit, factor);
+  if (grams !== null) {
+    return '≈' + grams.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: grams < 1 ? 3 : 1 }) + ' g';
+  }
+  const value = formatIngredientAmount(scaleAmount(amount, factor), language);
+  const text = `${value} ${formatIngredientUnit(unit, language)}`.trim();
+  return language === 'vi' ? text.replace(/(\d)\.(?=\d)/g, '$1,') : text;
 }
 
 export function formatIngredientAmount(amount: string, language: Language): string {
   const clean = (amount || '').trim();
   if (!clean) return '';
   if (language === 'en') {
+    const translated: Record<string, string> = {
+      'vài nhánh': 'a few sprigs', 'chưa ghi lượng': 'quantity not specified',
+      'chưa xác minh': 'unverified', 'để trang trí': 'for garnish', 'để phủ mặt': 'for topping',
+      'để phủ bóng': 'for glazing', 'một ít để rắc': 'a sprinkling', 'đã luộc': 'boiled',
+      'thái nhỏ để trang trí': 'chopped, for garnish',
+    };
+    if (Object.hasOwn(translated, clean)) return translated[clean];
     if (/^vừa đủ$/i.test(clean)) return 'to taste';
     if (/^tùy khẩu vị$/i.test(clean)) return 'to taste';
     return clean
@@ -1015,6 +1100,7 @@ export function formatIngredientAmount(amount: string, language: Language): stri
 export function localizeMeasureTextVi(raw: string): string {
   let out = raw.replace(/\s+/g, ' ').trim();
   if (!out) return '';
+  if (/^(?:sprigs of fresh|nhánh of tươi)$/i.test(out)) return 'vài nhánh';
   if (/^(to taste|as needed|for garnish|to garnish|to serve|for serving)$/i.test(out)) return 'vừa đủ';
   if (/^for frying$/i.test(out)) return 'vừa đủ chiên';
   if (/^for greasing$/i.test(out)) return 'vừa đủ phết khuôn';
@@ -1183,7 +1269,10 @@ function applyProtectedReplacements(
     }
   }
 
+  // Bỏ qua cụm không xuất hiện trước khi tạo regex kiểm tra ranh giới Unicode.
+  const lower = text.toLowerCase();
   for (const [en, vi] of phrasePairs) {
+    if (!lower.includes(en)) continue;
     const re = new RegExp(`(?<!\\p{L})${escapeRegExp(en)}(?!\\p{L})`, 'giu');
     if (re.test(text)) {
       text = text.replace(re, () => stash(vi));
@@ -1273,17 +1362,27 @@ export function translateDishTitleToVi(rawTitle: string): string {
     [/\beasy\b/gi, 'dễ làm'],
     [/\bquick\b/gi, 'nhanh gọn'],
     [/\bair fryer\b/gi, 'nồi chiên không dầu'],
+    [/\b(\d+)[- ]ingredients?\b/gi, '$1 nguyên liệu'],
   ];
 
   for (const [re, note] of styleRules) {
     if (re.test(working)) {
-      working = working.replace(re, ' ');
-      if (!suffixNotes.includes(note)) suffixNotes.push(note);
+      working = working.replace(re, (match) => {
+        const resolved = match.replace(re, note).trim();
+        if (resolved && !suffixNotes.includes(resolved)) suffixNotes.push(resolved);
+        return ' ';
+      });
     }
   }
 
   // Các cụm món phổ biến dài -> ngắn
   const dishPhrases: [string, string][] = [
+    ['cocoa dusted almonds', 'hạnh nhân phủ bột ca cao'],
+    ['cocoa-dusted almonds', 'hạnh nhân phủ bột ca cao'],
+    ['cocoa dusted', 'phủ bột ca cao'],
+    ['cocoa-dusted', 'phủ bột ca cao'],
+    ['chocolate covered', 'phủ sô cô la'],
+    ['chocolate-covered', 'phủ sô cô la'],
     ['caramel pork', 'thịt heo kho caramel'],
     ['caramelized pork', 'thịt heo kho caramel'],
     ['stir fry', 'xào thập cẩm'],
@@ -1597,9 +1696,15 @@ export function translateStepToVi(rawStep: string): string {
   if (LEGACY_SYNC_DESC_RE.test(cleaned)) {
     return 'Sơ chế nguyên liệu sạch sẽ, chế biến và nêm nếm hài hòa theo khẩu vị gia đình, dọn nóng và thưởng thức.';
   }
+  if (/^purée until smooth\.?$/i.test(cleaned)) return 'Xay đến khi mịn.';
   if (hasVietnameseText(cleaned)) return cleaned;
 
-  let text = cleaned;
+  let text = cleaned
+    .replace(/\bin a (large )?bowl\b/gi, (_, large) => large ? 'trong tô lớn' : 'trong tô')
+    .replace(/\bchill before serving\b/gi, 'để lạnh trước khi dùng')
+    .replace(/\bblend the strawberries\b/gi, 'xay nhuyễn dâu tây')
+    .replace(/\bfold in the cream and crushed meringue\b/gi, 'trộn nhẹ kem tươi và bánh trứng đường bóp vụn vào hỗn hợp')
+    .replace(/\bgarnish with mint\b/gi, 'trang trí bằng bạc hà');
 
   // Chuyển độ F sang độ C nếu chưa có °C
   text = text.replace(/(\d{3})\s*°?\s*F\b(?!\s*\()/gi, (_m, fStr: string) => {
@@ -1623,7 +1728,7 @@ export function translateStepToVi(rawStep: string): string {
     .replace(/\s{2,}/g, ' ')
     .trim();
 
-  return capitalizeSentence(text);
+  return capitalizeSentence(text).replace(/([.!?]\s+)(\p{Ll})/gu, (_, space, letter) => space + letter.toUpperCase());
 }
 
 const CATEGORY_VI_PHRASE: Record<RecipeCategory, string> = {
@@ -1646,39 +1751,199 @@ const CATEGORY_EN_PHRASE: Record<RecipeCategory, string> = {
 
 function cleanCountryVi(country: string | undefined): string {
   const raw = (country || '').trim();
-  if (!raw || raw === 'Quốc tế' || raw === 'Cocktail') return 'ẩm thực quốc tế';
+  if (!raw || raw === 'Quốc tế' || raw === 'Cocktail') return '';
   // Bỏ phần tiếng Anh trong ngoặc (vd: "Ý (Italy)" -> "Ý") để câu văn tự nhiên
-  const short = raw.replace(/\s*\([^)]+\)\s*/g, '').trim();
-  return `ẩm thực ${short || raw}`;
+  return raw.replace(/\s*\([^)]+\)\s*/g, '').trim();
 }
 
 function cleanCountryEn(country: string | undefined): string {
   const raw = (country || '').trim();
-  if (!raw || raw === 'Quốc tế') return 'international cuisine';
-  if (/việt nam/i.test(raw)) return 'Vietnamese cuisine';
-  if (/nhật bản|japan/i.test(raw)) return 'Japanese cuisine';
-  if (/hàn quốc|korea/i.test(raw)) return 'Korean cuisine';
-  if (/thái lan|thailand/i.test(raw)) return 'Thai cuisine';
-  if (/trung quốc|china/i.test(raw)) return 'Chinese cuisine';
-  if (/ấn độ|india/i.test(raw)) return 'Indian cuisine';
-  if (/thổ nhĩ kỳ|turkey/i.test(raw)) return 'Turkish cuisine';
-  if (/tây ban nha|spain/i.test(raw)) return 'Spanish cuisine';
-  if (/hy lạp|greece/i.test(raw)) return 'Greek cuisine';
-  if (/nga|russia/i.test(raw)) return 'Russian cuisine';
-  if (/anh|uk|brit/i.test(raw)) return 'British cuisine';
-  if (/pháp|france/i.test(raw)) return 'French cuisine';
-  if (/đức|germany/i.test(raw)) return 'German cuisine';
-  if (/ý|italy/i.test(raw)) return 'Italian cuisine';
-  if (/mỹ|usa|america/i.test(raw)) return 'American cuisine';
-  if (/maroc|morocco/i.test(raw)) return 'Moroccan cuisine';
-  if (/mexico/i.test(raw)) return 'Mexican cuisine';
-  if (/brazil/i.test(raw)) return 'Brazilian cuisine';
-  if (/pakistan/i.test(raw)) return 'Pakistani cuisine';
-  if (/philippines/i.test(raw)) return 'Filipino cuisine';
-  if (/malaysia/i.test(raw)) return 'Malaysian cuisine';
+  if (!raw || raw === 'Quốc tế' || raw === 'Cocktail') return '';
+  if (/việt nam/i.test(raw)) return 'Vietnamese';
+  if (/nhật bản|japan/i.test(raw)) return 'Japanese';
+  if (/hàn quốc|korea/i.test(raw)) return 'Korean';
+  if (/thái lan|thailand/i.test(raw)) return 'Thai';
+  if (/trung quốc|china/i.test(raw)) return 'Chinese';
+  if (/ấn độ|india/i.test(raw)) return 'Indian';
+  if (/thổ nhĩ kỳ|turkey/i.test(raw)) return 'Turkish';
+  if (/tây ban nha|spain/i.test(raw)) return 'Spanish';
+  if (/hy lạp|greece/i.test(raw)) return 'Greek';
+  if (/nga|russia/i.test(raw)) return 'Russian';
+  if (/anh|uk|brit/i.test(raw)) return 'British';
+  if (/pháp|france/i.test(raw)) return 'French';
+  if (/đức|germany/i.test(raw)) return 'German';
+  if (/ý|italy/i.test(raw)) return 'Italian';
+  if (/mỹ|usa|america/i.test(raw)) return 'American';
+  if (/maroc|morocco/i.test(raw)) return 'Moroccan';
+  if (/mexico/i.test(raw)) return 'Mexican';
+  if (/brazil/i.test(raw)) return 'Brazilian';
+  if (/pakistan/i.test(raw)) return 'Pakistani';
+  if (/philippines/i.test(raw)) return 'Filipino';
+  if (/malaysia/i.test(raw)) return 'Malaysian';
   const paren = raw.match(/\(([^)]+)\)/);
-  if (paren) return `${paren[1]} cuisine`;
-  return `${raw} cuisine`;
+  if (paren) return paren[1];
+  return raw;
+}
+
+const GENERIC_DESC_ING_VI_RE =
+  /^(nước lọc|nước|nước nóng|nước sôi|muối|muối ăn|muối biển|muối hạt|tiêu|tiêu đen|tiêu xay|dầu ăn|dầu thực vật|dầu ô liu|hành tỏi & rau thơm tươi|dầu ăn, muối, tiêu và gia vị nêm|nguyên liệu chính theo công thức gốc)$/i;
+
+const GENERIC_DESC_ING_EN_RE =
+  /^(water|boiling water|warm water|cold water|salt|sea salt|kosher salt|pepper|black pepper|oil|cooking oil|vegetable oil|olive oil|aromatics & herbs|oil & seasonings|main recipe ingredients)$/i;
+
+const LEADING_PREP_RE = /^(?:bỏ da|không xương|tươi sống|đã nấu chín|xay|thái lát|băm nhỏ|cắt nhỏ|nguyên vỏ)$/i;
+
+function cleanIngredientForDescriptionVi(raw: string): string {
+  const withoutParens = raw.replace(/\([^)]*\)/g, ' ');
+  const parts = withoutParens.split(',').map((p) => p.trim()).filter(Boolean);
+  const picked =
+    parts.length > 1 && LEADING_PREP_RE.test(parts[0])
+      ? parts.slice(1).join(' ')
+      : parts[0] || '';
+  const base = picked
+    .replace(/\b(?:florets|cubed|softened|halved|diced|sliced|chopped|minced|grated|beaten|melted|peeled|ground)\b/gi, '')
+    .replace(/\bwhite đường\b/gi, 'đường trắng')
+    .replace(/\bmì ý bản dẹt mì ý\b/gi, 'mì Ý bản dẹt')
+    .replace(/^xay\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return base.toLowerCase();
+}
+
+function extractHighlightsVi(ingredientsVi: Ingredient[], max = 4): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const ing of ingredientsVi) {
+    const clean = cleanIngredientForDescriptionVi(ing.name || '');
+    if (clean.length < 2 || clean.length > 34 || GENERIC_DESC_ING_VI_RE.test(clean)) continue;
+    if (seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function extractHighlightsEn(ingredients: Ingredient[], max = 4): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const ing of ingredients) {
+    const clean = (ing.nameEn || ing.name || '')
+      .replace(/\([^)]*\)/g, ' ')
+      .split(',')[0]
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    if (clean.length < 2 || clean.length > 34 || GENERIC_DESC_ING_EN_RE.test(clean)) continue;
+    if (seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function joinListVi(items: string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(', ')} và ${items[items.length - 1]}`;
+}
+
+function joinListEn(items: string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+type DishProfileKind =
+  | 'drink'
+  | 'sweet_snack'
+  | 'baked_sweet'
+  | 'chilled_dessert'
+  | 'sweet_breakfast'
+  | 'salad'
+  | 'cold_soup'
+  | 'noodle_soup'
+  | 'soup'
+  | 'handheld'
+  | 'pasta_noodle'
+  | 'rice_porridge'
+  | 'stew_curry'
+  | 'baked_savory'
+  | 'crispy_fried'
+  | 'stir_fry'
+  | 'steamed'
+  | 'savory_default';
+
+function detectDishProfile(
+  titleVi: string,
+  titleEn: string | undefined,
+  category: RecipeCategory,
+  steps?: CookingStep[]
+): DishProfileKind {
+  const titleNorm = normKey(`${titleVi} ${titleEn || ''}`);
+  const stepsNorm = normKey((steps || []).map((s) => `${s.instruction} ${s.instructionEn || ''}`).join(' '));
+
+  if (/\b(smoothie|lassi|mojito|caipirinha|martini|sake|otoso|cocktail|mocktail|sinh to|nuoc ep|tra sua|ca phe|thuc uong|drink|beverage|latte|fizz|shots?)\b/.test(titleNorm)) {
+    return 'drink';
+  }
+  if (/\b(ajo blanco|gazpacho|sup lanh)\b/.test(titleNorm)) {
+    return 'cold_soup';
+  }
+  const title = titleVi.normalize('NFC').toLowerCase();
+  if (
+    /(?:^|\s)kẹo(?:\s|$)/.test(title) ||
+    /\b(oreo|truffle|brigadeiro|fudge|candy|bark|toffee|praline|cocoa dusted|phu bot ca cao|phu so co la|chocolate covered)\b/.test(titleNorm) ||
+    (category === 'trang_mieng' && /\b(almond|hanh nhan)\b/.test(titleNorm))
+  ) {
+    return 'sweet_snack';
+  }
+  if (/^(kem|chè)(?:\s|$)/.test(title) || /\b(ice cream|pudding|mousse|tiramisu|cheesecake|flan|sorbet|gelato|trifle|delight mess|budino|panna cotta)\b/.test(titleNorm)) {
+    return 'chilled_dessert';
+  }
+  if (/\b(pancake|waffle|dutch baby|banh kep|french toast|granola|oatmeal|yen mach)\b/.test(titleNorm)) {
+    return 'sweet_breakfast';
+  }
+  if (category === 'trang_mieng' || /\b(cookie|banh quy|muffin|cake|banh ngot|pie|tart|brownie|gingerbread|banh gung|cinnamon roll|scone|cupcake|pastry|banh nuong ngot)\b/.test(titleNorm)) {
+    return 'baked_sweet';
+  }
+  if (/\b(salad|goi(?! cuon)|slaw|salsa|ceviche)\b/.test(titleNorm)) {
+    return 'salad';
+  }
+  if (/\b(pho(?! xao)|ramen|laksa|bun bo|bun rieu|bun ca|hu tieu|mi nuoc|noodle soup|banh canh)\b/.test(titleNorm)) {
+    return 'noodle_soup';
+  }
+  if (category === 'canh' || /\b(soup|sup|canh|chowder|bisque|borscht|broth)\b/.test(titleNorm)) {
+    return 'soup';
+  }
+  if (/\b(pizza|taco|wrap|fajita|enchilada|burrito|bruschetta|dosa|banh mi thit|banh xeo|banh bao|banh cuon|goi cuon|cha gio|ha cao|dumpling|spring roll|egg roll|sandwich|burger)\b/.test(titleNorm)) {
+    return 'handheld';
+  }
+  if (/\b(bread|banh mi|rye|sourdough|focaccia|brioche|baguette)\b/.test(titleNorm)) {
+    return 'baked_savory';
+  }
+  if (/\b(pasta|spaghetti|linguine|fettuccine|alfredo|carbonara|manicotti|lasagna|penne|macaroni|mi y|mi xao|pho xao|pad thai|pad see ew|pad kee mao|lo mein|udon|noodle)\b/.test(titleNorm)) {
+    return 'pasta_noodle';
+  }
+  if (/\b(com|xoi|rice|biryani|bibimbap|paella|arroz|risotto|katsudon|congee|porridge)\b/.test(titleNorm) || (/\bchao\b/.test(titleNorm) && !/\bap chao\b/.test(titleNorm))) {
+    return 'rice_porridge';
+  }
+  if (/\b(ca ri|curry|ham|kho|stew|tagine|rendang|braised|pot roast|asado|caldereta|mechado|casserole|moussaka|rim|dut lo|bourguignon)\b/.test(titleNorm)) {
+    return 'stew_curry';
+  }
+  if (/\b(chien|ran|tempura|karaage|katsu|tonkatsu|crispy|fried|patatas bravas)\b/.test(titleNorm)) {
+    return 'crispy_fried';
+  }
+  if (category === 'xao' || /\b(xao|stir fry|wok|saute)\b/.test(titleNorm)) {
+    return 'stir_fry';
+  }
+  if (/\b(hap|steam)\b/.test(titleNorm)) {
+    return 'steamed';
+  }
+  if (/\b(nuong|quay|roast|grill|kebab|skewer|bbq|baked)\b/.test(titleNorm) || /\b(preheat|oven|lo nuong|nuong trong lo)\b/.test(stepsNorm)) {
+    return 'baked_savory';
+  }
+  return 'savory_default';
 }
 
 export function buildConsumerDescriptionVi(
@@ -1688,22 +1953,110 @@ export function buildConsumerDescriptionVi(
   ingredientsVi: Ingredient[],
   totalMinutes: number,
   servings: number,
+  steps?: CookingStep[],
+  titleEn?: string,
 ): string {
-  const catPhrase = CATEGORY_VI_PHRASE[category] || 'món ngon';
   const origin = cleanCountryVi(country);
-  const highlights = ingredientsVi
-    .map((i) => i.name.replace(/\([^)]*\)/g, '').trim().toLowerCase())
-    .filter((name) => name.length >= 2 && name.length <= 28 && !/^(nước lọc|muối|tiêu|dầu ăn)$/.test(name))
-    .slice(0, 4);
+  const titleKey = normKey(titleVi);
+  const originKey = normKey(origin);
+  const originFirstWord = originKey.split(' ')[0] || '';
+  const titleAlreadyMentionsOrigin =
+    Boolean(originKey) &&
+    ((' ' + titleKey + ' ').includes(' ' + originKey + ' ') || (originFirstWord.length >= 4 && titleKey.split(' ').includes(originFirstWord)));
+  const originTag = origin && !titleAlreadyMentionsOrigin ? ` kiểu ${origin}` : '';
+  const highlights = extractHighlightsVi(ingredientsVi, 4);
+  const ingList = joinListVi(highlights);
+  const profile = detectDishProfile(titleVi, titleEn, category, steps);
 
-  const ingredientPart =
-    highlights.length >= 2
-      ? `, hòa quyện hương vị từ ${highlights.slice(0, -1).join(', ')} và ${highlights[highlights.length - 1]}`
-      : '';
-  const timePart = totalMinutes > 0 ? ` khoảng ${totalMinutes} phút` : '';
-  const servingPart = servings > 0 ? ` cho ${servings} người ăn` : '';
+  const metaBits: string[] = [];
+  if (totalMinutes > 0) metaBits.push(`thời gian khoảng ${totalMinutes} phút`);
+  if (servings > 0) metaBits.push(`khẩu phần ${servings} người`);
+  const metaSentence = metaBits.length > 0 ? ` (${metaBits.join(', ')})` : '';
 
-  return `${titleVi} là ${catPhrase} đặc trưng của ${origin}${ingredientPart}. Công thức rõ ràng từng bước, hoàn thành trong${timePart}${servingPart}, rất thích hợp để đổi vị cho bữa cơm nhà.`;
+  switch (profile) {
+    case 'drink':
+      return ingList
+        ? `${titleVi}${originTag} là thức uống thơm mát pha từ ${ingList}${metaSentence}, dùng lạnh hoặc thưởng thức thư giãn trong ngày.`
+        : `${titleVi}${originTag} là thức uống dễ pha chế${metaSentence}, hương vị hài hòa và dễ uống.`;
+    case 'sweet_snack':
+      return ingList
+        ? `${titleVi}${originTag} là món ngọt ăn vặt thơm bùi với ${ingList}${metaSentence}, thích hợp nhâm nhi nhẹ hoặc dùng cùng trà, cà phê.`
+        : `${titleVi}${originTag} là món ngọt ăn vặt gọn nhẹ${metaSentence}, dễ làm tại nhà để nhâm nhi giữa buổi.`;
+    case 'chilled_dessert':
+      return ingList
+        ? `${titleVi}${originTag} là món tráng miệng mịn béo từ ${ingList}${metaSentence}, thưởng thức mát lạnh sau bữa ăn rất dễ chịu.`
+        : `${titleVi}${originTag} là món tráng miệng ngọt dịu${metaSentence}, thưởng thức ngon nhất khi để mát.`;
+    case 'sweet_breakfast':
+      return ingList
+        ? `${titleVi}${originTag} là món bánh sáng thơm mềm làm từ ${ingList}${metaSentence}, hợp cho bữa sáng cuối tuần hoặc bữa xế.`
+        : `${titleVi}${originTag} là món ăn sáng ngọt dịu, dễ làm${metaSentence}.`;
+    case 'baked_sweet':
+      return ingList
+        ? `${titleVi}${originTag} nướng thơm lừng với ${ingList}${metaSentence}, phù hợp dùng làm món tráng miệng hoặc ăn kèm trà nóng.`
+        : `${titleVi}${originTag} là món bánh ngọt nướng thơm${metaSentence}, hợp dùng tráng miệng hoặc bữa trà chiều.`;
+    case 'salad':
+      return ingList
+        ? `${titleVi}${originTag} trộn tươi giòn từ ${ingList}${metaSentence}, vị thanh nhẹ thích hợp làm khai vị hoặc bữa ăn ít dầu mỡ.`
+        : `${titleVi}${originTag} là món gỏi/salad tươi mát${metaSentence}, giúp cân bằng vị giác cho bữa ăn.`;
+    case 'cold_soup':
+      return ingList
+        ? `${titleVi}${originTag} là món súp lạnh béo dịu xay mịn từ ${ingList}${metaSentence}, thưởng thức mát lành cho ngày nắng.`
+        : `${titleVi}${originTag} là món súp lạnh thanh mát${metaSentence}.`;
+    case 'noodle_soup':
+      return ingList
+        ? `${titleVi}${originTag} là món nước nóng hổi với nước dùng thơm ngọt và ${ingList}${metaSentence}, ăn nóng tròn vị.`
+        : `${titleVi}${originTag} là món bún/mì nước nóng hổi${metaSentence}, dễ ăn vào bữa sáng hoặc bữa chính.`;
+    case 'soup':
+      return ingList
+        ? `${titleVi}${originTag} là món canh/súp nóng ấm nấu từ ${ingList}${metaSentence}, vị ngọt thanh dễ ăn.`
+        : `${titleVi}${originTag} là món canh/súp ấm bụng${metaSentence}, giúp bữa ăn thêm nhẹ nhàng.`;
+    case 'handheld':
+      return ingList
+        ? `${titleVi}${originTag} kết hợp lớp vỏ vừa miệng cùng nhân ${ingList}${metaSentence}, tiện chia sẻ khi dùng nóng.`
+        : `${titleVi}${originTag} có phần vỏ và nhân hài hòa${metaSentence}, tiện thưởng thức cho bữa chính hoặc tụ họp.`;
+    case 'pasta_noodle':
+      return ingList
+        ? `${titleVi}${originTag} quyện đều hương vị giữa sợi mì cùng ${ingList}${metaSentence}, dùng nóng ngay sau khi chế biến.`
+        : `${titleVi}${originTag} là món mì đậm đà${metaSentence}, ngon nhất khi thưởng thức lúc còn nóng.`;
+    case 'rice_porridge':
+      return ingList
+        ? `${titleVi}${originTag} kết hợp hạt gạo dẻo thơm cùng ${ingList}${metaSentence}, đủ chất và chắc bụng.`
+        : `${titleVi}${originTag} là món cơm/cháo nóng ấm${metaSentence}, dễ ăn và đủ năng lượng.`;
+    case 'stew_curry':
+      return ingList
+        ? `${titleVi}${originTag} nấu mềm thấm đẫm gia vị với ${ingList}${metaSentence}, ăn nóng cùng cơm trắng hoặc bánh mì đều rất hợp.`
+        : `${titleVi}${originTag} nấu chín mềm đậm đà${metaSentence}, thích hợp ăn nóng cùng cơm hoặc bánh mì.`;
+    case 'crispy_fried':
+      return ingList
+        ? `${titleVi}${originTag} chiên vàng giòn bên ngoài, giữ độ ngọt mềm của ${ingList}${metaSentence}, thưởng thức ngon nhất lúc mới ra chảo.`
+        : `${titleVi}${originTag} chiên giòn rụm, thơm nức${metaSentence}, ngon nhất khi ăn nóng.`;
+    case 'stir_fry':
+      return ingList
+        ? `${titleVi}${originTag} xào nhanh trên lửa lớn để giữ độ tươi giòn của ${ingList}${metaSentence}, ăn nóng rất bắt vị.`
+        : `${titleVi}${originTag} là món xào thơm gọn${metaSentence}, giữ trọn độ tươi của nguyên liệu.`;
+    case 'steamed':
+      return ingList
+        ? `${titleVi}${originTag} hấp chín thanh ngọt, giữ trọn vị tự nhiên từ ${ingList}${metaSentence}, ít dầu mỡ và dễ tiêu.`
+        : `${titleVi}${originTag} chế biến theo cách hấp thanh đạm${metaSentence}, giữ vị ngọt tự nhiên.`;
+    case 'baked_savory':
+      return ingList
+        ? `${titleVi}${originTag} nướng vàng dậy mùi thơm từ ${ingList}${metaSentence}, dùng nóng cho bữa chính hoặc dịp sum họp.`
+        : `${titleVi}${originTag} nướng chín thơm đều${metaSentence}, hấp dẫn khi dọn nóng.`;
+    default:
+      if (category === 'chay') {
+        return ingList
+          ? `${titleVi}${originTag} là món thanh đạm giàu rau củ với ${ingList}${metaSentence}, nhẹ bụng mà vẫn tròn vị.`
+          : `${titleVi}${originTag} là món chay thanh nhẹ${metaSentence}.`;
+      }
+      if (category === 'sang') {
+        return ingList
+          ? `${titleVi}${originTag} là lựa chọn bữa sáng gọn gàng với ${ingList}${metaSentence}, giúp nạp năng lượng nhanh đầu ngày.`
+          : `${titleVi}${originTag} là món ăn sáng tiện lợi${metaSentence}.`;
+      }
+      return ingList
+        ? `${titleVi}${originTag} chế biến đậm vị từ ${ingList}${metaSentence}, thích hợp dùng nóng cho bữa chính.`
+        : `${titleVi}${originTag} là món chính đậm đà${metaSentence}, dễ nấu tại bếp nhà.`;
+  }
 }
 
 export function buildConsumerDescriptionEn(
@@ -1713,22 +2066,60 @@ export function buildConsumerDescriptionEn(
   ingredients: Ingredient[],
   totalMinutes: number,
   servings: number,
+  steps?: CookingStep[],
 ): string {
-  const catPhrase = CATEGORY_EN_PHRASE[category] || 'delicious dish';
   const origin = cleanCountryEn(country);
-  const highlights = ingredients
-    .map((i) => (i.nameEn || i.name).replace(/\([^)]*\)/g, '').trim().toLowerCase())
-    .filter((name) => name.length >= 2 && name.length <= 28 && !/^(water|salt|pepper|oil)$/.test(name))
-    .slice(0, 4);
+  const originPrefix = origin ? `${origin} ` : '';
+  const highlights = extractHighlightsEn(ingredients, 4);
+  const ingList = joinListEn(highlights);
+  const profile = detectDishProfile(titleEn, titleEn, category, steps);
 
-  const ingredientPart =
-    highlights.length >= 2
-      ? `, bringing together ${highlights.slice(0, -1).join(', ')} and ${highlights[highlights.length - 1]}`
-      : '';
-  const timePart = totalMinutes > 0 ? ` in about ${totalMinutes} minutes` : '';
-  const servingPart = servings > 0 ? ` for ${servings} servings` : '';
+  const metaBits: string[] = [];
+  if (totalMinutes > 0) metaBits.push(`about ${totalMinutes} min`);
+  if (servings > 0) metaBits.push(`serves ${servings}`);
+  const metaTail = metaBits.length > 0 ? ` (${metaBits.join(', ')})` : '';
 
-  return `${titleEn} is a ${catPhrase} from ${origin}${ingredientPart}. Easy step-by-step instructions ready${timePart}${servingPart}.`;
+  const withIng = ingList ? ` featuring ${ingList}` : '';
+  switch (profile) {
+    case 'drink':
+      return `${titleEn} is a refreshing ${originPrefix}drink${withIng}${metaTail}.`;
+    case 'sweet_snack':
+      return `${titleEn} is a bite-sized ${originPrefix}sweet snack${withIng}${metaTail}, ideal for quick snacking or pairing with coffee and tea.`;
+    case 'chilled_dessert':
+      return `${titleEn} is a smooth ${originPrefix}dessert${withIng}${metaTail}, best enjoyed chilled.`;
+    case 'sweet_breakfast':
+      return `${titleEn} is a warm ${originPrefix}breakfast bake${withIng}${metaTail}.`;
+    case 'baked_sweet':
+      return `${titleEn} is a fragrant ${originPrefix}baked treat${withIng}${metaTail}, great for dessert or an afternoon snack.`;
+    case 'salad':
+      return `${titleEn} is a crisp ${originPrefix}salad${withIng}${metaTail}, light enough for a starter or fresh meal.`;
+    case 'cold_soup':
+      return `${titleEn} is a chilled ${originPrefix}soup${withIng}${metaTail}.`;
+    case 'noodle_soup':
+      return `${titleEn} is a steaming ${originPrefix}noodle soup${withIng}${metaTail}.`;
+    case 'soup':
+      return `${titleEn} is a comforting ${originPrefix}soup${withIng}${metaTail}.`;
+    case 'handheld':
+      return `${titleEn} pairs a satisfying crust or wrap with ${ingList || 'fresh fillings'}${metaTail}.`;
+    case 'pasta_noodle':
+      return `${titleEn} tosses tender noodles${withIng}${metaTail}, best served hot.`;
+    case 'rice_porridge':
+      return `${titleEn} is a hearty ${originPrefix}rice dish${withIng}${metaTail}.`;
+    case 'stew_curry':
+      return `${titleEn} is a rich, slow-simmered ${originPrefix}dish${withIng}${metaTail}, great over steamed rice or with bread.`;
+    case 'crispy_fried':
+      return `${titleEn} is fried golden and crisp${withIng}${metaTail}, best enjoyed right away.`;
+    case 'stir_fry':
+      return `${titleEn} is a quick high-heat ${originPrefix}stir-fry${withIng}${metaTail}.`;
+    case 'steamed':
+      return `${titleEn} is gently steamed${withIng}${metaTail} for clean, natural flavor.`;
+    case 'baked_savory':
+      return `${titleEn} is roasted until golden and aromatic${withIng}${metaTail}.`;
+    default: {
+      const catLabel = CATEGORY_EN_PHRASE[category] || 'dish';
+      return `${titleEn} is a ${originPrefix}${catLabel}${withIng}${metaTail}.`;
+    }
+  }
 }
 
 export function localizeIngredient(ing: Ingredient): Ingredient {
@@ -1739,7 +2130,8 @@ export function localizeIngredient(ing: Ingredient): Ingredient {
 
   // Giữ bản tiếng Anh gốc (nếu name đang là tiếng Anh thì dùng làm nameEn)
   const nameEn = rawNameEn || (!hasVietnameseText(rawName) ? rawName : rawName);
-  const nameVi = hasVietnameseText(rawName) ? rawName : translateIngredientNameToVi(rawName);
+  const nameVi = hasVietnameseText(rawName) && !textHasUntranslatedEnglish(rawName, 'ingredient')
+    ? rawName : translateIngredientNameToVi(nameEn);
 
   // Tách đơn vị nếu amount chứa cả số lẫn đơn vị tiếng Anh (vd: "2 tbsp" + unit: "")
   let amount = rawAmount;
@@ -1913,6 +2305,9 @@ const ENGLISH_FUNCTION_WORDS = new Set([
 ]);
 
 const ALLOWED_CULINARY_LOANWORDS = new Set([
+  'fraiche', 'marnier', 'bonnet', 'queso', 'gem', 'monterey', 'martini', 'edward',
+  'dal', 'kuih', 'muka', 'baingan', 'kasuri', 'arnhemse', 'choi', 'goreng',
+  'morton', 'diamond', 'bay', 'medames', 'bravas', 'caprese', 'ivy', 'kecap',
   'sherry',
   'pizza', 'pasta', 'salad', 'ramen', 'sushi', 'kimchi', 'curry', 'pesto', 'salsa',
   'taco', 'tacos', 'mojito', 'lassi', 'matcha', 'miso', 'udon', 'soba', 'bento',
@@ -1943,6 +2338,7 @@ const ALLOWED_CULINARY_LOANWORDS = new Set([
 export function textHasUntranslatedEnglish(text: string | undefined | null, mode: 'title' | 'ingredient' | 'step'): boolean {
   const clean = (text || '').trim();
   if (!clean) return false;
+  if (/(?<!\p{L})(?:halved|crumbled|clear|dressing|shredded|deveined|softened|peeled|chopped|fold in|the|until|with|sprigs|garnish|whisk|stir|simmer|add|chill|serve|mix|blend|preheat|bake|boil|pour|remove|heat|cook|toss|slice|drain|rinse)(?!\p{L})/iu.test(clean)) return true;
   const withoutParens = clean.replace(/\([^)]*\)/g, ' ');
   const tokens = withoutParens.match(/(?<!\p{L})[A-Za-z][A-Za-z'-]*(?!\p{L})/gu) ?? [];
   if (tokens.length === 0) return false;
@@ -2017,6 +2413,7 @@ export function recipeNeedsVietnameseTranslation(recipe: Recipe): boolean {
 
 export function needsRecipeLocalization(recipe: Recipe): boolean {
   if (!recipe) return false;
+  if (!recipe.isCustom && recipe.source && recipeNeedsVietnameseTranslation(recipe)) return true;
   if (!hasVietnameseText(recipe.title)) return true;
   if (!hasVietnameseText(recipe.description) || LEGACY_SYNC_DESC_RE.test(recipe.description || '')) return true;
   if (LEGACY_SYNC_DESC_RE.test(recipe.descriptionEn || '')) return true;
@@ -2029,6 +2426,26 @@ export function needsRecipeLocalization(recipe: Recipe): boolean {
     return true;
   }
   return false;
+}
+
+function hasUntranslatedPhrase(vi: string, en: string): boolean {
+  const source = en.toLowerCase();
+  const words = vi.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.some((word, index) => {
+    const next = words[index + 1];
+    return next && /^[a-z]{3,}$/.test(word) && /^[a-z]{3,}$/.test(next)
+      && !ALLOWED_CULINARY_LOANWORDS.has(word) && !ALLOWED_CULINARY_LOANWORDS.has(next)
+      && source.includes(word + ' ' + next);
+  });
+}
+
+export function hasVietnameseRecipeContent(recipe: Recipe): boolean {
+  return recipe.ingredients.length > 0 && recipe.steps.length > 0 &&
+    hasVietnameseText(recipe.description) &&
+    recipe.ingredients.every(ing => ing.name.trim() && !hasUntranslatedPhrase(ing.name, ing.nameEn || '')) &&
+    recipe.steps.every(step => hasVietnameseText(step.instruction) && step.instruction !== step.instructionEn &&
+      !hasUntranslatedPhrase(step.instruction, step.instructionEn || '')) &&
+    !recipeNeedsVietnameseTranslation(recipe);
 }
 
 /**
@@ -2052,7 +2469,7 @@ export function localizeRecipe(recipe: Recipe): Recipe {
   const cached = localizedRecipeCache.get(recipe);
   if (cached) return cached;
   if (!needsRecipeLocalization(recipe)) {
-    const checked = reviewMealDb(recipe);
+    const checked = applyVietnameseReview(reviewMealDb(recipe));
     localizedRecipeCache.set(recipe, checked);
     return checked;
   }
@@ -2080,6 +2497,8 @@ export function localizeRecipe(recipe: Recipe): Recipe {
         localizedIngredients,
         totalMinutes,
         recipe.servings,
+        localizedSteps,
+        titleEn,
       )
     : recipe.description;
 
@@ -2091,6 +2510,7 @@ export function localizeRecipe(recipe: Recipe): Recipe {
         localizedIngredients,
         totalMinutes,
         recipe.servings,
+        localizedSteps,
       )
     : recipe.descriptionEn;
 
@@ -2113,7 +2533,7 @@ export function localizeRecipe(recipe: Recipe): Recipe {
     steps: localizedSteps,
     tags: cleanedTags.length > 0 ? cleanedTags : [recipe.country || 'Quốc tế'],
   };
-  const checked = reviewMealDb(result, recipe.ingredients.map(i => i.unit ? '' : i.amount));
+  const checked = applyVietnameseReview(reviewMealDb(result, recipe.ingredients.map(i => i.unit ? '' : i.amount)));
   localizedRecipeCache.set(recipe, checked);
   localizedRecipeCache.set(checked, checked);
   return checked;

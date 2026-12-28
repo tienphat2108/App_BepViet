@@ -201,13 +201,13 @@ export function buildWorldFoodAtlas(
     }
   >();
 
-  let totalRecipes = 0;
+  const seen = new Set<string>();
 
   for (const recipe of recipes) {
-    if (recipe.isPrivate) continue;
+    if (recipe.isPrivate || seen.has(recipe.id)) continue;
     const identity = normalizeCountryIdentity(recipe);
     if (!identity) continue;
-    totalRecipes += 1;
+    seen.add(recipe.id);
 
     const existing = grouped.get(identity.code);
     const isCooked = cookedSet.has(recipe.id);
@@ -263,9 +263,40 @@ export function buildWorldFoodAtlas(
     countries,
     totalCountries,
     unlockedCountries,
-    totalRecipes,
+    totalRecipes: seen.size,
     completionPercent,
     countsByContinent,
     nextSuggestedCountry,
   };
+}
+
+function foldSearch(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
+
+export function filterWorldFoodAtlas(
+  countries: AtlasCountryEntry[],
+  cooked: ReadonlySet<string>,
+  continent: AtlasContinentId,
+  stamp: 'all' | 'unlocked' | 'unvisited',
+  query: string,
+) {
+  const folded = foldSearch(query);
+  return countries.flatMap(country => {
+    if (continent !== 'all' && country.continent !== continent) return [];
+    if (stamp === 'unlocked' && !country.unlocked) return [];
+    if (stamp === 'unvisited' && country.unlocked) return [];
+
+    const byCountry = !folded || [country.code, country.nameVi, country.nameEn]
+      .some(name => foldSearch(name).includes(folded));
+    const recipes = country.recipes.filter(recipe =>
+      (stamp !== 'unlocked' || cooked.has(recipe.id)) &&
+      (byCountry || [recipe.title, recipe.titleEn].some(name => foldSearch(name || '').includes(folded))));
+    return recipes.length ? [{ ...country, recipes, byCountry, total: country.recipes.length }] : [];
+  }).sort((a, b) => Number(b.byCountry) - Number(a.byCountry));
 }

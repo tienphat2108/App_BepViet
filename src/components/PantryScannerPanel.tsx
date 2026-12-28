@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { FoodItem, Language, PantryItem, ShoppingItem } from '../types';
+import { formatVnd } from '../utils/i18n';
 import { analyzeFoodPhoto, FoodVisionError, prepareFoodImage } from '../services/foodVision';
-import { normalizeIngredientName } from '../utils/shopping';
+import { normalizeIngredientName, validShoppingQuantity } from '../utils/shopping';
 import {
   draftsToPantryAndSpend,
+  extractDeclaredReceiptTotalVnd,
   foodItemToScanDraft,
   parseReceiptOrFridgeText,
   visionAnalysisToScanDrafts,
@@ -35,13 +37,29 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<ScannedPantryDraft[]>([]);
+  const [declaredTotalVnd, setDeclaredTotalVnd] = useState<number | null>(null);
+  const [parsedSource, setParsedSource] = useState<
+    { mode: 'text'; rawText: string } | { mode: 'photo'; fileSig: string } | null
+  >(null);
   const [recordSpend, setRecordSpend] = useState(true);
 
+  const currentPhotoSig = selectedFile
+    ? `${selectedFile.name}:${selectedFile.size}:${selectedFile.lastModified}:${photoKind}`
+    : null;
+  const isSourceStale = Boolean(
+    drafts.length > 0 &&
+      parsedSource &&
+      ((parsedSource.mode === 'text' && (inputMode !== 'text' || rawText !== parsedSource.rawText)) ||
+        (parsedSource.mode === 'photo' && (inputMode !== 'photo' || currentPhotoSig !== parsedSource.fileSig))),
+  );
+
   const selectedCount = useMemo(() => drafts.filter((d) => d.selected).length, [drafts]);
+  const invalidRow = drafts.findIndex(d => d.selected && (!d.name.trim() || !validShoppingQuantity(d.quantity)));
   const totalSpendVnd = useMemo(
     () => drafts.filter((d) => d.selected).reduce((sum, d) => sum + (d.priceVnd || 0), 0),
     [drafts],
   );
+  const totalDiffVnd = declaredTotalVnd !== null ? totalSpendVnd - declaredTotalVnd : 0;
 
   const handleAnalyzePhoto = async () => {
     setErrorMsg(null);
@@ -64,6 +82,9 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
       const analysis = await analyzeFoodPhoto(dataUrl, true, photoKind);
       const parsed = visionAnalysisToScanDrafts(analysis);
       if (parsed.length === 0) {
+        setDrafts([]);
+        setDeclaredTotalVnd(null);
+        setParsedSource(null);
         setErrorMsg(
           isEn
             ? 'No food ingredients were clearly detected. Try a clearer photo or paste text.'
@@ -71,8 +92,13 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
         );
       } else {
         setDrafts(parsed);
+        setDeclaredTotalVnd(null);
+        setParsedSource(currentPhotoSig ? { mode: 'photo', fileSig: currentPhotoSig } : null);
       }
     } catch (err) {
+      setDrafts([]);
+      setDeclaredTotalVnd(null);
+      setParsedSource(null);
       if (err instanceof FoodVisionError && err.code === 'not_configured') {
         setErrorMsg(
           isEn
@@ -92,6 +118,9 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
     setNoticeMsg(null);
     const parsed = parseReceiptOrFridgeText(rawText);
     if (parsed.length === 0) {
+      setDrafts([]);
+      setDeclaredTotalVnd(null);
+      setParsedSource(null);
       setErrorMsg(
         isEn
           ? 'Could not find any ingredients. Enter one item per line, e.g. "Pork belly 500g 85000".'
@@ -100,6 +129,8 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
       return;
     }
     setDrafts(parsed);
+    setDeclaredTotalVnd(extractDeclaredReceiptTotalVnd(rawText));
+    setParsedSource({ mode: 'text', rawText });
   };
 
   const handleBarcodeFound = (food: FoodItem) => {
@@ -120,6 +151,7 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
   };
 
   const handleConfirmImport = () => {
+    if (invalidRow >= 0 || isSourceStale) return;
     const { pantryItems, spendItems, totalSpendVnd: spend } = draftsToPantryAndSpend(drafts);
     if (pantryItems.length === 0) return;
 
@@ -130,10 +162,12 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
 
     setNoticeMsg(
       isEn
-        ? `Imported ${pantryItems.length} items to Virtual Fridge${recordSpend && spend > 0 ? ` and logged ${spend.toLocaleString('en-US')} VND to Kitchen Spend.` : '.'}`
-        : `Đã nhập ${pantryItems.length} món vào Tủ Lạnh Ảo${recordSpend && spend > 0 ? ` và ghi ${spend.toLocaleString('vi-VN')} đ vào Sổ chi tiêu.` : '.'}`,
+        ? `Imported ${pantryItems.length} items to Virtual Fridge${recordSpend && spend > 0 ? ` and logged ${formatVnd(spend, language)} to Kitchen Spend.` : '.'}`
+        : `Đã nhập ${pantryItems.length} món vào Tủ Lạnh Ảo${recordSpend && spend > 0 ? ` và ghi ${formatVnd(spend, language)} vào Sổ chi tiêu.` : '.'}`,
     );
     setDrafts([]);
+    setDeclaredTotalVnd(null);
+    setParsedSource(null);
     setRawText('');
     setSelectedFile(null);
   };
@@ -141,7 +175,7 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
   return (
     <section
       aria-label={isEn ? 'Scan fridge or supermarket receipt' : 'Quét ảnh tủ lạnh hoặc hóa đơn siêu thị'}
-      className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 space-y-4"
+      className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 sm:p-5 space-y-4 max-sm:[&_button]:min-h-[44px] max-sm:[&_button]:min-w-[44px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -323,16 +357,61 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setDrafts([])}
+                  onClick={() => {
+                    setDrafts([]);
+                    setDeclaredTotalVnd(null);
+                    setParsedSource(null);
+                  }}
                   className="text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
                 >
                   {isEn ? 'Discard' : 'Hủy'}
                 </button>
               </div>
 
+              <div className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-3 py-2.5 space-y-1.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                  <span className="font-semibold text-stone-800 dark:text-stone-100">
+                    {isEn ? 'Selected total: ' : 'Tổng tiền đã chọn: '}
+                    {formatVnd(totalSpendVnd, language)}
+                  </span>
+                  {!isSourceStale && declaredTotalVnd !== null && (
+                    <span className="text-stone-600 dark:text-stone-300">
+                      {isEn ? 'Receipt total: ' : 'Tổng hóa đơn: '}
+                      <strong>{formatVnd(declaredTotalVnd, language)}</strong>
+                    </span>
+                  )}
+                </div>
+                {isSourceStale ? (
+                  <p
+                    role="status"
+                    className="rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 px-2.5 py-1.5 text-[11px] font-medium text-amber-900 dark:text-amber-200"
+                  >
+                    {isEn
+                      ? 'Input changed since the last extraction. Re-extract or re-analyze to refresh this preview before importing.'
+                      : 'Nội dung hóa đơn đã thay đổi. Hãy bấm tách lại để cập nhật bản xem trước trước khi nhập.'}
+                  </p>
+                ) : declaredTotalVnd !== null && totalDiffVnd !== 0 ? (
+                  <p
+                    role="status"
+                    className="rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 px-2.5 py-1.5 text-[11px] font-medium text-amber-900 dark:text-amber-200 tabular-nums"
+                  >
+                    {isEn
+                      ? `Receipt total mismatch: Selected ${formatVnd(totalSpendVnd, language)} vs receipt ${formatVnd(declaredTotalVnd, language)} (${totalDiffVnd > 0 ? '+' : '-'}${formatVnd(Math.abs(totalDiffVnd), language)}). Review before importing.`
+                      : `Lệch tổng hóa đơn: Đã chọn ${formatVnd(totalSpendVnd, language)} so với tổng hóa đơn ${formatVnd(declaredTotalVnd, language)} (${totalDiffVnd > 0 ? '+' : '-'}${formatVnd(Math.abs(totalDiffVnd), language)}). Kiểm tra lại trước khi nhập.`}
+                  </p>
+                ) : declaredTotalVnd !== null && totalDiffVnd === 0 ? (
+                  <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    {isEn
+                      ? `Matches receipt total (${formatVnd(declaredTotalVnd, language)}).`
+                      : `Khớp tổng hóa đơn (${formatVnd(declaredTotalVnd, language)}).`}
+                  </p>
+                ) : null}
+              </div>
+
               <div className="divide-y divide-stone-200/70 dark:divide-stone-800">
-                {drafts.map((item) => (
-                  <div key={item.id} className="py-2 flex flex-wrap items-center gap-2 text-xs">
+                {drafts.map((item, index) => (
+                  <div key={item.id} className="py-2 flex flex-wrap items-center gap-2 text-xs max-sm:[&>input]:min-h-[44px]">
+                    <label className="inline-grid place-items-center cursor-pointer max-sm:size-11">
                     <input
                       type="checkbox"
                       checked={item.selected}
@@ -341,11 +420,14 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
                           prev.map((d) => (d.id === item.id ? { ...d, selected: e.target.checked } : d)),
                         )
                       }
-                      aria-label={item.name}
+                      aria-label={`${isEn ? 'Select row' : 'Chọn dòng'} ${index + 1}: ${item.name}`}
                       className="rounded border-stone-300 dark:border-stone-600"
                     />
+                    </label>
                     <input
                       type="text"
+                      aria-label={`${isEn ? 'Ingredient, row' : 'Nguyên liệu dòng'} ${index + 1}`}
+                      aria-invalid={item.selected && !item.name.trim()}
                       value={item.name}
                       onChange={(e) =>
                         setDrafts((prev) =>
@@ -356,6 +438,8 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
                     />
                     <input
                       type="text"
+                      aria-label={`${isEn ? 'Quantity, row' : 'Số lượng dòng'} ${index + 1}`}
+                      aria-invalid={item.selected && !validShoppingQuantity(item.quantity)}
                       value={item.quantity}
                       onChange={(e) =>
                         setDrafts((prev) =>
@@ -367,7 +451,8 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
                     <input
                       type="number"
                       min={0}
-                      step={1000}
+                      step={1}
+                      aria-label={`${isEn ? 'Price in VND, row' : 'Giá bằng đồng dòng'} ${index + 1}`}
                       placeholder={isEn ? 'VND' : 'Giá (đ)'}
                       value={item.priceVnd ?? ''}
                       onChange={(e) => {
@@ -386,7 +471,10 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+              {invalidRow >= 0 && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+                {isEn ? `Row ${invalidRow + 1}: check the name and quantity.` : `Kiểm tra tên và số lượng ở dòng ${invalidRow + 1}.`}
+              </p>}
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2 max-sm:[&_label]:min-h-[44px]">
                 {totalSpendVnd > 0 && onRecordReceiptSpend ? (
                   <label className="inline-flex items-center gap-2 text-xs text-stone-700 dark:text-stone-300 tabular-nums cursor-pointer">
                     <input
@@ -397,8 +485,8 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
                     />
                     <span>
                       {isEn
-                        ? `Log ${totalSpendVnd.toLocaleString('en-US')} VND to Kitchen Spend`
-                        : `Ghi ${totalSpendVnd.toLocaleString('vi-VN')} đ vào Sổ chi tiêu`}
+                        ? `Log ${formatVnd(totalSpendVnd, language)} to Kitchen Spend`
+                        : `Ghi ${formatVnd(totalSpendVnd, language)} vào Sổ chi tiêu`}
                     </span>
                   </label>
                 ) : (
@@ -407,7 +495,7 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
 
                 <button
                   type="button"
-                  disabled={selectedCount === 0}
+                  disabled={selectedCount === 0 || invalidRow >= 0 || isSourceStale}
                   onClick={handleConfirmImport}
                   className="h-9 px-4 rounded-xl bg-amber-700 hover:bg-amber-600 text-white text-xs font-semibold disabled:opacity-40 transition-colors"
                 >

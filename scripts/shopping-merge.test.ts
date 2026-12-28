@@ -5,10 +5,28 @@ import {
   classifyIngredientAisle,
   estimateIngredientPriceVnd,
   mergeShoppingItems,
+  mergeQuantities,
   normalizeIngredientName,
   normalizeShoppingItem,
+  validShoppingQuantity,
 } from '../src/utils/shopping';
 import type { ShoppingItem } from '../src/types';
+
+test('small weights and compound additions keep their quantities', () => {
+  assert.equal(mergeQuantities('1 kg+2 kg', '3 kg'), '6 kg');
+  assert.equal(mergeQuantities('0,01 kg', '0.01 kg'), '0.02 kg');
+  assert.equal(mergeQuantities('1 kg', '0.51 kg + 50 g'), '1.51 kg + 50 g');
+  assert.equal(mergeQuantities('10 g', '0.49 kg'), '10 g + 0.49 kg');
+});
+
+test('manual quantities require positive numbers or a description', () => {
+  for (const q of ['0 g', '-2 kg', '1/0 kg', '2 1/0 kg', '1//2', '1 kg + -1 g', '1/']) {
+    assert.equal(validShoppingQuantity(q), false, q);
+  }
+  for (const q of ['0,5 kg', '1/2 kg', '1 1/2 bó', 'vừa đủ', '500g + 1 kg']) {
+    assert.equal(validShoppingQuantity(q), true, q);
+  }
+});
 
 const item = (overrides: Partial<ShoppingItem> & Pick<ShoppingItem, 'id' | 'name' | 'quantity'>): ShoppingItem => ({
   aisle: 'meat',

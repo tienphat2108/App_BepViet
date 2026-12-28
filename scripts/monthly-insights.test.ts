@@ -49,4 +49,19 @@ test('buildMonthlyKitchenInsights aggregates cooking history, finance savings, w
   assert.equal(insights.topDishes[0].count, 2);
   assert.equal(insights.avgDailyWaterMl, 2200);
   assert.equal(insights.workoutDaysThisMonth, 2);
+
+  const weekInsights = buildMonthlyKitchenInsights({
+    user,
+    recipes: INITIAL_RECIPES,
+    wellness: {
+      waterByDate: {},
+      weightByDate: {},
+      habitsByDate: {},
+      stepsByDate: {},
+      workoutsByDate: { '2026-W50': ['T2', 'T4', 'T6'], '2026-W10': ['T2'],
+        '2026-W53': ['Thứ Hai', 'T2', 'T6', 'CN'], '2026-12-28': ['walk'] },
+    },
+    now,
+  });
+  assert.equal(weekInsights.workoutDaysThisMonth, 4);
 });

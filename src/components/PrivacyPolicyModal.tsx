@@ -61,6 +61,11 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
     consentRecord?.version === PRIVACY_VERSION && consentRecord.purposes?.accountAndUsage === true;
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [copiedKind, setCopiedKind] = useState<DataSubjectRequestKind | null>(null);
+  React.useEffect(() => {
+    if (!copiedKind) return;
+    const timer = window.setTimeout(() => setCopiedKind(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [copiedKind]);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
   const handleTogglePurpose = (key: 'sensitiveHealthData' | 'aiPhotoAnalysis', nextValue: boolean) => {
@@ -102,7 +107,6 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
     try {
       await navigator.clipboard.writeText(`${tpl.subject}\n\n${tpl.body}`);
       setCopiedKind(kind);
-      window.setTimeout(() => setCopiedKind(null), 2400);
     } catch {
       setStatusMessage(
         isEn ? 'Could not copy the request.' : 'Không sao chép được yêu cầu.'
@@ -146,7 +150,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close privacy policy' : 'Đóng chính sách riêng tư'}
-            className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors shrink-0"
+            className="min-w-11 min-h-11 flex items-center justify-center text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -318,16 +322,29 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
                         <a
                           href={IS_LEGAL_OWNER_CONFIGURED ? tpl.mailto : undefined}
                           aria-disabled={!IS_LEGAL_OWNER_CONFIGURED}
-                          className="flex-1 min-h-8 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[10px] font-bold inline-flex items-center justify-center transition-colors"
+                          aria-label={
+                            isEn
+                              ? `Email request: ${btn.labelEn}`
+                              : `Gửi email yêu cầu: ${btn.labelVi}`
+                          }
+                          className="flex-1 min-h-11 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[11px] font-bold inline-flex items-center justify-center transition-colors"
                         >
                           {isEn ? 'Email' : 'Gửi email'}
                         </a>
                         <button
                           type="button"
                           onClick={() => void handleCopyRequest(btn.kind)}
-                          title={isEn ? 'Copy request template' : 'Sao chép mẫu yêu cầu'}
-                          aria-label={isEn ? 'Copy request template' : 'Sao chép mẫu yêu cầu'}
-                          className="min-h-8 px-2.5 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-[10px] font-bold transition-colors"
+                          title={
+                            isEn
+                              ? `Copy ${btn.labelEn} request template`
+                              : `Sao chép mẫu yêu cầu ${btn.labelVi}`
+                          }
+                          aria-label={
+                            isEn
+                              ? `Copy ${btn.labelEn} request template`
+                              : `Sao chép mẫu yêu cầu ${btn.labelVi}`
+                          }
+                          className="min-h-11 min-w-11 px-3 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-[11px] font-bold inline-flex items-center justify-center transition-colors shrink-0"
                         >
                           {copied ? (isEn ? 'Copied' : 'Đã chép') : isEn ? 'Copy' : 'Mẫu'}
                         </button>

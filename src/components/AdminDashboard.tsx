@@ -1,6 +1,6 @@
 import { timeLabel } from '../utils/mealDbReview';
 import { getFallbackDishImage, handleRecipeImageError, resolveLocalImage } from '../assets/images';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { CustomSelect } from './ui/CustomSelect';
 import { 
@@ -26,8 +26,10 @@ import {
   Language, 
   CuisineZone,
   SystemUserAccount,
-  UserRole
+  UserRole,
+  PostReport
 } from '../types';
+import { ROOT_ADMIN_ID } from '../services/storage';
 import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
 import { WorldDishQueue } from './WorldDishQueue';
 import { GITHUB_RECIPE_SOURCES, type DishSyncState } from '../services/dishSync';
@@ -58,16 +60,19 @@ interface AdminDashboardProps {
   systemUsers: SystemUserAccount[];
   onUpdateUserRole: (userId: string, newRole: UserRole) => void;
   onToggleUserStatus?: (userId: string) => void;
-  onDeleteUserAccount?: (userId: string) => void;
+  onDeleteUserAccount?: (userId: string) => boolean | void;
   allRecipes: Recipe[];
   submissions: DishVerificationSubmission[];
   leaderboard: LeaderboardUser[];
   onApproveSubmission: (submissionId: string, score: number, xp: number, feedback: string) => void;
   onRejectSubmission: (submissionId: string, reason: string) => void;
   onDeleteRecipe: (recipeId: string) => void;
+  deletableRecipeIds?: Set<string>;
+  postReports?: PostReport[];
+  onResolveReport?: (reportId: string, status: 'reviewed' | 'dismissed') => void;
   onOpenCreateRecipe: () => void;
   onSelectRecipeForDetail: (recipe: Recipe) => void;
-  onRewardUserXP: (userName: string, xpAmount: number) => void;
+  onRewardUserXP: (userIdOrName: string, xpAmount: number) => void;
   onExitAdmin: () => void;
   language: Language;
   onPublishedWorldDishes: () => Promise<void>;
@@ -90,6 +95,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onApproveSubmission,
   onRejectSubmission,
   onDeleteRecipe,
+  deletableRecipeIds,
+  postReports = [],
+  onResolveReport,
   onOpenCreateRecipe,
   onSelectRecipeForDetail,
   onRewardUserXP,
@@ -105,12 +113,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const isEn = language === 'en';
   const isAdmin = user.role === 'admin';
 
-  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'memberships' | 'recipes' | 'world' | 'rbac' | 'analytics'>('verifications');
+  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'memberships' | 'recipes' | 'world' | 'reports' | 'rbac' | 'analytics'>('verifications');
+  const pendingReportsCount = postReports.filter((r) => r.status === 'pending').length;
 
   // RBAC user management filter states
   const [rbacSearch, setRbacSearch] = useState('');
   const [rbacRoleFilter, setRbacRoleFilter] = useState<'all' | 'admin' | 'user'>('all');
   const [roleChangeSuccessMessage, setRoleChangeSuccessMessage] = useState<string>('');
+  const roleMessageTimerRef = useRef<number | null>(null);
+  const flashRoleMessage = (msg: string) => {
+    setRoleChangeSuccessMessage(msg);
+    if (roleMessageTimerRef.current !== null) window.clearTimeout(roleMessageTimerRef.current);
+    roleMessageTimerRef.current = window.setTimeout(() => setRoleChangeSuccessMessage(''), 4000);
+  };
+  useEffect(() => {
+    return () => {
+      if (roleMessageTimerRef.current !== null) window.clearTimeout(roleMessageTimerRef.current);
+    };
+  }, []);
   const [accountToDelete, setAccountToDelete] = useState<SystemUserAccount | null>(null);
   
   // Verification moderation state
@@ -340,7 +360,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
 
         {/* Navigation Sub-Tabs */}
-        <div className="flex items-center gap-2 border-b border-stone-200 dark:border-stone-800 pb-2 overflow-x-auto custom-scrollbar">
+        <div className="flex items-center gap-2 border-b border-stone-200 dark:border-stone-800 pb-2 overflow-x-auto custom-scrollbar max-sm:[&_button]:min-h-11">
           <button
             onClick={() => setActiveAdminTab('verifications')}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
@@ -394,6 +414,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }`}
           >
             <span>{isEn ? 'Daily World Dishes' : 'Món Thế Giới Hằng Ngày'}</span>
+          </button>
+          <button
+            onClick={() => setActiveAdminTab('reports')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
+              activeAdminTab === 'reports'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <span>{isEn ? 'Community Reports' : 'Báo Cáo Vi Phạm'}</span>
+            {pendingReportsCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
+                {pendingReportsCount}
+              </span>
+            )}
           </button>
 
           {/* TAB: Phân Quyền & Quản Lý Tài Khoản */}
@@ -1050,7 +1085,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {r.country || 'Việt Nam'}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                          <span>{isEn ? 'Public' : 'Công Khai'}</span>
+                          <span>{r.isPrivate ? (isEn ? 'Private' : 'Riêng Tư') : (isEn ? 'Public' : 'Công Khai')}</span>
                         </span>
                         <span className="text-xs text-stone-400">
                           {timeLabel(r, false)} · {r.calories} kcal · {r.servings} người ăn
@@ -1073,14 +1108,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <span>Xem</span>
                     </button>
                     <button
-                      disabled={r.source?.catalog === 'shared'}
+                      disabled={deletableRecipeIds ? !deletableRecipeIds.has(r.id) : !r.isCustom}
                       onClick={() => {
                         if (confirm(`Bạn có chắc chắn muốn xóa công thức "${r.title}" khỏi hệ thống?`)) {
                           onDeleteRecipe(r.id);
                         }
                       }}
                       className="p-2 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                      title={r.source?.catalog === 'shared' ? (isEn ? 'System recipe: cannot delete' : 'Món hệ thống: không thể xóa') : 'Xóa công thức'}
+                      title={(deletableRecipeIds ? !deletableRecipeIds.has(r.id) : !r.isCustom) ? (isEn ? 'Built-in system recipe: cannot delete' : 'Món mặc định của hệ thống: không thể xóa') : 'Xóa công thức'}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1304,6 +1339,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                   {filteredSystemUsers.map((acc) => {
                     const isAccAdmin = acc.role === 'admin';
+                    const isRootAdmin = acc.id === ROOT_ADMIN_ID;
                     const isCurrentActiveUser = acc.email.toLowerCase() === user.email.toLowerCase() || acc.id === user.id;
 
                     return (
@@ -1389,14 +1425,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 { value: 'user', label: 'Người Dùng' },
                               ]}
                               onChange={(newRole) => {
+                                if (isRootAdmin || newRole === acc.role) return;
                                 onUpdateUserRole(acc.id, newRole);
                                 if (!prefersReducedMotion()) confetti({ disableForReducedMotion: true, particleCount: 40, spread: 50, origin: { y: 0.6 } });
-                                setRoleChangeSuccessMessage(
+                                flashRoleMessage(
                                   `Đã cập nhật vai trò của "${acc.name}" thành: ${
                                     newRole === 'admin' ? 'Admin' : 'Người Dùng'
                                   }`
                                 );
-                                setTimeout(() => setRoleChangeSuccessMessage(''), 4000);
+                                // timer managed by flashRoleMessage
                               }}
                               buttonClassName={`h-8 px-3 text-xs font-bold rounded-xl border ${
                                 isAccAdmin
@@ -1413,28 +1450,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                if (onToggleUserStatus) onToggleUserStatus(acc.id);
+                                if (!isRootAdmin && onToggleUserStatus) onToggleUserStatus(acc.id);
                               }}
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                                 acc.status === 'active'
                                   ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                                   : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
                               }`}
-                              title={acc.status === 'active' ? 'Nhấn để tạm khóa' : 'Nhấn để kích hoạt'}
+                              title={isRootAdmin ? 'Không thể khóa quản trị viên gốc' : (acc.status === 'active' ? 'Nhấn để tạm khóa' : 'Nhấn để kích hoạt')}
+                              disabled={isRootAdmin}
                             >
                               {acc.status === 'active' ? 'Hoạt Động' : 'Tạm Khóa'}
                             </button>
 
                             <button
                               type="button"
-                              onClick={() => handleReward(acc.name, 100)}
+                              onClick={() => handleReward(acc.id, 100)}
                               title="Tặng 100 XP"
                               className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-bold"
                             >
                               +100 XP
                             </button>
 
-                            {isCurrentActiveUser ? (
+                            {isCurrentActiveUser || isRootAdmin ? (
                               <span
                                 className="p-1.5 text-stone-300 dark:text-stone-600 cursor-not-allowed inline-block"
                                 title="Không thể tự xóa chính tài khoản đang đăng nhập"
@@ -1536,6 +1574,83 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      {/* TAB: Báo Cáo Vi Phạm Cộng Đồng */}
+      {activeAdminTab === 'reports' && (
+        <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-5 sm:p-6 space-y-4">
+          <div>
+            <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
+              {isEn ? 'Community Post Reports' : 'Danh Sách Báo Cáo Bài Viết Cộng Đồng'}
+            </h3>
+            <p className="text-xs text-stone-500 mt-0.5">
+              {isEn
+                ? `${pendingReportsCount} pending / ${postReports.length} total reports`
+                : `${pendingReportsCount} báo cáo chờ xử lý / ${postReports.length} tổng số báo cáo`}
+            </p>
+          </div>
+          {postReports.length === 0 ? (
+            <div className="py-10 text-center text-xs text-stone-500">
+              {isEn ? 'No community reports yet.' : 'Chưa có báo cáo bài viết nào.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-stone-100 dark:divide-stone-800">
+              {postReports.map((rep) => {
+                const matchedRecipe = allRecipes.find((r) => r.id === rep.recipeId);
+                const canDeletePost = Boolean(
+                  matchedRecipe &&
+                    (deletableRecipeIds ? deletableRecipeIds.has(matchedRecipe.id) : matchedRecipe.isCustom)
+                );
+                return (
+                  <div key={rep.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          rep.status === 'pending'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                            : rep.status === 'reviewed'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300'
+                        }`}>
+                          {rep.status === 'pending' ? (isEn ? 'Pending' : 'Chờ xử lý') : rep.status === 'reviewed' ? (isEn ? 'Resolved' : 'Đã xử lý') : (isEn ? 'Dismissed' : 'Bỏ qua')}
+                        </span>
+                        <span className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate">{rep.recipeTitle}</span>
+                      </div>
+                      <p className="text-xs text-stone-600 dark:text-stone-300">
+                        {isEn ? 'Reason' : 'Lý do'}: <strong>{rep.reason}</strong>{rep.note ? ` - ${rep.note}` : ''}
+                      </p>
+                      <p className="text-[11px] text-stone-400">
+                        {isEn ? 'Reported by' : 'Người báo cáo'}: {rep.reporterName} · {formatSubmissionTime(rep.createdAt, language)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      {matchedRecipe && (
+                        <button type="button" onClick={() => onSelectRecipeForDetail(matchedRecipe)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700">
+                          {isEn ? 'View' : 'Xem bài'}
+                        </button>
+                      )}
+                      {canDeletePost && matchedRecipe && (
+                        <button type="button" onClick={() => { if (confirm(`Xóa bài viết "${matchedRecipe.title}" theo báo cáo này?`)) { onDeleteRecipe(matchedRecipe.id); onResolveReport?.(rep.id, 'reviewed'); } }} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                          {isEn ? 'Remove post' : 'Xóa bài'}
+                        </button>
+                      )}
+                      {rep.status === 'pending' && onResolveReport && (
+                        <>
+                          <button type="button" onClick={() => onResolveReport(rep.id, 'reviewed')} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700">
+                            {isEn ? 'Resolve' : 'Đã xử lý'}
+                          </button>
+                          <button type="button" onClick={() => onResolveReport(rep.id, 'dismissed')} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200">
+                            {isEn ? 'Dismiss' : 'Bỏ qua'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Delete Account Confirmation Modal */}
       {accountToDelete && (
         <div 
@@ -1627,10 +1742,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   if (onDeleteUserAccount && accountToDelete) {
                     const name = accountToDelete.name;
                     const roleTitle = accountToDelete.role === 'admin' ? 'Admin' : 'Người Dùng';
-                    onDeleteUserAccount(accountToDelete.id);
+                    const deleted = onDeleteUserAccount(accountToDelete.id);
                     setAccountToDelete(null);
-                    setRoleChangeSuccessMessage(`Đã xóa vĩnh viễn tài khoản "${name}" (${roleTitle}) khỏi hệ thống!`);
-                    setTimeout(() => setRoleChangeSuccessMessage(''), 4000);
+                    if (deleted !== false) flashRoleMessage(`Đã xóa vĩnh viễn tài khoản "${name}" (${roleTitle}) khỏi hệ thống!`);
+                    // timer managed by flashRoleMessage
                   }
                 }}
                 className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors flex items-center gap-1.5 cursor-pointer"
