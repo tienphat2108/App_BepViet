@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { seedMemberSession } from './helpers/memberSession';
 
 test.describe('Bếp Việt core E2E flows', () => {
   test('a repeated module load error stays visible after one reload attempt', async ({ page }) => {
@@ -12,7 +13,8 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('1. Discover page loads WebP hero, cards without broken images, keyboard search, and practical filters', async ({ page }) => {
-    // Keep the built-in catalog stable when the external RSS provider rate-limits polling.
+    await seedMemberSession(page);
+    // Keep the built-in catalog independent of third-party RSS releases.
     await page.route('https://api.rss2json.com/v1/api.json?*', route =>
       route.fulfill({ json: { status: 'ok', items: [] } }));
     const consoleErrors: string[] = [];
@@ -25,14 +27,19 @@ test.describe('Bếp Việt core E2E flows', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-    // Đợi ảnh bìa hero và thẻ món đầu tiên nạp thành công (không vỡ ảnh)
+    // Đợi ảnh bìa hero và thẻ món đầu tiên nạp thành công (đưa thẻ vào vùng nhìn trước khi kiểm lazy-load)
+    const heroImg = page.locator('img.hero-settle');
+    await expect(heroImg).toBeVisible();
+    await expect.poll(async () => heroImg.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+
     const firstCardImg = page.locator('article img').first();
+    await firstCardImg.scrollIntoViewIfNeeded();
     await expect(firstCardImg).toBeVisible();
     await expect.poll(async () => firstCardImg.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 
-    // Chờ thực đơn và tiến độ trong ngày xuất hiện sau khi tải dữ liệu.
-    await expect(page.getByText(/Mâm cơm hôm nay/i)).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: /Hôm nay đã nạp/i })).toBeVisible();
+    // Chờ khối Khám phá mẫu C (Tủ lạnh & Ngày vào bếp) hiển thị đầy đủ
+    await expect(page.getByText(/Tủ lạnh của bạn/i)).toBeVisible();
+    await expect(page.getByText(/ngày vào bếp tuần này/i)).toBeVisible();
 
     // Kiểm tra Command Palette (Ctrl+K): mở bằng phím tắt, lọc món và đóng bằng Escape
     await page.keyboard.press('Control+k');
@@ -43,8 +50,8 @@ test.describe('Bếp Việt core E2E flows', () => {
     await page.keyboard.press('Escape');
     await expect(cmdDialog).toBeHidden();
 
-    // Kiểm tra Bản đồ & Hộ chiếu ẩm thực từ ô Bento
-    await page.getByRole('button', { name: /Bản đồ món/i }).click();
+    // Kiểm tra Bản đồ & Hộ chiếu ẩm thực từ thanh điều hướng bên trái
+    await page.getByRole('button', { name: /Bản đồ \d+ quốc gia|Bản đồ món/i }).first().click();
     const atlasDialog = page.getByRole('dialog', { name: /Bản đồ và Hộ chiếu ẩm thực thế giới/i });
     await expect(atlasDialog).toBeVisible();
     const description = atlasDialog.getByText(/công thức từ \d+ quốc gia/);
@@ -151,6 +158,7 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('2. Recipe detail modal shows GI insight, kitchen unit toggle, and cooking mode prep checklist', async ({ page }) => {
+    await seedMemberSession(page);
     await page.goto('/');
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'wakeLock', {
@@ -220,6 +228,7 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('3. Daily menu planner renders meals without raw code tokens and supports carry-over dinner to lunch', async ({ page }) => {
+    await seedMemberSession(page);
     await page.goto('/');
     await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Thực Đơn/i }).click();
 
@@ -270,6 +279,14 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.getByRole('button', { name: /Sao chép link tiệc/i })).toBeVisible();
     await page.getByRole('button', { name: /Lịch sơ chế song song/i }).click();
     await expect(page.getByText(/Nấu song song cả mâm: Mâm cỗ 12 người/i)).toBeVisible();
+    const step = page.getByRole('button', { name: 'Đánh dấu hoàn thành bước' }).first();
+    await expect(step).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(async () => {
+      const box = await step.boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    }).toBeGreaterThanOrEqual(44);
+    await step.click();
+    await expect(step).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Escape');
 
     // Chuyển sang chế độ Sơ chế cuối tuần / Cơm hộp 5 ngày (Mục 3)
@@ -280,6 +297,7 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('4. Shopping list adds item, switches By Aisle vs By Dish, and opens Virtual Fridge', async ({ page }) => {
+    await seedMemberSession(page);
     await page.goto('/');
     await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Đi Chợ/i }).click();
 
@@ -333,6 +351,7 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('5. Health calculator keeps the selected goal when BMI changes and shows matching suggestions', async ({ page }) => {
+    await seedMemberSession(page);
     await page.goto('/');
     await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Dinh Dưỡng/i }).click();
 
@@ -373,6 +392,7 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('6. Mobile viewport (390x844) has zero horizontal page overflow and working bottom nav', async ({ page }) => {
+    await seedMemberSession(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -461,6 +481,7 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('8. Cooking Academy quiz opens practice dish, Cook Journal persists reminder, and Cooking Mode opens Dish Rescue', async ({ page }) => {
+    await seedMemberSession(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
@@ -538,11 +559,11 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(recipeDialog.getByText(/Lần trước bạn dặn\s*-\s*Giảm bớt nửa muỗng nước mắm lần sau/i)).toBeVisible();
     await journalSummary.click();
     const remove = recipeDialog.getByRole('button', { name: /^Xóa lần nấu/ });
-    page.once('dialog', dialog => dialog.dismiss());
     await remove.click();
+    await recipeDialog.getByRole('button', { name: 'Hủy', exact: true }).click();
     await expect(journalSummary).toContainText('Mới thử');
-    page.once('dialog', dialog => dialog.accept());
     await remove.click();
+    await recipeDialog.getByRole('button', { name: 'Xác nhận xóa' }).click();
     await expect(journalSummary).toContainText('Chưa nấu');
     await expect(recipeDialog.getByText(/Lần trước bạn dặn/)).toHaveCount(0);
   });
@@ -587,6 +608,12 @@ test.describe('Bếp Việt core E2E flows', () => {
     expect(await page.evaluate(keys => keys.map(k => localStorage.getItem(k)), Object.keys(seed))).toEqual(Object.values(seed));
     await openData();
     await reset();
+    const otherTab = await page.context().newPage();
+    await otherTab.goto('/manifest.webmanifest');
+    await otherTab.evaluate(key => localStorage.setItem(key, '{"cut":3}'), progress);
+    await expect(settings.getByRole('alert')).toContainText('tab khác');
+    await expect(settings.getByRole('button', { name: 'Hoàn tác' })).toHaveCount(0);
+    await otherTab.close();
     const input = settings.locator('input[type=file][accept*="json"]');
     bundle.data[other] = seed[other];
     await input.setInputFiles({ name: 'wrong.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bundle)) });
@@ -600,11 +627,12 @@ test.describe('Bếp Việt core E2E flows', () => {
   });
 
   test('round-2: A11y labels, EN menu/family display, accented receipt unit, and invalid shopping quantity guard', async ({ page }) => {
+    await seedMemberSession(page, { name: 'Lan' });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     // 1. A11y: World Atlas search input
-    await page.getByRole('button', { name: /Bản đồ món/i }).first().click();
+    await page.getByRole('button', { name: /Bản đồ \d+ quốc gia|Bản đồ món/i }).first().click();
     const atlasDialog = page.getByRole('dialog', { name: /Bản đồ và Hộ chiếu ẩm thực thế giới/i });
     await expect(atlasDialog.getByLabel(/Tìm theo tên quốc gia hoặc món ăn/i)).toBeVisible();
     await page.keyboard.press('Escape');
@@ -641,10 +669,15 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.getByText(/Breakfast \(\d+ kcal\)/)).toBeVisible();
     await expect(page.getByText(/Lunch \(\d+ kcal\)/)).toBeVisible();
     await expect(page.getByText(/Dinner \(\d+ kcal\)/)).toBeVisible();
-    await expect(page.getByText("Guest's Kitchen")).toBeVisible();
+    await expect(page.getByText("Lan's Kitchen")).toBeVisible();
     await expect(page.getByText('(Kitchen Host)')).toBeVisible();
 
-    // 4. LoginView email/password A11y
+    // 4. LoginView email/password A11y (guest sign-in page)
+    await page.evaluate(() => {
+      localStorage.removeItem('bepviet_auth_session_v1');
+      localStorage.removeItem('bepviet_user_v1');
+    });
+    await page.goto('/');
     await page.getByRole('button', { name: /^Sign in$/i }).first().click();
     await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
@@ -683,7 +716,7 @@ test.describe('Bếp Việt core E2E flows', () => {
       predicate: request => request.url().includes('filter.php'),
       timeout: 5000,
     });
-    await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Đi Chợ/i }).click();
+    await page.getByRole('navigation', { name: /Điều hướng chính/i }).first().getByRole('button', { name: /Cộng Đồng/i }).click();
     expect((await cancelled).failure()?.errorText).toContain('ABORTED');
     expect(latestCalls).toBe(1);
 
@@ -807,7 +840,7 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(page.locator('body')).toHaveAttribute('data-camera', 'ended');
   });
 
-  test('round-4: empty recipe steps blocked, CaseOpening filter switch spins, guest backup/reset isolated, water XP capped once per day', async ({ page }) => {
+  test('round-4: guest backup/reset isolated', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
@@ -849,17 +882,10 @@ test.describe('Bếp Việt core E2E flows', () => {
     expect(afterGuestReset.msgs).toContain('victim@bepviet.vn');
     await settings.getByRole('button', { name: /Đóng/i }).first().click();
 
-    // 2) CaseOpeningModal does not freeze on "Chuẩn bị quay..." after Result -> switch filter pill
-    await page.getByRole('button', { name: /Gợi ý món/i }).first().click();
-    const caseDialog = page.getByRole('dialog');
-    await expect(caseDialog).toBeVisible();
-    await caseDialog.getByRole('button', { name: /Hiện ngay/i }).click();
-    await expect(caseDialog.getByRole('button', { name: /Quay lại|Nấu ngay|Xem công thức/i }).first()).toBeVisible();
-    await caseDialog.getByRole('button', { name: /Nhanh <= 30p/i }).click();
-    await expect(caseDialog.getByRole('button', { name: /Hiện ngay|Quay lại|Nấu ngay/i }).first()).toBeVisible({ timeout: 5000 });
-    await page.keyboard.press('Escape');
+  });
 
-    // 3) Logged-in member: blank steps rejected in CreateRecipeModal & water XP only awarded once per day
+  test('round-4: empty recipe steps blocked, CaseOpening filter switch spins', async ({ page }) => {
+    await page.goto('/');
     await page.evaluate(() => {
       localStorage.setItem('bepviet_friends_v1', JSON.stringify({
         'user@bepviet.vn': { friends: [{ key: 'friend', name: 'Bạn' }], incoming: [], outgoing: [] },
@@ -885,6 +911,16 @@ test.describe('Bếp Việt core E2E flows', () => {
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.friendListCleared)).toBeUndefined();
+
+    // CaseOpeningModal does not freeze on "Chuẩn bị quay..." after Result -> switch filter pill
+    await page.getByRole('button', { name: /Chọn ngẫu nhiên|Gợi ý món/i }).first().click();
+    const caseDialog = page.getByRole('dialog');
+    await expect(caseDialog).toBeVisible();
+    await caseDialog.getByRole('button', { name: /Hiện ngay/i }).click();
+    await expect(caseDialog.getByRole('button', { name: /Quay lại|Nấu ngay|Xem công thức/i }).first()).toBeVisible();
+    await caseDialog.getByRole('button', { name: /Nhanh <= 30p/i }).click();
+    await expect(caseDialog.getByRole('button', { name: /Hiện ngay|Quay lại|Nấu ngay/i }).first()).toBeVisible({ timeout: 5000 });
+    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: /Sổ Tay Công Thức/i }).first().click();
     await page.getByRole('button', { name: /Tạo Công Thức|Tạo món mới|Thêm công thức/i }).first().click();
@@ -914,17 +950,25 @@ test.describe('Bếp Việt core E2E flows', () => {
     await expect(createDialog.getByRole('alert')).toContainText('ít nhất 1 bước');
     await page.keyboard.press('Escape');
 
-    // Water XP capped once per day
+  });
+
+  test('round-4: water XP capped once per day', async ({ page }) => {
+    await seedMemberSession(page);
+    await page.goto('/');
     await page.getByRole('button', { name: /Dinh Dưỡng & Sức Khỏe/i }).first().click();
     const plusWater = page.getByRole('button', { name: /\+250 ml/i }).first();
     const minusWater = page.getByRole('button', { name: /Giảm 250 ml/i }).first();
-    for (let i = 0; i < 10; i++) await plusWater.click();
-    const xpAtGoal = await page.evaluate(() => JSON.parse(localStorage.getItem('bepviet_user_v1') || '{}').xpPoints);
+    const readXP = () => page.evaluate(() => JSON.parse(localStorage.bepviet_user_v1).xpPoints);
+    await expect(plusWater).toBeVisible();
+    const before = await readXP();
+    // The default member reaches the 1,800 ml target on the eighth glass.
+    for (let i = 0; i < 8; i++) await plusWater.click();
+    await expect.poll(readXP).toBe(before + 10);
     for (let i = 0; i < 3; i++) {
       await minusWater.click();
       await plusWater.click();
     }
-    const xpAfterToggle = await page.evaluate(() => JSON.parse(localStorage.getItem('bepviet_user_v1') || '{}').xpPoints);
-    expect(xpAfterToggle).toBe(xpAtGoal);
+    await expect(page.getByText('2.000 / 1.800 ml', { exact: true })).toBeVisible();
+    expect(await readXP()).toBe(before + 10);
   });
 });
