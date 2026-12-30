@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "lint": "tsc --noEmit",
-    "test:unit": "node --import tsx --test scripts/*.test.ts supabase/functions/daily-recipes/backend.test.ts supabase/tests/daily_recipes.test.ts",
+    "test:unit": "node --import tsx --test scripts/*.test.ts supabase/functions/daily-recipes/backend.test.ts supabase/tests/daily_recipes.test.ts supabase/tests/catalog_api.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:fresh": "npm run build && playwright test",
     "test:recipes": "node --import tsx --test scripts/world-catalog.test.ts supabase/functions/daily-recipes/backend.test.ts supabase/tests/daily_recipes.test.ts",
@@ -29,7 +29,8 @@
     "check:text": "node scripts/check-text.mjs",
     "foods:sync": "tsx scripts/fetch-food-catalog.ts",
     "optimize:images": "node scripts/optimize-images.mjs",
-    "sync:recipes": "tsx scripts/sync-github-recipes.ts"
+    "sync:recipes": "tsx scripts/sync-github-recipes.ts",
+    "catalog:ingest": "tsx scripts/ingest-open-catalog.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

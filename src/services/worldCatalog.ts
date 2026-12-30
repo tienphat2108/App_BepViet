@@ -1,5 +1,6 @@
 import type { Language, Recipe } from '../types';
 import { buildRecipeFromMeal, normalizeDishName } from './dishSync';
+import { getCloudClient as client } from './cloudSync';
 
 export const isRecipeCatalogConfigured = Boolean(
   import.meta.env?.VITE_SUPABASE_URL?.trim() && import.meta.env?.VITE_SUPABASE_ANON_KEY?.trim(),
@@ -83,11 +84,6 @@ export function mergePublishedRecipesById(existing: Recipe[], incoming: Recipe[]
   return Array.from(byId.values()).sort((a, b) =>
     (b.source?.addedAt ?? '').localeCompare(a.source?.addedAt ?? ''),
   );
-}
-
-async function client() {
-  const { getCloudClient } = await import('./cloudSync');
-  return getCloudClient();
 }
 
 export function validWorldDishReview(value: unknown): value is WorldDishReview {
