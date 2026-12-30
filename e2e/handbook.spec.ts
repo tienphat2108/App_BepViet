@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { seedMemberSession } from './helpers/memberSession';
 
 test.describe('G17 - Kitchen handbook validation, keyboard tabs, mobile targets & timer guard', () => {
+  test.beforeEach(async ({ page }) => {
+    await seedMemberSession(page);
+  });
   test('Hides invalid conversion results, allows 0 and negative temps, supports arrow tabs, and blocks double-click duplicate timers', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Sổ tay quy đổi/i }).first().click();

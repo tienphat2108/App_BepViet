@@ -243,7 +243,7 @@ export function buildFeastShoppingItems(
       if (pantryNames.has(normalized)) return;
       if (options.assumeBasicStaples && BASIC_STAPLES.has(normalized)) return;
 
-      const scaledAmount = scaleAmount(ing.amount, factor);
+      const scaledAmount = scaleAmount(ing.amount, factor, ing.unit);
       const quantity = `${scaledAmount}${ing.unit ? ` ${ing.unit}` : ''}`.trim();
       const aisle: AisleType = ing.aisle || 'pantry';
       raw.push({

@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { INITIAL_RECIPES } from '../src/data/recipes';
-import { scaleInstructionText } from '../src/utils/servings';
+import { scaleAmount, scaleInstructionText } from '../src/utils/servings';
 import {
   getIngredientSubstitution,
+  incompleteIngredients,
   matchesBudgetTier,
+  matchesDietaryExclusions,
   parseVoiceCookingCommand,
   recipeHasAllergen,
 } from '../src/utils/cookingHelpers';
@@ -49,4 +51,47 @@ test('lọc ngân sách, gợi ý thay thế nguyên liệu và nhận diện l�
   assert.equal(parseVoiceCookingCommand('Đọc lại'), 'read');
   assert.equal(parseVoiceCookingCommand('Bắt đầu hẹn giờ'), 'timer_toggle');
   assert.equal(parseVoiceCookingCommand('Mở nguyên liệu'), 'ingredients');
+});
+
+test('món tóm tắt Catalog API dùng ingredientKeys để lọc dị ứng thay vì bị ẩn sạch', () => {
+  const base = INITIAL_RECIPES[0];
+  const safeSummary = {
+    ...base,
+    id: 'open:canh-bi',
+    title: 'Canh bí đao thịt bằm',
+    titleEn: 'Winter melon pork soup',
+    description: 'Món canh thanh mát',
+    descriptionEn: 'Light soup',
+    ingredients: [],
+    steps: [],
+    tags: ['Canh'],
+    detailLoaded: false,
+    ingredientKeys: ['bi dao', 'thit heo bam', 'hanh la'],
+  };
+  const shrimpSummary = {
+    ...safeSummary,
+    id: 'open:canh-tom',
+    ingredientKeys: ['bi dao', 'tom tuoi', 'hanh la'],
+  };
+  const emptySummary = {
+    ...safeSummary,
+    id: 'open:unknown',
+    ingredientKeys: [],
+  };
+
+  assert.equal(incompleteIngredients(safeSummary), false);
+  assert.equal(matchesDietaryExclusions(safeSummary, ['seafood']), false);
+  assert.equal(matchesDietaryExclusions(shrimpSummary, ['seafood']), true);
+  assert.equal(incompleteIngredients(emptySummary), true);
+  assert.equal(matchesDietaryExclusions(emptySummary, ['seafood']), true);
+});
+
+test('whole eggs round once, never to zero, while fractional measures retain precision', () => {
+  assert.equal(scaleAmount('10', 2 / 3, 'quả'), '7');
+  assert.equal(scaleAmount('5', 2 / 3, 'quả'), '3');
+  assert.equal(scaleAmount('1', 0.2, 'quả'), '1');
+  assert.equal(scaleAmount('1/2', 0.5, 'trái'), '1/4');
+  assert.equal(scaleAmount('10', 2 / 3, 'g'), '6.67');
+  assert.equal(scaleInstructionText('Đánh 10 quả trứng trong 2 phút.', 2 / 3), 'Đánh 7 quả trứng trong 2 phút.');
+  assert.equal(scaleInstructionText('Beat 2 eggs', 0.5), 'Beat 1 egg');
 });

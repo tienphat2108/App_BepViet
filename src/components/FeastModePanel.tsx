@@ -25,7 +25,8 @@ interface FeastModePanelProps {
   onStartCooking: (recipe: Recipe) => void;
   onOpenTimeline: (label: string, dishes: Recipe[]) => void;
   onExportShopping: (items: ShoppingItem[], guestCount: number, dishCount: number) => void;
-  onShareLinkCopied?: (message: string) => void;
+  onShare: (url: string, success: string) => void;
+  onMenuChange: () => void;
 }
 
 const GUEST_PRESETS = [6, 8, 10, 12, 15, 20];
@@ -61,7 +62,8 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
   onStartCooking,
   onOpenTimeline,
   onExportShopping,
-  onShareLinkCopied,
+  onShare,
+  onMenuChange,
 }) => {
   const isEn = language === 'en';
   const [guestCount, setGuestCount] = useState(() => initialSharedFeast?.guestCount ?? 10);
@@ -84,6 +86,12 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
     }
     return buildFeastMenu(recipes, { guestCount: 10, dishCount: 6, style: 'traditional_vn', seed: 1 }).slots;
   });
+
+  const feastParam = useMemo(
+    () => encodeFeastShareParam(slots, guestCount),
+    [slots, guestCount]
+  );
+  useEffect(onMenuChange, [onMenuChange, feastParam]);
 
   // Đồng bộ mâm tiệc chia sẻ nếu link ?feast=... nạp xong sau lần render đầu.
   useEffect(() => {
@@ -338,25 +346,11 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={async () => {
-                const encoded = encodeFeastShareParam(slots, guestCount);
-                const shareUrl = buildPlanShareUrl(window.location.href, 'feast', encoded);
-                try {
-                  if (!navigator.clipboard) throw new Error('no-clipboard');
-                  await navigator.clipboard.writeText(shareUrl);
-                  onShareLinkCopied?.(
-                    isEn
-                      ? `Copied share link for ${guestCount}-guest feast (${slots.length} dishes).`
-                      : `Đã sao chép link mâm tiệc ${guestCount} người (${slots.length} món) để gửi Zalo/Messenger.`,
-                  );
-                } catch {
-                  onShareLinkCopied?.(
-                    isEn
-                      ? 'Could not copy automatically. Please allow clipboard permission.'
-                      : 'Trình duyệt chặn sao chép tự động. Hãy cấp quyền bộ nhớ tạm rồi thử lại.',
-                  );
-                }
-              }}
+              onClick={() => onShare(
+                buildPlanShareUrl(window.location.href, 'feast', feastParam),
+                isEn ? `Copied share link for ${guestCount}-guest feast (${slots.length} dishes).`
+                  : `Đã sao chép link mâm tiệc ${guestCount} người (${slots.length} món) để gửi Zalo/Messenger.`,
+              )}
               className="h-9 px-3.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
             >
               {isEn ? 'Copy share link' : 'Sao chép link tiệc'}

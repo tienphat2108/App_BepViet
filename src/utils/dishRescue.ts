@@ -265,10 +265,26 @@ const searchText = DISH_RESCUE_GUIDES.map(item => normalizeIngredientName(
   [item.symptomVi, item.symptomEn, ...item.quickFixesVi, ...item.quickFixesEn, ...item.keywords].join(' ')
 ));
 
+const rescueContext: Record<string, RegExp> = {
+  'cloudy-broth': /\b(nuoc dung|nuoc leo|ham xuong|hot bot|broth|stock)\b/,
+  'tough-meat': /\b(kho|ham|om|braise|stew|simmer meat)\b/,
+  'mushy-rice': /\b(vo gao|nau com|noi com|gao|rice cooker|cook rice)\b/,
+  'watery-sauce': /\b(sot|nuoc xot|sanh|sauce|thicken)\b/,
+  'split-sauce': /\b(danh bong|nhu hoa|kem tuoi|emulsify|cream|whisk)\b/,
+  'soggy-stirfry': /\b(xao|stir[ -]fry)\b/,
+  'sticky-pan': /\b(ap chao|lam nong chao|chien|ran|pan|sear|fry)\b/,
+  'too-salty': /\b(muoi|nuoc mam|hat nem|salt|soy sauce|fish sauce)\b/,
+  'too-spicy': /\b(ot|sa te|chili|chilli)\b/,
+  'too-sour': /\b(giam|chanh|vinegar|lemon|lime)\b/,
+  'too-sweet': /\b(duong|mat ong|sugar|honey)\b/,
+};
+
 export function filterDishRescues(options?: {
   query?: string;
   category?: RescueCategory | 'all';
   recipeCategory?: RecipeCategory;
+  stepText?: string;
+  recipeTitle?: string;
 }): DishRescueGuide[] {
   const query = normalizeIngredientName(options?.query ?? '');
   const category = options?.category ?? 'all';
@@ -278,10 +294,14 @@ export function filterDishRescues(options?: {
     (category === 'all' || item.category === category) && (!query || searchText[index].includes(query))
   );
 
-  if (!recipeCategory) return filtered;
-
-  const rank = (item: DishRescueGuide) =>
-    item.appliesTo.includes(recipeCategory) ? 2 : item.appliesTo.includes('all') ? 1 : 0;
+  if (!recipeCategory && !options?.stepText && !options?.recipeTitle) return filtered;
+  const step = normalizeIngredientName(options?.stepText ?? '');
+  const title = normalizeIngredientName(options?.recipeTitle ?? '');
+  const rank = (item: DishRescueGuide) => {
+    const context = rescueContext[item.id];
+    return (context?.test(step) ? 8 : 0) + (context?.test(title) ? 4 : 0)
+      + (recipeCategory && item.appliesTo.includes(recipeCategory) ? 2 : item.appliesTo.includes('all') ? 1 : 0);
+  };
   return filtered.sort((a, b) => rank(b) - rank(a));
 }
 

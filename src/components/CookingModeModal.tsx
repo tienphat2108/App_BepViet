@@ -68,6 +68,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
   const [largeText, setLargeText] = useState(false);
+  const [handsFreeMode, setHandsFreeMode] = useState(false);
   const [stayAwake, setStayAwake] = useState(false);
   const [userDisabledWakeLock, setUserDisabledWakeLock] = useState(false);
   const [timerFinishedNotice, setTimerFinishedNotice] = useState<string | null>(null);
@@ -119,7 +120,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         pantryItemId: entry.matchedPantryItem.id,
         pantryName: isEn && entry.matchedPantryItem.nameEn ? entry.matchedPantryItem.nameEn : entry.matchedPantryItem.name,
         pantryQty: entry.matchedPantryItem.quantity,
-        usedQty: `${scaleAmount(entry.ingredient.amount, factor)} ${entry.ingredient.unit}`.trim(),
+        usedQty: `${scaleAmount(entry.ingredient.amount, factor, entry.ingredient.unit)} ${entry.ingredient.unit}`.trim(),
       });
     }
     return unique;
@@ -485,10 +486,53 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     }
   };
 
+  const toggleHandsFreeMode = () => {
+    if (handsFreeMode) {
+      setHandsFreeMode(false);
+      setAutoRead(false);
+      setLargeText(false);
+      if (voiceActive) toggleVoiceControl();
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+        setIsSpeaking(false);
+      }
+      setVoiceFeedback(isEn ? 'Hands-free mode turned off' : 'Đã tắt chế độ Bếp rảnh tay');
+      return;
+    }
+
+    setHandsFreeMode(true);
+    if (phase === 'prep') {
+      setPhase('cook');
+      setCurrentStepIndex(0);
+    }
+    setLargeText(true);
+    setAutoRead(true);
+    setUserDisabledWakeLock(false);
+    if (!stayAwake) void acquireWakeLock();
+    if (supportsVoice && !voiceActive) {
+      toggleVoiceControl();
+    } else {
+      setVoiceFeedback(
+        isEn
+          ? 'Hands-free on: screen awake, large text & auto-read active'
+          : 'Bếp rảnh tay đã bật: giữ sáng, chữ lớn & tự đọc từng bước',
+      );
+    }
+  };
+
   const prioritizedRescues = useMemo(
-    () => filterDishRescues({ recipeCategory: recipe.category }),
-    [recipe.category],
+    () =>
+      filterDishRescues({
+        recipeCategory: recipe.category,
+        stepText: scaledInstruction,
+        recipeTitle: isEn && recipe.titleEn ? recipe.titleEn : recipe.title,
+      }),
+    [recipe.category, recipe.title, recipe.titleEn, scaledInstruction, isEn],
   );
+
+  useEffect(() => {
+    setSelectedRescueId('');
+  }, [currentStepIndex, recipe.id]);
 
   useEffect(() => {
     return () => {
@@ -553,6 +597,24 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleHandsFreeMode}
+              aria-pressed={handsFreeMode}
+              data-hands-free={handsFreeMode ? 'on' : 'off'}
+              title={
+                isEn
+                  ? 'Turn on screen wake lock, large text, auto-read & voice commands in 1 tap'
+                  : 'Bật đồng bộ giữ sáng, chữ lớn, tự đọc bước và điều khiển giọng nói trong 1 chạm'
+              }
+              className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                handsFreeMode
+                  ? 'bg-amber-700 border-amber-700 text-white'
+                  : 'bg-white dark:bg-stone-900 border-amber-300 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+              }`}
+            >
+              {isEn ? 'Hands-free' : 'Bếp rảnh tay'}
+            </button>
             <button
               type="button"
               onClick={() => setPhase((prev) => (prev === 'prep' ? 'cook' : 'prep'))}
@@ -838,8 +900,8 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                           </h3>
                           <p className="text-[11px] text-stone-600 dark:text-stone-400">
                             {isEn
-                              ? 'Tap the issue you ran into for an instant kitchen fix.'
-                              : 'Chọn nhanh tình huống đang gặp để xử lý ngay trên bếp.'}
+                              ? `Prioritized for Step ${currentStep.stepNumber} · ${servings} servings · ${recipe.titleEn || recipe.title}`
+                              : `Ưu tiên theo Bước ${currentStep.stepNumber} · ${servings} người · ${recipe.title}`}
                           </p>
                         </div>
                         <button

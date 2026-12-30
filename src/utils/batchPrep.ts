@@ -174,7 +174,7 @@ export function buildBatchPrepShoppingItems(
       if (pantryNames.has(key)) return;
       if (options.assumeBasicStaples && BASIC_STAPLES.has(key)) return;
 
-      const qty = `${scaleAmount(ing.amount, factor)}${ing.unit ? ` ${ing.unit}` : ''}`.trim();
+      const qty = `${scaleAmount(ing.amount, factor, ing.unit)}${ing.unit ? ` ${ing.unit}` : ''}`.trim();
       const aisle: AisleType = ing.aisle || 'pantry';
       raw.push({
         id: `batch-${boxIdx}-${ingIdx}-${key}`,

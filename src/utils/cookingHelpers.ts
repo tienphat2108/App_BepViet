@@ -1,5 +1,5 @@
 import { unverifiedDuration } from './mealDbReview';
-import type { CookingStep, Ingredient, Language, Recipe } from '../types';
+import type { CookingStep, Ingredient, Language, Recipe, UserDietaryProfile } from '../types';
 import { normalizeIngredientName } from './shopping';
 
 export type RecipeSortOption = 'default' | 'fastest' | 'popular' | 'pantry' | 'budget';
@@ -23,6 +23,9 @@ export const BUDGET_OPTIONS: { id: BudgetTier; labelVi: string; labelEn: string 
 ];
 
 export function incompleteIngredients(recipe: Recipe): boolean {
+  if (recipe.detailLoaded === false && !recipe.ingredients?.length && (recipe.ingredientKeys?.length ?? 0) > 0) {
+    return false;
+  }
   return !recipe.ingredients?.length || recipe.ingredients.some(i =>
     !i.name?.trim() || /theo công thức gốc|main recipe ingredients|unknown ingredient/i.test(i.name + ' ' + i.nameEn));
 }
@@ -30,7 +33,7 @@ export function incompleteIngredients(recipe: Recipe): boolean {
 export function recipeHasAllergen(recipe: Recipe, allergen: AllergenKey): boolean {
   const ingredients = recipe.ingredients ?? [];
   const raw = [recipe.title, recipe.titleEn, recipe.description, recipe.descriptionEn,
-    ...(recipe.tags ?? []), ...ingredients.flatMap(i => [i.name, i.nameEn]),
+    ...(recipe.tags ?? []), ...(recipe.ingredientKeys ?? []), ...ingredients.flatMap(i => [i.name, i.nameEn]),
     ...(recipe.steps ?? []).flatMap(s => [s.instruction, s.instructionEn])].join('\n').toLowerCase();
   const text = normalizeIngredientName(raw);
   switch (allergen) {
@@ -420,7 +423,7 @@ export const DISLIKE_OPTIONS: { id: DislikeKey; labelVi: string; labelEn: string
     id: 'scallion',
     labelVi: 'Hành lá',
     labelEn: 'Scallions',
-    keywords: ['hanh la', 'hanh hoa', 'scallion', 'green onion', 'spring onion'],
+    keywords: ['hanh la', 'hanh hoa', 'scallion', 'scallions', 'green onion', 'green onions', 'spring onion', 'spring onions'],
   },
   {
     id: 'cilantro',
@@ -432,7 +435,7 @@ export const DISLIKE_OPTIONS: { id: DislikeKey; labelVi: string; labelEn: string
     id: 'bitter_melon',
     labelVi: 'Mướp đắng / khổ qua',
     labelEn: 'Bitter melon',
-    keywords: ['kho qua', 'muop dang', 'bitter melon'],
+    keywords: ['kho qua', 'muop dang', 'bitter melon', 'bitter gourd'],
   },
   {
     id: 'shrimp_paste',
@@ -444,42 +447,47 @@ export const DISLIKE_OPTIONS: { id: DislikeKey; labelVi: string; labelEn: string
     id: 'offal',
     labelVi: 'Nội tạng',
     labelEn: 'Offal',
-    keywords: ['long heo', 'gan heo', 'gan ga', 'tim heo', 'bao tu', 'da day', 'tiet', 'cat heo', 'liver', 'tripe', 'offal', 'gizzard'],
+    keywords: ['noi tang', 'chao long', 'pha lau', 'long heo', 'long lon', 'long bo', 'gan heo', 'gan ga', 'tim heo', 'bao tu', 'da day', 'cat heo', 'liver', 'tripe', 'offal', 'gizzard', 'pork kidney', 'beef kidney', 'intestines'],
   },
   {
     id: 'spicy',
     labelVi: 'Đồ cay / ớt',
     labelEn: 'Spicy / Chili',
-    keywords: ['ot hiem', 'ot tuoi', 'ot bot', 'tuong ot', 'sa te', 'kim chi', 'cay ', 'chili', 'chilli', 'cay nong', 'sriracha', 'cay dam'],
+    keywords: ['ot hiem', 'ot tuoi', 'ot bot', 'tuong ot', 'sa te', 'kim chi', 'spicy', 'chili', 'chilli', 'cay nong', 'sriracha', 'cay dam'],
   },
 ];
 
-const DISLIKE_KEYWORD_MAP = new Map<string, string[]>(
-  DISLIKE_OPTIONS.map((opt) => [opt.id, opt.keywords])
-);
+export type KitchenFilters = Partial<Pick<UserDietaryProfile,
+  'excludedAllergens' | 'dislikedIngredients' | 'kitchenAppliances' | 'dietGoal' | 'householdSize'>>;
 
-/** Kiểm tra xem công thức có chứa nguyên liệu hoặc hương vị người dùng không thích hay không. */
+export function matchesKitchenProfile(recipe: Recipe, profile?: KitchenFilters, extraAllergens: string[] = []): boolean {
+  if (matchesDietaryExclusions(recipe, extraAllergens) ||
+      matchesDietaryExclusions(recipe, profile?.excludedAllergens ?? [])) return false;
+  if (profile?.dislikedIngredients?.length &&
+      (incompleteIngredients(recipe) || profile.dislikedIngredients.some(d => recipeHasDislike(recipe, d)))) return false;
+  const tools = profile?.kitchenAppliances;
+  if (!tools?.includes('no_oven') && !tools?.includes('single_stove')) return true;
+  const steps = (recipe.steps ?? []).flatMap(s => [s.instruction, s.instructionEn]);
+  const text = normalizeIngredientName([recipe.title, recipe.titleEn, recipe.description, recipe.descriptionEn,
+    ...(recipe.tags ?? []), ...steps].join(' | '));
+  if (tools.includes('no_oven') && /\b(lo nuong|dut lo|(lam nong lo|cho vao lo)(?! vi song)|oven|bake (at|for|until)|broiler)\b/.test(
+    text.replace(/\b(khong (can|dung) lo nuong|no[- ]oven|oven[- ]free|dutch oven)\b/g, ''))) return false;
+  return !tools.includes('single_stove') || !/\b((hai|2|nhieu) bep|bep (doi|thu hai)|second burner|two burners)\b/.test(text);
+}
+
 export function recipeHasDislike(recipe: Recipe, dislike: string): boolean {
-  const normDislike = normalizeIngredientName(dislike);
-  if (!normDislike) return false;
-
-  const keywords = DISLIKE_KEYWORD_MAP.get(dislike) ?? [normDislike];
-  const ingBlob = recipe.ingredients
-    .map((ing) => normalizeIngredientName(`${ing.name} ${ing.nameEn ?? ''}`))
-    .join(' | ');
-  const metaBlob = normalizeIngredientName(
-    `${recipe.title} ${recipe.titleEn ?? ''} ${recipe.description} ${(recipe.tags || []).join(' ')}`
-  );
-
-  return keywords.some((kw) => {
-    const cleanKw = kw.trim();
-    if (!cleanKw) return false;
-    // Tránh nhầm "ớt chuông" là đồ cay khi lọc 'spicy'
-    if (dislike === 'spicy' && cleanKw === 'ot') {
-      return hasWholePhrase(ingBlob, 'ot') && !ingBlob.includes('ot chuong');
-    }
-    return hasWholePhrase(ingBlob, cleanKw) || (dislike === 'spicy' && hasWholePhrase(metaBlob, cleanKw));
-  });
+  const normalized = normalizeIngredientName(dislike);
+  if (!normalized) return false;
+  const option = DISLIKE_OPTIONS.find(o => o.id === normalized || o.keywords.includes(normalized) ||
+    normalizeIngredientName(o.labelVi) === normalized);
+  const raw = [recipe.title, recipe.titleEn, recipe.description, recipe.descriptionEn,
+    ...(recipe.tags ?? []), ...(recipe.ingredientKeys ?? []),
+    ...(recipe.ingredients ?? []).flatMap(i => [i.name, i.nameEn]),
+    ...(recipe.steps ?? []).flatMap(s => [s.instruction, s.instructionEn])].join(' | ').toLowerCase();
+  if (option?.id === 'spicy' && /(?<!\p{L})(cay|ớt(?!\s+chuông))(?!\p{L})/u.test(raw)) return true;
+  if (option?.id === 'offal' && /(?<!\p{L})(gan|tim|lòng|ruột|thận|cật|dạ dày|mề|phổi|óc|huyết|tiết)\s+(bò|gà|vịt|heo|lợn|dê|ngỗng|non|già)(?!\p{L})/u.test(raw)) return true;
+  const text = normalizeIngredientName(raw).replace(/[^a-z0-9]+/g, ' ').trim();
+  return (option?.keywords ?? [normalized]).some(k => hasWholePhrase(text, k.trim()));
 }
 
 export type PracticalMealTag = 'lunchbox' | 'reheat_friendly' | 'freezable' | 'one_pot';
@@ -600,6 +608,10 @@ export function getRecipeKeyIngredientsPreview(
   const isEn = language === 'en';
   const primary: string[] = [];
   const secondary: string[] = [];
+
+  if (recipe.ingredients.length === 0 && recipe.ingredientKeys && recipe.ingredientKeys.length > 0) {
+    return recipe.ingredientKeys.slice(0, limit);
+  }
 
   for (const ing of recipe.ingredients) {
     const label = (isEn && ing.nameEn ? ing.nameEn : ing.name).replace(/\([^)]*\)/g, '').trim();
