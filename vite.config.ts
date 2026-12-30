@@ -7,29 +7,53 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 // Mỗi nhóm trường chỉ xuất hiện một lần trong bundle. Mỗi lần gọi vẫn tạo một đối tượng riêng.
 function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
+  // Chỉ đưa giá trị nguyên thủy bất biến vào hàm tạo, không dùng chung mảng hay đối tượng.
+  const constants = new Map<string, Map<string, unknown>>();
+  const counts = new Map<string, number>();
+  function scan(value: unknown) {
+    if (typeof value === 'string' && value.length >= 8) counts.set(value, (counts.get(value) ?? 0) + 1);
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) return value.forEach(scan);
+    const shape = JSON.stringify(Object.keys(value));
+    const fields = constants.get(shape);
+    if (!fields) {
+      constants.set(shape, new Map(Object.entries(value).filter(([, v]) => typeof v !== 'object')));
+    } else {
+      for (const [key, v] of fields) if (Reflect.get(value, key) !== v) fields.delete(key);
+    }
+    Object.values(value).forEach(scan);
+  }
+  scan(recipes);
+  // Chỉ lưu chuỗi lặp nhiều lần để bù chi phí bảng tra ở từng gói ngoại tuyến.
+  const strings = new Map<string, number>();
+  for (const [value, count] of counts) if (count >= 24) strings.set(value, strings.size);
   const factories = new Map<string, string>();
   const definitions: string[] = [];
   // Đặt các bước cùng ngôn ngữ gần nhau để gzip tận dụng được những cụm từ lặp.
   const vi: unknown[] = [];
   const en: unknown[] = [];
   function encode(value: unknown): string {
+    if (typeof value === 'string' && strings.has(value)) return `dict[${strings.get(value)}]`;
     if (Array.isArray(value)) return `[${value.map(encode).join(',')}]`;
     if (!value || typeof value !== 'object') return JSON.stringify(value);
     const keys = Object.keys(value);
     const shape = JSON.stringify(keys);
+    const fixed = constants.get(shape)!;
     let name = factories.get(shape);
     if (!name) {
       name = 'row' + factories.size;
       factories.set(shape, name);
       const args = keys.map((_, i) => 'v' + i);
       const fields = keys.map((key, i) => {
-        const source = key === 'instruction' ? 'vi[v++]' : key === 'instructionEn' ? 'en[e++]' : args[i];
+        const source = fixed.has(key) ? JSON.stringify(fixed.get(key))
+          : key === 'instruction' ? 'vi[v++]' : key === 'instructionEn' ? 'en[e++]' : args[i];
         return `[${JSON.stringify(key)}]:${source}`;
       });
-      const params = args.filter((_, i) => keys[i] !== 'instruction' && keys[i] !== 'instructionEn');
+      const params = args.filter((_, i) => !fixed.has(keys[i]) && keys[i] !== 'instruction' && keys[i] !== 'instructionEn');
       definitions.push(`function ${name}(${params}){return {${fields}}}`);
     }
     const values = Object.entries(value).flatMap(([key, field]) => {
+      if (fixed.has(key)) return [];
       if (key === 'instruction') vi.push(field);
       else if (key === 'instructionEn') en.push(field);
       else return [encode(field)];
@@ -51,7 +75,7 @@ function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
     bytes += size;
   }
   parts.clear();
-  const constructors = definitions.join('\n');
+  const constructors = `const dict=${JSON.stringify([...strings.keys()])};\n` + definitions.join('\n');
   const imports = batches.map((rows, i) => {
     const id = 'extendedRecipes-part' + i;
     const steps = `const vi=${JSON.stringify(rows.flatMap(r => r.vi))},en=${JSON.stringify(rows.flatMap(r => r.en))};let v=0,e=0;`;
@@ -115,21 +139,27 @@ function devDemoAccounts(): Plugin {
 
 // Máy chủ phân tích ảnh món dùng chung một handler với Netlify Function,
 // để dev/preview localhost và bản deploy chạy đúng một logic.
-function foodVisionApi(): Plugin {
+function recipeApis(): Plugin {
   const attach = (middlewares: any) => {
-    middlewares.use('/api/analyze-food', async (req: any, res: any, next: any) => {
+    middlewares.use('/api', async (req: any, res: any, next: any) => {
+      const route = req.url.split('?')[0];
+      if (!['/analyze-food', '/import-recipe-url', '/search-locations'].includes(route)) return next();
       if (req.method !== 'GET' && req.method !== 'POST') {
         next();
         return;
       }
       try {
         // Handler đọc cấu hình xác thực khi import, sau khi Vite đã nạp .env.
-        const { default: analyzeFood, MAX_BODY_BYTES } = await import('./netlify/functions/analyze-food.mjs');
+        const { default: handler, MAX_BODY_BYTES } = route === '/analyze-food'
+          ? await import('./netlify/functions/analyze-food.mjs')
+          : route === '/search-locations'
+            ? await import('./netlify/functions/search-locations.mjs')
+            : await import('./netlify/functions/import-recipe-url.mjs');
         const declared = Number(req.headers['content-length'] || 0);
         if (declared > MAX_BODY_BYTES) {
           res.statusCode = 413;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ ok: false, code: 'invalid', error: 'Ảnh quá lớn.' }));
+          res.end(JSON.stringify({ ok: false, code: 'invalid', error: 'Dữ liệu quá lớn.' }));
           return;
         }
         const chunks: Buffer[] = [];
@@ -140,7 +170,7 @@ function foodVisionApi(): Plugin {
           if (totalBytes > MAX_BODY_BYTES) {
             res.statusCode = 413;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ ok: false, code: 'invalid', error: 'Ảnh quá lớn.' }));
+            res.end(JSON.stringify({ ok: false, code: 'invalid', error: 'Dữ liệu quá lớn.' }));
             return;
           }
           chunks.push(buf);
@@ -155,22 +185,22 @@ function foodVisionApi(): Plugin {
           },
           body: req.method === 'GET' ? undefined : body,
         });
-        const response = await analyzeFood(request, {
+        const response = await handler(request, {
           ip: req.socket?.remoteAddress || '127.0.0.1',
         });
         res.statusCode = response.status;
         response.headers.forEach((value: string, key: string) => res.setHeader(key, value));
         res.end(Buffer.from(await response.arrayBuffer()));
       } catch (error) {
-        console.error('Food vision middleware failed', error);
+        console.error('Recipe API failed', route);
         res.statusCode = 502;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ ok: false, code: 'upstream', error: 'Máy chủ phân tích ảnh gặp lỗi.' }));
+        res.end(JSON.stringify({ ok: false, code: 'upstream', error: 'Máy chủ gặp lỗi.' }));
       }
     });
   };
   return {
-    name: 'bepviet-food-vision',
+    name: 'bepviet-recipe-apis',
     configureServer(server) {
       attach(server.middlewares);
     },
@@ -184,6 +214,7 @@ function foodVisionApi(): Plugin {
 export default defineConfig(({ mode, command }) => {
   const catalogParts = new Map<string, string>();
   const env = loadEnv(mode, process.cwd(), '');
+  const cloudEnabled = env.VITE_SUPABASE_URL?.trim() && env.VITE_SUPABASE_ANON_KEY?.trim();
   const serverKey = env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? env.GEMINI_API_KEY : '';
   if (serverKey) process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || serverKey;
   if (env.GEMINI_VISION_MODEL) process.env.GEMINI_VISION_MODEL = process.env.GEMINI_VISION_MODEL || env.GEMINI_VISION_MODEL;
@@ -194,7 +225,7 @@ export default defineConfig(({ mode, command }) => {
     plugins: [
       react(),
       tailwindcss(),
-      foodVisionApi(),
+      recipeApis(),
       devDemoAccounts(),
       {
         name: 'bepviet-catalog',
@@ -234,7 +265,7 @@ export default defineConfig(({ mode, command }) => {
         devOptions: { enabled: false },
         registerType: 'prompt',
         injectRegister: false,
-        includeAssets: ['icons/*.png', 'icons/favicon.ico', 'icons/icon.svg', 'sw-push.js'],
+        includeAssets: ['icons/*.png'],
         manifest: {
           name: 'Bếp Việt - Cẩm Nang Nấu Ăn & Dinh Dưỡng',
           short_name: 'Bếp Việt',
@@ -262,25 +293,24 @@ export default defineConfig(({ mode, command }) => {
         workbox: {
           // Nạp thêm trình xử lý sự kiện Web Push nền (public/sw-push.js).
           importScripts: ['/sw-push.js'],
-          // App shell: HTML, JS, CSS, font, âm thanh, icon. Ảnh món và gói công thức mở rộng để runtime cache.
-          globPatterns: ['**/*.{js,css,html,woff2,ico,svg,webmanifest,mp3}'],
-          globIgnores: ['**/extendedRecipes-*.js'],
+          // Cài đủ các gói công thức trước khi service worker sẵn sàng cho lần mở ngoại tuyến đầu.
+          globPatterns: ['**/*.{js,css,html,woff2,ico,svg,mp3}'],
+          // Bản chỉ lưu trên thiết bị không bao giờ gọi SDK. Bản có cloud cần SDK để khôi phục phiên.
+          globIgnores: ['fonts/fraunces-latin-ext.woff2', ...cloudEnabled ? [] : ['assets/supabase-*.js']],
           navigateFallback: 'index.html',
           // Không để service worker nuốt response API (phân tích ảnh, demo accounts).
           navigateFallbackDenylist: [/^\/api\//, /^\/__dev\//],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
-              // Lưu danh mục mở rộng khi tải để giảm lượng dữ liệu lúc cài PWA.
-              urlPattern: ({ request, url }) =>
-                request.method === 'GET' &&
-                url.origin === self.location.origin &&
-                /^\/assets\/extendedRecipes-.*\.js$/.test(url.pathname),
+              urlPattern: ({ url, request }) => url.origin === self.location.origin &&
+                !request.headers.has('authorization') &&
+                /^\/(assets\/[^/]+-[\w-]{8}\.(js|css)|fonts\/fraunces-latin-ext\.woff2)$/.test(url.pathname),
               handler: 'CacheFirst',
               options: {
-                cacheName: 'bepviet-extended-recipes',
-                expiration: { maxEntries: 16, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                cacheName: 'bepviet-optional-assets',
                 cacheableResponse: { statuses: [200] },
+                expiration: { maxEntries: 24, maxAgeSeconds: 30 * 86400 },
               },
             },
             {
@@ -295,22 +325,25 @@ export default defineConfig(({ mode, command }) => {
                   return false;
                 }
                 if (url.origin === self.location.origin) return true;
-                return [
-                  'images.openfoodfacts.org',
+                return url.protocol === 'https:' && [
+                  'openfoodfacts.org',
                   'images.unsplash.com',
                   'upload.wikimedia.org',
                   'thumb.wikimedia.org',
-                  'www.themealdb.com',
+                  'themealdb.com',
                   'cdn.dummyjson.com',
-                  'www.justonecookbook.com',
+                  'justonecookbook.com',
                   'thewoksoflife.com',
-                  'www.recipetineats.com',
-                ].includes(url.hostname);
+                  'recipetineats.com',
+                  'budgetbytes.com', 'smittenkitchen.com', 'minimalistbaker.com',
+                  'wp.com', 'images.immediate.co.uk', 'images.production.immediate.co.uk', 'beptruong.edu.vn',
+                  'delightfulplate.com', 'vickypham.com', 'savourydays.com', 'api.openverse.org',
+                ].some(host => url.hostname === host || url.hostname.endsWith('.' + host));
               },
               handler: 'CacheFirst',
               options: {
                 cacheName: 'bepviet-recipe-images',
-                expiration: { maxEntries: 120, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                expiration: { maxEntries: 350, maxAgeSeconds: 30 * 24 * 60 * 60 },
                 cacheableResponse: { statuses: [0, 200] },
               },
             },
@@ -340,7 +373,8 @@ export default defineConfig(({ mode, command }) => {
           // Giữ cache thư viện khi chỉ mã ứng dụng thay đổi.
           codeSplitting: {
             groups: [
-              { name: id => id.slice(1), test: /^\0extendedRecipes-part/ },
+              { debugName: 'extended-recipes-parts', name: id => id.slice(1), test: /^\0extendedRecipes-part/ },
+              { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
               { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
               { name: 'lucide', test: /node_modules[\\/]lucide-react[\\/]/, priority: 15 },
             ],

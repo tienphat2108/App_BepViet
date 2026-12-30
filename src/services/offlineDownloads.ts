@@ -83,6 +83,7 @@ export function preloadImage(url: string, signal?: AbortSignal): Promise<boolean
     const finish = (ok: boolean) => {
       image.onload = null;
       image.onerror = null;
+      if (!ok) image.removeAttribute('src');
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
       resolve(ok);
@@ -104,16 +105,21 @@ export function preloadImage(url: string, signal?: AbortSignal): Promise<boolean
 export async function cacheOfflineRecipeImage(url: string | undefined, signal?: AbortSignal): Promise<boolean> {
   if (!url || typeof window === 'undefined' || typeof caches === 'undefined') return false;
   try {
-    await preloadImage(url, signal);
     if (signal?.aborted) return false;
     const cache = await caches.open(IMAGE_CACHE_NAME);
+    if (await cache.match(url, { ignoreVary: true })) return true;
+    // Phản hồi opaque có thể là trang lỗi. Chỉ lưu sau khi trình duyệt đọc được ảnh.
+    if (!(await preloadImage(url, signal)) || signal?.aborted) return false;
     if (!(await cache.match(url, { ignoreVary: true }))) {
       const response = await fetch(url, {
         mode: 'no-cors',
         credentials: 'omit',
         signal,
       });
-      if (response.ok || response.type === 'opaque') await cache.put(url, response);
+      if (signal?.aborted) return false;
+      if (response.type === 'opaque' || (response.ok && response.headers.get('content-type')?.startsWith('image/'))) {
+        await cache.put(url, response);
+      }
     }
     return Boolean(await cache.match(url, { ignoreVary: true }));
   } catch {
@@ -121,10 +127,11 @@ export async function cacheOfflineRecipeImage(url: string | undefined, signal?: 
   }
 }
 
-export async function removeOfflineRecipeImage(url: string | undefined): Promise<boolean> {
+export async function removeOfflineRecipeImage(url: string | undefined, recipeId: string): Promise<boolean> {
   if (!url || typeof caches === 'undefined') return false;
   try {
     const cache = await caches.open(IMAGE_CACHE_NAME);
+    if (Object.values(readStore()).some(ids => ids.includes(recipeId))) return false;
     return await cache.delete(url, { ignoreVary: true });
   } catch {
     return false;
@@ -200,15 +207,4 @@ export async function listCachedOfflineImageUrls(): Promise<Set<string>> {
     return urls;
   }
   return urls;
-}
-
-export async function hasOfflineRecipeImage(url: string | undefined): Promise<boolean> {
-  if (!url || typeof caches === 'undefined') return false;
-  try {
-    if (!(await caches.keys()).includes(IMAGE_CACHE_NAME)) return false;
-    const cache = await caches.open(IMAGE_CACHE_NAME);
-    return Boolean(await cache.match(url, { ignoreVary: true }));
-  } catch {
-    return false;
-  }
 }
