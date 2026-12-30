@@ -1,6 +1,7 @@
 import type { AisleType, PantryItem, ShoppingItem, User } from '../types';
 import { estimateIngredientPriceVnd } from '../utils/shopping';
 import { localDateKey, localMonthKey } from '../utils/localDate';
+import { getExpiryStatus, subtractQuantity, type PantryDeductionInput } from '../utils/pantry';
 
 export const KITCHEN_FINANCE_KEY = 'bepviet_kitchen_finance_v1';
 
@@ -139,6 +140,20 @@ export function toggleSpend(store: KitchenFinanceStore, id: string, now = new Da
   };
 }
 
+export function rescuedPortions(items: PantryItem[], deductions: PantryDeductionInput[], now = new Date()) {
+  const byId = new Map(deductions.map(d => [d.pantryItemId, d]));
+  return items.flatMap(item => {
+    const d = byId.get(item.id);
+    const { daysLeft } = getExpiryStatus(item.expiresAt, now);
+    if (!d || daysLeft === null || daysLeft < 0 || daysLeft > 3) return [];
+    if (d.removeCompletely) return [item];
+    const { remaining, depleted } = subtractQuantity(item.quantity, d.usedQuantity);
+    if (depleted) return [item];
+    if (!d.usedQuantity || remaining === item.quantity) return [];
+    return [{ ...item, quantity: d.usedQuantity }];
+  });
+}
+
 export function recordRescuedPantryItems(
   store: KitchenFinanceStore,
   items: Pick<PantryItem, 'name' | 'quantity' | 'aisle'>[],
@@ -147,8 +162,8 @@ export function recordRescuedPantryItems(
 ): KitchenFinanceStore {
   if (items.length === 0) return store;
   const date = localDateKey(now);
-  const incoming: RescuedFoodRecord[] = items.map((item, idx) => ({
-    id: `rescue-${Date.now()}-${idx}`,
+  const incoming: RescuedFoodRecord[] = items.map(item => ({
+    id: 'rescue-' + crypto.randomUUID(),
     date,
     itemName: item.name,
     estimatedValueVnd: estimateIngredientPriceVnd(item.name, item.quantity, item.aisle),
@@ -156,7 +171,7 @@ export function recordRescuedPantryItems(
   }));
   return {
     ...store,
-    rescuedRecords: [...incoming, ...store.rescuedRecords].slice(0, 180),
+    rescuedRecords: [...incoming, ...store.rescuedRecords],
   };
 }
 
@@ -215,7 +230,7 @@ export function summarizeMonthlyFinance(
   let rescuedCount = 0;
   let rescuedSavingsVnd = 0;
   for (const rec of store.rescuedRecords) {
-    if (!rec.date.startsWith(monthKey)) continue;
+    if (!rec.date.startsWith(monthKey + '-') || rec.date > localDateKey(now)) continue;
     rescuedCount += 1;
     rescuedSavingsVnd += rec.estimatedValueVnd;
   }

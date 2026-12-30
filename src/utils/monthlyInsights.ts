@@ -42,10 +42,12 @@ export function buildMonthlyKitchenInsights(params: {
   const monthKey = localMonthKey(now);
   const history = params.user.cookingHistory ?? [];
 
-  const monthHistory = history.filter((entry) => entry.cookedAt.startsWith(monthKey));
+  const monthHistory = history.filter(entry => {
+    const date = new Date(entry.cookedAt);
+    return date <= now && localMonthKey(date) === monthKey;
+  });
   const counts = new Map<string, TopCookedDish>();
-  const rankingSource = monthHistory.length > 0 ? monthHistory : history;
-  for (const entry of rankingSource) {
+  for (const entry of monthHistory) {
     const existing = counts.get(entry.recipeId);
     if (existing) {
       existing.count += 1;

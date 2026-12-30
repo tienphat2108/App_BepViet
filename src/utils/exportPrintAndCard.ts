@@ -2,6 +2,7 @@ import { timeLabel } from './mealDbReview';
 import { formatVnd } from './i18n';
 import { resolveLocalImage } from '../assets/images';
 import type { Language, Recipe, WeeklyMealPlan } from '../types';
+import type { kitchenRecap } from '../services/kitchenStories';
 import {
   calculateDailyMealPlanCalories,
   estimateDailyMealPlanCostVnd,
@@ -309,6 +310,53 @@ function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string): boolean
   }
 }
 
+function drawDishPhoto(ctx: CanvasRenderingContext2D, img: HTMLImageElement) {
+  const scale = Math.max(1080 / img.width, 540 / img.height);
+  const w = img.width * scale;
+  const h = img.height * scale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, 1080, 540);
+  ctx.clip();
+  ctx.drawImage(img, (1080 - w) / 2, (540 - h) / 2, w, h);
+  ctx.restore();
+}
+
+export async function exportKitchenRecapPng(
+  recap: ReturnType<typeof kitchenRecap>, top: Recipe | null, language: Language,
+): Promise<boolean> {
+  if (typeof document === 'undefined') return false;
+  const en = language === 'en';
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1080;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  const dish = top && !top.isPrivate && top.id === recap.topRecipeId ? top : null;
+  const img = dish?.image ? await loadImageSafe(resolveLocalImage(dish.image)) : null;
+  ctx.fillStyle = '#fafaf9';
+  ctx.fillRect(0, 0, 1080, 1080);
+  if (img) drawDishPhoto(ctx, img);
+  const y = img ? 620 : 240;
+  ctx.fillStyle = '#92400e';
+  ctx.font = 'bold 32px "Segoe UI", sans-serif';
+  ctx.fillText(`BẾP VIỆT     /     ${recap.start} - ${recap.end}`, 64, y);
+  ctx.fillStyle = '#1c1917';
+  ctx.font = 'bold 64px "Segoe UI", Arial, sans-serif';
+  const days = en ? `${recap.days} cooking days` : `${recap.days} ngày vào bếp`;
+  const recipes = en ? `${recap.recipes} dishes` : `${recap.recipes} món`;
+  ctx.fillText(`${days}   ·   ${recipes}`, 64, y + 120, 952);
+  if (dish) {
+    ctx.fillStyle = '#57534e';
+    ctx.font = '30px "Segoe UI", sans-serif';
+    ctx.fillText(en ? 'Most frequently cooked' : 'Món nấu nhiều ngày nhất', 64, y + 222);
+    ctx.fillStyle = '#1c1917';
+    ctx.font = 'bold 44px "Segoe UI", Arial, sans-serif';
+    drawWrappedText(ctx, en && dish.titleEn || dish.title, 64, y + 292, 952, 56, 2);
+  }
+  return downloadCanvasPng(canvas, `BepViet-${recap.start}-${recap.end}.png`);
+}
+
 export async function exportRecipeCardPng(
   recipe: Recipe,
   options: { servings?: number; language?: Language } = {},
@@ -332,15 +380,7 @@ export async function exportRecipeCardPng(
   // Dish photo header (1080 x 540)
   const img = await loadImageSafe(resolveLocalImage(recipe.image));
   if (img) {
-    const scale = Math.max(1080 / img.width, 540 / img.height);
-    const w = img.width * scale;
-    const h = img.height * scale;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, 1080, 540);
-    ctx.clip();
-    ctx.drawImage(img, (1080 - w) / 2, (540 - h) / 2, w, h);
-    ctx.restore();
+    drawDishPhoto(ctx, img);
   } else {
     ctx.fillStyle = '#292524';
     ctx.fillRect(0, 0, 1080, 540);
