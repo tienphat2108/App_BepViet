@@ -277,9 +277,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [prefetch, setPrefetch] = useState<PrefetchProgress | null>(null);
   const [prefetchDone, setPrefetchDone] = useState<{ ok: number; failed: number } | null>(null);
   const [confirmClearImages, setConfirmClearImages] = useState(false);
+  const [clearingImages, setClearingImages] = useState(false);
   const [clearImagesStatus, setClearImagesStatus] = useState<'ok' | 'error' | null>(null);
   const [confirmReset, setConfirmReset] = useState<ResetScope | null>(null);
+  const [resetError, setResetError] = useState('');
   const [resetDone, setResetDone] = useState<{ scope: ResetScope; keys: number; snapshot: Snapshot } | null>(null);
+  useEffect(() => {
+    if (!resetDone) return;
+    const invalidateUndo = ({ key }: StorageEvent) => {
+      if (key !== null && !Object.hasOwn(resetDone.snapshot, key)) return;
+      setResetDone(null);
+      setResetError(isEn ? 'Data changed in another tab. Undo is no longer available.' : 'Dữ liệu đã thay đổi ở tab khác. Không thể hoàn tác để tránh ghi đè.');
+    };
+    window.addEventListener('storage', invalidateUndo);
+    return () => window.removeEventListener('storage', invalidateUndo);
+  }, [resetDone, isEn]);
   const [pendingImport, setPendingImport] = useState<{ name: string; keys: number; bundle: Awaited<ReturnType<typeof readBackup>> } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importDone, setImportDone] = useState<number | null>(null);
@@ -289,7 +301,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useModalA11y(true, onClose);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    setPrefetch(null);
+    setPrefetchDone(null);
+    setConfirmClearImages(false);
+    setClearImagesStatus(null);
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, [authed, user.id, user.email]);
 
   useEffect(() => {
     setDraftFontScale(prefs.fontScale);
@@ -305,12 +326,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const maxGroup = Math.max(1, ...usage.groups.map((group) => group.bytes));
 
   useEffect(() => {
+    if (section !== 'data' || !canDownloadOffline) return;
     let active = true;
     void measureOfflineRecipeImages().then((result) => {
       if (active) setImageUsage(result);
     });
     return () => { active = false; };
-  }, [imageCacheTick]);
+  }, [imageCacheTick, section, canDownloadOffline]);
 
   useEffect(() => {
     if (!prefs.notifications.water) {
@@ -466,22 +488,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const storageFailure = (error: unknown) => {
+    if (error instanceof Error && error.message === 'rollback-incomplete') {
+      return isEn ? 'Recovery was incomplete. Check your data before retrying.' : 'Không thể khôi phục đầy đủ. Hãy kiểm tra dữ liệu trước khi thử lại.';
+    }
+    return isEn ? 'Changes could not be saved. Check the data, storage space and permissions.' : 'Không lưu được thay đổi. Hãy kiểm tra dữ liệu, dung lượng và quyền lưu trữ.';
+  };
+
   const handleApplyImport = () => {
     if (!pendingImport) return;
     try {
       const result = applyBackup(pendingImport.bundle, effectiveUserId);
+      setResetDone(null);
+      setResetError('');
       setImportDone(result.keys);
       setPendingImport(null);
       playSound('complete');
       setUsageTick((tick) => tick + 1);
-    } catch {
-      setImportError(isEn ? 'Storage is full. Free some space and try again.' : 'Bộ nhớ đầy. Hãy giải phóng dung lượng rồi thử lại.');
+    } catch (error) {
+      setImportError(storageFailure(error));
       setPendingImport(null);
     }
   };
 
   const handleReset = (scope: ResetScope) => {
-    const result = resetScope(scope, effectiveUserId);
+    let result;
+    try {
+      result = resetScope(scope, effectiveUserId);
+    } catch (error) {
+      setResetError(storageFailure(error));
+      return;
+    }
+    setResetError('');
     setResetDone({ scope, keys: result.keys.length, snapshot: result.snapshot });
     setConfirmReset(null);
     playSound('warn');
@@ -491,7 +529,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleUndoReset = () => {
     if (!resetDone) return;
-    restoreSnapshot(resetDone.snapshot);
+    try {
+      restoreSnapshot(resetDone.snapshot);
+    } catch (error) {
+      setResetError(storageFailure(error));
+      return;
+    }
     setResetDone(null);
     playSound('success');
     window.location.reload();
@@ -502,19 +545,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    setClearImagesStatus(null);
+    setConfirmClearImages(false);
     setPrefetchDone(null);
-    setPrefetch({ done: 0, total: recipes.length, ok: 0, failed: 0 });
     const result = await prefetchRecipeImages(recipes, setPrefetch, controller.signal);
+    if (abortRef.current !== controller) return;
+    abortRef.current = null;
     setPrefetch(null);
     if (!controller.signal.aborted) {
       setPrefetchDone({ ok: result.ok, failed: result.failed });
-      onMarkDownloaded(result.ids);
+      if (result.ids.length) onMarkDownloaded(result.ids);
       playSound(result.failed ? 'warn' : 'complete');
       notify('news', {
-        titleVi: 'Tải món ăn offline xong',
-        titleEn: 'Offline recipes ready',
-        bodyVi: `Đã tải ${result.ok} ảnh món ăn vào máy.${result.failed ? ` ${result.failed} ảnh lỗi sẽ thử lại lần sau.` : ''}`,
-        bodyEn: `${result.ok} recipe images cached on this device.${result.failed ? ` ${result.failed} failed and will retry later.` : ''}`,
+        titleVi: result.failed ? 'Một số ảnh chưa được lưu' : 'Đã lưu ảnh ngoại tuyến',
+        titleEn: result.failed ? 'Some images were not saved' : 'Offline photos ready',
+        bodyVi: `Đã lưu ${result.ok} ảnh món ăn trên máy.${result.failed ? ` Còn ${result.failed} ảnh chưa lưu.` : ''}`,
+        bodyEn: `${result.ok} recipe images cached on this device.${result.failed ? ` ${result.failed} unavailable.` : ''}`,
         tone: result.failed ? 'warning' : 'success',
       });
     }
@@ -524,7 +570,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleClearOfflineImages = async () => {
+    setClearingImages(true);
     const deleted = await clearOfflineRecipeImages();
+    setClearingImages(false);
+    setPrefetchDone(null);
     setConfirmClearImages(false);
     setClearImagesStatus(deleted ? 'ok' : 'error');
     setImageCacheTick((tick) => tick + 1);
@@ -1102,6 +1151,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={startPrefetch}
+                      disabled={clearingImages}
                       className="shrink-0 min-h-10 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors"
                     >
                       {isEn ? 'Download all' : 'Tải tất cả'}
@@ -1147,6 +1197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={handleClearOfflineImages}
+                      disabled={clearingImages || !!prefetch}
                       className="min-h-9 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-semibold transition-colors"
                     >
                       {isEn ? 'Confirm delete' : 'Xác nhận xóa'}
@@ -1166,7 +1217,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setClearImagesStatus(null);
                       setConfirmClearImages(true);
                     }}
-                    className="min-h-10 px-3 rounded-xl border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                    disabled={!!prefetch}
+                    className="min-h-10 px-3 rounded-xl border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors disabled:opacity-50"
                   >
                     {isEn ? 'Delete saved images' : 'Xóa ảnh đã lưu'}
                   </button>
@@ -1247,7 +1299,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       key={scope.id}
                       type="button"
-                      onClick={() => setConfirmReset(scope.id)}
+                      onClick={() => { setResetError(''); setConfirmReset(scope.id); }}
                       className={`min-h-11 px-3 rounded-xl text-xs font-bold text-left transition-colors ${
                         scope.id === 'all'
                           ? 'bg-rose-600 hover:bg-rose-700 text-white'
@@ -1277,6 +1329,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
 
+                {resetError && <p role="alert" className="mt-3 text-sm font-semibold text-rose-700 dark:text-rose-300">{resetError}</p>}
                 {resetDone && (
                   <div className="mt-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 p-3.5 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-bold text-stone-800 dark:text-stone-100">

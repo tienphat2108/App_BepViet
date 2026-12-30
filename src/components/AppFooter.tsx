@@ -2,6 +2,7 @@ import React from 'react';
 import type { Language } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { IS_LEGAL_OWNER_CONFIGURED, LEGAL_OWNER, PRIVACY_CONTACT } from '../data/privacy';
+import { BepVietAnimatedMark } from './ui/MotionPrimitives';
 
 interface AppFooterProps {
   language: Language;
@@ -23,9 +24,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({
     <footer className="mt-16 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 pt-8 pb-24 lg:pb-8 text-xs text-stone-500 dark:text-stone-400">
       <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1 text-center sm:text-left">
-          <div className="w-6 h-6 rounded-lg bg-amber-600 text-white flex items-center justify-center font-semibold text-xs shrink-0">
-            BV
-          </div>
+          <BepVietAnimatedMark variant="static" className="w-7 h-7 shrink-0" />
           <span className="font-semibold text-stone-800 dark:text-stone-200 whitespace-nowrap">
             {t.appName} &copy; 2026
           </span>

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  UtensilsCrossed,
   ChefHat,
   Moon,
   Sun,
@@ -12,6 +11,7 @@ import {
   CalendarDays,
   GraduationCap,
   Heart,
+  Lock,
   ShoppingCart,
   Users,
   MessageCircle,
@@ -25,7 +25,7 @@ import { useModalA11y } from '../hooks/useModalA11y';
 import { User, Language, ThemeMode } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { UserAvatar } from './UserAvatar';
-import { AnimatedBottomSheet } from './ui/MotionPrimitives';
+import { AnimatedBottomSheet, BepVietAnimatedMark } from './ui/MotionPrimitives';
 import { isAdminRole } from '../utils/roles';
 
 interface HeaderProps {
@@ -109,7 +109,10 @@ export const Header: React.FC<HeaderProps> = ({
 
   const moreItems = navItems.filter((item) => !tabBarItems.some((tab) => tab.id === item.id));
   const isMoreActive = moreItems.some((item) => item.id === currentTab);
-  const currentNavLabel = navItems.find((item) => item.id === currentTab)?.label || t.appName;
+  const currentNavLabel =
+    currentTab === 'community'
+      ? t.communityTitle
+      : navItems.find((item) => item.id === currentTab)?.label || t.appName;
 
   return (
     <>
@@ -123,9 +126,10 @@ export const Header: React.FC<HeaderProps> = ({
               aria-label={t.appName}
               className="lg:hidden flex items-center justify-center gap-2 sm:gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded-xl shrink-0"
             >
-              <div className="w-9 h-9 shrink-0 rounded-xl bg-amber-600 flex items-center justify-center text-white shadow-xs transition-colors group-hover:bg-amber-700">
-                <UtensilsCrossed className="w-4 h-4" />
-              </div>
+              <BepVietAnimatedMark
+                variant="static"
+                className="w-10 h-10 shrink-0 transition-transform group-hover:scale-[1.03]"
+              />
               <div className="min-w-0 hidden min-[420px]:block">
                 <span className="block text-base sm:text-lg font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 leading-tight whitespace-nowrap">
                   {t.appName}
@@ -136,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </button>
 
-            <span className="hidden lg:block text-sm font-heading font-semibold text-stone-900 dark:text-stone-50 tracking-tight truncate">
+            <span className="hidden lg:block text-xl font-sans not-italic font-bold text-stone-900 dark:text-stone-50 tracking-tight truncate">
               {currentNavLabel}
             </span>
 
@@ -257,11 +261,13 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="grid grid-cols-5 items-stretch h-14 w-full">
         {tabBarItems.map((item) => {
           const isActive = currentTab === item.id;
+          const isGuestLocked = !authed && item.id !== 'discover' && item.id !== 'community';
           const Icon = item.icon;
           return (
             <button
               key={item.id}
               type="button"
+              data-guest-locked={isGuestLocked ? 'true' : undefined}
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`flex flex-col items-center justify-center gap-1 h-full w-full px-1 text-xs font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500/40 ${
@@ -272,6 +278,9 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0">
                 <Icon className={`w-5 h-5 ${isActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                {isGuestLocked && (
+                  <Lock className="w-2.5 h-2.5 absolute -top-0.5 -right-1.5 text-stone-400 dark:text-stone-500" aria-hidden="true" />
+                )}
               </span>
               <span className="leading-none text-center truncate max-w-full">{item.label}</span>
             </button>
@@ -321,21 +330,26 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="grid grid-cols-3 auto-rows-fr gap-2">
         {moreItems.map((item) => {
           const isActive = currentTab === item.id;
+          const isGuestLocked = !authed && item.id !== 'discover' && item.id !== 'community';
           const Icon = item.icon;
           return (
             <button
               key={item.id}
+              data-guest-locked={isGuestLocked ? 'true' : undefined}
               onClick={() => {
                 onSelectTab(item.id);
                 setIsMoreOpen(false);
               }}
               aria-current={isActive ? 'page' : undefined}
-              className={`h-full flex flex-col items-center justify-center gap-1.5 p-3 min-h-[76px] rounded-2xl border text-xs font-medium transition-colors ${
+              className={`relative h-full flex flex-col items-center justify-center gap-1.5 p-3 min-h-[76px] rounded-2xl border text-xs font-medium transition-colors ${
                 isActive
                   ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300'
                   : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
               }`}
             >
+              {isGuestLocked && (
+                <Lock className="w-3 h-3 absolute top-2 right-2 text-stone-400 dark:text-stone-500" aria-hidden="true" />
+              )}
               <div className="relative">
                 <Icon className="w-5 h-5 shrink-0" />
                 {'badge' in item && item.badge ? (
@@ -351,12 +365,16 @@ export const Header: React.FC<HeaderProps> = ({
         {onOpenAcademy && (
           <button
             type="button"
+            data-guest-locked={!authed ? 'true' : undefined}
             onClick={() => {
               onOpenAcademy();
               setIsMoreOpen(false);
             }}
-            className="h-full flex flex-col items-center justify-center gap-1.5 p-3 min-h-[76px] rounded-2xl border bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-300 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"
+            className="relative h-full flex flex-col items-center justify-center gap-1.5 p-3 min-h-[76px] rounded-2xl border bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-300 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"
           >
+            {!authed && (
+              <Lock className="w-3 h-3 absolute top-2 right-2 text-stone-400 dark:text-stone-500" aria-hidden="true" />
+            )}
             <GraduationCap className="w-5 h-5 shrink-0" />
             <span className="text-center leading-tight line-clamp-2">
               {isEn ? 'Cooking Academy' : 'Học viện kỹ năng'}

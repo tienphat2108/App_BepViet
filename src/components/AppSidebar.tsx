@@ -6,6 +6,7 @@ import {
   Globe2,
   GraduationCap,
   Heart,
+  Lock,
   MessageCircle,
   PanelLeftClose,
   PanelLeftOpen,
@@ -15,11 +16,11 @@ import {
   Trophy,
   User as UserIcon,
   Users,
-  UtensilsCrossed,
 } from 'lucide-react';
 import type { Language, User } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { isAdminRole } from '../utils/roles';
+import { BepVietAnimatedMark } from './ui/MotionPrimitives';
 
 interface AppSidebarProps {
   currentTab: string;
@@ -28,6 +29,7 @@ interface AppSidebarProps {
   onOpenWorldAtlas: () => void;
   onOpenHandbook: () => void;
   onOpenAcademy?: () => void;
+  authed: boolean;
   user: User;
   isAdmin: boolean;
   unreadMessages?: number;
@@ -52,6 +54,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onOpenWorldAtlas,
   onOpenHandbook,
   onOpenAcademy,
+  authed,
   user,
   isAdmin,
   unreadMessages = 0,
@@ -112,9 +115,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           onClick={() => onSelectTab('discover')}
           className="flex items-center gap-2.5 text-left min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600/40 rounded-xl"
         >
-          <div className="w-9 h-9 shrink-0 rounded-xl bg-amber-600 flex items-center justify-center text-white">
-            <UtensilsCrossed className="w-4 h-4" />
-          </div>
+          <BepVietAnimatedMark variant="static" className="w-10 h-10 shrink-0" />
           {!collapsed && (
             <div className="min-w-0">
               <span className="block text-base font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-50 leading-tight truncate">
@@ -155,11 +156,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             {group.items.map((item) => {
               const Icon = item.icon;
               const isActive = !item.action && currentTab === item.id;
+              const isGuestLocked = !authed && item.id !== 'discover' && item.id !== 'community';
               return (
                 <button
                   key={item.id}
                   type="button"
                   data-nav-id={item.id}
+                  data-guest-locked={isGuestLocked ? 'true' : undefined}
                   aria-current={isActive ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}
                   onClick={() => {
@@ -172,14 +175,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   className={`w-full flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} h-10 rounded-xl text-[13px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600/40 ${
                     isActive
                       ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-semibold'
-                      : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/55 dark:hover:bg-stone-800/80 hover:text-stone-900 dark:hover:text-stone-100'
+                      : isGuestLocked
+                        ? 'text-stone-500 dark:text-stone-500 hover:bg-stone-200/55 dark:hover:bg-stone-800/80 hover:text-stone-800 dark:hover:text-stone-200'
+                        : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/55 dark:hover:bg-stone-800/80 hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Icon className="w-4 h-4 shrink-0" strokeWidth={isActive ? 2.1 : 1.75} />
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </span>
-                  {!collapsed && item.badge ? (
+                  {!collapsed && isGuestLocked ? (
+                    <Lock className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 shrink-0" aria-hidden="true" />
+                  ) : !collapsed && item.badge ? (
                     <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
                       {item.badge > 99 ? '99+' : item.badge}
                     </span>

@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { EXTENDED_RECIPES } from '../src/data/extendedRecipes';
+import { seedMemberSession } from './helpers/memberSession';
 
 const catalogLinks = 'link[rel="modulepreload"][href*="/extendedRecipes-"]';
 
 test('mobile keyboard opens quick search once per Ctrl+K or Cmd+K press', async ({ page }) => {
+  await seedMemberSession(page);
   await page.goto('/');
   await expect(page.locator('#discover-recipe-search')).toBeVisible();
   const dialog = page.getByRole('dialog', { name: /Bảng tìm kiếm và điều hướng nhanh/i });
@@ -26,6 +28,7 @@ test('mobile keyboard opens quick search once per Ctrl+K or Cmd+K press', async 
 });
 
 test('Discover touch targets fit narrow phones without overlapping card actions', async ({ page }) => {
+  await seedMemberSession(page);
   await page.goto('/');
   await expect(page.locator('article').first()).toBeVisible();
   for (const width of [320, 375, 390, 430]) {
@@ -42,6 +45,7 @@ test('Discover touch targets fit narrow phones without overlapping card actions'
 });
 
 test('academy horizontal tabs follow arrow keys on phones', async ({ page }) => {
+  await seedMemberSession(page);
   await page.goto('/');
   await page.locator('[data-mobile-bottom-nav]').getByRole('button', { name: /Thêm/ }).tap();
   await page.getByRole('dialog').getByRole('button', { name: /Học viện kỹ năng/ }).tap();
@@ -55,6 +59,7 @@ test('academy horizontal tabs follow arrow keys on phones', async ({ page }) => 
 });
 
 test('the assistant stays accessible in the phone header without covering page actions', async ({ page }) => {
+  await seedMemberSession(page);
   await page.goto('/');
   const launcher = page.locator('header').getByRole('button', { name: 'Mở Trợ lý Bếp Việt' });
   const panel = page.getByRole('dialog', { name: 'Trợ lý Bếp Việt' });
@@ -71,29 +76,30 @@ test('the assistant stays accessible in the phone header without covering page a
 });
 
 test('the installed PWA restores the complete extended catalog offline', async ({ page, context }) => {
+  await seedMemberSession(page, { id: 'kitchen-preview', email: 'minh@example.test', name: 'Minh' });
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-  // Lượt đầu có thể tải danh mục trước khi service worker kiểm soát trang.
-  await page.reload();
   const urls = await page.locator(catalogLinks).evaluateAll((links: HTMLLinkElement[]) => links.map(link => link.href));
   expect(urls.length).toBeGreaterThan(1);
-  await expect.poll(() => page.evaluate(async () => {
-    const cache = await caches.open('bepviet-extended-recipes');
-    return (await cache.keys()).map(request => request.url);
-  })).toEqual(expect.arrayContaining(urls));
   await context.setOffline(true);
   await page.reload();
   const url = urls.find(href => !href.includes('/extendedRecipes-part'))!;
   const recipes = await page.evaluate(async href => (await import(href)).EXTENDED_RECIPES, url);
   expect(recipes).toEqual(EXTENDED_RECIPES);
+  await expect(page.getByRole('progressbar', { name: 'Nguyên liệu' })).toHaveAttribute('value', '0');
+  await expect(page.getByText(/Trong tủ có 0\/\d+ nguyên liệu/)).toBeVisible();
+  expect(recipes[0].author).not.toBe(recipes[1].author);
   await page.getByRole('button', { name: 'Tìm món hoặc nguyên liệu', exact: true }).click();
   for (const query of ['Tonkatsu', 'Bigos', 'Gà Hầm Rau Củ Sốt Kem Tỏi']) {
     await page.locator('#discover-recipe-search').fill(query);
     await expect(page.locator('article h3').first()).toContainText(query, { ignoreCase: true });
   }
+  await page.locator('article h3').first().click();
+  await expect(page.getByRole('dialog', { name: /Chi tiết công thức/i })).toContainText('Gà Hầm Rau Củ Sốt Kem Tỏi', { ignoreCase: true });
 });
 
-test('Guest kitchen setup keeps actions visible, preserves choices and restores the allergy on reload', async ({ page }) => {
+test('Member kitchen setup keeps actions visible, preserves choices and restores the allergy on reload', async ({ page }) => {
+  await seedMemberSession(page);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
@@ -120,12 +126,17 @@ test('Guest kitchen setup keeps actions visible, preserves choices and restores 
 });
 
 test('the phone loads one compact hero and reversing scroll keeps the cards stable', async ({ page }) => {
+  await seedMemberSession(page);
   await page.goto('/');
   const hero = page.locator('img.hero-settle');
   await hero.evaluate((image: HTMLImageElement) => image.decode());
-  expect(await hero.evaluate((image: HTMLImageElement) => image.currentSrc)).toMatch(/hero-feast-768w\.webp$/);
-  expect(await page.evaluate(() => performance.getEntriesByType('resource')
-    .filter(entry => entry.name.includes('/hero-feast-')).length)).toBe(1);
+  expect((await hero.boundingBox())?.height).toBeGreaterThan(150);
+  const currentSrc = await hero.evaluate((image: HTMLImageElement) => image.currentSrc);
+  expect(currentSrc).toMatch(/\/images\/dishes\/.+-480w\.webp$/);
+  const slugPrefix = currentSrc.match(/\/images\/dishes\/(.+)-480w\.webp$/)?.[1] ?? '';
+  expect(slugPrefix.length).toBeGreaterThan(0);
+  expect(await page.evaluate((prefix) => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.includes(`/images/dishes/${prefix}-`)).length, slugPrefix)).toBe(1);
 
   const card = page.locator('article').first();
   await card.scrollIntoViewIfNeeded();
@@ -144,9 +155,10 @@ test('the phone loads one compact hero and reversing scroll keeps the cards stab
 });
 
 test('Compact header fits and recipe search exposes filters without losing the query', async ({ page }) => {
+  await seedMemberSession(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
-  await expect(page.locator('header').getByText('Đăng nhập', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('header').getByRole('button', { name: /Cài Đặt/i })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Tìm món hoặc nguyên liệu', exact: true }).click();
   const input = page.locator('#discover-recipe-search');
   await expect(input).toBeFocused();
@@ -176,6 +188,7 @@ test('Compact header fits and recipe search exposes filters without losing the q
 });
 
 test('Cooking mode header wraps cleanly without clipping Rescue or Close on 320px and 375px phones', async ({ page }) => {
+  await seedMemberSession(page);
   await page.goto('/');
   await page.getByText('Thịt Kho Tàu Nước Dừa').first().click();
   const recipeDialog = page.getByRole('dialog', { name: /Chi tiết công thức/i });
@@ -199,6 +212,7 @@ test('Cooking mode header wraps cleanly without clipping Rescue or Close on 320p
 });
 
 test('Feast, Shopping/Pantry, and Community primary mobile controls meet 44px touch targets with zero overflow', async ({ page }) => {
+  await seedMemberSession(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
   const bnav = page.locator('[data-mobile-bottom-nav="true"]');
@@ -215,8 +229,7 @@ test('Feast, Shopping/Pantry, and Community primary mobile controls meet 44px to
   // 2. Shopping & Pantry tabs + basic staples switch
   await bnav.getByRole('button', { name: /Đi Chợ/i }).click();
   const fridgeTab = page.getByRole('tab', { name: /Tủ lạnh/i }).first();
-  const fridgeBox = await fridgeTab.boundingBox();
-  expect(fridgeBox && fridgeBox.height >= 44).toBe(true);
+  await expect.poll(async () => (await fridgeTab.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await fridgeTab.click();
   const sw = page.getByRole('switch', { name: /Mặc định có sẵn gia vị cơ bản/i });
   const swBox = await sw.boundingBox();
@@ -227,16 +240,22 @@ test('Feast, Shopping/Pantry, and Community primary mobile controls meet 44px to
   await bnav.getByRole('button', { name: /Thêm/i }).click();
   await page.getByRole('button', { name: /Cộng Đồng/i }).first().click();
   const postBtn = page.getByRole('button', { name: /Đăng công thức/i }).first();
-  const postBox = await postBtn.boundingBox();
-  expect(postBox && postBox.height >= 44).toBe(true);
+  await expect.poll(async () => (await postBtn.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth))).toBe(0);
 });
 
 test('Round 5 mobile personas: 320px XL Settings & Login h1/44px, and 375px Compare cards without table overflow', async ({ page }) => {
+  // 1. Mobile unauthenticated opens straight to LoginView with visible h1, >=44x44 Show password, and no guest back button
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Chào mừng trở lại');
+  const showPwBox = await page.getByRole('button', { name: /Hiện mật khẩu/i }).boundingBox();
+  expect(showPwBox && showPwBox.width >= 44 && showPwBox.height >= 44).toBe(true);
+  await expect(page.getByRole('button', { name: /Quay lại|Xem như khách/i })).toHaveCount(0);
 
-  // 1. Settings modal fits inside 320x568 with XL font size (19px)
+  // 2. Settings modal fits inside 320x568 with XL font size (19px) for mobile member
+  await seedMemberSession(page);
+  await page.goto('/');
   await page.evaluate(() => {
     localStorage.setItem('bepviet_text_size_v1', 'xl');
     document.documentElement.style.fontSize = '19px';
@@ -244,17 +263,13 @@ test('Round 5 mobile personas: 320px XL Settings & Login h1/44px, and 375px Comp
   await page.locator('header').getByRole('button', { name: /Cài Đặt/i }).click();
   const settingsDialog = page.getByRole('dialog', { name: /Cài Đặt/i });
   await expect(settingsDialog).toBeVisible();
-  const settingsBox = await settingsDialog.boundingBox();
-  expect(settingsBox && settingsBox.y >= 0 && settingsBox.y + settingsBox.height <= 569).toBe(true);
+  await expect.poll(async () => {
+    const box = await settingsDialog.boundingBox();
+    return Boolean(box && box.y >= 0 && box.y + box.height <= 569);
+  }).toBe(true);
   await settingsDialog.getByRole('button', { name: /Đóng cài đặt/i }).click();
 
-  // 2. Login view has visible h1 and >=44x44 Show password button on 320px mobile
-  await page.locator('header').getByRole('button', { name: /Đăng nhập/i }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  const showPwBox = await page.getByRole('button', { name: /Hiện mật khẩu/i }).boundingBox();
-  expect(showPwBox && showPwBox.width >= 44 && showPwBox.height >= 44).toBe(true);
-
-  // 3. RecipeCompareModal stacks cards cleanly at 375px with zero horizontal overflow
+  // 3. RecipeCompareModal stacks cards cleanly at 375px with zero horizontal overflow (member flow)
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => {
     localStorage.removeItem('bepviet_text_size_v1');

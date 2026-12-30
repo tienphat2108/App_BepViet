@@ -1,14 +1,44 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Loader2,
   ChevronRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { User, Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
-import { cloudSignOut, isCloudConfigured } from '../services/cloudSync';
+import {
+  cloudSignOut,
+  cloudErrorMessage,
+  getCloudStatus,
+  getPendingSyncKeys,
+  isCloudConfigured,
+  subscribeCloudStatus,
+  SYNC_KEYS,
+  type CloudStatus,
+  type SyncKey,
+} from '../services/cloudSync';
 import { computeUserLevel, XP_PER_LEVEL } from '../utils/gamificationSync';
 import { EditableAvatar } from './UserAvatar';
+import { OrganicWaveBackdrop } from './ui/MotionPrimitives';
+
+const SYNC_KEY_LABELS: Record<SyncKey, { vi: string; en: string }> = {
+  [SYNC_KEYS.profile]: { vi: 'Hồ sơ', en: 'Profile' },
+  [SYNC_KEYS.customRecipes]: { vi: 'Công thức tự tạo', en: 'Custom recipes' },
+  [SYNC_KEYS.worldRecipes]: { vi: 'Món hằng ngày', en: 'Daily dishes' },
+  [SYNC_KEYS.downloadedRecipes]: { vi: 'Món tải ngoại tuyến', en: 'Offline recipes' },
+  [SYNC_KEYS.mealPlan]: { vi: 'Thực đơn ngày', en: 'Daily menu' },
+  [SYNC_KEYS.weeklyMealPlan]: { vi: 'Thực đơn tuần', en: 'Weekly menu' },
+  [SYNC_KEYS.shoppingList]: { vi: 'Đi chợ', en: 'Shopping list' },
+  [SYNC_KEYS.pantry]: { vi: 'Tủ lạnh', en: 'Pantry' },
+  [SYNC_KEYS.reminders]: { vi: 'Nhắc giờ', en: 'Reminders' },
+  [SYNC_KEYS.foodLog]: { vi: 'Nhật ký calo', en: 'Calorie log' },
+  [SYNC_KEYS.wellnessLog]: { vi: 'Sức khỏe & nước', en: 'Wellness log' },
+  [SYNC_KEYS.prefs]: { vi: 'Tùy chọn', en: 'Preferences' },
+  [SYNC_KEYS.kitchenFinance]: { vi: 'Chi tiêu bếp', en: 'Kitchen budget' },
+  [SYNC_KEYS.familyKitchen]: { vi: 'Bếp gia đình', en: 'Family kitchen' },
+  [SYNC_KEYS.quickMeals]: { vi: 'Bữa ăn nhanh', en: 'Quick meals' },
+};
 
 interface AuthModalProps {
   user: User;
@@ -51,9 +81,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const isEn = language === 'en';
   const cloud = isCloudConfigured;
   const [busy, setBusy] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus>(() => getCloudStatus());
+  const [pendingSignOut, setPendingSignOut] = useState<{
+    action: 'sign-out' | 'switch';
+    keys: SyncKey[];
+  } | null>(null);
   const isGuestSession = user.provider === 'guest';
 
-  useModalA11y(true, onClose);
+  useEffect(() => {
+    if (!cloud) return;
+    return subscribeCloudStatus(setCloudStatus);
+  }, [cloud]);
+
+  const currentPendingKeys = React.useMemo(
+    () => (cloud ? getPendingSyncKeys() : []),
+    [cloud, cloudStatus],
+  );
+  const hasSyncAttention = cloud && (Boolean(cloudStatus.error) || currentPendingKeys.length > 0);
+  const connected = cloud && cloudStatus.signedIn;
+  const formatSyncKeyList = (keys: SyncKey[]) =>
+    keys.map((k) => SYNC_KEY_LABELS[k]?.[isEn ? 'en' : 'vi'] ?? k).join(', ');
+
+  useModalA11y(true, () => { if (!busy) onClose(); });
 
   const isAdmin = user.role === 'admin';
   const safeXp = Number.isFinite(user.xpPoints) ? Math.max(0, Math.round(user.xpPoints)) : 0;
@@ -131,36 +180,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     },
   ].filter(Boolean) as Array<{ id: string; title: string; desc: string; onClick: () => void; badge: number }>;
 
-  const handleSwitchAccountClick = () => {
-    if (cloud) {
-      setBusy(true);
-      void cloudSignOut().finally(() => {
-        setBusy(false);
+  const runSessionExit = async (action: 'sign-out' | 'switch', force = false) => {
+    if (!cloud) {
+      if (action === 'switch') {
         onClose();
         onSwitchAccount();
-      });
+      } else {
+        onSignOut();
+      }
       return;
     }
-    onClose();
-    onSwitchAccount();
+    setBusy(true);
+    try {
+      const result = await cloudSignOut({ force, expectedOwnerId: user.id });
+      if (!result.signedOut) {
+        setPendingSignOut({ action, keys: result.pendingKeys });
+        return;
+      }
+      setPendingSignOut(null);
+      if (action === 'switch') {
+        onClose();
+        onSwitchAccount();
+      } else {
+        onSignOut();
+      }
+    } catch {
+      setPendingSignOut({ action, keys: [] });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSwitchAccountClick = () => {
+    void runSessionExit('switch', false);
   };
 
   const handleSignOut = () => {
-    if (cloud) {
-      setBusy(true);
-      void cloudSignOut().finally(() => {
-        setBusy(false);
-        onSignOut();
-      });
-      return;
-    }
-    onSignOut();
+    void runSessionExit('sign-out', false);
   };
 
   return (
     <div
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!busy && e.target === e.currentTarget) onClose();
       }}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain animate-in fade-in duration-200"
     >
@@ -171,19 +233,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         aria-label={isEn ? 'Your account' : 'Tài khoản của bạn'}
         className="bg-white dark:bg-stone-900 w-full max-w-md rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in zoom-in-95 duration-200"
       >
-        {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-3 bg-stone-50/70 dark:bg-stone-800/40">
-          <div className="min-w-0">
-            <h2 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100 leading-tight truncate">
+        {/* Header with harmonized Bếp Việt terracotta organic wave (Light & Dark aware) */}
+        <div className="relative overflow-hidden px-4 sm:px-5 pt-4 pb-8 flex items-start justify-between gap-3 text-stone-900 dark:text-white transition-colors duration-500">
+          <OrganicWaveBackdrop variant="account" bottomCut="card" />
+          <div className="relative z-10 min-w-0 duet-title-wipe">
+            <h2 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-white leading-tight truncate">
               {isEn ? 'Your account' : 'Tài khoản của bạn'}
             </h2>
-            <span className="text-xs text-stone-500 block truncate">
+            <span className="text-xs text-stone-700 dark:text-white/85 block truncate">
               {isEn ? 'Session, profile & quick shortcuts' : 'Phiên đăng nhập, hồ sơ & lối tắt'}
             </span>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 shrink-0 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+            disabled={busy}
+            aria-label={isEn ? 'Close account modal' : 'Đóng cửa sổ tài khoản'}
+            className="relative z-10 min-w-11 min-h-11 flex items-center justify-center shrink-0 text-stone-700 dark:text-white/85 hover:text-stone-900 dark:hover:text-white rounded-full bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 transition-colors"
             title={isEn ? 'Close (ESC)' : 'Đóng cửa sổ (ESC)'}
           >
             <X className="w-5 h-5" />
@@ -431,20 +497,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {/* Mục 4: Trạng thái lưu trữ, nguồn phiên đăng nhập & ngày tham gia */}
           <div
             className={`p-3 rounded-2xl border text-[11px] leading-snug space-y-1 ${
-              cloud
-                ? 'border-sky-200 dark:border-sky-900 bg-sky-50/70 dark:bg-sky-950/30 text-sky-900 dark:text-sky-200'
-                : 'border-stone-200 dark:border-stone-700/80 bg-stone-50/90 dark:bg-stone-800/50 text-stone-600 dark:text-stone-300'
+              hasSyncAttention
+                ? 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/35 text-amber-950 dark:text-amber-200'
+                : connected
+                  ? 'border-sky-200 dark:border-sky-900 bg-sky-50/70 dark:bg-sky-950/30 text-sky-900 dark:text-sky-200'
+                  : 'border-stone-200 dark:border-stone-700/80 bg-stone-50/90 dark:bg-stone-800/50 text-stone-600 dark:text-stone-300'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
               <span className="inline-flex items-center gap-1.5 font-bold text-stone-800 dark:text-stone-100">
                 <span
                   aria-hidden="true"
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${cloud ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    connected && !hasSyncAttention ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
                 />
-                {cloud
-                  ? isEn ? 'Cloud synced' : 'Đang đồng bộ đám mây'
-                  : isEn ? 'Saved on this device' : 'Lưu cục bộ trên thiết bị này'}
+                {hasSyncAttention
+                  ? isEn
+                    ? currentPendingKeys.length > 0
+                      ? `${currentPendingKeys.length} unsynced change${currentPendingKeys.length > 1 ? 's' : ''}`
+                      : 'Cloud sync error'
+                    : currentPendingKeys.length > 0
+                      ? `Còn ${currentPendingKeys.length} mục chưa đồng bộ`
+                      : 'Đồng bộ đám mây đang gặp lỗi'
+                  : connected
+                    ? cloudStatus.syncing
+                      ? isEn ? 'Syncing' : 'Đang đồng bộ đám mây'
+                      : isEn ? 'Cloud connected' : 'Đã kết nối đám mây'
+                    : isEn ? 'Saved on this device' : 'Lưu cục bộ trên thiết bị này'}
               </span>
               <span className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 tabular-nums">
                 {providerLabels[user.provider]}
@@ -452,15 +532,82 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </span>
             </div>
             <p>
-              {cloud
+              {cloudStatus.error && !currentPendingKeys.length
+                ? cloudErrorMessage(cloudStatus.error, language)
+                : currentPendingKeys.length
                 ? isEn
-                  ? 'Signing out only clears this device; your recipes and history stay backed up.'
-                  : 'Đăng xuất chỉ thoát trên thiết bị này, dữ liệu bếp vẫn được lưu an toàn.'
-                : isEn
-                  ? 'Stored in this browser. Export a backup anytime in Backup & data before switching devices.'
-                  : 'Dữ liệu bếp được lưu trên trình duyệt này. Nên xuất sao lưu định kỳ trong Sao lưu & Dữ liệu.'}
+                  ? `Pending: ${formatSyncKeyList(currentPendingKeys)}. Keep this session open until synced.`
+                  : `Chưa gửi lên mây: ${formatSyncKeyList(currentPendingKeys)}. Hãy giữ phiên đến khi đồng bộ xong.`
+                : connected
+                  ? isEn
+                    ? 'Signing out clears local copies of synced data on this device.'
+                    : 'Đăng xuất sẽ xóa bản sao dữ liệu đồng bộ trên thiết bị này.'
+                  : isEn
+                    ? 'Stored in this browser. Export a backup anytime in Backup & data before switching devices.'
+                    : 'Dữ liệu bếp được lưu trên trình duyệt này. Nên xuất sao lưu định kỳ trong Sao lưu & Dữ liệu.'}
             </p>
           </div>
+
+          {/* Cảnh báo bảo vệ dữ liệu chưa đồng bộ trước khi đăng xuất / đổi tài khoản */}
+          {pendingSignOut && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/45 text-rose-950 dark:text-rose-100 space-y-2.5"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <div className="text-xs leading-relaxed space-y-1">
+                  <p className="font-bold">
+                    {pendingSignOut.keys.length === 0
+                      ? isEn ? 'Could not finish signing out' : 'Chưa thể hoàn tất đăng xuất'
+                      : isEn
+                        ? `Unsynced data groups: ${pendingSignOut.keys.length}`
+                        : `Còn ${pendingSignOut.keys.length} nhóm dữ liệu chưa đồng bộ`}
+                  </p>
+                  <p className="text-[11px] text-rose-900/90 dark:text-rose-200">
+                    {pendingSignOut.keys.length > 0
+                      ? isEn
+                        ? `Unsynced: ${formatSyncKeyList(pendingSignOut.keys)}. Discarding will clear this device so accounts stay isolated.`
+                        : `Chưa đồng bộ: ${formatSyncKeyList(pendingSignOut.keys)}. Nếu vẫn thoát, thay đổi trên máy này sẽ bị xóa để cách ly dữ liệu giữa các tài khoản.`
+                      : isEn
+                        ? 'Check your connection and the active account before trying again.'
+                        : 'Hãy kiểm tra kết nối và tài khoản đang dùng trước khi thử lại.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void runSessionExit(pendingSignOut.action, false)}
+                  className="min-h-[44px] w-full px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isEn ? 'Retry sync' : 'Thử đồng bộ lại'}</span>
+                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPendingSignOut(null)}
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-bold text-stone-800 dark:text-stone-100 transition-colors disabled:opacity-60"
+                  >
+                    {isEn ? 'Stay signed in' : 'Ở lại tài khoản này'}
+                  </button>
+                  {pendingSignOut.keys.length > 0 && <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runSessionExit(pendingSignOut.action, true)}
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors disabled:opacity-60"
+                  >
+                    {pendingSignOut.action === 'switch'
+                      ? isEn ? 'Discard & switch account' : 'Vẫn đổi tài khoản & bỏ thay đổi'
+                      : isEn ? 'Discard & sign out' : 'Vẫn thoát & bỏ thay đổi'}
+                  </button>}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Session actions */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -468,7 +615,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               disabled={busy}
               onClick={handleSwitchAccountClick}
-              className="px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors flex items-center justify-center disabled:opacity-60"
+              className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors flex items-center justify-center disabled:opacity-60"
             >
               {isEn ? 'Switch account' : 'Đổi tài khoản'}
             </button>
@@ -476,7 +623,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               onClick={handleSignOut}
               disabled={busy}
-              className="px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-xs font-bold text-rose-700 dark:text-rose-300 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
+              className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-xs font-bold text-rose-700 dark:text-rose-300 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
             >
               {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{isEn ? 'Sign out' : 'Đăng xuất'}</span>

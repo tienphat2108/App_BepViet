@@ -1,8 +1,9 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GripHorizontal, Search, X } from 'lucide-react';
+import { GripHorizontal, X } from 'lucide-react';
 import type { Language, PantryItem, Recipe, RecipePantryMatch, User } from '../types';
+import type { CatalogSearchParams } from '../services/recipeCatalogApi';
 import type { WeatherMood } from '../utils/vnCalendar';
-import { HERO_FEAST } from '../assets/images';
+import { LivingKitchen } from './LivingKitchen';
 import { getTranslation } from '../utils/i18n';
 import { MAX_COMPARE_RECIPES, toggleCompareRecipeId } from '../utils/recipeCompare';
 import { useDiscoverPagination } from '../hooks/useDiscoverPagination';
@@ -25,7 +26,15 @@ function sameRecipeList(a: Recipe[], b: Recipe[]): boolean {
   return true;
 }
 
-interface DiscoverTabViewProps {
+export interface DiscoverTabViewProps {
+  dinnerBudget?: number;
+  todayKey?: string;
+  cookingDays: ReadonlySet<string>;
+  cookingStreakDays?: number;
+  suggestedRecipes: Recipe[];
+  catalogPending: boolean;
+  assumeBasicStaples: boolean;
+  onAddMissing: (items: import('../types').ShoppingItem[]) => void;
   language: Language;
   authed: boolean;
   user: User;
@@ -41,11 +50,16 @@ interface DiscoverTabViewProps {
   onApplyVegetarianMenu: () => void;
   catalogUnavailable: boolean;
   onRetryCatalog: () => void;
+  extendedCatalogFailed?: boolean;
+  onRetryExtendedCatalog?: () => void;
   hasMorePublished: boolean;
   loadingMorePublished: boolean;
   onLoadMorePublished: () => void;
+  onRemoteSearch?: (params: CatalogSearchParams) => void;
+  isRemoteSearching?: boolean;
   cachedOfflineRecipeIds: Set<string>;
   downloadedRecipeIds: string[];
+  cookedRecipeIds?: string[];
   todayLoggedCalories: number;
   todayLoggedCount: number;
   shoppingCount: number;
@@ -55,6 +69,7 @@ interface DiscoverTabViewProps {
   onOpenHandbook?: () => void;
   onOpenCase: () => void;
   onOpenOnboarding: () => void;
+  onRequireAuth?: (vi: string, en: string) => boolean;
   onToggleFavorite: (id: string) => void;
   onToggleDownload: (recipe: Recipe, action?: 'remove' | 'download') => void | Promise<boolean | undefined>;
   onSelectRecipe: (recipe: Recipe) => void;
@@ -65,44 +80,49 @@ interface DiscoverTabViewProps {
 }
 
 /** Tab Khám phá: Hero, gợi ý theo mùa/âm lịch, tìm kiếm thông minh và lưới công thức có phân trang. */
-export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
-  language,
-  authed,
-  user,
-  publicRecipes,
-  pantryItems,
-  pantryMatchMap,
-  cookFromPantryOnly,
-  onToggleCookFromPantry,
-  onOpenPantry,
-  effectiveExcludedAllergens,
-  weatherMood,
-  onSelectWeatherMood,
-  onApplyVegetarianMenu,
-  catalogUnavailable,
-  onRetryCatalog,
-  hasMorePublished,
-  loadingMorePublished,
-  onLoadMorePublished,
-  cachedOfflineRecipeIds,
-  downloadedRecipeIds,
-  todayLoggedCalories,
-  todayLoggedCount,
-  shoppingCount,
-  onSelectTab,
-  onOpenCommandPalette,
-  onOpenWorldAtlas,
-  onOpenHandbook,
-  onOpenCase,
-  onOpenOnboarding,
-  onToggleFavorite,
-  onToggleDownload,
-  onSelectRecipe,
-  onStartCooking,
-  onRepairRecipeImage,
-  recentRecipeIds = [],
-  onClearRecentRecipes,
-}) => {
+export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo((props) => {
+  const {
+    language,
+    authed,
+    user,
+    publicRecipes,
+    pantryItems,
+    pantryMatchMap,
+    cookFromPantryOnly,
+    onToggleCookFromPantry,
+    onOpenPantry,
+    effectiveExcludedAllergens,
+    weatherMood,
+    onSelectWeatherMood,
+    onApplyVegetarianMenu,
+    catalogUnavailable,
+    onRetryCatalog,
+    extendedCatalogFailed = false,
+    onRetryExtendedCatalog,
+    hasMorePublished,
+    loadingMorePublished,
+    onLoadMorePublished,
+    onRemoteSearch,
+    isRemoteSearching = false,
+    cachedOfflineRecipeIds,
+    downloadedRecipeIds,
+    cookedRecipeIds = [],
+    todayLoggedCalories,
+    todayLoggedCount,
+    shoppingCount,
+    onSelectTab,
+    onOpenCommandPalette,
+    onOpenWorldAtlas,
+    onOpenHandbook,
+    onRequireAuth,
+    onToggleFavorite,
+    onToggleDownload,
+    onSelectRecipe,
+    onStartCooking,
+    onRepairRecipeImage,
+    recentRecipeIds = [],
+    onClearRecentRecipes,
+  } = props;
   const [filteredRecipes, setFilteredRecipes] = useState<Recipe[]>(publicRecipes);
   const handleFilteredResults = useCallback((next: Recipe[]) => {
     startTransition(() => {
@@ -124,13 +144,6 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
         : 'terracotta';
   const [compareIds, setCompareIds] = useState<string[]>([]);
   // WebKit có thể tải ảnh dự phòng trước khi React gắn <picture> vào trang.
-  const [phoneHero, setPhoneHero] = useState(() => window.matchMedia('(max-width: 480px)').matches);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 480px)');
-    const update = () => setPhoneHero(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [comparePos, setComparePos] = useState<{ x: number; y: number; width: number } | null>(null);
   const [draggingCompare, setDraggingCompare] = useState(false);
@@ -232,76 +245,25 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
     return recentRecipeIds.map((id) => byId.get(id)).filter((r): r is Recipe => Boolean(r));
   }, [recentRecipeIds, publicRecipes]);
 
-  const handleToggleCompare = useCallback((recipeId: string) => {
-    setCompareIds((prev) => toggleCompareRecipeId(prev, recipeId).nextIds);
-  }, []);
+  const handleToggleCompare = useCallback(
+    (recipeId: string) => {
+      if (!authed) {
+        onRequireAuth?.(
+          'Đăng nhập để so sánh dinh dưỡng và cách nấu giữa các món.',
+          'Sign in to compare dishes side by side.',
+        );
+        return;
+      }
+      setCompareIds((prev) => toggleCompareRecipeId(prev, recipeId).nextIds);
+    },
+    [authed, onRequireAuth],
+  );
 
   return (
     <div className="space-y-8 max-lg:[&_button]:min-h-[44px] max-lg:[&_button]:min-w-[44px]">
-      {/* Editorial Bento Grid Overview */}
-      <section
-        aria-label={isEn ? 'Kitchen editorial overview' : 'Tổng quan căn bếp hôm nay'}
-        className="grid grid-cols-1 lg:grid-cols-12 gap-4"
-      >
-        {/* Primary Spanning Hero Tile (8 cols) */}
-        <div className="lg:col-span-8 relative rounded-3xl overflow-hidden bg-stone-900 shadow-lg border border-stone-800/80 min-h-[232px] sm:min-h-[300px] flex items-end">
-          <img
-            src={phoneHero ? '/images/dishes/hero-feast-768w.webp' : HERO_FEAST.src}
-            srcSet={phoneHero ? undefined : HERO_FEAST.srcSet}
-            sizes="(min-width: 1280px) 840px, 100vw"
-            alt={isEn ? 'Vietnamese family dinner table' : 'Mâm cơm gia đình Việt Nam'}
-            referrerPolicy="no-referrer"
-            fetchPriority="high"
-            decoding="sync"
-            className="absolute inset-0 w-full h-full object-cover object-center hero-settle"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-stone-950/88 via-stone-950/50 to-stone-950/15" />
-          <div className="absolute inset-0 bg-gradient-to-t from-stone-950/80 via-transparent to-transparent" />
-
-          <div className="relative z-10 w-full p-5 sm:p-8 lg:p-9 flex flex-col justify-end max-w-2xl text-white">
-            <h1 className="text-[26px] text-balance sm:text-4xl lg:text-[42px] font-heading font-semibold tracking-[-0.025em] leading-[1.1]">
-              {isEn
-                ? 'Home cooking, balanced every day'
-                : 'Nấu cơm nhà, đậm đà tình thân'}
-            </h1>
-
-            <p className="mt-2.5 hidden sm:block text-stone-100 text-sm lg:text-base leading-relaxed max-w-xl">
-              {isEn
-                ? 'Explore Vietnamese and world recipes with automatic calorie tracking and one-tap grocery lists.'
-                : 'Khám phá công thức món mặn, canh, xào từ 3 miền và thế giới, tính calo tự động và gom danh sách đi chợ trong một chạm.'}
-            </p>
-
-            <button type="button" className="mt-4 flex min-h-12 items-center gap-2 rounded-xl bg-white px-3 text-sm font-medium text-stone-700 active:bg-stone-100 lg:hidden"
-              onClick={() => {
-                const input = document.getElementById('discover-recipe-search');
-                input?.focus({ preventScroll: true });
-                input?.scrollIntoView({ block: 'start', behavior: 'instant' });
-              }}>
-              <Search aria-hidden="true" className="size-5 shrink-0" />
-              {isEn ? 'Search recipes or ingredients' : 'Tìm món hoặc nguyên liệu'}
-            </button>
-            <div className="mt-3 sm:mt-5 flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onOpenCase}
-                className="min-h-11 px-3 sm:px-5 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl border border-transparent text-sm font-semibold shadow-sm transition-colors inline-flex items-center justify-center"
-              >
-                <span>{isEn ? 'Suggest a dish' : 'Gợi ý món'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenOnboarding}
-                className="min-h-11 px-3 sm:px-4 py-2.5 bg-stone-950/60 sm:bg-stone-950/45 hover:bg-white/25 text-white rounded-xl text-sm font-semibold sm:backdrop-blur-sm transition-colors border border-white/25 inline-flex items-center justify-center"
-              >
-                <span>{user.dietaryProfile ? (isEn ? 'Edit kitchen' : 'Sửa hồ sơ bếp') : (isEn ? 'Kitchen setup' : 'Thiết lập bếp')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Companion Bento Column (4 cols: 2 unified-radius opaque tiles) */}
-        <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+      <LivingKitchen key={props.authed ? props.user.id : 'guest'} {...props} />
+      <section>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Tile 1: Real Today's Calorie Intake Progress Ring */}
           <div className="rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-5 max-[360px]:pl-3 max-[360px]:pr-16 flex items-center justify-between gap-4 max-[360px]:gap-2 shadow-xs">
             <div className="min-w-0 space-y-1.5">
@@ -438,6 +400,28 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
         </div>
       </section>
 
+      {extendedCatalogFailed && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-300/80 dark:border-amber-800/80 bg-amber-50/90 dark:bg-amber-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <span>
+            {language === 'en'
+              ? 'Extended recipe catalog could not load offline. Core and saved recipes are still available.'
+              : 'Chưa tải được danh mục món mở rộng khi ngoại tuyến. Bạn vẫn xem được các món cốt lõi và món đã lưu.'}
+          </span>
+          {onRetryExtendedCatalog && (
+            <button
+              type="button"
+              onClick={onRetryExtendedCatalog}
+              className="min-h-11 px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-semibold transition-colors"
+            >
+              {language === 'en' ? 'Retry loading catalog' : 'Thử tải lại danh mục'}
+            </button>
+          )}
+        </div>
+      )}
+
       {catalogUnavailable && (
         <p role="status" className="text-xs text-stone-600 dark:text-stone-300">
           {language === 'en'
@@ -464,6 +448,10 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
           onFilteredResults={handleFilteredResults}
           language={language}
           canDownloadOffline={authed}
+          downloadedRecipeIds={downloadedRecipeIds}
+          favoriteRecipeIds={user.favoriteRecipeIds}
+          cookedRecipeIds={cookedRecipeIds}
+          recipeCollections={user.recipeCollections ?? []}
           pantryItems={pantryItems}
           pantryMatchMap={pantryMatchMap}
           cookFromPantryOnly={cookFromPantryOnly}
@@ -473,6 +461,8 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
           initialDislikes={user.dietaryProfile?.dislikedIngredients ?? []}
           initialRegion={user.dietaryProfile?.regionPreference}
           weatherMood={weatherMood}
+          onRemoteSearch={onRemoteSearch}
+          isRemoteSearching={isRemoteSearching}
         />
       </div>
 
@@ -575,7 +565,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
                 setCompareIds([]);
                 setIsCompareOpen(false);
               }}
-              className="h-8 px-2.5 rounded-lg text-xs font-medium opacity-80 hover:opacity-100 transition-opacity"
+              className="min-h-11 px-3 rounded-lg text-xs font-medium opacity-80 hover:opacity-100 transition-opacity"
             >
               {isEn ? 'Clear' : 'Xóa'}
             </button>
@@ -583,7 +573,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
               type="button"
               disabled={comparedRecipes.length < 2}
               onClick={() => setIsCompareOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors"
+              className="min-h-11 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors"
             >
               {isEn
                 ? `Compare (${comparedRecipes.length}/${MAX_COMPARE_RECIPES})`
@@ -601,11 +591,11 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
                 key={recipe.id}
                 recipe={recipe}
                 isFavorite={favoriteIdSet.has(recipe.id)}
-                isDownloaded={cachedOfflineRecipeIds.has(recipe.id)}
+                isDownloaded={downloadedIdSet.has(recipe.id) && cachedOfflineRecipeIds.has(recipe.id)}
                 isOfflineMarked={downloadedIdSet.has(recipe.id)}
                 isCompared={compareIdSet.has(recipe.id)}
-                pantryMatch={pantryMatchMap.get(recipe.id)}
-                hasPantryItems={pantryItems.length > 0}
+                pantryMatch={authed ? pantryMatchMap.get(recipe.id) : undefined}
+                hasPantryItems={authed && pantryItems.length > 0}
                 onToggleFavorite={onToggleFavorite}
                 onToggleDownload={onToggleDownload}
                 onToggleCompare={handleToggleCompare}
@@ -630,7 +620,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
                 type="button"
                 disabled={loadingMorePublished}
                 onClick={onLoadMorePublished}
-                className="h-9 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-semibold transition-colors disabled:opacity-60"
+                className="min-h-11 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-semibold transition-colors disabled:opacity-60"
               >
                 {loadingMorePublished
                   ? language === 'en'
@@ -649,7 +639,9 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo(({
             {t.noResults}
           </h3>
           <p className="text-xs text-stone-400 mt-1 max-w-md mx-auto">
-            Hãy thử gõ nguyên liệu khác hoặc nhấn &quot;Đặt Lại Bộ Lọc&quot; để khám phá thêm món ngon.
+            {isEn
+              ? 'Try another ingredient or click "Reset Filters" to discover more dishes.'
+              : 'Hãy thử gõ nguyên liệu khác hoặc nhấn "Đặt Lại Bộ Lọc" để khám phá thêm món ngon.'}
           </p>
         </div>
       )}

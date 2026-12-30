@@ -39,6 +39,7 @@ import {
   incompleteIngredients,
 } from '../utils/cookingHelpers';
 import { formatScaledMeasure, missingAmountsNotice } from '../utils/recipeLocalization';
+import { buildRecipeShareUrl } from '../utils/recipeShareUrl';
 import {
   buildRecipePrintHtml,
   exportRecipeCardPng,
@@ -94,6 +95,8 @@ interface RecipeDetailModalProps {
   onCreateCollection?: (name: string, initialRecipeId?: string) => void;
   onToggleRecipeInCollection?: (collectionId: string, recipeId: string) => void;
   onRepairImage?: (recipe: Recipe, force?: boolean) => Promise<string | null>;
+  detailLoadFailed?: boolean;
+  onRetryDetailLoad?: (recipe: Recipe) => void;
   language: Language;
   defaultServings?: number;
 }
@@ -131,10 +134,14 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onCreateCollection,
   onToggleRecipeInCollection,
   onRepairImage,
+  detailLoadFailed = false,
+  onRetryDetailLoad,
   language,
   defaultServings,
 }) => {
   useModalA11y(true, onClose);
+  const preview = recipe.isPrivate && recipe.id.startsWith("shared-");
+  if (preview) onRepairImage = undefined;
 
   const t = getTranslation(language);
   const isEn = language === 'en';
@@ -184,7 +191,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       setRepairingCover(false);
     }
   };
-  const [copiedShare, setCopiedShare] = useState(false);
+  const [shareMessage, setShareMessage] = useState('');
+  const [shareFallbackLink, setShareFallbackLink] = useState('');
   const [exportingCard, setExportingCard] = useState(false);
   const [appliedTrioMsg, setAppliedTrioMsg] = useState<string | null>(null);
 
@@ -196,7 +204,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [downloadNoticeTone, setDownloadNoticeTone] = useState<'info' | 'success' | 'warning'>('info');
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [commentText, setCommentText] = useState('');
-  const [commentRating, setCommentRating] = useState(5);
+  const [commentRating, setCommentRating] = useState(0);
   const [isCooksnapMode, setIsCooksnapMode] = useState(false);
   const [cooksnapPhoto, setCooksnapPhoto] = useState<string | null>(null);
   const [variationNote, setVariationNote] = useState('');
@@ -209,6 +217,21 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [openSubIndices, setOpenSubIndices] = useState<number[]>([]);
   const [unitSystem, setUnitSystem] = useState<MeasurementSystem>('metric');
   const [noteDraft, setNoteDraft] = useState(personalNote);
+  useEffect(() => {
+    setNoteDraft(personalNote);
+  }, [recipe.id, personalNote]);
+
+  const familyNoteTags = isEn
+    ? ['Family twist', "Mom's version", 'Kid-friendly', 'Lighter version']
+    : ['Bếp nhà mình', 'Công thức Mẹ làm', 'Ít cay cho bé', 'Bản ăn kiêng'];
+
+  const toggleFamilyNoteTag = (tag: string) => {
+    const prefix = `[${tag}] `;
+    setNoteDraft((prev) => {
+      const stripped = prev.replace(/^\[[^\]]+\]\s*/, '');
+      return prev.startsWith(prefix) ? stripped : `${prefix}${stripped}`;
+    });
+  };
   const [noteSaved, setNoteSaved] = useState(false);
   const [addedToPlanLabel, setAddedToPlanLabel] = useState<string | null>(null);
   const [quickCookedDone, setQuickCookedDone] = useState(false);
@@ -224,7 +247,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const displayDecimals = (value: string) => isEn ? value : value.replace(/(\d)\.(?=\d)/g, '$1,');
   const factorLabel = displayDecimals(factor.toFixed(2));
   const noAmounts = missingAmountsNotice(recipe, language);
-  const scaled = (amount: string) => scaleAmount(amount, factor);
+  const scaled = (amount: string, unit: string) => scaleAmount(amount, factor, unit);
 
   const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
   const description = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
@@ -275,23 +298,56 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       );
     } finally {
       setDownloadBusy(false);
-      setTimeout(() => setDownloadNotice(null), 5000);
+      if (downloadTimerRef.current !== null) window.clearTimeout(downloadTimerRef.current);
+      downloadTimerRef.current = window.setTimeout(() => setDownloadNotice(null), 5000);
     }
   };
 
-  const handleShare = () => {
-    navigator.clipboard.writeText(
-      `Cùng nấu món "${title}" với ứng dụng Bếp Việt! Nguyên liệu thơm ngon, công thức chuẩn vị.`
-    );
-    setCopiedShare(true);
-    setTimeout(() => setCopiedShare(false), 2500);
+  const shareTimerRef = useRef<number | null>(null);
+  const downloadTimerRef = useRef<number | null>(null);
+  const shareRequestRef = useRef(0);
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      if (downloadTimerRef.current !== null) window.clearTimeout(downloadTimerRef.current);
+    };
+  }, []);
+
+  const handleShare = async () => {
+    const reqId = ++shareRequestRef.current;
+    if (shareTimerRef.current !== null) {
+      window.clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = null;
+    }
+    const link = buildRecipeShareUrl(recipe);
+    if (!link) {
+      setShareFallbackLink('');
+      setShareMessage(isEn ? 'This recipe cannot be shared by link.' : 'Không thể tạo liên kết cho công thức này.');
+      shareTimerRef.current = window.setTimeout(() => setShareMessage(''), 3000);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      if (reqId !== shareRequestRef.current) return;
+      setShareFallbackLink('');
+      setShareMessage(isEn ? 'Recipe link copied.' : 'Đã sao chép liên kết công thức.');
+      shareTimerRef.current = window.setTimeout(() => setShareMessage(''), 3000);
+    } catch {
+      if (reqId !== shareRequestRef.current) return;
+      setShareFallbackLink(link);
+      setShareMessage(
+        isEn
+          ? 'Automatic copy was blocked. Select and copy the link below:'
+          : 'Trình duyệt chặn sao chép tự động. Chạm ô bên dưới để chép liên kết:'
+      );
+    }
   };
 
   const formatDisplayMeasure = (amount: string, unit: string, name: string): string => {
     if (unitSystem === 'kitchen') {
       const grams = scaledGrams(amount, unit, factor);
       const converted = grams === null
-        ? formatKitchenMeasure(scaled(amount), unit, name, language)
+        ? formatKitchenMeasure(scaled(amount, unit), unit, name, language)
         : formatKitchenMeasure(grams.toFixed(3), 'g', name, language);
       if (converted.converted) return displayDecimals(converted.text);
     }
@@ -300,7 +356,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
   const handleAddAllIngredients = () => {
     const items: ShoppingItem[] = recipe.ingredients.map((ing) => {
-      const quantity = `${scaled(ing.amount)} ${ing.unit}`;
+      const quantity = `${scaled(ing.amount, ing.unit)} ${ing.unit}`;
       return {
         id: `shop-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         name: ing.name,
@@ -320,7 +376,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const handleAddMissingIngredients = () => {
     if (!pantryMatch || pantryMatch.missingIngredients.length === 0) return;
     const items: ShoppingItem[] = pantryMatch.missingIngredients.map((ing) => {
-      const quantity = `${scaled(ing.amount)} ${ing.unit}`;
+      const quantity = `${scaled(ing.amount, ing.unit)} ${ing.unit}`;
       return {
         id: `shop-missing-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         name: ing.name,
@@ -347,7 +403,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       seen.add(entry.matchedPantryItem.id);
       deductions.push({
         pantryItemId: entry.matchedPantryItem.id,
-        usedQuantity: `${scaled(entry.ingredient.amount)} ${entry.ingredient.unit}`.trim(),
+        usedQuantity: `${scaled(entry.ingredient.amount, entry.ingredient.unit)} ${entry.ingredient.unit}`.trim(),
       });
     }
     if (deductions.length === 0) return;
@@ -387,6 +443,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     };
     onAddComment(recipe.id, newComment);
     setCommentText('');
+    setCommentRating(0);
     setVariationNote('');
     setCooksnapPhoto(null);
     setIsCooksnapMode(false);
@@ -449,7 +506,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           {/* Close & Action Buttons */}
           <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
             {/* Download Offline Button */}
-            {onToggleDownload && (
+            {!preview && onToggleDownload && (
               <button
                 onClick={() => void handleDownload()}
                 disabled={downloadBusy}
@@ -477,7 +534,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               </button>
             )}
 
-            <button
+            {!preview && (<button
               onClick={() => onToggleFavorite(recipe.id)}
               aria-label={
                 isFavorite
@@ -492,9 +549,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               }`}
             >
               <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
-            </button>
+            </button>)}
 
-            {onToggleRecipeInCollection && onCreateCollection && (
+            {!preview && onToggleRecipeInCollection && onCreateCollection && (
               <button
                 type="button"
                 onClick={() => setShowFolderPicker((prev) => !prev)}
@@ -511,14 +568,16 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               </button>
             )}
 
-            <button
-              onClick={handleShare}
-              aria-label={t.shareRecipe}
-              className="p-2.5 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-md transition-colors"
-              title={t.shareRecipe}
-            >
-              <Share2 className="w-4 h-4" />
-            </button>
+            {!recipe.isPrivate && (
+              <button
+                onClick={handleShare}
+                aria-label={t.shareRecipe}
+                className="p-2.5 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-md transition-colors"
+                title={t.shareRecipe}
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               onClick={onClose}
@@ -654,9 +713,37 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           </div>
         )}
 
-        {copiedShare && (
-          <div className="p-2.5 bg-amber-500 text-white text-xs font-semibold text-center">
-            Đã sao chép nội dung chia sẻ công thức vào bộ nhớ tạm!
+        {preview && (
+          <p className="px-4 py-2 text-sm text-center">
+            {isEn ? "Preview only. Customize to save a copy." : "Bản xem trước. Chọn Tùy chỉnh để lưu bản sao vào sổ tay."}
+          </p>
+        )}
+        {(shareMessage || shareFallbackLink) && (
+          <div role="status" className="p-3 bg-amber-800 text-white text-sm font-semibold text-center space-y-2">
+            {shareMessage && <p>{shareMessage}</p>}
+            {shareFallbackLink && (
+              <div className="flex flex-wrap items-center justify-center gap-2 max-w-xl mx-auto">
+                <input
+                  type="text"
+                  readOnly
+                  value={shareFallbackLink}
+                  aria-label={isEn ? 'Shareable recipe link' : 'Liên kết công thức để sao chép'}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onClick={(e) => e.currentTarget.select()}
+                  className="min-h-11 flex-1 min-w-[200px] rounded-xl bg-white px-3 text-xs font-normal text-stone-900 select-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShareFallbackLink('');
+                    setShareMessage('');
+                  }}
+                  className="min-h-11 rounded-xl bg-stone-900 px-3.5 text-xs font-semibold text-white hover:bg-stone-800"
+                >
+                  {isEn ? 'Close' : 'Đóng'}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -825,8 +912,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               {description}
             </p>
 
-            <CookJournalSection key={JSON.stringify([currentUser?.id, recipe.id])}
-              userId={currentUser?.id} recipeId={recipe.id} servings={servings} language={language} />
+            {!preview && (<CookJournalSection key={JSON.stringify([currentUser?.id, recipe.id])}
+              userId={currentUser?.id} recipeId={recipe.id} servings={servings} language={language} />)}
 
             {recipe.source?.catalog === 'shared' && (() => {
               const safeSourceUrl = recipeSourceUrl(recipe.source.url);
@@ -1066,6 +1153,37 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               </p>
             )}
 
+            {recipe.detailLoaded === false && recipe.ingredients.length === 0 && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`mb-3 rounded-xl border px-3.5 py-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                  detailLoadFailed
+                    ? 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                    : 'border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300'
+                }`}
+              >
+                <span>
+                  {detailLoadFailed
+                    ? isEn
+                      ? 'Could not load full ingredients and steps right now. Check your connection and try again.'
+                      : 'Chưa tải được đầy đủ nguyên liệu và các bước nấu. Hãy kiểm tra mạng và thử lại.'
+                    : isEn
+                      ? 'Loading full ingredients and cooking steps from the recipe catalog...'
+                      : 'Đang tải đầy đủ nguyên liệu và các bước nấu từ kho công thức...'}
+                </span>
+                {detailLoadFailed && onRetryDetailLoad && (
+                  <button
+                    type="button"
+                    onClick={() => onRetryDetailLoad(recipe)}
+                    className="min-h-8 px-3 rounded-lg bg-amber-700 hover:bg-amber-600 text-white font-semibold transition-colors shrink-0"
+                  >
+                    {isEn ? 'Retry' : 'Thử tải lại'}
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-2.5">
               {recipe.ingredients.map((ing, idx) => {
                 const matchEntry = hasPantryItems ? pantryMatch?.ingredientStatuses[idx] : undefined;
@@ -1127,7 +1245,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            const quantity = `${scaled(ing.amount)} ${ing.unit}`;
+                            const quantity = `${scaled(ing.amount, ing.unit)} ${ing.unit}`;
                             onAddShoppingItem({
                               id: `shop-${recipe.id}-${ing.name}-${Date.now()}`,
                               name: ing.name,
@@ -1229,8 +1347,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           </div>
           </div>
 
-          {/* Comments, Cooksnap & Reviews Section */}
           <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-5">
+            {!preview && <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-heading font-semibold text-base sm:text-lg text-stone-900 dark:text-stone-100">
                 {isEn
@@ -1278,15 +1396,15 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <form onSubmit={handleSubmitComment} className="space-y-3 rounded-2xl border border-stone-200/80 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/30 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-stone-500 font-medium">Chấm điểm:</span>
-                  <div className="flex items-center gap-1">
+                  <span className="text-xs text-stone-500 font-medium">{isEn ? 'Rating:' : 'Chấm điểm:'}</span>
+                  <div className="flex items-center gap-1" role="group" aria-label={isEn ? 'Star rating' : 'Đánh giá sao'}>
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
                         type="button"
                         key={star}
-                        onClick={() => setCommentRating(star)}
+                        onClick={() => setCommentRating((prev) => (prev === star ? 0 : star))}
                         aria-label={isEn ? `Rate ${star} out of 5 stars` : `Chấm ${star} trên 5 sao`}
-                        aria-pressed={star === commentRating}
+                        aria-pressed={commentRating > 0 && star === commentRating}
                         className="min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 transition-colors"
                       >
                         <Star
@@ -1298,6 +1416,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         />
                       </button>
                     ))}
+                    <span className="text-xs font-medium text-stone-400 tabular-nums ml-1" data-rating-value={commentRating}>
+                      {commentRating}/5
+                    </span>
                   </div>
                 </div>
 
@@ -1414,11 +1535,13 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center">
-                          {[...Array(c.rating)].map((_, i) => (
-                            <Star key={i} className="w-3 h-3 text-amber-400 fill-amber-400" />
-                          ))}
-                        </div>
+                        {c.rating > 0 && (
+                          <div className="flex items-center">
+                            {[...Array(c.rating)].map((_, i) => (
+                              <Star key={i} className="w-3 h-3 text-amber-400 fill-amber-400" />
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
                         {c.content}
@@ -1447,7 +1570,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận hoặc ảnh Cooksnap!
               </p>
             )}
-            {/* Culinary Pairing: 3-Dish Meal Trio & Drink Recommendation */}
+            </>}
             {pairing && pairing.companions.length > 0 && (
               <section
                 aria-label={isEn ? 'Suggested side dishes and drink pairing' : 'Gợi ý ghép mâm 3 món và đồ uống'}
@@ -1549,17 +1672,37 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             {/* Personal Private Kitchen Note + Quick Actions (Fork / Add to Today Menu) */}
             {(onSavePersonalNote || onForkRecipe || onAddToMealPlan) && (
               <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700/80 space-y-3">
-                {onSavePersonalNote && (
-                  <div className="space-y-1.5">
+                {!preview && onSavePersonalNote && (
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-semibold text-stone-800 dark:text-stone-200">
-                        {isEn ? 'Private kitchen note (only visible to you)' : 'Ghi chú bếp riêng tư (chỉ mình bạn thấy)'}
+                        {isEn ? 'Family seasoning note (only visible to you)' : 'Bản nêm riêng của nhà mình (chỉ mình bạn thấy)'}
                       </label>
                       {noteSaved && (
                         <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                           {isEn ? 'Saved' : 'Đã lưu'}
                         </span>
                       )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {familyNoteTags.map((tag) => {
+                        const active = noteDraft.startsWith(`[${tag}] `);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleFamilyNoteTag(tag)}
+                            className={`h-8 px-2.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                              active
+                                ? 'bg-amber-700 border-amber-700 text-white'
+                                : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-amber-400'
+                            }`}
+                          >
+                            {tag}
+                          </button>
+                        );
+                      })}
                     </div>
                     <div className="flex items-center gap-2">
                       <input
@@ -1576,9 +1719,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                           setNoteSaved(true);
                           window.setTimeout(() => setNoteSaved(false), 2000);
                         }}
-                        className="h-9 px-3 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold hover:opacity-90 transition-opacity"
+                        className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold hover:opacity-90 transition-opacity shrink-0"
                       >
-                        {isEn ? 'Save note' : 'Lưu ghi chú'}
+                        {isEn ? 'Save note' : 'Lưu bản nêm'}
                       </button>
                     </div>
                   </div>
@@ -1598,7 +1741,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     </button>
                   )}
 
-                  {onAddToMealPlan && (
+                  {!preview && onAddToMealPlan && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1613,7 +1756,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     </button>
                   )}
 
-                  {onQuickFinishCook && (
+                  {!preview && onQuickFinishCook && (
                     <button
                       type="button"
                       disabled={quickCookedDone}
@@ -1669,7 +1812,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {onOpenPhotoVerification && (
+            {!preview && onOpenPhotoVerification && (
               <button
                 type="button"
                 onClick={() => {
@@ -1682,7 +1825,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               </button>
             )}
 
-            <button
+            {!preview && (<button
               type="button"
               onClick={() => {
                 onClose();
@@ -1691,7 +1834,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-colors flex items-center whitespace-nowrap"
             >
               <span>{t.startCooking}</span>
-            </button>
+            </button>)}
           </div>
         </div>
       </div>

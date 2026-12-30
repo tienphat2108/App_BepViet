@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { INITIAL_USER } from '../src/services/storage';
+import { seedMemberSession } from './helpers/memberSession';
 
 test('restoring a legacy family and budget backup preserves the other household', async ({ page }) => {
   const a = 'a@example.test';
@@ -52,6 +53,7 @@ test('restoring a legacy family and budget backup preserves the other household'
 });
 
 test('water goal and receipt corrections at 320px', async ({ page }) => {
+  await seedMemberSession(page);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto('/#nutrition');
   const add = page.getByRole('button', { name: '+500 ml', exact: true });

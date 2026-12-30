@@ -19,12 +19,12 @@ export const GuestBanner: React.FC<GuestBannerProps> = ({ language, onOpenLogin,
               {isEn ? 'Guest preview:' : 'Trải nghiệm khách:'}
             </strong>{' '}
             <span className="sm:hidden">
-              {isEn ? 'Kitchen filters last at most until tab close or sign-in.' : 'Bộ lọc dị ứng chỉ dùng trong phiên khách của tab này.'}
+              {isEn ? 'Browse Discover & Community. Sign in to unlock dishes & tools.' : 'Xem trước Khám Phá & Cộng Đồng. Đăng nhập để mở món và tiện ích.'}
             </span>
             <span className="hidden sm:inline">
               {isEn
-                ? 'Guest kitchen filters expire on tab close or sign-in. Check allergies after signing in.'
-                : 'Hồ sơ bếp khách chỉ dùng trong tab này. Khi đóng tab hoặc đăng nhập, hãy kiểm tra lại bộ lọc dị ứng.'}
+                ? 'Browse Discover (with pagination & filters) and read Community. Sign in to open recipes, meal plans, and interactions.'
+                : 'Bạn đang xem trước Khám Phá (kèm tìm kiếm, phân trang) và đọc Cộng Đồng. Đăng nhập để xem chi tiết món, lập thực đơn và tương tác.'}
             </span>
           </p>
         </div>

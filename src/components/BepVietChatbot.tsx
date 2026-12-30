@@ -47,7 +47,7 @@ import type {
 } from '../types';
 import { dateKey, loadFoodLog, summarizeDay } from '../services/foodApi';
 import { loadWellnessLog } from '../services/wellnessLog';
-import { AI_CHAT_CONSENT_KEY } from '../data/privacy';
+import { AI_CHAT_CONSENT_KEY, updateConsentPurposes } from '../data/privacy';
 
 interface ChatMessage {
   id: string;
@@ -1034,12 +1034,14 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                     }
                   })()}
                   onChange={(e) => {
+                    const checked = e.target.checked;
                     try {
-                      if (e.target.checked) localStorage.setItem(AI_CHAT_CONSENT_KEY, '1');
+                      if (checked) localStorage.setItem(AI_CHAT_CONSENT_KEY, '1');
                       else localStorage.removeItem(AI_CHAT_CONSENT_KEY);
                     } catch {
                       // Bỏ qua nếu bộ nhớ bị khóa.
                     }
+                    updateConsentPurposes({ aiChatAssistant: checked });
                   }}
                   className="mt-0.5 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
                 />

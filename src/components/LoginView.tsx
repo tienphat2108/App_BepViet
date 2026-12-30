@@ -11,7 +11,6 @@ import {
   UserPlus,
   LogIn,
   Loader2,
-  UtensilsCrossed,
   Heart,
   Users,
   BookOpen,
@@ -40,6 +39,7 @@ import {
 } from '../services/cloudSync';
 import { saveConsent } from '../data/privacy';
 import { MIN_ACCOUNT_AGE, validateMinimumAge } from '../utils/ageVerification';
+import { BepVietAnimatedMark, OrganicWaveBackdrop, type OrganicWaveVariant } from './ui/MotionPrimitives';
 
 interface LoginViewProps {
   language: Language;
@@ -712,6 +712,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
     finishLocal(registeredUser, 'register');
   };
 
+  const waveVariant: OrganicWaveVariant = recovery ? 'recovery' : activeTab;
+  const isRegister = activeTab === 'register';
+  const switchAuthTab = (next: AuthTab) => {
+    setActiveTab(next);
+    setErrorMessage('');
+  };
+
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-sans">
       {/* Ambient background wash */}
@@ -757,23 +764,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
       </div>
 
       <div className="relative z-10 min-h-screen grid lg:grid-cols-[1.05fr_1fr]">
-        {/* Brand panel (desktop) */}
-        <aside className="hidden lg:flex relative flex-col justify-between p-10 xl:p-14 overflow-hidden bg-amber-700 dark:bg-amber-900 text-white">
-          <div className="relative flex items-center gap-3">
-            <span className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center">
-              <UtensilsCrossed className="w-6 h-6" />
-            </span>
-            <div>
-              <p className="text-2xl font-heading font-semibold tracking-tight leading-tight">Bếp Việt</p>
-              <p className="text-xs text-white/80 font-medium mt-1">{isEn ? 'Home Kitchen Companion' : 'Bếp ấm cơm ngon'}</p>
+        {/* Brand panel (desktop) - adapts smoothly across Light and Dark themes */}
+        <aside className="hidden lg:flex relative flex-col justify-between px-10 xl:px-14 pb-10 xl:pb-14 pt-16 xl:pt-20 overflow-hidden text-stone-900 dark:text-white border-r border-amber-900/10 dark:border-white/10 transition-colors duration-500">
+          <OrganicWaveBackdrop variant={waveVariant} bottomCut="none" />
+          <div className="relative z-10 flex items-center gap-3">
+            <BepVietAnimatedMark className="w-12 h-12 shrink-0" />
+            <div className="duet-wordmark">
+              <p className="text-2xl font-heading font-semibold tracking-tight leading-tight text-stone-900 dark:text-white">Bếp Việt</p>
+              <p className="text-xs text-stone-700 dark:text-white/80 font-medium mt-1">{isEn ? 'Home Kitchen Companion' : 'Bếp ấm cơm ngon'}</p>
             </div>
           </div>
 
-          <div className="relative max-w-md space-y-6">
-            <p className="text-4xl xl:text-5xl font-heading font-semibold leading-tight tracking-[-0.025em]">
-              {isEn ? 'Cook well, eat balanced, together.' : 'Nấu ngon mỗi ngày, dinh dưỡng trọn vị.'}
+          <div key={`aside-${waveVariant}`} className="relative z-10 max-w-md space-y-6 duet-title-wipe">
+            <p className="text-4xl xl:text-5xl font-heading font-semibold leading-tight tracking-[-0.025em] text-stone-900 dark:text-white">
+              {isRegister
+                ? (isEn ? 'Start a kitchen made for your table.' : 'Mở gian bếp riêng cho mâm cơm nhà bạn.')
+                : (isEn ? 'Cook well, eat balanced, together.' : 'Nấu ngon mỗi ngày, dinh dưỡng trọn vị.')}
             </p>
-            <p className="text-sm xl:text-base text-white/85 leading-relaxed">
+            <p className="text-sm xl:text-base text-stone-700 dark:text-white/85 leading-relaxed">
               {isEn
                 ? 'One account for Vietnamese & world recipes, personalized nutrition, meal plans and a home-cook community.'
                 : 'Một tài khoản cho công thức Việt & thế giới, dinh dưỡng cá nhân hóa, thực đơn mỗi ngày và cộng đồng yêu bếp.'}
@@ -784,8 +792,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 { icon: Heart, vi: 'Dinh dưỡng & thực đơn theo mục tiêu sức khỏe của bạn', en: 'Nutrition & meal plans matched to your health goal' },
                 { icon: Users, vi: 'Cộng đồng chia sẻ món ngon, chấm điểm & nhận XP', en: 'A community sharing dishes, ratings & XP' },
               ].map((f) => (
-                <li key={f.vi} className="flex items-start gap-3 text-sm text-white/90">
-                  <span className="w-8 h-8 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <li key={f.vi} className="flex items-start gap-3 text-sm text-stone-800 dark:text-white/90">
+                  <span className="w-8 h-8 rounded-xl bg-white/75 dark:bg-white/15 border border-amber-900/15 dark:border-white/20 text-amber-800 dark:text-white flex items-center justify-center shrink-0">
                     <f.icon className="w-4 h-4" />
                   </span>
                   <span className="pt-1.5 leading-snug">{isEn ? f.en : f.vi}</span>
@@ -794,9 +802,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </ul>
           </div>
 
-          <div className="relative flex flex-wrap gap-2">
+          <div className="relative z-10 flex flex-wrap gap-2">
             {['500+ công thức', '3 miền + thế giới', 'XP & thử thách'].map((chip) => (
-              <span key={chip} className="px-3 py-1.5 rounded-full bg-white/15 border border-white/20 backdrop-blur text-[11px] font-bold">
+              <span key={chip} className="px-3 py-1.5 rounded-full bg-white/75 dark:bg-white/15 border border-amber-900/15 dark:border-white/20 backdrop-blur text-[11px] font-bold text-stone-800 dark:text-white">
                 {chip}
               </span>
             ))}
@@ -804,25 +812,43 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </aside>
 
         {/* Auth card */}
-        <main className="flex items-center justify-center p-4 sm:p-8 py-14 sm:py-16">
+        <main className="flex items-center justify-center p-3 sm:p-8 py-14 sm:py-16">
           <div className="w-full max-w-md">
-            <div className="lg:hidden flex items-center gap-3 mb-5 justify-center">
-              <span className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-600 to-orange-500 text-white flex items-center justify-center shadow-md">
-                <UtensilsCrossed className="w-5 h-5" />
-              </span>
-              <div>
-                <p className="text-xl font-heading font-semibold tracking-tight leading-tight">Bếp Việt</p>
-                <p className="text-[11px] text-stone-500 dark:text-stone-400 font-medium mt-0.5">{isEn ? 'Smart Culinary Hub' : 'Bếp ấm cơm ngon'}</p>
+            <div className="bg-white/95 dark:bg-stone-900/95 backdrop-blur-md rounded-3xl border border-stone-200 dark:border-stone-800 shadow-2xl max-h-[88vh] overflow-y-auto overflow-x-hidden custom-scrollbar animate-in fade-in slide-in-from-bottom-3 duration-300">
+              {/* 3-layer morphing terracotta wave header (adapts cleanly between Light & Dark) */}
+              <div
+                className={`relative overflow-hidden text-stone-900 dark:text-white px-5 sm:px-7 transition-[padding,color] duration-500 ${
+                  isRegister ? 'pt-4 pb-8' : 'pt-5 pb-10'
+                }`}
+              >
+                <OrganicWaveBackdrop variant={waveVariant} bottomCut="card" />
+                <div className="relative z-10 space-y-2.5">
+                  <div className="lg:hidden flex items-center gap-2.5">
+                    <BepVietAnimatedMark className="w-8 h-8 shrink-0" />
+                    <span className="duet-wordmark font-heading font-semibold text-base tracking-tight text-stone-900 dark:text-white">
+                      Bếp Việt
+                    </span>
+                  </div>
+                  <div key={`heading-${waveVariant}`} className="duet-title-wipe">
+                    <h1 className="text-xl sm:text-2xl font-heading font-semibold tracking-tight text-stone-900 dark:text-white leading-tight">
+                      {recovery
+                        ? (isEn ? 'Set a new password' : 'Đặt mật khẩu mới')
+                        : isRegister
+                          ? (isEn ? 'Create your kitchen' : 'Tạo bếp mới của bạn')
+                          : (isEn ? 'Welcome back' : 'Chào mừng trở lại')}
+                    </h1>
+                    <p className="mt-1 text-xs text-stone-700 dark:text-white/90">
+                      {recovery
+                        ? (isEn ? 'Choose a strong password for your account' : 'Đặt mật khẩu mạnh mới cho tài khoản của bạn')
+                        : isRegister
+                          ? (isEn ? 'Save recipes, meal plans and sync everywhere' : 'Lưu công thức, thực đơn và đồng bộ mọi thiết bị')
+                          : (isEn ? 'Sign in with your Bếp Việt account' : 'Đăng nhập bằng tài khoản Bếp Việt của bạn')}
+                    </p>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div className="bg-white/95 dark:bg-stone-900/95 backdrop-blur-md rounded-3xl border border-stone-200 dark:border-stone-800 shadow-2xl p-5 sm:p-7 max-h-[86vh] overflow-y-auto custom-scrollbar animate-in fade-in slide-in-from-bottom-3 duration-300">
-              <h1 className="text-xl sm:text-2xl font-heading font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-                {recovery ? (isEn ? 'Set a new password' : 'Đặt mật khẩu mới') : isEn ? 'Welcome back' : 'Chào mừng trở lại'}
-              </h1>
-              <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-                {isEn ? 'Sign in with your Bếp Việt account' : 'Đăng nhập bằng tài khoản Bếp Việt của bạn'}
-              </p>
+              <div className="px-5 sm:px-7 pb-6 pt-1">
 
               {errorMessage && (
                 <div className="mt-4 p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2 animate-in fade-in">
@@ -879,100 +905,72 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </form>
               ) : (
                 <>
-                  <div className="mt-5 flex rounded-xl bg-stone-100 dark:bg-stone-800 p-1">
+                  <div className="mt-3 relative grid grid-cols-2 rounded-xl bg-stone-100 dark:bg-stone-800 p-1">
+                    <span
+                      aria-hidden="true"
+                      className="duet-segmented-thumb pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white dark:bg-stone-900 shadow-xs"
+                      style={{ transform: isRegister ? 'translateX(100%)' : 'translateX(0%)' }}
+                    />
                     <button
                       type="button"
-                      onClick={() => { setActiveTab('login'); setErrorMessage(''); }}
-                      className={`flex-1 min-h-11 sm:min-h-9 py-2 text-xs font-bold rounded-lg transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${activeTab === 'login' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
+                      onClick={() => switchAuthTab('login')}
+                      className={`relative z-10 min-h-11 sm:min-h-9 py-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 ${!isRegister ? 'text-stone-900 dark:text-stone-100' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>{isEn ? 'Sign In' : 'Đăng Nhập'}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setActiveTab('register'); setErrorMessage(''); }}
-                      className={`flex-1 min-h-11 sm:min-h-9 py-2 text-xs font-bold rounded-lg transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-1.5 ${activeTab === 'register' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
+                      onClick={() => switchAuthTab('register')}
+                      className={`relative z-10 min-h-11 sm:min-h-9 py-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 ${isRegister ? 'text-stone-900 dark:text-stone-100' : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'}`}
                     >
                       <UserPlus className="w-3.5 h-3.5" />
                       <span>{isEn ? 'Register' : 'Đăng Ký'}</span>
                     </button>
                   </div>
 
-                  {activeTab === 'login' ? (
-                    <form onSubmit={handleEmailPasswordSubmit} className="mt-4 space-y-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">Email</label>
-                        <div className="relative">
-                          <Mail className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} aria-label={isEn ? 'Email address' : 'Địa chỉ email'} placeholder={isEn ? 'you@example.com...' : 'Email của bạn...'} className={inputClass} />
-                        </div>
-                      </div>
-                      <div>
-                        <div className="flex items-center justify-between mb-1 gap-2">
-                          <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300">{isEn ? 'Password' : 'Mật khẩu'}</label>
-                          {cloud && (
-                            <button type="button" onClick={handleForgotPassword} disabled={busy} className="text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline disabled:opacity-50">
-                              {isEn ? 'Forgot password?' : 'Quên mật khẩu?'}
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative">
-                          <Lock className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type={showLoginPass ? 'text' : 'password'} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} aria-label={isEn ? 'Password' : 'Mật khẩu'} placeholder={isEn ? 'Your password...' : 'Mật khẩu của bạn...'} className={inputClass} />
-                          <button type="button" onClick={() => setShowLoginPass((v) => !v)} aria-label={showLoginPass ? (isEn ? 'Hide password' : 'Ẩn mật khẩu') : (isEn ? 'Show password' : 'Hiện mật khẩu')} className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-600 dark:hover:text-stone-200">
-                            {showLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                      </div>
-                      {cloud && (
-                        <ConsentRow
-                          checked={consent}
-                          onChange={setConsent}
-                          healthChecked={healthConsent}
-                          onHealthChange={setHealthConsent}
-                          isEn={isEn}
-                          onOpenPrivacy={onOpenPrivacy}
-                          disabled={busy}
-                          cloud={cloud}
-                        />
-                      )}
-                      <button
-                        type="submit"
-                        disabled={busy || authDone}
-                        aria-label={authDone && activeAction === 'login' ? (isEn ? 'Signed in' : 'Đăng nhập thành công') : undefined}
-                        className={`w-full py-2.5 text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 ${
-                          authDone && activeAction === 'login'
-                            ? 'bg-emerald-600'
-                            : 'bg-amber-600 hover:bg-amber-700 disabled:opacity-60'
-                        }`}
-                      >
-                        {authDone && activeAction === 'login' ? (
-                          <Check className="w-5 h-5 stroke-[2.5] animate-in zoom-in-50 duration-200" />
-                        ) : (
-                          <>
-                            {busy && activeAction === 'login' && <Loader2 className="w-4 h-4 animate-spin" />}
-                            <span>{busy && activeAction === 'login' ? (isEn ? 'Signing in…' : 'Đang đăng nhập…') : isEn ? 'Sign in' : 'Đăng nhập'}</span>
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  ) : (
-                    <form onSubmit={handleRegisterSubmit} className="mt-4 space-y-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">{isEn ? 'Display name' : 'Họ và Tên Hiển Thị'}</label>
+                  {/* Unified morphing form: shared Email, Password & primary CTA stay anchored across mode switches */}
+                  <form
+                    onSubmit={isRegister ? handleRegisterSubmit : handleEmailPasswordSubmit}
+                    className="mt-4 space-y-3"
+                  >
+                    {isRegister && (
+                      <div className="duet-field-enter">
+                        <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                          {isEn ? 'Display name' : 'Họ và Tên Hiển Thị'}
+                        </label>
                         <div className="relative">
                           <UserIcon className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type="text" value={regName} onChange={(e) => setRegName(e.target.value)} placeholder={isEn ? 'e.g. Mai’s Home Kitchen' : 'Ví dụ: Nguyễn Văn A, Bếp Nhà Mai...'} className={inputClass} />
+                          <input
+                            type="text"
+                            value={regName}
+                            onChange={(e) => setRegName(e.target.value)}
+                            placeholder={isEn ? 'e.g. Mai’s Home Kitchen' : 'Ví dụ: Nguyễn Văn A, Bếp Nhà Mai...'}
+                            className={inputClass}
+                          />
                         </div>
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">{isEn ? 'Email address' : 'Địa Chỉ Email'}</label>
-                        <div className="relative">
-                          <Mail className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} placeholder="email@example.com" className={inputClass} />
-                        </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                        {isRegister ? (isEn ? 'Email address' : 'Địa Chỉ Email') : 'Email'}
+                      </label>
+                      <div className="relative">
+                        <Mail className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
+                        <input
+                          type="email"
+                          value={isRegister ? regEmail : loginEmail}
+                          onChange={(e) => (isRegister ? setRegEmail(e.target.value) : setLoginEmail(e.target.value))}
+                          aria-label={isEn ? 'Email address' : 'Địa chỉ email'}
+                          placeholder={isRegister ? 'email@example.com' : (isEn ? 'you@example.com...' : 'Email của bạn...')}
+                          className={inputClass}
+                        />
                       </div>
-                      <div>
+                    </div>
+
+                    {isRegister && (
+                      <div className="duet-field-enter">
                         <label htmlFor="reg-birth-date" className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                           {isEn ? `Date of birth (${MIN_ACCOUNT_AGE}+ verification)` : `Ngày sinh (xác minh từ đủ ${MIN_ACCOUNT_AGE} tuổi)`}
                         </label>
@@ -993,47 +991,86 @@ export const LoginView: React.FC<LoginViewProps> = ({
                             : `Chỉ kiểm tra trên thiết bị để xác minh từ đủ ${MIN_ACCOUNT_AGE} tuổi (Điều 24 Luật 91/2025/QH15); không lưu ngày sinh vào hồ sơ.`}
                         </p>
                       </div>
-                      <div>
+                    )}
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1 gap-2">
+                        <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300">
+                          {isRegister
+                            ? (isEn ? 'Password (8+ chars, letter, number & symbol)' : 'Mật khẩu (tối thiểu 8 ký tự, gồm chữ, số & ký tự đặc biệt)')
+                            : (isEn ? 'Password' : 'Mật khẩu')}
+                        </label>
+                        {!isRegister && cloud && (
+                          <button type="button" onClick={handleForgotPassword} disabled={busy} className="text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline disabled:opacity-50">
+                            {isEn ? 'Forgot password?' : 'Quên mật khẩu?'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
+                        <input
+                          type={showLoginPass ? 'text' : 'password'}
+                          value={isRegister ? regPassword : loginPassword}
+                          onChange={(e) => (isRegister ? setRegPassword(e.target.value) : setLoginPassword(e.target.value))}
+                          aria-label={isEn ? 'Password' : 'Mật khẩu'}
+                          placeholder={isRegister ? (isEn ? 'Enter strong password...' : 'Nhập mật khẩu mạnh...') : (isEn ? 'Your password...' : 'Mật khẩu của bạn...')}
+                          className={inputClass}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowLoginPass((v) => !v)}
+                          aria-label={showLoginPass ? (isEn ? 'Hide password' : 'Ẩn mật khẩu') : (isEn ? 'Show password' : 'Hiện mật khẩu')}
+                          className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+                        >
+                          {showLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      {isRegister && regPassword.length > 0 && (() => {
+                        const r = checkPasswordRules(regPassword);
+                        const items = [
+                          { ok: r.minLength, vi: '8+ ký tự', en: '8+ chars' },
+                          { ok: r.hasLetter, vi: 'Có chữ', en: 'Letter' },
+                          { ok: r.hasNumber, vi: 'Có số', en: 'Number' },
+                          { ok: r.hasSpecial, vi: 'Ký tự đặc biệt', en: 'Symbol' },
+                        ];
+                        return (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {items.map((it) => (
+                              <span
+                                key={it.vi}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${
+                                  it.ok
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400'
+                                }`}
+                              >
+                                {it.ok ? '✓ ' : ''}{isEn ? it.en : it.vi}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    {isRegister && (
+                      <div className="duet-field-enter">
                         <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                          {isEn ? 'Password (8+ chars, letter, number & symbol)' : 'Mật khẩu (tối thiểu 8 ký tự, gồm chữ, số & ký tự đặc biệt)'}
+                          {isEn ? 'Confirm password' : 'Nhập Lại Mật Khẩu'}
                         </label>
                         <div className="relative">
                           <Lock className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type="password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder={isEn ? 'Enter strong password...' : 'Nhập mật khẩu mạnh...'} className={inputClass} />
-                        </div>
-                        {regPassword.length > 0 && (() => {
-                          const r = checkPasswordRules(regPassword);
-                          const items = [
-                            { ok: r.minLength, vi: '8+ ký tự', en: '8+ chars' },
-                            { ok: r.hasLetter, vi: 'Có chữ', en: 'Letter' },
-                            { ok: r.hasNumber, vi: 'Có số', en: 'Number' },
-                            { ok: r.hasSpecial, vi: 'Ký tự đặc biệt', en: 'Symbol' },
-                          ];
-                          return (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {items.map((it) => (
-                                <span
-                                  key={it.vi}
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${
-                                    it.ok
-                                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                                      : 'bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400'
-                                  }`}
-                                >
-                                  {it.ok ? '✓ ' : ''}{isEn ? it.en : it.vi}
-                                </span>
-                              ))}
-                            </div>
-                          );
-                        })()}
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">{isEn ? 'Confirm password' : 'Nhập Lại Mật Khẩu'}</label>
-                        <div className="relative">
-                          <Lock className="absolute left-3.5 top-3 w-4 h-4 text-stone-400" />
-                          <input type="password" value={regConfirmPassword} onChange={(e) => setRegConfirmPassword(e.target.value)} placeholder={isEn ? 'Repeat password...' : 'Xác nhận lại mật khẩu...'} className={inputClass} />
+                          <input
+                            type="password"
+                            value={regConfirmPassword}
+                            onChange={(e) => setRegConfirmPassword(e.target.value)}
+                            placeholder={isEn ? 'Repeat password...' : 'Xác nhận lại mật khẩu...'}
+                            className={inputClass}
+                          />
                         </div>
                       </div>
+                    )}
+
+                    {(isRegister || cloud) && (
                       <ConsentRow
                         checked={consent}
                         onChange={setConsent}
@@ -1044,25 +1081,40 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         disabled={busy}
                         cloud={cloud}
                       />
-                      <button
-                        type="submit"
-                        disabled={busy || authDone}
-                        aria-label={authDone && activeAction === 'register' ? (isEn ? 'Account created' : 'Đăng ký thành công') : undefined}
-                        className={`w-full py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold shadow-md transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-2 ${
-                          authDone && activeAction === 'register' ? '' : 'hover:bg-emerald-700 disabled:opacity-60'
-                        }`}
-                      >
-                        {authDone && activeAction === 'register' ? (
-                          <Check className="w-5 h-5 stroke-[2.5] animate-in zoom-in-50 duration-200" />
-                        ) : (
-                          <>
-                            {busy && activeAction === 'register' && <Loader2 className="w-4 h-4 animate-spin" />}
-                            <span>{busy && activeAction === 'register' ? (isEn ? 'Creating account…' : 'Đang tạo tài khoản…') : isEn ? 'Create account' : 'Đăng ký tài khoản'}</span>
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  )}
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={busy || authDone}
+                      aria-label={
+                        authDone && activeAction === (isRegister ? 'register' : 'login')
+                          ? (isRegister ? (isEn ? 'Account created' : 'Đăng ký thành công') : (isEn ? 'Signed in' : 'Đăng nhập thành công'))
+                          : undefined
+                      }
+                      className={`w-full min-h-11 py-2.5 text-white rounded-xl text-sm font-semibold shadow-sm transition-colors duration-300 flex items-center justify-center gap-2 ${
+                        authDone && activeAction === (isRegister ? 'register' : 'login')
+                          ? 'bg-emerald-600'
+                          : isRegister
+                            ? 'bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60'
+                            : 'bg-amber-600 hover:bg-amber-700 disabled:opacity-60'
+                      }`}
+                    >
+                      {authDone && activeAction === (isRegister ? 'register' : 'login') ? (
+                        <Check className="w-5 h-5 stroke-[2.5] animate-in zoom-in-50 duration-200" />
+                      ) : (
+                        <>
+                          {busy && activeAction === (isRegister ? 'register' : 'login') && <Loader2 className="w-4 h-4 animate-spin" />}
+                          <span key={`cta-${activeTab}`} className="animate-in fade-in duration-200">
+                            {busy && activeAction === (isRegister ? 'register' : 'login')
+                              ? (isRegister ? (isEn ? 'Creating account…' : 'Đang tạo tài khoản…') : (isEn ? 'Signing in…' : 'Đang đăng nhập…'))
+                              : isRegister
+                                ? (isEn ? 'Create account' : 'Đăng ký tài khoản')
+                                : (isEn ? 'Sign in' : 'Đăng nhập')}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </form>
 
                   {/* Social Login Providers (chỉ dùng ở chế độ cục bộ chưa bật Supabase Auth) */}
                   {!cloud && (
@@ -1226,7 +1278,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </div>
                   )}
 
-                  <div className="mt-4 pt-4 border-t border-stone-200 dark:border-stone-800 space-y-2.5">
+                  <div className="mt-4 pt-3 border-t border-stone-200 dark:border-stone-800 space-y-2">
+                    <p className="text-xs text-center text-stone-500 dark:text-stone-400">
+                      {isRegister
+                        ? (isEn ? 'Already have an account? ' : 'Đã có tài khoản? ')
+                        : (isEn ? 'New to Bếp Việt? ' : 'Chưa có tài khoản? ')}
+                      <button
+                        type="button"
+                        onClick={() => switchAuthTab(isRegister ? 'login' : 'register')}
+                        className="inline-flex items-center min-h-11 px-1.5 font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-2"
+                      >
+                        {isRegister ? (isEn ? 'Sign in' : 'Đăng nhập') : (isEn ? 'Sign up' : 'Đăng ký ngay')}
+                      </button>
+                    </p>
                     <p className="text-[11px] text-center text-stone-400 dark:text-stone-500">
                       {isEn ? 'Read our ' : 'Xem '}
                       <button type="button" onClick={onOpenPrivacy} className="font-bold text-amber-700 dark:text-amber-400 underline underline-offset-2">
@@ -1237,6 +1301,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </div>
                 </>
               )}
+              </div>
             </div>
           </div>
         </main>

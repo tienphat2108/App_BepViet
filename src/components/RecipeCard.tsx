@@ -113,7 +113,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   const difficultyLabels = isEn ? DIFFICULTY_LABELS_EN : DIFFICULTY_LABELS_VI;
 
   return (
-    <article className="group card-interactive bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
+    <article className="group card-interactive recipe-card-cv bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
       {/* Visual Image Slot */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 dark:bg-stone-800 cursor-pointer" onClick={() => onSelectRecipe(recipe)}>
         {!imgFailed && activeImageSrc ? (
@@ -157,20 +157,22 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
               isDownloaded
                 ? isEn ? 'Saved for offline use' : 'Đã lưu ngoại tuyến'
                 : isOfflineMarked
-                  ? isEn ? 'Retry offline save' : 'Lưu lại bản ngoại tuyến'
+                  ? isEn ? 'Offline photo missing - tap to retry' : 'Thiếu ảnh ngoại tuyến - bấm để tải lại'
                   : isEn ? 'Download for offline use' : 'Tải xuống ngoại tuyến'
             }
             title={
               isDownloaded
                 ? isEn ? 'Saved for offline use' : 'Đã lưu xem ngoại tuyến (Không cần mạng)'
                 : isOfflineMarked
-                  ? isEn ? 'Click to finish saving offline copy' : 'Nhấn để hoàn tất lưu xem ngoại tuyến'
+                  ? isEn ? 'Offline photo missing - tap to download again' : 'Thiếu ảnh ngoại tuyến - bấm để tải lại'
                   : isEn ? 'Download to view offline' : 'Tải xuống để xem khi không có internet'
             }
             className={`absolute top-3 right-12 max-lg:right-[calc(0.75rem+48px)] grid place-items-center p-2 rounded-full transition-colors ${
               isDownloaded
                 ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-black/45 hover:bg-black/65 text-white'
+                : isOfflineMarked
+                  ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-sm'
+                  : 'bg-black/45 hover:bg-black/65 text-white'
             }`}
           >
             {isDownloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
@@ -226,11 +228,14 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
             <span className="shrink-0">{difficultyLabels[recipe.difficulty]}</span>
           </div>
 
-          <h3 
-            onClick={() => onSelectRecipe(recipe)}
-            className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 min-h-[2.75rem] hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
-          >
-            {title}
+          <h3 className="text-base sm:text-lg font-heading font-semibold text-stone-900 dark:text-stone-100 leading-snug">
+            <button
+              type="button"
+              onClick={() => onSelectRecipe(recipe)}
+              className="flex items-start w-full min-h-11 text-left hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+            >
+              <span className="line-clamp-2">{title}</span>
+            </button>
           </h3>
 
           <p className="mt-1.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300 line-clamp-2 leading-relaxed">

@@ -176,6 +176,37 @@
   --color-stone-300: #D6CCC0;
 }
 
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Giữ màu chữ và nền ô nhập liệu luôn rõ khi trình duyệt tự điền (autofill) lúc đổi Sáng <-> Tối */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-ink-primary);
+  caret-color: var(--color-ink-primary);
+  box-shadow: 0 0 0 1000px var(--color-stone-50) inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark textarea:-webkit-autofill,
+.dark select:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-ink-dark-primary);
+  caret-color: var(--color-ink-dark-primary);
+  box-shadow: 0 0 0 1000px #292524 inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
 /* Base Reading Setup & Hallmark / Impeccable Craft Floor */
 html,
 body {
@@ -414,12 +445,12 @@ button {
 
 /* Bottom-sheet & toast entrance keyframes. */
 @keyframes sheet-up {
-  from { transform: translateY(100%); }
+  from { opacity: 0.72; transform: translate3d(0, 100%, 0); }
   to { transform: translateY(0); }
 }
 
 .sheet-in {
-  animation: sheet-up 0.22s ease-out both;
+  animation: sheet-up 0.28s var(--ease-duet, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 /* Subtle opacity cadence for chatbot typing indicator (replaces jumpy bounce). */
@@ -441,13 +472,67 @@ button {
    chạy đúng keyframe zoom, `fade-in slide-in-from-top-2` chạy
    đúng keyframe trượt.
    ============================================================ */
+:root {
+  --ease-duet: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-duet-spring: cubic-bezier(0.34, 1.28, 0.64, 1);
+  /* Light mode wave palettes (warm sunlit rice-paper, peach-clay, saffron) */
+  --wave-login-base: #FBF3EC;
+  --wave-login-back: #F5E4D5;
+  --wave-login-mid: #EACAB2;
+  --wave-login-front: #D9A87F;
+  --wave-register-base: #F7EDE4;
+  --wave-register-back: #F2DACA;
+  --wave-register-mid: #E6BEA1;
+  --wave-register-front: #D1996F;
+  --wave-recovery-base: #F2F6F7;
+  --wave-recovery-back: #E4ECEE;
+  --wave-recovery-mid: #C7D6D9;
+  --wave-recovery-front: #A3B8BC;
+  --wave-account-base: #FBF3EC;
+  --wave-account-back: #F5E4D5;
+  --wave-account-mid: #EACAB2;
+  --wave-account-front: #D9A87F;
+  --mark-bg: rgba(255, 255, 255, 0.82);
+  --mark-stroke: rgba(138, 79, 47, 0.28);
+  --mark-arc-a: #74422A;
+  --mark-arc-b: #B86B43;
+}
+
+.dark {
+  /* Dark mode wave palettes (deep ceramic espresso, rich terracotta, glowing saffron) */
+  --wave-login-base: #2C1912;
+  --wave-login-back: #5F3826;
+  --wave-login-mid: #8A4F2F;
+  --wave-login-front: #C68B5C;
+  --wave-register-base: #4A2821;
+  --wave-register-back: #7C4134;
+  --wave-register-mid: #A4633A;
+  --wave-register-front: #D9A87F;
+  --wave-recovery-base: #2A3235;
+  --wave-recovery-back: #374145;
+  --wave-recovery-mid: #506267;
+  --wave-recovery-front: #7E9196;
+  --wave-account-base: #2C1912;
+  --wave-account-back: #5F3826;
+  --wave-account-mid: #8A4F2F;
+  --wave-account-front: #C68B5C;
+  --mark-bg: rgba(255, 255, 255, 0.14);
+  --mark-stroke: rgba(255, 255, 255, 0.28);
+  --mark-arc-a: #FAF8F4;
+  --mark-arc-b: #EACAB2;
+}
+
+:root {
+  --duet-theme-ready: 1;
+}
+
 @keyframes enter-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
 @keyframes enter-zoom {
-  from { opacity: 0; transform: scale(0.95); }
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.96); }
   to { opacity: 1; transform: none; }
 }
 
@@ -457,18 +542,18 @@ button {
 }
 
 @keyframes enter-from-bottom {
-  from { opacity: 0; transform: translate3d(0, 0.75rem, 0); }
+  from { opacity: 0; transform: translate3d(0, 0.85rem, 0); }
   to { opacity: 1; transform: none; }
 }
 
 @keyframes enter-sheet-mobile {
-  from { opacity: 0; transform: translate3d(0, 2rem, 0); }
+  from { opacity: 0; transform: translate3d(0, 2.25rem, 0); }
   to { opacity: 1; transform: none; }
 }
 
 .animate-in {
   animation-duration: var(--tw-duration, 200ms);
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-timing-function: var(--ease-duet);
   /* Dùng backwards để sau khi hiệu ứng xong không giữ lại stacking context làm lệch position: fixed bên trong. */
   animation-fill-mode: backwards;
 }
@@ -765,6 +850,176 @@ html:has(.recipe-detail-overlay) {
   height: 26px;
   border-radius: 20px;
   background: color-mix(in srgb, currentColor 12%, transparent);
+  transition: width 260ms var(--ease-duet-spring), background-color 220ms var(--ease-duet), transform 180ms var(--ease-duet);
+}
+
+/* ============================================================
+   DUET-INSPIRED ORGANIC MOTION SYSTEM (Bếp Việt Palette)
+   GPU-only (transform, opacity, clip-path), zero extra deps,
+   automatically disabled under reduced-motion preferences.
+   ============================================================ */
+@keyframes duet-arc-merge-a {
+  0% { opacity: 0; transform: translate3d(-10px, 8px, 0) rotate(-32deg) scale(0.72); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes duet-arc-merge-b {
+  0% { opacity: 0; transform: translate3d(10px, -8px, 0) rotate(32deg) scale(0.72); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes duet-wordmark-wipe {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translate3d(-6px, 0, 0); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
+}
+
+@keyframes duet-title-wipe {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translate3d(0, 6px, 0); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
+}
+
+@keyframes duet-wave-rise {
+  0% { opacity: 0.4; transform: translate3d(0, 18px, 0) scaleY(1.08); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes duet-field-enter {
+  0% { opacity: 0; transform: translate3d(0, -8px, 0); }
+  100% { opacity: 1; transform: none; }
+}
+
+.duet-logo-arc-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: duet-arc-merge-a 460ms var(--ease-duet) backwards;
+}
+
+.duet-logo-arc-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: duet-arc-merge-b 460ms var(--ease-duet) 60ms backwards;
+}
+
+.duet-wordmark {
+  animation: duet-wordmark-wipe 420ms var(--ease-duet) 200ms backwards;
+}
+
+.duet-title-wipe {
+  animation: duet-title-wipe 420ms var(--ease-duet) backwards;
+}
+
+.duet-wave-enter {
+  animation: duet-wave-rise 640ms var(--ease-duet) backwards;
+}
+
+.duet-wave-layer {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 580ms var(--ease-duet), fill 560ms var(--ease-duet), opacity 420ms var(--ease-duet);
+}
+
+.duet-field-enter {
+  animation: duet-field-enter 300ms var(--ease-duet) backwards;
+}
+
+.duet-segmented-thumb {
+  transition: transform 340ms var(--ease-duet), background-color 260ms var(--ease-duet);
+}
+
+/* Page-load splash choreography (Duet-inspired: arc assembly -> wordmark wipe -> 3-layer wave lift) */
+@keyframes duet-splash-arc-a {
+  0% { opacity: 0; transform: translate3d(-16px, 14px, 0) rotate(-42deg) scale(0.62); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes duet-splash-arc-b {
+  0% { opacity: 0; transform: translate3d(16px, -14px, 0) rotate(42deg) scale(0.62); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes duet-splash-mark-shift {
+  0% { transform: translate3d(46px, 0, 0) scale(1.16); }
+  100% { transform: none; }
+}
+
+@keyframes duet-splash-wordmark {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translate3d(-10px, 0, 0); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
+}
+
+@keyframes duet-splash-brand-lift {
+  0% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate3d(0, -34px, 0) scale(0.92); }
+}
+
+@keyframes duet-splash-curtain-lift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -112%, 0); }
+}
+
+.duet-splash-curtain {
+  will-change: transform;
+  animation: duet-splash-curtain-lift 520ms var(--ease-duet) 740ms forwards;
+}
+
+.duet-splash-brand {
+  animation: duet-splash-brand-lift 340ms var(--ease-duet) 700ms forwards;
+}
+
+.duet-splash-mark {
+  animation: duet-splash-mark-shift 420ms var(--ease-duet) 320ms backwards;
+}
+
+.duet-splash-arc-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: duet-splash-arc-a 420ms var(--ease-duet) both;
+}
+
+.duet-splash-arc-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: duet-splash-arc-b 420ms var(--ease-duet) 50ms both;
+}
+
+.duet-splash-wordmark {
+  animation: duet-splash-wordmark 380ms var(--ease-duet) 340ms backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duet-splash-curtain {
+    display: none !important;
+  }
+}
+
+html[data-motion="reduced"] .duet-splash-curtain {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duet-logo-arc-a,
+  .duet-logo-arc-b,
+  .duet-wordmark,
+  .duet-title-wipe,
+  .duet-wave-enter,
+  .duet-field-enter {
+    animation: none !important;
+    clip-path: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+html[data-motion="reduced"] .duet-logo-arc-a,
+html[data-motion="reduced"] .duet-logo-arc-b,
+html[data-motion="reduced"] .duet-wordmark,
+html[data-motion="reduced"] .duet-title-wipe,
+html[data-motion="reduced"] .duet-wave-enter,
+html[data-motion="reduced"] .duet-field-enter {
+  animation: none !important;
+  clip-path: none !important;
+  opacity: 1 !important;
+  transform: none !important;
 }
 @media (max-height: 480px) {
   .kitchen-shell > :first-child { padding-top: 4px; }
@@ -795,4 +1050,10 @@ body:has([role="dialog"][aria-modal="true"]) [data-notice-category="news"] {
     line-height: 1.05;
     overflow: visible;
   }
+}
+
+/* Bo qua layout/paint cho card ngoai khung nhin giup luoi cong thuc lon giu on dinh 60fps. */
+.recipe-card-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 390px;
 }
