@@ -7,8 +7,12 @@ export default defineConfig({
     ...minimal2023Preset,
     maskable: {
       ...minimal2023Preset.maskable,
-      // Nền tràn viền cùng màu thương hiệu để launcher cắt tròn không lộ góc trắng.
-      resizeOptions: { fit: 'contain', background: '#f59e0b' },
+      // Nền tràn viền kem gốm khớp icon.svg để launcher cắt tròn không lộ viền lệch màu.
+      resizeOptions: { fit: 'contain', background: '#FAF8F4' },
+    },
+    apple: {
+      ...minimal2023Preset.apple,
+      resizeOptions: { fit: 'contain', background: '#FAF8F4' },
     },
   },
   images: ['public/icons/icon.svg'],

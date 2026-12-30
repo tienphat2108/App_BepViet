@@ -19,24 +19,31 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180x180.png" />
     <meta http-equiv="Permissions-Policy" content="camera=(self), microphone=(self), geolocation=()" />
     <script src="/boot.js"></script>
-    <link rel="preload" media="(max-width: 480px)" href="/images/dishes/hero-feast-768w.webp" as="image" type="image/webp" fetchpriority="high">
-    <link rel="preload" media="(min-width: 481px)" href="/images/dishes/hero-feast-1440w.webp" as="image" type="image/webp" imagesrcset="/images/dishes/hero-feast-768w.webp 768w, /images/dishes/hero-feast-1440w.webp 1440w" imagesizes="(min-width: 1280px) 840px, 100vw" fetchpriority="high">
     <link rel="preload" href="/fonts/fraunces-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
     <style>
-      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #FAF7F2; color: #1C1917; font: 600 20px/1.2 "Fraunces", Georgia, serif; }
-      html.dark .boot { background: #161412; color: #FAF8F5; }
-      .boot-bar { position: relative; width: 132px; height: 4px; border-radius: 999px; background: rgba(120, 113, 108, 0.18); overflow: hidden; }
-      .boot-bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 44%; border-radius: 999px; background: #A4633A; animation: boot-slide 1.05s ease-in-out infinite; }
-      @keyframes boot-slide { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
-      @media (prefers-reduced-motion: reduce) { .boot-bar::after { animation: none; width: 100%; opacity: 0.55; } }
+      .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px; background: #FBF3EC; color: #5C3421; font: 600 28px/1.1 "Fraunces", Georgia, serif; }
+      html.dark .boot { background: #2C1912; color: #F5E4D5; }
+      .boot-mark { width: 64px; height: 60px; }
     </style>
   </head>
   <body class="bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100 font-sans selection:bg-amber-100 selection:text-amber-900 dark:selection:bg-amber-900/60 dark:selection:text-amber-100">
     <div id="root">
       <div class="boot" role="status" aria-label="Đang tải Bếp Việt">
+        <svg class="boot-mark" viewBox="0 0 64 60" fill="none" aria-hidden="true">
+          <circle cx="32" cy="6.2" r="2.4" fill="currentColor"></circle>
+          <path d="M13.6 25.2C15.8 13.4 23 8 32 8C41 8 48.2 13.4 50.4 25.2" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"></path>
+          <path d="M24.2 26C22.8 23.6 23.4 20.9 25.1 19.1C26.2 17.9 26.4 16.3 25.4 14.9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+          <path d="M32 24.8C30.4 22.1 31.1 19.1 33 17C34.3 15.6 34.5 13.7 33.4 12.1" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path>
+          <path d="M39.8 26C38.4 23.6 39 20.9 40.7 19.1C41.8 17.9 42 16.3 41 14.9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+          <path d="M15.8 33.4C21.4 36.8 26.4 29.8 33.2 31.2C38.8 32.3 43.2 35.6 47.4 33.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path>
+          <path d="M17.2 39.2C22.4 42.2 27.6 35.6 34.4 37.2C39.2 38.3 42.8 41.2 46.2 39.4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"></path>
+          <path d="M20.6 44.6C25.2 47.2 29.6 41.6 34.8 43.4C37.6 44.4 38.4 47.2 36.2 48.2C34.6 48.9 33.1 47.8 33.6 46.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+          <circle cx="7.4" cy="30.6" r="3.8" fill="currentColor"></circle>
+          <circle cx="56.6" cy="30.6" r="3.8" fill="currentColor"></circle>
+          <path d="M8 29.8H11.6C12.7 29.8 13.4 30.6 13.6 31.8C15.1 43.8 22.4 52.2 32 52.2C41.6 52.2 48.9 43.8 50.4 31.8C50.6 30.6 51.3 29.8 52.4 29.8H56C54.6 44.8 46.6 54.3 38.2 56.6C36.2 57.5 34.2 58 32 58C29.8 58 27.8 57.5 25.8 56.6C17.4 54.3 9.4 44.8 8 29.8Z" fill="currentColor"></path>
+        </svg>
         <span>Bếp Việt</span>
-        <span class="boot-bar"></span>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bếp Việt">
-  <rect width="512" height="512" rx="112" fill="#f59e0b"/>
-  <g transform="translate(76 76) scale(15)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z"/>
-    <path d="M6 17h12"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Bếp Việt">
+  <rect width="64" height="64" rx="16" fill="#FAF8F4"/>
+  <g transform="translate(0 2)">
+    <circle cx="32" cy="6.2" r="2.4" fill="#5C3421"/>
+    <path d="M13.6 25.2C15.8 13.4 23 8 32 8C41 8 48.2 13.4 50.4 25.2" stroke="#5C3421" stroke-width="2.7" stroke-linecap="round"/>
+    <path d="M24.2 26C22.8 23.6 23.4 20.9 25.1 19.1C26.2 17.9 26.4 16.3 25.4 14.9" stroke="#5C3421" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M32 24.8C30.4 22.1 31.1 19.1 33 17C34.3 15.6 34.5 13.7 33.4 12.1" stroke="#5C3421" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M39.8 26C38.4 23.6 39 20.9 40.7 19.1C41.8 17.9 42 16.3 41 14.9" stroke="#5C3421" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M15.8 33.4C21.4 36.8 26.4 29.8 33.2 31.2C38.8 32.3 43.2 35.6 47.4 33.4" stroke="#5C3421" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M17.2 39.2C22.4 42.2 27.6 35.6 34.4 37.2C39.2 38.3 42.8 41.2 46.2 39.4" stroke="#5C3421" stroke-width="2.3" stroke-linecap="round"/>
+    <path d="M20.6 44.6C25.2 47.2 29.6 41.6 34.8 43.4C37.6 44.4 38.4 47.2 36.2 48.2C34.6 48.9 33.1 47.8 33.6 46.3" stroke="#5C3421" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="7.4" cy="30.6" r="3.8" fill="#5C3421"/>
+    <circle cx="56.6" cy="30.6" r="3.8" fill="#5C3421"/>
+    <path d="M8 29.8H11.6C12.7 29.8 13.4 30.6 13.6 31.8C15.1 43.8 22.4 52.2 32 52.2C41.6 52.2 48.9 43.8 50.4 31.8C50.6 30.6 51.3 29.8 52.4 29.8H56C54.6 44.8 46.6 54.3 38.2 56.6C36.2 57.5 34.2 58 32 58C29.8 58 27.8 57.5 25.8 56.6C17.4 54.3 9.4 44.8 8 29.8Z" fill="#5C3421"/>
   </g>
 </svg>
