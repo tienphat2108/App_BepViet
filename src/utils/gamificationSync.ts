@@ -1,3 +1,4 @@
+import { localDateKey } from '../utils/localDate';
 import type {
   Badge,
   Challenge,
@@ -29,11 +30,51 @@ export function getDaysUntilNextMonday(now: Date = new Date()): number {
   return day === 0 ? 1 : 8 - day;
 }
 
-function toLocalIsoDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** A cooking streak is independent of XP, water reminders and activity freezes. */
+export function computeCookingStreak(days: Iterable<string>, today = new Date()): number {
+  if (!Number.isFinite(today.getTime())) return 0;
+  const cooked = new Set(days);
+  const cursor = new Date(today);
+  cursor.setHours(12, 0, 0, 0);
+  if (!cooked.has(localDateKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let count = 0;
+  while (cooked.has(localDateKey(cursor))) {
+    count++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return count;
+}
+
+export function collectCookingDays(
+  user: Partial<User>,
+  journalDays: Iterable<string> = [],
+  submissions: readonly DishVerificationSubmission[] = [],
+): Set<string> {
+  const days = new Set<string>();
+  const add = (day: string) => {
+    if (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+        Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day)) days.add(day);
+  };
+  const addTimestamp = (time: string) => {
+    if (typeof time === 'string' && Number.isFinite(Date.parse(time))) add(localDateKey(new Date(time)));
+  };
+  if (Array.isArray(user.cookingDays)) user.cookingDays.forEach(add);
+  if (Array.isArray(user.pantryCookingDays)) user.pantryCookingDays.forEach(add);
+  if (Array.isArray(user.cookingHistory)) user.cookingHistory.forEach(entry => addTimestamp(entry?.cookedAt));
+  for (const day of journalDays) add(day);
+  for (const sub of submissions) {
+    if (sub.status !== 'approved' || !sub.recipeId || !user.id || user.id === 'guest') continue;
+    const email = normalizeEmail(sub.userEmail);
+    if (email ? email === normalizeEmail(user.email) : sub.userId === user.id) addTimestamp(sub.submittedAt);
+  }
+  return days;
+}
+
+export function mergeCookingDays(user: Partial<User>, previous?: Partial<User>): string[] {
+  const email = normalizeEmail(user.email);
+  const sameAccount = previous && (email ? email === normalizeEmail(previous.email) :
+    !previous.email && user.id && user.id === previous.id);
+  return [...collectCookingDays(user, sameAccount ? collectCookingDays(previous) : [])].sort();
 }
 
 function diffDaysIso(fromIso: string, toIso: string): number {
@@ -51,7 +92,7 @@ export function recordDailyKitchenActivity(
   user: User,
   now: Date = new Date()
 ): { user: User; streakChanged: boolean; freezeUsed: boolean; newlyUnlockedBadges: string[] } {
-  const today = toLocalIsoDate(now);
+  const today = localDateKey(now);
   const weekKey = getIsoWeekKey(now);
   const currentFreezes =
     user.streakFreezeWeek === weekKey
@@ -165,8 +206,8 @@ export function selectWeeklyChallenges(pool: Challenge[], now: Date = new Date()
   return picked.map((ch) => ({ ...ch, daysRemaining: daysLeft }));
 }
 
-const normalizeEmail = (value?: string): string => (value || '').trim().toLowerCase();
-const normalizeName = (value?: string): string => (value || '').trim().toLowerCase();
+const normalizeEmail = (value?: string): string => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const normalizeName = (value?: string): string => typeof value === 'string' ? value.trim().toLowerCase() : '';
 
 /**
  * Kiểm tra một bài gửi ảnh món ăn có thuộc về người dùng hiện tại không.

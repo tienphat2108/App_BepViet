@@ -1,3 +1,5 @@
+import { localDateKey } from '../utils/localDate';
+
 export const outcomes = ['balanced', 'too_salty', 'too_bland', 'too_spicy', 'overcooked', 'undercooked'] as const;
 
 export interface CookEntry {
@@ -41,17 +43,20 @@ export function journalOwner(key: string): [string, string] | null {
   return null;
 }
 
-export function journalRecipeIds(userId: string | undefined): string[] {
-  const ids: string[] = [];
+export function journalActivity(userId: string | undefined) {
+  const ids = new Set<string>();
+  const days = new Set<string>();
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const pair = journalOwner(localStorage.key(i) ?? '');
-      if (pair && pair[0] === (userId ?? 'guest') && loadJournal(userId, pair[1])?.length) {
-        ids.push(pair[1]);
-      }
+      if (!pair || pair[0] !== (userId ?? 'guest')) continue;
+      const entries = loadJournal(userId, pair[1]);
+      if (!entries?.length) continue;
+      ids.add(pair[1]);
+      for (const entry of entries) days.add(localDateKey(new Date(entry.cookedAt)));
     }
-  } catch { return []; }
-  return ids;
+  } catch { /* Keep entries already read if storage becomes unavailable. */ }
+  return { ids, days };
 }
 
 export function loadJournal(userId: string | undefined, recipeId: string) {

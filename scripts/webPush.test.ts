@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { pickScheduledMessage, type PushSubscriptionRow } from '../supabase/functions/send-push-reminders/schedule';
 import {
   buildPushSubscriptionRow,
   sanitizePushTargetUrl,
@@ -92,4 +93,20 @@ test('buildPushSubscriptionRow packages topics, quiet hours, and reminder times 
   assert.equal(row.reminder_times.dinnerTime, '18:00');
   assert.equal(row.timezone, 'Asia/Ho_Chi_Minh');
   assert.equal(row.language, 'vi');
+});
+
+test('invalid stored times cannot stop reminders for other subscriptions', () => {
+  const now = new Date('2026-12-28T00:00:00Z');
+  const row: PushSubscriptionRow = {
+    id: 'fixture', user_id: 'member', endpoint: '', p256dh: '', auth: '',
+    topics: { cooking: true }, quiet_hours: {}, reminder_times: { breakfastTime: '07:00' },
+    timezone: 'Asia/Ho_Chi_Minh', language: 'vi',
+  };
+  const invalid = JSON.parse('{"breakfastTime":["07:00"]}');
+  const due = [{ ...row, reminder_times: invalid }, row].map(item => pickScheduledMessage(item, now));
+  assert.equal(due[0], null);
+  assert.equal(due[1]?.slotKey, '2026-12-28:meal-breakfast');
+  assert.equal(pickScheduledMessage({ ...row, last_notified_slot: due[1]?.slotKey }, now), null);
+  assert.equal(pickScheduledMessage({ ...row, topics: JSON.parse('{"cooking":"false"}') }, now), null);
+  assert.equal(pickScheduledMessage({ ...row, quiet_hours: { enabled: true, from: '22:00', to: '08:00' } }, now), null);
 });

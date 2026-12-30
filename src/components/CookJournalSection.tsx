@@ -15,6 +15,7 @@ export function CookJournalSection({ userId, recipeId, servings, language }: Pro
   const [entries, setEntries] = useState(() => loadJournal(userId, recipeId));
   const [taste, setTaste] = useState<CookEntry['tasteOutcome']>('balanced');
   const [error, setError] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const firstMountRef = useRef(true);
   useEffect(() => {
     if (firstMountRef.current) {
@@ -24,6 +25,7 @@ export function CookJournalSection({ userId, recipeId, servings, language }: Pro
     setEntries(loadJournal(userId, recipeId));
     setTaste('balanced');
     setError(false);
+    setConfirmDeleteId(null);
   }, [userId, recipeId]);
   const labels = en
     ? ['Balanced', 'Too salty', 'Too bland', 'Too spicy', 'Overcooked', 'Undercooked']
@@ -73,16 +75,38 @@ export function CookJournalSection({ userId, recipeId, servings, language }: Pro
           <time dateTime={e.cookedAt}>{new Date(e.cookedAt).toLocaleString(language)}</time>
           {' · '}{e.rating}★ · {labels[outcomes.indexOf(e.tasteOutcome)]} · {e.servings} {en ? 'servings' : 'phần'}
           <p>{e.nextTimeNote}</p>
-          <button type="button" className="min-h-11 text-rose-700 underline dark:text-rose-300"
-            aria-label={(en ? 'Delete cook ' : 'Xóa lần nấu ') + new Date(e.cookedAt).toLocaleString(language)}
-            onClick={() => {
-              if (!window.confirm(en ? 'Delete this cook from your journal?' : 'Xóa lần nấu này khỏi nhật ký?')) return;
-              const next = deleteCook(userId, recipeId, e.id);
-              setError(!next);
-              if (next) setEntries(next);
-            }}>
-            {en ? 'Delete cook' : 'Xóa lần nấu'}
-          </button>
+          {confirmDeleteId === e.id ? (
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="min-h-11 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700"
+                onClick={() => {
+                  const next = deleteCook(userId, recipeId, e.id);
+                  setError(!next);
+                  if (next) setEntries(next);
+                  setConfirmDeleteId(null);
+                }}
+              >
+                {en ? 'Confirm delete' : 'Xác nhận xóa'}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700 hover:bg-stone-100 dark:border-stone-600 dark:text-stone-200 dark:hover:bg-stone-700"
+                onClick={() => setConfirmDeleteId(null)}
+              >
+                {en ? 'Cancel' : 'Hủy'}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="min-h-11 text-rose-700 underline dark:text-rose-300"
+              aria-label={(en ? 'Delete cook ' : 'Xóa lần nấu ') + new Date(e.cookedAt).toLocaleString(language)}
+              onClick={() => setConfirmDeleteId(e.id)}
+            >
+              {en ? 'Delete cook' : 'Xóa lần nấu'}
+            </button>
+          )}
         </li>)}
       </ol>
     </details>

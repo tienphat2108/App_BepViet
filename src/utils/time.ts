@@ -52,7 +52,7 @@ export function formatCompactTimeAgo(iso: string | undefined, isEn: boolean): st
   return `${d.getDate()} thg ${d.getMonth() + 1} lúc ${hh}:${mm}`;
 }
 
-function hashString(input: string): number {
+export function hashString(input: string): number {
   let h = 2166136261;
   for (let i = 0; i < input.length; i++) {
     h ^= input.charCodeAt(i);
