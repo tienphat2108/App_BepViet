@@ -1,14 +1,10 @@
 import { handleRecipeImageError, resolveLocalImage } from '../assets/images';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Beef,
   Check,
-  ChefHat,
   Copy,
-  Droplets,
   EyeOff,
   Flag,
-  Flame,
   Globe,
   Heart,
   Link2,
@@ -18,7 +14,7 @@ import {
   RotateCcw,
   Send,
   Share2,
-  Wheat,
+  Trash2,
   X,
 } from 'lucide-react';
 import { Language, ReactionType, Recipe, RecipeComment, SharedPost, User } from '../types';
@@ -28,7 +24,7 @@ import { formatCompactTimeAgo, formatExactDateTime, formatTimeAgo, resolveRecipe
 import { UserAvatar } from './UserAvatar';
 import { VerifiedBadge } from './VerifiedBadge';
 import { getReactionMeta, ReactionPicker } from './ReactionPicker';
-import { getCulinaryBgPreset, isNonRecipeCommunityPost } from '../utils/communityPosts';
+import { isPublicPost, postVisibilityLabel, getCulinaryBgPreset, isNonRecipeCommunityPost } from '../utils/communityPosts';
 
 function resolvePostAuthorAvatar(author: Recipe['author']): string {
   const isAdminAuthor =
@@ -84,10 +80,9 @@ export const PostPreviewModal: React.FC<PostPreviewModalProps> = ({
   const postedIso = resolveRecipeTimestamp(recipe);
   const postedTime = formatCompactTimeAgo(postedIso, isEn);
   const postedExact = formatExactDateTime(postedIso, isEn);
-  const visibilityLabel = recipe.isPrivate
-    ? (isEn ? 'Private' : 'Riêng tư')
-    : (isEn ? 'Public' : 'Công khai');
-  const VisibilityIcon = recipe.isPrivate ? Lock : Globe;
+  const canShare = isPublicPost(recipe);
+  const visibilityLabel = postVisibilityLabel(recipe, isEn);
+  const VisibilityIcon = canShare ? Globe : Lock;
 
   useModalA11y(true, onClose);
 
@@ -194,7 +189,7 @@ export const PostPreviewModal: React.FC<PostPreviewModalProps> = ({
             )}
             {!isNonRecipe && (
               <span className="flex items-center gap-1 tabular-nums">
-                <Flame className="w-3 h-3 text-amber-500" /> {recipe.calories} kcal
+                {recipe.calories} kcal
               </span>
             )}
           </div>
@@ -215,8 +210,9 @@ export const PostPreviewModal: React.FC<PostPreviewModalProps> = ({
               }}
             />
             <button
+              disabled={!canShare}
               onClick={() => onShare(recipe)}
-              className="py-2 rounded-xl text-xs font-bold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 flex items-center justify-center gap-1.5 transition-colors"
+              className="disabled:opacity-50 py-2 rounded-xl text-xs font-bold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 flex items-center justify-center gap-1.5 transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>{isEn ? 'Share' : 'Chia sẻ'}</span>
@@ -282,10 +278,9 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   const postedIso = resolveRecipeTimestamp(recipe);
   const postedTime = formatCompactTimeAgo(postedIso, isEn);
   const postedExact = formatExactDateTime(postedIso, isEn);
-  const visibilityLabel = recipe.isPrivate
-    ? (isEn ? 'Private' : 'Riêng tư')
-    : (isEn ? 'Public' : 'Công khai');
-  const VisibilityIcon = recipe.isPrivate ? Lock : Globe;
+  const canShare = isPublicPost(recipe);
+  const visibilityLabel = postVisibilityLabel(recipe, isEn);
+  const VisibilityIcon = canShare ? Globe : Lock;
   const [draft, setDraft] = useState('');
   const commentsRef = useRef<HTMLDivElement>(null);
 
@@ -314,10 +309,10 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   };
 
   const macroChips = [
-    { icon: Flame, label: `${recipe.calories} kcal`, tint: 'text-amber-600 dark:text-amber-400' },
-    { icon: Beef, label: `${recipe.protein} g ${isEn ? 'protein' : 'đạm'}`, tint: 'text-rose-600 dark:text-rose-400' },
-    { icon: Wheat, label: `${recipe.carbs} g ${isEn ? 'carbs' : 'tinh bột'}`, tint: 'text-emerald-600 dark:text-emerald-400' },
-    { icon: Droplets, label: `${recipe.fat} g ${isEn ? 'fat' : 'béo'}`, tint: 'text-sky-600 dark:text-sky-400' },
+    `${recipe.calories} kcal`,
+    `${recipe.protein} g ${isEn ? 'protein' : 'đạm'}`,
+    `${recipe.carbs} g ${isEn ? 'carbs' : 'tinh bột'}`,
+    `${recipe.fat} g ${isEn ? 'fat' : 'béo'}`,
   ];
 
   return (
@@ -452,11 +447,10 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
             <div className="flex flex-wrap gap-2">
               {macroChips.map((chip) => (
                 <span
-                  key={chip.label}
+                  key={chip}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 text-[11px] font-semibold text-stone-700 dark:text-stone-300"
                 >
-                  <chip.icon className={`w-3.5 h-3.5 ${chip.tint}`} />
-                  <span className="tabular-nums">{chip.label}</span>
+                  <span className="tabular-nums">{chip}</span>
                 </span>
               ))}
             </div>
@@ -503,8 +497,9 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                 <span>{isEn ? 'Comment' : 'Bình luận'}</span>
               </button>
               <button
+                disabled={!canShare}
                 onClick={() => onShare(recipe)}
-                className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors ${
+                className={`disabled:opacity-50 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors ${
                   isNonRecipe ? 'rounded-br-2xl' : ''
                 }`}
               >
@@ -533,7 +528,6 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
               onClick={() => onOpenRecipe(recipe)}
               className="w-full py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-md transition-colors flex items-center justify-center gap-2"
             >
-              <ChefHat className="w-4 h-4" />
               <span>{isEn ? 'View full recipe & cook' : 'Xem công thức đầy đủ & nấu ngay'}</span>
             </button>
           )}
@@ -1103,6 +1097,78 @@ export const ConfirmHidePostModal: React.FC<ConfirmHidePostModalProps> = ({
             className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors"
           >
             {isEn ? 'Yes, hide' : 'Có'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ConfirmDeletePostModalProps {
+  recipe: Recipe;
+  language: Language;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+/** Hỏi xác nhận lại người dùng trước khi xóa vĩnh viễn bài viết. */
+export const ConfirmDeletePostModal: React.FC<ConfirmDeletePostModalProps> = ({
+  recipe,
+  language,
+  onCancel,
+  onConfirm,
+}) => {
+  const isEn = language === 'en';
+  const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
+  const desc = isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description;
+  const previewText = (title || desc || '').trim().slice(0, 120);
+
+  useModalA11y(true, onCancel);
+
+  return (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+      className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEn ? 'Confirm delete post' : 'Xác nhận xóa bài viết'}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-700 shadow-2xl p-5 space-y-4 animate-in zoom-in-95 duration-150"
+      >
+        <div className="flex items-start gap-3">
+          <span className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <Trash2 className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-heading font-semibold text-stone-900 dark:text-stone-100">
+              {isEn ? 'Are you sure you want to delete this post?' : 'Bạn có chắc muốn xóa bài viết này không?'}
+            </h3>
+            {previewText && (
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 line-clamp-2">
+                "{previewText}"
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-11 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 transition-colors"
+          >
+            {isEn ? 'No' : 'Không'}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="min-h-11 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors"
+          >
+            {isEn ? 'Yes, delete' : 'Có, xóa'}
           </button>
         </div>
       </div>

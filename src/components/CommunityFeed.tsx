@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ChefHat,
   EyeOff,
   ImagePlus,
   Megaphone,
@@ -11,9 +10,9 @@ import {
 import { Recipe, Language, ReactionType, User } from '../types';
 import { getTranslation } from '../utils/i18n';
 import { isAdminRole } from '../utils/roles';
-import { isPublicUserRecipe, isVisibleInCommunityFeed } from '../utils/communityPosts';
+import { isAdminRecipeAuthor, isPublicUserRecipe, isVisibleInCommunityFeed } from '../utils/communityPosts';
 import { CommunityPostCard } from './CommunityPostCard';
-import { ConfirmHidePostModal, HiddenPostsModal } from './CommunityPostModals';
+import { ConfirmDeletePostModal, ConfirmHidePostModal, HiddenPostsModal } from './CommunityPostModals';
 import {
   CreateCommunityPostModal,
   type CommunityPostDraftPayload,
@@ -27,7 +26,7 @@ interface CommunityFeedProps {
   authed: boolean;
   downloadedRecipeIds: string[];
   onOpenCreateRecipe: () => void;
-  onCreateCommunityPost: (payload: CommunityPostDraftPayload) => boolean;
+  onCreateCommunityPost: (payload: CommunityPostDraftPayload) => Promise<boolean>;
   onDeletePost?: (recipeId: string) => void;
   onRequireAuth?: (vi: string, en: string) => boolean;
   onToggleFavorite: (recipeId: string) => void;
@@ -75,6 +74,7 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
 
   const [showHidden, setShowHidden] = useState(false);
   const [pendingHideRecipe, setPendingHideRecipe] = useState<Recipe | null>(null);
+  const [pendingDeleteRecipe, setPendingDeleteRecipe] = useState<Recipe | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
   const [composerModal, setComposerModal] = useState<{ open: boolean; panel: ComposerInitialPanel }>({
@@ -143,14 +143,24 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
     setComposerModal({ open: true, panel });
   };
 
-  const canDeletePost = (post: Recipe) => {
-    if (!authed || !onDeletePost) return false;
-    if (isAdmin) return true;
+  const isOwnPost = (post: Recipe) => {
+    if (!authed) return false;
     const sameId = Boolean(post.author.id && post.author.id === user.id);
     const sameEmail = Boolean(
       post.author.email && post.author.email.toLowerCase() === user.email.toLowerCase()
     );
     return sameId || sameEmail;
+  };
+
+  const canDeletePost = (post: Recipe) => {
+    if (!authed || !onDeletePost) return false;
+    return isAdmin || isOwnPost(post);
+  };
+
+  const canHidePost = (post: Recipe) => {
+    if (isOwnPost(post)) return false;
+    if (isAdminRecipeAuthor(post.author) || post.postType === 'announcement') return false;
+    return true;
   };
 
   const filterChips: { id: FeedFilter; label: string }[] = [
@@ -162,13 +172,6 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
 
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
-      {/* Community Header */}
-      <div className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 p-5 sm:p-6 shadow-xs">
-        <h2 className="text-xl sm:text-2xl font-heading font-semibold text-stone-900 dark:text-stone-100 tracking-tight">
-          {t.communityTitle}
-        </h2>
-      </div>
-
       {/* Bếp Việt Editorial Quick-Compose Card -> Opens CreateCommunityPostModal */}
       <div className="bg-white dark:bg-[#211D1A] rounded-3xl border border-stone-200 dark:border-stone-700/75 shadow-[0_10px_30px_-14px_rgba(28,25,23,0.14)] overflow-hidden">
         <div className="p-4 sm:p-5 flex items-center gap-3">
@@ -262,7 +265,6 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
                 onClick={onOpenCreateRecipe}
                 className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300/80 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors sm:ml-auto"
               >
-                <ChefHat className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
                 <span>{isEn ? 'Post recipe' : 'Đăng công thức'}</span>
               </button>
             </>
@@ -349,7 +351,6 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
                 onClick={onOpenCreateRecipe}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-bold transition-colors"
               >
-                <ChefHat className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 <span>{t.createRecipeBtn}</span>
               </button>
             )}
@@ -374,13 +375,25 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
               onOpenPost={onOpenPost}
               onOpenComments={onOpenComments}
               onPreviewPost={onPreviewPost}
-              onHide={() => setPendingHideRecipe(recipe)}
+              guestReadOnly={!authed}
+              canHide={canHidePost(recipe)}
+              onHide={() => {
+                if (!authed) {
+                  onRequireAuth?.(
+                    'Đăng nhập để ẩn bài viết khỏi bảng tin.',
+                    'Sign in to hide posts from your feed.',
+                  );
+                  return;
+                }
+                if (!canHidePost(recipe)) return;
+                setPendingHideRecipe(recipe);
+              }}
               onReport={onReport}
               onOpenAuthor={onOpenAuthor}
               sharedPost={sharedPosts.find((p) => p.recipeId === recipe.id)}
               sharerName={user.name}
               canDelete={canDeletePost(recipe)}
-              onDelete={onDeletePost}
+              onDelete={canDeletePost(recipe) ? () => setPendingDeleteRecipe(recipe) : undefined}
             />
           ))}
 
@@ -406,8 +419,8 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
           language={language}
           initialPanel={composerModal.panel}
           onClose={() => setComposerModal({ open: false, panel: 'none' })}
-          onSubmit={(payload) => {
-            const ok = onCreateCommunityPost(payload);
+          onSubmit={async (payload) => {
+            const ok = await onCreateCommunityPost(payload);
             if (ok) setFeedFilter('all');
             return ok;
           }}
@@ -433,6 +446,19 @@ export const CommunityFeed: React.FC<CommunityFeedProps> = ({
             const targetId = pendingHideRecipe.id;
             setPendingHideRecipe(null);
             onHide(targetId);
+          }}
+        />
+      )}
+
+      {pendingDeleteRecipe && onDeletePost && (
+        <ConfirmDeletePostModal
+          recipe={pendingDeleteRecipe}
+          language={language}
+          onCancel={() => setPendingDeleteRecipe(null)}
+          onConfirm={() => {
+            const targetId = pendingDeleteRecipe.id;
+            setPendingDeleteRecipe(null);
+            onDeletePost(targetId);
           }}
         />
       )}

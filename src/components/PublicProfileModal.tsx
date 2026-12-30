@@ -1,12 +1,7 @@
 import { timeLabel } from '../utils/mealDbReview';
 import React, { useState } from 'react';
 import {
-  Award,
   CalendarDays,
-  ChefHat,
-  Clock,
-  Flame,
-  Heart,
   MapPin,
   MessageCircle,
   ShieldCheck,
@@ -14,7 +9,6 @@ import {
   UserCheck,
   UserMinus,
   UserPlus,
-  Users,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
@@ -66,11 +60,11 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
   const totalLikes = recipes.reduce((sum, r) => sum + r.likesCount, 0);
   const stats = [
-    { icon: ChefHat, label: `${recipes.length} ${isEn ? 'public dishes' : 'món công khai'}` },
-    { icon: Heart, label: `${totalLikes} ${isEn ? 'likes' : 'lượt thích'}` },
-    ...(person.xp !== undefined ? [{ icon: Award, label: `${person.xp.toLocaleString()} XP` }] : []),
+    `${recipes.length} ${isEn ? 'public dishes' : 'món công khai'}`,
+    `${totalLikes} ${isEn ? 'likes' : 'lượt thích'}`,
+    ...(person.xp !== undefined ? [`${person.xp.toLocaleString()} XP`] : []),
     ...(person.streakDays !== undefined
-      ? [{ icon: Flame, label: `${person.streakDays} ${isEn ? 'day streak' : 'ngày chuỗi'}` }]
+      ? [isEn ? `${person.streakDays} day streak` : `${person.streakDays} ngày liên tiếp`]
       : []),
   ];
 
@@ -78,7 +72,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
     if (status === 'self') {
       return (
         <span className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
-          <Users className="w-4 h-4" />
           {isEn ? 'This is your page' : 'Đây là trang của bạn'}
         </span>
       );
@@ -153,7 +146,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       return (
         <span className="flex items-center gap-2 flex-wrap">
           <span className="px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/60 text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-            <Clock className="w-4 h-4" />
             {isEn ? 'Request sent' : 'Đã gửi lời mời'}
           </span>
           <button
@@ -284,11 +276,10 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             <div className="flex flex-wrap gap-2">
               {stats.map((stat) => (
                 <span
-                  key={stat.label}
+                  key={stat}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 text-[11px] font-semibold text-stone-700 dark:text-stone-300"
                 >
-                  <stat.icon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  <span className="tabular-nums">{stat.label}</span>
+                  <span className="tabular-nums">{stat}</span>
                 </span>
               ))}
             </div>
@@ -307,7 +298,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
           <div className="space-y-3">
             <h3 className="text-sm font-bold text-stone-800 dark:text-stone-200 flex items-center gap-2">
-              <ChefHat className="w-4 h-4 text-amber-600 dark:text-amber-400" />
               {restaurant
                 ? isEn ? 'Dishes at this restaurant' : 'Món tại nhà hàng'
                 : isEn ? 'Public dishes' : 'Công thức công khai'}

@@ -5,7 +5,6 @@ import {
   X, 
   Plus, 
   Trash2, 
-  ChefHat, 
   Image as ImageIcon,
   Check,
   Lock,
@@ -20,9 +19,10 @@ import { useModalA11y } from '../hooks/useModalA11y';
 import { defaultAvatarDataUrl, SYSTEM_LOGO_AVATAR } from '../utils/avatar';
 import { isAdminRole } from '../utils/roles';
 import { classifyIngredientAisle } from '../utils/shopping';
-import { parseRawRecipeText } from '../utils/recipeImporter';
+import { parseJsonLdRecipe, parseRawRecipeText, type ParsedImportedRecipe } from '../utils/recipeImporter';
 import { compressCooksnapImage } from '../utils/collections';
 import { searchDishImages, type DishImageCandidate } from '../services/dishImageResolver';
+import { getCloudClient, isCloudConfigured } from '../services/cloudSync';
 import {
   applyTastePresetsToRecipe,
   TASTE_CUSTOMIZATION_PRESETS,
@@ -32,7 +32,7 @@ import {
 interface CreateRecipeModalProps {
   user: User;
   onClose: () => void;
-  onSaveRecipe: (recipe: Recipe, isEdit?: boolean) => void;
+  onSaveRecipe: (recipe: Recipe, isEdit?: boolean) => Promise<boolean | void>;
   initialRecipe?: Recipe | null;
   mode?: 'create' | 'edit' | 'fork';
   isAdmin?: boolean;
@@ -50,6 +50,83 @@ const COVER_PRESETS = [
   { label: 'Đậu phụ', url: '/images/dishes/dau-phu-sot-ca-chua-960w.webp' },
   { label: 'Chè ngon', url: '/images/dishes/che-khuc-bach-960w.webp' },
 ];
+
+function mapUrlImportError(
+  status: number,
+  code: string | undefined,
+  serverError: string | undefined,
+  isEn: boolean
+): { message: string; blocked: boolean } {
+  const blocked =
+    code === 'blocked' ||
+    status === 403 ||
+    /từ chối yêu cầu|chặn đọc tự động|403/i.test(serverError || '');
+  if (blocked) {
+    return {
+      blocked: true,
+      message: isEn
+        ? 'This website blocks automatic reading (403). Copy the recipe text and paste it directly above.'
+        : serverError || 'Trang nguồn đang chặn đọc tự động (403). Hãy sao chép công thức và dán trực tiếp vào ô trên.',
+    };
+  }
+  if (code === 'unauthorized' || status === 401) {
+    return {
+      blocked: false,
+      message: isEn
+        ? 'Sign in to your cloud account to import recipes from links, or paste the recipe text instead.'
+        : serverError || 'Hãy đăng nhập tài khoản để nhập công thức từ liên kết, hoặc dán trực tiếp nội dung công thức.',
+    };
+  }
+  if (code === 'not_found' || status === 404) {
+    return {
+      blocked: false,
+      message: isEn
+        ? 'Recipe page not found (404). Check the link or paste the recipe text.'
+        : serverError || 'Không tìm thấy trang công thức ở đường dẫn này (404).',
+    };
+  }
+  if (code === 'unsupported_host' || status === 400) {
+    return {
+      blocked: false,
+      message: isEn
+        ? 'Only HTTPS links from supported cooking sites are accepted. You can paste recipe text from any site instead.'
+        : serverError || 'Chỉ hỗ trợ liên kết HTTPS từ các trang nấu ăn được chọn. Với trang khác, hãy dán trực tiếp nội dung công thức.',
+    };
+  }
+  if (code === 'rate_limited' || status === 429) {
+    return {
+      blocked: false,
+      message: isEn
+        ? 'Too many import requests. Please wait a moment and try again.'
+        : serverError || 'Bạn gửi quá nhiều yêu cầu. Vui lòng đợi một lát rồi thử lại.',
+    };
+  }
+  if (code === 'too_large' || status === 413) {
+    return {
+      blocked: false,
+      message: isEn
+        ? 'The source page is too large to import automatically. Please copy and paste the recipe text.'
+        : serverError || 'Trang nguồn quá lớn để đọc tự động. Hãy sao chép và dán nội dung công thức.',
+    };
+  }
+  if (code === 'no_recipe') {
+    return {
+      blocked: false,
+      message: isEn
+        ? 'No structured recipe with ingredients and steps was found on this page. Try pasting the text.'
+        : serverError || 'Chưa tìm thấy công thức có đủ nguyên liệu và bước nấu trên trang này.',
+    };
+  }
+  if (!isEn && serverError) {
+    return { blocked: false, message: serverError };
+  }
+  return {
+    blocked: false,
+    message: isEn
+      ? 'Could not read this recipe. Try a supported HTTPS link or paste the recipe text.'
+      : 'Không đọc được công thức. Hãy thử lại hoặc dán nội dung công thức.',
+  };
+}
 
 export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   user,
@@ -94,6 +171,13 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   const imageTimer = useRef<number | undefined>(undefined);
   const [showImportBox, setShowImportBox] = useState(false);
   const [rawImportText, setRawImportText] = useState('');
+  const importUrl = /^https?:\/\/\S+$/i.test(rawImportText.trim());
+  const [urlPreview, setUrlPreview] = useState<(ParsedImportedRecipe & { sourceYield: string }) | null>(null);
+  const [urlError, setUrlError] = useState('');
+  const [urlBlocked, setUrlBlocked] = useState(false);
+  const [loadingUrl, setLoadingUrl] = useState(false);
+  const urlRequest = useRef<AbortController | null>(null);
+  const importTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [importedVideoUrl, setImportedVideoUrl] = useState<string | undefined>(initialRecipe?.videoPreviewUrl);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [selectedTastePresets, setSelectedTastePresets] = useState<TastePresetId[]>([]);
@@ -177,6 +261,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
   useEffect(() => {
     return () => {
       imageSearchAbortRef.current?.abort();
+      urlRequest.current?.abort();
     };
   }, []);
 
@@ -201,16 +286,92 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     setTitle(next);
   };
 
-  const handleApplyRawImport = () => {
+  const toggleImport = () => {
+    urlRequest.current?.abort();
+    setLoadingUrl(false);
+    setUrlError('');
+    setUrlBlocked(false);
+    setImportFeedback(null);
+    setShowImportBox(!showImportBox);
+  };
+
+  const switchToPasteText = () => {
+    setRawImportText('');
+    setUrlPreview(null);
+    setUrlError('');
+    setUrlBlocked(false);
+    window.requestAnimationFrame(() => importTextareaRef.current?.focus());
+  };
+
+  const handleApplyRawImport = async () => {
     if (!rawImportText.trim()) return;
-    const parsed = parseRawRecipeText(rawImportText);
+    if (importUrl && !urlPreview) {
+      const controller = new AbortController();
+      urlRequest.current = controller;
+      setLoadingUrl(true);
+      setUrlError('');
+      setUrlBlocked(false);
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (isCloudConfigured) {
+          try {
+            const supabase = await getCloudClient();
+            const { data } = await supabase.auth.getSession();
+            if (data.session?.access_token) {
+              headers.Authorization = `Bearer ${data.session.access_token}`;
+            }
+          } catch {
+            // Tiếp tục gửi không kèm token nếu chưa tải được phiên.
+          }
+        }
+        const response = await fetch('/api/import-recipe-url', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ url: rawImportText.trim() }),
+          signal: controller.signal,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
+        if (!response.ok || !data?.ok || !data?.recipe) {
+          const mapped = mapUrlImportError(
+            response.status,
+            typeof data?.code === 'string' ? data.code : undefined,
+            typeof data?.error === 'string' ? data.error : undefined,
+            isEn
+          );
+          setUrlBlocked(mapped.blocked);
+          setUrlError(mapped.message);
+          return;
+        }
+        const preview = parseJsonLdRecipe(JSON.stringify(data.recipe));
+        if (!preview) {
+          const mapped = mapUrlImportError(422, 'no_recipe', undefined, isEn);
+          setUrlError(mapped.message);
+          return;
+        }
+        setUrlPreview({ ...preview, sourceYield: String(data.recipe.recipeYield ?? '').trim() });
+      } catch {
+        if (!controller.signal.aborted) {
+          setUrlError(
+            isEn
+              ? 'Could not read this recipe. Try a supported HTTPS link or paste the recipe text.'
+              : 'Không đọc được công thức. Hãy thử lại hoặc dán nội dung công thức.'
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoadingUrl(false);
+      }
+      return;
+    }
+    const parsed = urlPreview ?? parseRawRecipeText(rawImportText);
+    setUrlPreview(null);
     if (parsed.title) changeTitle(parsed.title);
     if (parsed.description) setDescription(parsed.description);
     setCategory(parsed.category);
-    setServings(parsed.servings);
-    setPrepTime(parsed.prepTimeMinutes);
-    setCookTime(parsed.cookTimeMinutes);
-    setCalories(parsed.calories);
+    if (parsed.servings !== undefined) setServings(parsed.servings);
+    if (parsed.prepTimeMinutes !== undefined) setPrepTime(parsed.prepTimeMinutes);
+    if (parsed.cookTimeMinutes !== undefined) setCookTime(parsed.cookTimeMinutes);
+    if (parsed.calories !== undefined) setCalories(parsed.calories);
     setDifficulty(parsed.difficulty);
     setIngredients(parsed.ingredients);
     setSteps(parsed.steps.map((s) => ({ ...s, timerSeconds: s.timerSeconds ?? 0 })));
@@ -290,7 +451,8 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [saving, setSaving] = useState(false);
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Item 13: Chặn bot bằng honeypot
     if (honeypot) return;
@@ -337,6 +499,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
     // Item 9: Chặn sửa Field (Protected Fields: ID độc nhất, Author thông tin cố định từ session, likesCount an toàn)
     const newRecipe: Recipe = {
       id: isEditing && initialRecipe ? initialRecipe.id : `custom-recipe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      serverRevision: isEditing ? initialRecipe?.serverRevision : undefined,
       postType: 'recipe',
       title: cleanTitle,
       titleEn: cleanTitle,
@@ -399,8 +562,13 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
           : ['tự nấu', category, 'cộng đồng', 'công khai'],
     };
 
-    onSaveRecipe(newRecipe, isEditing);
-    onClose();
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (await onSaveRecipe(newRecipe, isEditing) !== false) onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -408,9 +576,6 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
       <div role="dialog" aria-modal="true" aria-label="Thêm công thức mới" className="bg-white dark:bg-stone-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 flex flex-col modal-panel overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="p-4 sm:p-6 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center">
-              <ChefHat className="w-5 h-5" />
-            </div>
             <div>
               <h2 className="font-heading font-semibold text-lg text-stone-900 dark:text-stone-100">
                 {mode === 'edit'
@@ -572,7 +737,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setShowImportBox((v) => !v)}
+                onClick={toggleImport}
                 className={`h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                   showImportBox
                     ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 hover:bg-stone-800 dark:hover:bg-white'
@@ -580,7 +745,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
                 }`}
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Import from pasted text (FB/Zalo/Blog)' : 'Nhập nhanh từ văn bản (Facebook, Zalo, Blog)'}</span>
+                <span>{isEn ? 'Import text or link' : 'Nhập từ văn bản hoặc liên kết'}</span>
               </button>
 
               <div className="flex items-center gap-2">
@@ -610,32 +775,90 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             </div>
 
             {showImportBox && (
-              <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 space-y-2.5">
+                <p className="text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed">
+                  {isEn
+                    ? 'Direct HTTPS links: BBC Good Food, The Woks of Life, Minimalist Baker, Vicky Pham, RecipeTin Eats, Just One Cookbook, Savoury Days. For other or bot-protected sites, paste recipe text directly.'
+                    : 'Hỗ trợ đọc trực tiếp liên kết HTTPS từ: BBC Good Food, The Woks of Life, Minimalist Baker, Vicky Pham, RecipeTin Eats, Just One Cookbook, Savoury Days... Trang khác hoặc bị chặn tự động có thể dán thẳng văn bản.'}
+                </p>
                 <textarea
-                  rows={5}
+                  ref={importTextareaRef}
+                  rows={importUrl ? 2 : 5}
+                  aria-label={isEn ? 'Recipe text or link' : 'Văn bản hoặc liên kết công thức'}
+                  disabled={loadingUrl}
                   value={rawImportText}
-                  onChange={(e) => setRawImportText(e.target.value)}
+                  onChange={(e) => {
+                    setRawImportText(e.target.value);
+                    setUrlPreview(null);
+                    setUrlError('');
+                    setUrlBlocked(false);
+                  }}
                   placeholder={
                     isEn
-                      ? 'Paste recipe text, YouTube/TikTok description, or schema.org JSON-LD here...'
-                      : 'Dán công thức từ Facebook, Zalo, mô tả video YouTube/TikTok hoặc mã JSON-LD blog nấu ăn vào đây...'
+                      ? 'Paste recipe text, JSON-LD or an HTTPS link from a supported site such as BBC Good Food.'
+                      : 'Dán nội dung, mã JSON-LD hoặc liên kết HTTPS từ trang được hỗ trợ như BBC Good Food, RecipeTin Eats hoặc The Woks of Life.'
                   }
                   className="w-full p-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs"
                 />
-                <div className="flex justify-end gap-2">
+                {urlError && (
+                  <div className="space-y-2">
+                    <p role="alert" className="text-sm text-red-700 dark:text-red-300">{urlError}</p>
+                    {urlBlocked && (
+                      <button
+                        type="button"
+                        onClick={switchToPasteText}
+                        className="min-h-11 px-3.5 py-2 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-xs font-semibold text-stone-800 dark:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                      >
+                        {isEn ? 'Clear link & paste recipe text' : 'Xóa liên kết để dán văn bản'}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {urlPreview && (
+                  <div role="status" className="flex items-start gap-3 p-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-sm break-words">
+                    {urlPreview.image && (
+                      <img
+                        src={resolveLocalImage(urlPreview.image)}
+                        alt={urlPreview.title}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleRecipeImageError(e)}
+                        className="w-14 h-14 rounded-lg object-cover shrink-0 border border-stone-200 dark:border-stone-700"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="font-semibold text-stone-900 dark:text-stone-100 leading-snug">
+                        {urlPreview.title}
+                      </p>
+                      <p className="text-xs text-stone-600 dark:text-stone-300 tabular-nums">
+                        {urlPreview.ingredients.length} {isEn ? 'ingredients' : 'nguyên liệu'} · {urlPreview.steps.length} {isEn ? 'steps' : 'bước'}
+                        {urlPreview.prepTimeMinutes && ' · ' + (isEn ? 'Prep ' : 'Chuẩn bị ') + urlPreview.prepTimeMinutes + (isEn ? ' min' : ' phút')}
+                        {urlPreview.cookTimeMinutes && ' · ' + (isEn ? 'Cook ' : 'Nấu ') + urlPreview.cookTimeMinutes + (isEn ? ' min' : ' phút')}
+                        {urlPreview.calories && ' · ' + urlPreview.calories + ' kcal'}.
+                        {urlPreview.sourceYield && ` ${isEn ? 'Source yield' : 'Lượng theo nguồn'}: ${urlPreview.sourceYield}.`}
+                      </p>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                        {isEn ? 'Missing or unsupported servings, times and calories keep their current values. Check before saving.' : 'Khẩu phần, thời gian và calo sẽ giữ giá trị hiện tại nếu nguồn thiếu hoặc không hợp lệ. Hãy kiểm tra trước khi lưu.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowImportBox(false)}
-                    className="h-8 px-3 rounded-lg text-xs text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-700"
+                    onClick={toggleImport}
+                    className="min-h-11 px-3 rounded-lg text-xs text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-700"
                   >
                     {isEn ? 'Cancel' : 'Hủy'}
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyRawImport}
-                    className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                    disabled={loadingUrl || !rawImportText.trim()}
+                    className="min-h-11 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-60"
                   >
-                    {isEn ? 'Parse into form' : 'Tách tự động vào biểu mẫu'}
+                    {loadingUrl ? (isEn ? 'Reading...' : 'Đang đọc...')
+                      : importUrl && !urlPreview ? (isEn ? 'Read link' : 'Đọc liên kết')
+                      : (isEn ? 'Apply to form' : 'Điền vào biểu mẫu')}
                   </button>
                 </div>
               </div>
@@ -772,7 +995,22 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
           </div>
 
           {/* Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div>
+              <label htmlFor="recipe-servings" className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+                {isEn ? 'Servings' : 'Số người'}
+              </label>
+              <input
+                id="recipe-servings"
+                type="number"
+                min="1"
+                max="50"
+                required
+                value={servings || ''}
+                onChange={(e) => setServings(Number(e.target.value))}
+                className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100"
+              />
+            </div>
             <div>
               <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                 Chuẩn bị (phút)
@@ -798,11 +1036,12 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
-                Calo (kcal)
+              <label htmlFor="recipe-calories" className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+                {isEn ? 'Calories (kcal)' : 'Calo (kcal)'}
               </label>
               <input
                 type="number"
+                id="recipe-calories"
                 min="10"
                 max="3000"
                 value={calories}
@@ -953,6 +1192,7 @@ export const CreateRecipeModal: React.FC<CreateRecipeModalProps> = ({
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="px-6 py-2.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs sm:text-sm font-semibold transition-colors"
             >
               {mode === 'fork'

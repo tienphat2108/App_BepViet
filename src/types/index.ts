@@ -128,6 +128,10 @@ export interface Recipe {
   videoPreviewUrl?: string; // short looping MP4/video guide
   ingredients: Ingredient[];
   steps: CookingStep[];
+  /** false khi mon moi tai phan tom tat tu Catalog API, chua tai du nguyen lieu va buoc nau. */
+  detailLoaded?: boolean;
+  /** Tu khoa nguyen lieu da chuan hoa phuc vu loc nhanh va hien thi tom tat truoc khi tai chi tiet. */
+  ingredientKeys?: string[];
   author: {
     id?: string;
     email?: string;
@@ -140,6 +144,10 @@ export interface Recipe {
   likesCount: number;
   createdAt?: string;
   isCommunityShared?: boolean;
+  serverRevision?: string;
+  moderationStatus?: 'pending' | 'approved' | 'rejected';
+  moderationNote?: string;
+  updatedAt?: string;
   isPrivate?: boolean; // true = private cookbook only, false/undefined = public
   comments: RecipeComment[];
   isCustom?: boolean;
@@ -151,11 +159,11 @@ export interface Recipe {
   tags: string[];
   /** Set on dishes imported automatically by the daily world-dish / GitHub / live RSS recipe sync. */
   source?: {
-    provider: 'themealdb' | 'github-dummyjson' | 'github-bbc' | 'github-kodeco' | 'world-rss';
+    provider: 'themealdb' | 'github-dummyjson' | 'github-bbc' | 'github-kodeco' | 'world-rss' | 'bepviet' | 'wikibooks' | 'open-json' | 'community';
     id: string;
     url: string;
     addedAt: string;
-    catalog?: 'shared';
+    catalog?: 'shared' | 'catalog_api';
     nutritionReference?: string;
   };
 }
@@ -488,6 +496,8 @@ export interface User {
   recipeCollections?: RecipeCollection[];
   recipeNotes?: Record<string, string>;
   cookingHistory?: CookingHistoryEntry[];
+  pantryCookingDays?: string[];
+  cookingDays?: string[];
   dietaryProfile?: UserDietaryProfile;
   healthProfile: UserHealthProfile;
   lastActiveDate: string;

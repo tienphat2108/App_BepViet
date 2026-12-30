@@ -2,6 +2,47 @@ import type { CommunityPostMeta, CommunityPostType, Recipe, User } from '../type
 import { defaultAvatarDataUrl, SYSTEM_LOGO_AVATAR } from './avatar';
 import { isAdminRole } from './roles';
 
+import { isRecipeOwnedBy } from './recipeOwnership';
+
+export function isApproved(recipe: { moderationStatus?: unknown }): boolean {
+  return recipe.moderationStatus === undefined || recipe.moderationStatus === 'approved';
+}
+
+export function isPublicPost(recipe: Recipe): boolean {
+  return !recipe.isPrivate && isApproved(recipe);
+}
+
+export function postVisibilityLabel(recipe: Recipe, isEn: boolean): string {
+  if (recipe.isPrivate) return isEn ? 'Private' : 'Riêng tư';
+  if (recipe.moderationStatus === 'rejected') return isEn ? 'Rejected' : 'Bị từ chối';
+  if (!isApproved(recipe)) return isEn ? 'Pending admin review' : 'Chờ Admin duyệt';
+  return isEn ? 'Public' : 'Công khai';
+}
+
+export function submissionState(isPrivate: boolean, user: User): Partial<Recipe> {
+  return {
+    updatedAt: new Date().toISOString(),
+    moderationStatus: isPrivate ? undefined : isAdminRole(user.role) ? 'approved' : 'pending',
+    moderationNote: undefined,
+  };
+}
+
+export function approveModerationItem(recipe: Recipe, user: User): Recipe {
+  if (!isAdminRole(user.role) || recipe.isPrivate || recipe.moderationStatus !== 'pending') return recipe;
+  return { ...recipe, ...submissionState(false, user) };
+}
+
+export function rejectModerationItem(recipe: Recipe, user: User, reason: string): Recipe {
+  const note = reason.trim().slice(0, 500);
+  if (!note || !isAdminRole(user.role) || recipe.isPrivate || recipe.moderationStatus !== 'pending') return recipe;
+  return { ...recipe, moderationStatus: 'rejected', moderationNote: note, updatedAt: new Date().toISOString() };
+}
+
+export function canHideCommunityPost(recipe: Recipe, user: User): boolean {
+  return isVisibleInCommunityFeed(recipe) && !isRecipeOwnedBy(recipe, user)
+    && !isAdminRecipeAuthor(recipe.author) && recipe.postType !== 'announcement';
+}
+
 const ADMIN_EMAIL = 'admin@bepviet.vn';
 const ADMIN_ID = 'user-admin';
 
@@ -116,7 +157,7 @@ export function isNonRecipeCommunityPost(recipe: Pick<Recipe, 'postType'>): bool
  * Thông báo Admin và bài đăng kiểu Facebook của Người dùng không nằm ở Khám Phá.
  */
 export function isVisibleInDiscoverCatalog(recipe: Recipe): boolean {
-  if (recipe.isPrivate) return false;
+  if (!isPublicPost(recipe)) return false;
   return !isNonRecipeCommunityPost(recipe);
 }
 
@@ -127,7 +168,7 @@ export function isVisibleInDiscoverCatalog(recipe: Recipe): boolean {
  * 3. Công thức nấu ăn công khai của Người dùng (KHÔNG hiển thị công thức nấu ăn của Admin).
  */
 export function isVisibleInCommunityFeed(recipe: Recipe): boolean {
-  if (recipe.isPrivate) return false;
+  if (!isPublicPost(recipe)) return false;
   if (recipe.postType === 'announcement' || recipe.postType === 'status') {
     return true;
   }
@@ -231,6 +272,7 @@ export function createCommunityPostRecord({
     },
     likesCount: 0,
     createdAt: nowIso,
+    ...submissionState(finalPrivate, user),
     isPrivate: finalPrivate,
     isCommunityShared: !finalPrivate,
     comments: [],

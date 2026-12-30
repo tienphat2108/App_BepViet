@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FriendRequest, FriendState, Language, ReactionType, Recipe, SharedPost, User, VerificationRecord } from '../types';
 import { EditableAvatar } from './UserAvatar';
+import { CreateCommunityPostModal, type CommunityPostDraftPayload } from './CreateCommunityPostModal';
 import { CommunityPostCard } from './CommunityPostCard';
-import { ConfirmHidePostModal } from './CommunityPostModals';
+import { ConfirmDeletePostModal, ConfirmHidePostModal } from './CommunityPostModals';
 import { RecipeCard } from './RecipeCard';
 import { VerifiedBadge } from './VerifiedBadge';
 import { VerificationModal } from './VerificationModal';
 import { MonthlyInsightsPanel } from './MonthlyInsightsPanel';
 import type { KitchenFinanceStore } from '../services/kitchenFinance';
 import { isRecipeOwnedBy } from '../utils/recipeOwnership';
-import { isNonRecipeCommunityPost, isVisibleInCommunityFeed } from '../utils/communityPosts';
+import { isAdminRecipeAuthor, isNonRecipeCommunityPost, isVisibleInCommunityFeed } from '../utils/communityPosts';
 import { formatTimeAgo } from '../utils/time';
 import { estimateEngagement, getPlanStatus, getVerification } from '../services/verification';
 
@@ -50,11 +51,20 @@ export function buildProfileTimelineItems(user: User, recipes: Recipe[]): Profil
     if (!owned) continue;
 
     let kind: ProfileTimelineItem['kind'] | null = null;
+    const isOwnPublicRecipe =
+      !recipe.isPrivate &&
+      !isAdminRecipeAuthor(recipe.author) &&
+      !recipe.source &&
+      Array.isArray(recipe.ingredients) &&
+      recipe.ingredients.length > 0 &&
+      Array.isArray(recipe.steps) &&
+      recipe.steps.length > 0 &&
+      Boolean(recipe.isCustom || recipe.isCommunityShared);
     if (recipe.postType === 'announcement') {
       kind = 'announcement';
     } else if (recipe.postType === 'status') {
       kind = 'community-post';
-    } else if (isVisibleInCommunityFeed(recipe)) {
+    } else if (isVisibleInCommunityFeed(recipe) || isOwnPublicRecipe) {
       kind = 'community-recipe';
     }
     if (!kind) continue;
@@ -89,6 +99,7 @@ interface ProfileViewProps {
   onHide: (recipeId: string) => void;
   onReport: (recipe: Recipe) => void;
   onUnshare: (sharedId: string) => void;
+  onRevisePost: (payload: CommunityPostDraftPayload, original: Recipe) => Promise<boolean>;
   onDeletePost?: (recipeId: string) => void;
   onSelectRecipe: (recipe: Recipe) => void;
   onStartCooking: (recipe: Recipe) => void;
@@ -128,6 +139,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onHide,
   onReport,
   onUnshare,
+  onRevisePost,
   onDeletePost,
   onSelectRecipe,
   onStartCooking,
@@ -152,6 +164,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [recipePrivacyFilter, setRecipePrivacyFilter] = useState<'all' | 'public' | 'private'>('all');
   const [removingFriendKey, setRemovingFriendKey] = useState<string | null>(null);
   const [pendingHideRecipe, setPendingHideRecipe] = useState<Recipe | null>(null);
+  const [revision, setRevision] = useState<Recipe | null>(null);
+  const [pendingDeleteRecipe, setPendingDeleteRecipe] = useState<Recipe | null>(null);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [verificationRecord, setVerificationRecord] = useState<VerificationRecord | null>(() =>
     getVerification(user.email),
@@ -472,6 +486,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? { label: isEn ? 'Announcement' : 'Thông báo cộng đồng', tone: 'announcement' as const }
                       : { label: isEn ? 'Community post' : 'Bài viết cộng đồng', tone: 'community-post' as const };
 
+              const isOwn =
+                item.kind !== 'shared' ||
+                Boolean(recipe.author.id && recipe.author.id === user.id) ||
+                Boolean(recipe.author.email && recipe.author.email.toLowerCase() === user.email.toLowerCase());
+              const allowHide = !isOwn && !isAdminRecipeAuthor(recipe.author) && recipe.postType !== 'announcement';
               return (
                 <CommunityPostCard
                   key={item.id}
@@ -489,15 +508,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   onOpenPost={onOpenPost}
                   onOpenComments={onOpenComments}
                   onPreviewPost={onPreviewPost}
-                  onHide={() => setPendingHideRecipe(recipe)}
+                  canHide={allowHide}
+                  onHide={() => {
+                    if (allowHide) setPendingHideRecipe(recipe);
+                  }}
                   onReport={onReport}
                   onOpenAuthor={onOpenAuthor}
                   sharedPost={sharedPost}
                   sharerName={user.name}
                   onUnshare={sharedPost ? onUnshare : undefined}
                   profileKindLabel={profileKindLabel}
+                  onRevise={item.kind === 'community-post' && isRecipeOwnedBy(recipe, user) ? () => setRevision(recipe) : undefined}
                   canDelete={item.kind !== 'shared' && Boolean(onDeletePost)}
-                  onDelete={item.kind !== 'shared' ? onDeletePost : undefined}
+                  onDelete={item.kind !== 'shared' && onDeletePost ? () => setPendingDeleteRecipe(recipe) : undefined}
                 />
               );
             })
@@ -554,16 +577,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   {visibleMyRecipes.map((recipe) => (
-                    <div key={recipe.id} className="relative">
-                      <span
-                        className={`pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md ${
-                          recipe.isPrivate
-                            ? 'bg-stone-900/80 text-stone-100 border border-white/15'
-                            : 'bg-emerald-600/90 text-white border border-white/20'
-                        }`}
-                      >
-                        {recipe.isPrivate ? (isEn ? 'Private' : 'Riêng tư') : isEn ? 'Public' : 'Công khai'}
-                      </span>
+                    <div key={recipe.id} className="relative space-y-2">
+                      <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col items-start gap-1">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md ${
+                            recipe.isPrivate
+                              ? 'bg-stone-900/80 text-stone-100 border border-white/15'
+                              : 'bg-emerald-600/90 text-white border border-white/20'
+                          }`}
+                        >
+                          {recipe.isPrivate ? (isEn ? 'Private' : 'Riêng tư') : isEn ? 'Public' : 'Công khai'}
+                        </span>
+                        {!recipe.isPrivate && recipe.moderationStatus === 'pending' && (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md bg-amber-500/95 text-stone-950 border border-amber-300/60">
+                            {isEn ? 'Pending admin review' : 'Chờ Admin duyệt'}
+                          </span>
+                        )}
+                        {!recipe.isPrivate && recipe.moderationStatus === 'rejected' && (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md bg-rose-600/95 text-white border border-rose-300/40">
+                            {isEn ? 'Rejected' : 'Bị từ chối'}
+                          </span>
+                        )}
+                      </div>
                       <RecipeCard
                         recipe={recipe}
                         isFavorite={user.favoriteRecipeIds.includes(recipe.id)}
@@ -572,6 +607,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         onStartCooking={onStartCooking}
                         language={language}
                       />
+                      {!recipe.isPrivate && recipe.moderationStatus === 'rejected' && recipe.moderationNote && (
+                        <p className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-[11px] text-rose-800 dark:text-rose-200">
+                          <span className="font-bold">{isEn ? 'Rejection reason:' : 'Lý do từ chối:'}</span>{' '}
+                          {recipe.moderationNote}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -844,6 +885,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             const targetId = pendingHideRecipe.id;
             setPendingHideRecipe(null);
             onHide(targetId);
+          }}
+        />
+      )}
+
+      {revision && (
+        <CreateCommunityPostModal
+          user={user}
+          language={language}
+          original={revision}
+          onSubmit={payload => onRevisePost(payload, revision)}
+          onClose={() => setRevision(null)}
+        />
+      )}
+      {pendingDeleteRecipe && onDeletePost && (
+        <ConfirmDeletePostModal
+          recipe={pendingDeleteRecipe}
+          language={language}
+          onCancel={() => setPendingDeleteRecipe(null)}
+          onConfirm={() => {
+            const targetId = pendingDeleteRecipe.id;
+            setPendingDeleteRecipe(null);
+            onDeletePost(targetId);
           }}
         />
       )}

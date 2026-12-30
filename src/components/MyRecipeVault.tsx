@@ -32,7 +32,7 @@ interface MyRecipeVaultProps {
   onToggleRecipeInCollection?: (collectionId: string, recipeId: string) => void;
   onOpenCreateRecipe: () => void;
   onEditRecipe?: (recipe: Recipe) => void;
-  onTogglePrivacy: (recipeId: string) => void;
+  onTogglePrivacy: (recipeId: string) => Promise<boolean>;
   onDeleteRecipe: (recipeId: string) => void;
   onToggleFavorite: (recipeId: string) => void;
   onToggleDownload: (recipeId: string) => void;
@@ -41,7 +41,7 @@ interface MyRecipeVaultProps {
   language: Language;
 }
 
-type VaultFilterTab = 'all' | 'private' | 'public' | 'favorites' | 'collections' | 'offline';
+type VaultFilterTab = 'all' | 'private' | 'public' | 'favorites' | 'notes' | 'collections' | 'offline';
 
 export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   user,
@@ -75,6 +75,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const [newCollectionName, setNewCollectionName] = useState('');
   const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
   const [privacyToast, setPrivacyToast] = useState<string | null>(null);
+  const [togglingPrivacyId, setTogglingPrivacyId] = useState<string | null>(null);
 
   useModalA11y(!!recipeToDelete, () => setRecipeToDelete(null));
 
@@ -82,7 +83,9 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const notifyPrivacyChange = (title: string, willBePrivate: boolean) => {
     const msg = willBePrivate
       ? (isEn ? `"${title}" is now Private (Only you can view)` : `"${title}" đã chuyển sang Riêng tư (Chỉ mình bạn xem)`)
-      : (isEn ? `"${title}" is now Public (Shared to community)` : `"${title}" đã chuyển sang Công khai (Cộng đồng có thể tìm thấy)`);
+      : !isAdmin
+        ? (isEn ? `"${title}" set to Public and submitted for admin review` : `"${title}" đã gửi chờ Admin duyệt hiển thị công khai`)
+        : (isEn ? `"${title}" is now Public (Shared to community)` : `"${title}" đã chuyển sang Công khai (Cộng đồng có thể tìm thấy)`);
     setPrivacyToast(msg);
     setTimeout(() => {
       setPrivacyToast(null);
@@ -93,6 +96,10 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
   const privateCount = customRecipes.filter((r) => r.isPrivate).length;
   const publicCount = customRecipes.filter((r) => !r.isPrivate).length;
   const favoriteRecipes = allRecipes.filter((r) => favoriteRecipeIds.includes(r.id));
+  const notedRecipes = useMemo(
+    () => allRecipes.filter((r) => Boolean(user.recipeNotes?.[r.id]?.trim())),
+    [allRecipes, user.recipeNotes],
+  );
   const offlineRecipes = allRecipes.filter((r) => downloadedRecipeIds.includes(r.id));
   const availableIds = useMemo(() => new Set(allRecipes.map(r => r.id)), [allRecipes]);
   const collectionRecipeIds = useMemo(() => {
@@ -116,6 +123,8 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
         return customRecipes.filter((r) => !r.isPrivate);
       case 'favorites':
         return favoriteRecipes;
+      case 'notes':
+        return notedRecipes;
       case 'collections':
         return collectionRecipes;
       case 'offline':
@@ -124,7 +133,7 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
       default:
         return customRecipes;
     }
-  }, [effectiveTab, customRecipes, favoriteRecipes, collectionRecipes, offlineRecipes]);
+  }, [effectiveTab, customRecipes, favoriteRecipes, notedRecipes, collectionRecipes, offlineRecipes]);
 
   // Apply search term and category filters
   const filteredList = useMemo(() => {
@@ -307,6 +316,19 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
               }`}
             >
               {isEn ? 'Favorites' : 'Yêu thích'} ({favoriteRecipes.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('notes')}
+              aria-pressed={effectiveTab === 'notes'}
+              className={`px-3 py-2 rounded-xl font-bold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] ${
+                effectiveTab === 'notes'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+            >
+              {isEn ? 'Family notes' : 'Bản nêm nhà mình'} ({notedRecipes.length})
             </button>
 
             <button
@@ -537,6 +559,18 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                       </span>
                     )}
 
+                    {isCreatedByUser && !isPriv && recipe.moderationStatus === 'pending' && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/95 text-stone-950 backdrop-blur-md shadow-xs">
+                        {isEn ? 'Pending admin review' : 'Chờ Admin duyệt'}
+                      </span>
+                    )}
+
+                    {isCreatedByUser && !isPriv && recipe.moderationStatus === 'rejected' && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600/95 text-white backdrop-blur-md shadow-xs">
+                        {isEn ? 'Rejected' : 'Bị từ chối'}
+                      </span>
+                    )}
+
                     {isDown && (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-600/90 text-white backdrop-blur-md flex items-center gap-1">
                         <Download className="w-3 h-3" />
@@ -607,6 +641,25 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                     {isEn && recipe.descriptionEn ? recipe.descriptionEn : recipe.description}
                   </p>
 
+                  {user.recipeNotes?.[recipe.id]?.trim() && (
+                    <p className="px-2.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-medium text-amber-900 dark:text-amber-200 line-clamp-2">
+                      {user.recipeNotes[recipe.id]}
+                    </p>
+                  )}
+
+                  {isCreatedByUser && !isPriv && recipe.moderationStatus === 'pending' && (
+                    <p className="px-2.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-medium text-amber-900 dark:text-amber-200">
+                      {isEn ? 'Pending admin review before appearing publicly.' : 'Đang chờ Admin duyệt trước khi hiển thị công khai.'}
+                    </p>
+                  )}
+
+                  {isCreatedByUser && !isPriv && recipe.moderationStatus === 'rejected' && (
+                    <p className="px-2.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-[11px] text-rose-800 dark:text-rose-200">
+                      <span className="font-bold">{isEn ? 'Rejected:' : 'Bị từ chối:'}</span>{' '}
+                      {recipe.moderationNote || (isEn ? 'Please review and update your recipe.' : 'Vui lòng chỉnh sửa lại nội dung công thức.')}
+                    </p>
+                  )}
+
                   {/* Privacy Toggle Bar for Custom Dishes */}
                   {isCreatedByUser && (
                     <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700/80 flex items-center justify-between gap-2">
@@ -634,11 +687,19 @@ export const MyRecipeVault: React.FC<MyRecipeVaultProps> = ({
                         </span>
                       ) : (
                         <button
-                          onClick={() => {
-                            onTogglePrivacy(recipe.id);
-                            notifyPrivacyChange(recipe.title, !isPriv);
+                          type="button"
+                          disabled={togglingPrivacyId === recipe.id}
+                          onClick={async () => {
+                            if (togglingPrivacyId === recipe.id) return;
+                            setTogglingPrivacyId(recipe.id);
+                            try {
+                              if (!await onTogglePrivacy(recipe.id)) return;
+                              notifyPrivacyChange(recipe.title, !isPriv);
+                            } finally {
+                              setTogglingPrivacyId(null);
+                            }
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-[color,background-color,border-color,box-shadow,transform] shrink-0 ${
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold disabled:opacity-50 transition-[color,background-color,border-color,box-shadow,transform] shrink-0 ${
                             isPriv
                               ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
                               : 'bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600 text-stone-800 dark:text-stone-200'

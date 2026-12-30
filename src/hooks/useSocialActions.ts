@@ -1,3 +1,4 @@
+import { isPublicPost } from '../utils/communityPosts';
 import { useCallback, useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { PostReport, ReactionType, Recipe, RecipeComment, SharedPost, User } from '../types';
@@ -252,6 +253,7 @@ export function useSocialActions({
 
   const handleConfirmSharePost = useCallback(
     (recipe: Recipe, visibility: 'public' | 'private', note: string) => {
+      if (!isPublicPost(recipe)) return;
       const alreadyShared = (user.sharedPosts ?? []).some((p) => p.recipeId === recipe.id);
       if (alreadyShared) {
         notify('community', {

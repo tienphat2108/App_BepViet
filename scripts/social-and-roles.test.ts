@@ -19,6 +19,7 @@ import { buildProfileTimelineItems } from '../src/components/ProfileView';
 import { buildPageRange } from '../src/components/PaginationBar';
 import { buildRecipeFromRssItem, LIVE_WORLD_RECIPE_SOURCES } from '../src/services/liveRecipeFeed';
 import {
+  approveModerationItem, rejectModerationItem, submissionState, canHideCommunityPost,
   createCommunityPostRecord,
   isPublicUserRecipe,
   isVisibleInCommunityFeed,
@@ -191,7 +192,17 @@ test('Cộng đồng: Admin chỉ hiện thông báo mới (công thức Admin c
   assert.equal(memberStatus.communityMeta?.location, 'Bếp nhà mình');
   assert.equal(memberStatus.communityMeta?.topic, 'Chuyện bếp núc');
   assert.equal(memberStatus.communityMeta?.bgStyle, 'sunset-spice');
-  assert.equal(isVisibleInCommunityFeed(memberStatus), true);
+  assert.equal(memberStatus.moderationStatus, 'pending');
+  assert.equal(isVisibleInCommunityFeed(memberStatus), false);
+  assert.equal(approveModerationItem(memberStatus, memberUser), memberStatus);
+  const approved = approveModerationItem(memberStatus, adminUser);
+  assert.equal(isVisibleInCommunityFeed(approved), true);
+  assert.equal(canHideCommunityPost(approved, memberUser), false);
+  assert.equal(canHideCommunityPost(approved, adminUser), true);
+  const rejected = rejectModerationItem(memberStatus, adminUser, '  Trùng bài ');
+  assert.equal(rejected.moderationNote, 'Trùng bài');
+  assert.equal(isVisibleInCommunityFeed(rejected), false);
+  assert.equal(isVisibleInDiscoverCatalog({ ...adminRecipe, ...submissionState(false, memberUser) }), false);
   assert.equal(isVisibleInDiscoverCatalog(memberStatus), false);
 
   // Người dùng chọn "Chỉ mình tôi" khi đăng bài -> không hiển thị công khai trên Cộng đồng

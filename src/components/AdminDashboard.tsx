@@ -46,6 +46,7 @@ import {
 } from '../services/verification';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { UserAvatar } from './UserAvatar';
+import { isNonRecipeCommunityPost } from '../utils/communityPosts';
 
 function formatSubmissionTime(value: string, language: Language, compact = false): string {
   const date = new Date(value);
@@ -62,10 +63,14 @@ interface AdminDashboardProps {
   onToggleUserStatus?: (userId: string) => void;
   onDeleteUserAccount?: (userId: string) => boolean | void;
   allRecipes: Recipe[];
+  customRecipes?: Recipe[];
   submissions: DishVerificationSubmission[];
   leaderboard: LeaderboardUser[];
   onApproveSubmission: (submissionId: string, score: number, xp: number, feedback: string) => void;
   onRejectSubmission: (submissionId: string, reason: string) => void;
+  onApproveModerationItem?: (recipeId: string) => Promise<boolean | void> | void;
+  onRejectModerationItem?: (recipeId: string, reason: string) => Promise<boolean | void> | void;
+  onRefreshModeration?: () => Promise<void> | void;
   onDeleteRecipe: (recipeId: string) => void;
   deletableRecipeIds?: Set<string>;
   postReports?: PostReport[];
@@ -90,10 +95,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onToggleUserStatus,
   onDeleteUserAccount,
   allRecipes,
+  customRecipes = [],
   submissions,
   leaderboard,
   onApproveSubmission,
   onRejectSubmission,
+  onApproveModerationItem,
+  onRejectModerationItem,
+  onRefreshModeration,
   onDeleteRecipe,
   deletableRecipeIds,
   postReports = [],
@@ -113,7 +122,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const isEn = language === 'en';
   const isAdmin = user.role === 'admin';
 
-  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'memberships' | 'recipes' | 'world' | 'reports' | 'rbac' | 'analytics'>('verifications');
+  const [activeAdminTab, setActiveAdminTab] = useState<'verifications' | 'moderation' | 'memberships' | 'recipes' | 'world' | 'reports' | 'rbac' | 'analytics'>('verifications');
+
+  // Community post & member recipe moderation queue
+  const [moderationFilter, setModerationFilter] = useState<'pending' | 'approved' | 'rejected'>('pending');
+  const [rejectingModerationKey, setRejectingModerationKey] = useState<string | null>(null);
+  const [moderationRejectReason, setModerationRejectReason] = useState('');
+  const [busyModerationId, setBusyModerationId] = useState<string | null>(null);
+  const [refreshingModeration, setRefreshingModeration] = useState(false);
+
+  const pendingModerationItems = useMemo(
+    () => customRecipes.filter((r) => !r.isPrivate && r.moderationStatus === 'pending'),
+    [customRecipes]
+  );
+  const approvedModerationItems = useMemo(
+    () => customRecipes.filter((r) => !r.isPrivate && r.moderationStatus === 'approved' && r.postType !== 'announcement'),
+    [customRecipes]
+  );
+  const rejectedModerationItems = useMemo(
+    () => customRecipes.filter((r) => !r.isPrivate && r.moderationStatus === 'rejected'),
+    [customRecipes]
+  );
+  const visibleModerationItems =
+    moderationFilter === 'pending'
+      ? pendingModerationItems
+      : moderationFilter === 'approved'
+        ? approvedModerationItems
+        : rejectedModerationItems;
   const pendingReportsCount = postReports.filter((r) => r.status === 'pending').length;
 
   // RBAC user management filter states
@@ -373,6 +408,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {pendingCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
                 {pendingCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveAdminTab('moderation')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform] flex items-center gap-2 whitespace-nowrap ${
+              activeAdminTab === 'moderation'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <span>{isEn ? 'Post & Recipe Queue' : 'Duyệt Bài & Công Thức'}</span>
+            {pendingModerationItems.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[11px]">
+                {pendingModerationItems.length}
               </span>
             )}
           </button>
@@ -763,6 +815,266 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
               </div>
             </div>, document.body
+          )}
+        </div>
+      )}
+
+      {/* TAB CONTENT 1a: COMMUNITY POSTS & MEMBER RECIPES MODERATION */}
+      {activeAdminTab === 'moderation' && (
+        <div className="space-y-4">
+          <div className="p-4 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                {isEn ? 'Community Posts & Member Recipes Queue' : 'Hàng Đợi Duyệt Bài Viết Cộng Đồng & Công Thức'}
+              </h3>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                {isEn
+                  ? 'Approve public member posts and recipes so they appear in Community and Discover.'
+                  : 'Duyệt bài viết cộng đồng và công thức công khai của thành viên trước khi hiển thị công khai.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {onRefreshModeration && (
+                <button
+                  type="button"
+                  disabled={refreshingModeration}
+                  onClick={async () => {
+                    if (refreshingModeration) return;
+                    setRefreshingModeration(true);
+                    try { await onRefreshModeration(); } finally { setRefreshingModeration(false); }
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-50 text-stone-700 dark:text-stone-200 inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingModeration ? 'animate-spin' : ''}`} />
+                  <span>{isEn ? 'Refresh' : 'Làm mới'}</span>
+                </button>
+              )}
+              {(
+                [
+                  { id: 'pending', label: isEn ? `Pending (${pendingModerationItems.length})` : `Chờ duyệt (${pendingModerationItems.length})` },
+                  { id: 'approved', label: isEn ? `Approved (${approvedModerationItems.length})` : `Đã duyệt (${approvedModerationItems.length})` },
+                  { id: 'rejected', label: isEn ? `Rejected (${rejectedModerationItems.length})` : `Bị từ chối (${rejectedModerationItems.length})` },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setModerationFilter(pill.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    moderationFilter === pill.id
+                      ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                      : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {visibleModerationItems.length === 0 ? (
+            <div className="p-10 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800">
+              <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2.5" />
+              <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                {moderationFilter === 'pending'
+                  ? isEn ? 'No pending posts or recipes' : 'Không có bài viết hay công thức nào chờ duyệt'
+                  : isEn ? 'No items in this filter' : 'Chưa có mục nào trong bộ lọc này'}
+              </h4>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {visibleModerationItems.map((item) => {
+                const isPost = isNonRecipeCommunityPost(item);
+                const isPendingItem = item.moderationStatus === 'pending';
+                const isRejectedItem = item.moderationStatus === 'rejected';
+                const reviewKey = item.serverRevision ?? item.id;
+                const isRejectingThis = rejectingModerationKey === reviewKey;
+                const itemTitle = (isEn && item.titleEn ? item.titleEn : item.title) || (isPost ? (isEn ? 'Community post' : 'Bài viết cộng đồng') : (isEn ? 'Untitled recipe' : 'Công thức chưa đặt tên'));
+
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 space-y-3 shadow-xs flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <UserAvatar
+                            name={item.author.name}
+                            avatar={item.author.avatar}
+                            seed={item.author.id || item.author.name}
+                            className="w-9 h-9 rounded-full shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate">
+                              {item.author.name}
+                            </p>
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                              {item.author.email || item.author.id} · {formatSubmissionTime(item.updatedAt || item.createdAt || '', language)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isPost
+                              ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/60'
+                              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60'
+                          }`}>
+                            {isPost ? (isEn ? 'Community Post' : 'Bài viết Cộng đồng') : (isEn ? 'Member Recipe' : 'Công thức nấu ăn')}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isPendingItem
+                              ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
+                              : isRejectedItem
+                                ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300'
+                                : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                          }`}>
+                            {isPendingItem ? (isEn ? 'Pending' : 'Chờ duyệt') : isRejectedItem ? (isEn ? 'Rejected' : 'Bị từ chối') : (isEn ? 'Approved' : 'Đã duyệt')}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100 break-words">
+                          {itemTitle}
+                        </h4>
+                        {item.description && (
+                          <p className="text-xs text-stone-600 dark:text-stone-300 whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed">
+                            {isEn && item.descriptionEn ? item.descriptionEn : item.description}
+                          </p>
+                        )}
+                      </div>
+
+                      {item.image && (
+                        <div className="rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800 max-h-48">
+                          <img
+                            src={resolveLocalImage(item.image) || getFallbackDishImage(item)}
+                            alt={itemTitle}
+                            onError={(e) => handleRecipeImageError(e, item)}
+                            className="w-full h-44 object-contain"
+                          />
+                        </div>
+                      )}
+
+                      {!isPost && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+                          <span>{timeLabel(item, isEn)}</span>
+                          <span>·</span>
+                          <span>{item.ingredients.length} {isEn ? 'ingredients' : 'nguyên liệu'}</span>
+                          <span>·</span>
+                          <span>{item.steps.length} {isEn ? 'steps' : 'bước nấu'}</span>
+                        </div>
+                      )}
+
+                      {isPost && (item.communityMeta?.location || item.communityMeta?.topic) && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+                          {item.communityMeta?.topic && <span>#{item.communityMeta.topic}</span>}
+                          {item.communityMeta?.location && <span>{item.communityMeta.location}</span>}
+                        </div>
+                      )}
+
+                      {isRejectedItem && item.moderationNote && (
+                        <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-200">
+                          <span className="font-bold">{isEn ? 'Rejection reason:' : 'Lý do từ chối:'}</span>{' '}
+                          <span>{item.moderationNote}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-stone-100 dark:border-stone-800 space-y-2.5">
+                      {isPendingItem && isRejectingThis && (
+                        <div className="space-y-2">
+                          <label htmlFor={`mod-reject-${item.id}`} className="block text-[11px] font-bold text-stone-600 dark:text-stone-300">
+                            {isEn ? 'Reason for rejection (required):' : 'Lý do từ chối (bắt buộc):'}
+                          </label>
+                          <input
+                            id={`mod-reject-${item.id}`}
+                            type="text"
+                            maxLength={500}
+                            value={moderationRejectReason}
+                            onChange={(e) => setModerationRejectReason(e.target.value)}
+                            placeholder={isEn ? 'Explain what needs to be fixed...' : 'Nhập lý do để tác giả chỉnh sửa...'}
+                            className="w-full min-h-10 px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectingModerationKey(null);
+                                setModerationRejectReason('');
+                              }}
+                              className="min-h-9 px-3 rounded-lg text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200"
+                            >
+                              {isEn ? 'Cancel' : 'Hủy'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!moderationRejectReason.trim() || busyModerationId === item.id}
+                              onClick={async () => {
+                                if (!moderationRejectReason.trim() || busyModerationId === item.id) return;
+                                setBusyModerationId(item.id);
+                                try {
+                                  if (!await onRejectModerationItem?.(item.id, moderationRejectReason.trim())) return;
+                                  setRejectingModerationKey(null);
+                                  setModerationRejectReason('');
+                                } finally {
+                                  setBusyModerationId(null);
+                                }
+                              }}
+                              className="min-h-9 px-3.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white"
+                            >
+                              {isEn ? 'Confirm reject' : 'Xác nhận từ chối'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        {!isPost ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectRecipeForDetail(item)}
+                            className="min-h-9 px-3 rounded-lg text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700"
+                          >
+                            {isEn ? 'View recipe' : 'Xem công thức'}
+                          </button>
+                        ) : <span />}
+
+                        {isPendingItem && !isRejectingThis && (
+                          <div className="flex items-center gap-2 ml-auto">
+                            <button
+                              type="button"
+                              disabled={busyModerationId === item.id}
+                              onClick={() => {
+                                setRejectingModerationKey(reviewKey);
+                                setModerationRejectReason('');
+                              }}
+                              className="min-h-9 px-3 rounded-lg text-xs font-bold bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 disabled:opacity-50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900"
+                            >
+                              {isEn ? 'Reject' : 'Từ chối'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyModerationId === item.id}
+                              onClick={async () => {
+                                if (busyModerationId === item.id) return;
+                                setBusyModerationId(item.id);
+                                try { await onApproveModerationItem?.(item.id); } finally { setBusyModerationId(null); }
+                              }}
+                              className="min-h-9 px-3.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white shadow-xs inline-flex items-center gap-1.5"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Approve & Publish' : 'Phê duyệt công khai'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           )}
         </div>
       )}

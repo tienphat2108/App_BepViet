@@ -3,7 +3,7 @@ import { CheckCircle2, ChefHat, Download, Flag, Globe, Heart, Lock, Megaphone, M
 import { Language, ReactionType, Recipe, SharedPost } from '../types';
 import { handleRecipeImageError, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { defaultAvatarDataUrl, SYSTEM_LOGO_AVATAR } from '../utils/avatar';
-import { getCulinaryBgPreset, isAdminRecipeAuthor, isNonRecipeCommunityPost } from '../utils/communityPosts';
+import { isPublicPost, postVisibilityLabel, getCulinaryBgPreset, isAdminRecipeAuthor, isNonRecipeCommunityPost } from '../utils/communityPosts';
 import { formatCompactTimeAgo, formatExactDateTime, resolveRecipeTimestamp } from '../utils/time';
 import { useLongPress } from '../hooks/useLongPress';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -24,6 +24,7 @@ interface CommunityPostCardProps {
   onOpenPost: (recipe: Recipe) => void;
   onOpenComments: (recipe: Recipe) => void;
   onPreviewPost: (recipe: Recipe) => void;
+  canHide?: boolean;
   onHide: (recipeId: string) => void;
   onReport: (recipe: Recipe) => void;
   onOpenAuthor?: (author: Recipe['author']) => void;
@@ -32,7 +33,9 @@ interface CommunityPostCardProps {
   onUnshare?: (sharedId: string) => void;
   profileKindLabel?: { label: string; tone: 'share' | 'community-recipe' | 'community-post' | 'announcement' };
   canDelete?: boolean;
+  onRevise?: () => void;
   onDelete?: (recipeId: string) => void;
+  guestReadOnly?: boolean;
 }
 
 const stopPress = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -52,6 +55,7 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
   onOpenPost,
   onOpenComments,
   onPreviewPost,
+  canHide = true,
   onHide,
   onReport,
   onOpenAuthor,
@@ -60,7 +64,9 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
   onUnshare,
   profileKindLabel,
   canDelete = false,
+  onRevise,
   onDelete,
+  guestReadOnly = false,
 }) => {
   const isEn = language === 'en';
   const isNonRecipe = isNonRecipeCommunityPost(recipe);
@@ -79,10 +85,9 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
   const postedExact = formatExactDateTime(postedIso, isEn);
   const sharedTime = sharedPost ? formatCompactTimeAgo(sharedPost.sharedAt, isEn) : '';
   const sharedExact = sharedPost ? formatExactDateTime(sharedPost.sharedAt, isEn) : '';
-  const visibilityLabel = recipe.isPrivate
-    ? (isEn ? 'Private' : 'Riêng tư')
-    : (isEn ? 'Public' : 'Công khai');
-  const VisibilityIcon = recipe.isPrivate ? Lock : Globe;
+  const canShare = isPublicPost(recipe);
+  const visibilityLabel = postVisibilityLabel(recipe, isEn);
+  const VisibilityIcon = canShare ? Globe : Lock;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -119,6 +124,8 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
     'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors text-left';
 
   const isAdminAuthor = isAdminRecipeAuthor(recipe.author);
+  // Bài viết của Admin hoặc thông báo hệ thống không cho phép ẩn (chỉ cho báo cáo).
+  const showHideButton = canHide && !isAdminAuthor && !isAnnouncement;
   const authorAvatarSrc = isAdminAuthor
     ? SYSTEM_LOGO_AVATAR
     : recipe.author.avatar || defaultAvatarDataUrl(recipe.author.name);
@@ -252,35 +259,66 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
           )}
         </div>
       ) : profileKindLabel ? (
-        <div className="px-4 pt-3 flex items-center justify-between gap-2 text-xs">
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
-              profileKindLabel.tone === 'community-recipe'
-                ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
-                : profileKindLabel.tone === 'announcement'
-                  ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
-                  : 'bg-sky-50 dark:bg-sky-950/60 border-sky-200/80 dark:border-sky-800/60 text-sky-700 dark:text-sky-300'
-            }`}
-          >
-            {profileKindLabel.tone === 'community-recipe' ? (
-              <ChefHat className="w-3 h-3 shrink-0" />
-            ) : profileKindLabel.tone === 'announcement' ? (
-              <Megaphone className="w-3 h-3 shrink-0" />
-            ) : (
-              <MessageSquareText className="w-3 h-3 shrink-0" />
-            )}
-            <span>{profileKindLabel.label}</span>
-          </span>
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-              recipe.isPrivate
-                ? 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
-                : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-            }`}
-          >
-            {recipe.isPrivate ? <Lock className="w-2.5 h-2.5" /> : <Globe className="w-2.5 h-2.5" />}
-            <span>{visibilityLabel}</span>
-          </span>
+        <div className="px-4 pt-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
+                profileKindLabel.tone === 'community-recipe'
+                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
+                  : profileKindLabel.tone === 'announcement'
+                    ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
+                    : 'bg-sky-50 dark:bg-sky-950/60 border-sky-200/80 dark:border-sky-800/60 text-sky-700 dark:text-sky-300'
+              }`}
+            >
+              {profileKindLabel.tone === 'community-recipe' ? (
+                <ChefHat className="w-3 h-3 shrink-0" />
+              ) : profileKindLabel.tone === 'announcement' ? (
+                <Megaphone className="w-3 h-3 shrink-0" />
+              ) : (
+                <MessageSquareText className="w-3 h-3 shrink-0" />
+              )}
+              <span>{profileKindLabel.label}</span>
+            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {!recipe.isPrivate && recipe.moderationStatus === 'pending' && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-800/70">
+                  {isEn ? 'Pending admin review' : 'Chờ Admin duyệt'}
+                </span>
+              )}
+              {!recipe.isPrivate && recipe.moderationStatus === 'rejected' && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-300/70 dark:border-rose-800/70">
+                  {isEn ? 'Rejected' : 'Bị từ chối'}
+                </span>
+              )}
+              {(recipe.isPrivate || canShare) && <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                  recipe.isPrivate
+                    ? 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                    : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {recipe.isPrivate ? <Lock className="w-2.5 h-2.5" /> : <Globe className="w-2.5 h-2.5" />}
+                <span>{visibilityLabel}</span>
+              </span>}
+            </div>
+          </div>
+          {!recipe.isPrivate && recipe.moderationStatus === 'rejected' && recipe.moderationNote && (
+            <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-[11px] text-rose-800 dark:text-rose-200">
+              <span className="font-bold">{isEn ? 'Rejection reason:' : 'Lý do từ chối:'}</span>{' '}
+              <span>{recipe.moderationNote}</span>
+              {onRevise && (
+                <button
+                  type="button"
+                  className="block min-h-11 text-sm font-semibold underline"
+                  onPointerDown={stopPress}
+                  onPointerUp={stopPress}
+                  onClick={onRevise}
+                >
+                  {isEn ? 'Edit and resubmit' : 'Sửa và gửi lại'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -324,10 +362,14 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              if (guestReadOnly) {
+                onOpenPost(recipe);
+                return;
+              }
               setMenuOpen((v) => !v);
             }}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
+            aria-haspopup={guestReadOnly ? undefined : 'menu'}
+            aria-expanded={guestReadOnly ? undefined : menuOpen}
             aria-label={isEn ? 'Post options' : 'Tùy chọn bài viết'}
             title={isEn ? 'Post options' : 'Tùy chọn bài viết'}
             className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
@@ -338,19 +380,21 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
           >
             <MoreHorizontal className="w-[18px] h-[18px]" />
           </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenuOpen(false);
-              onHide(recipe.id);
-            }}
-            aria-label={isEn ? 'Hide this post' : 'Ẩn bài viết này'}
-            title={isEn ? 'Hide this post' : 'Ẩn bài viết này'}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-          >
-            <X className="w-[18px] h-[18px]" />
-          </button>
+          {showHideButton && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuOpen(false);
+                onHide(recipe.id);
+              }}
+              aria-label={isEn ? 'Hide this post' : 'Ẩn bài viết này'}
+              title={isEn ? 'Hide this post' : 'Ẩn bài viết này'}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+            >
+              <X className="w-[18px] h-[18px]" />
+            </button>
+          )}
 
           {menuOpen && (
             <div
@@ -516,18 +560,34 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
           isNonRecipe ? 'grid-cols-3' : 'grid-cols-4'
         } divide-x divide-stone-100 dark:divide-stone-800 border-t border-stone-100 dark:border-stone-800 rounded-b-2xl`}
       >
-        <ReactionPicker
-          reaction={activeReaction}
-          language={language}
-          buttonClassName="rounded-bl-2xl"
-          onSelectReaction={(next) => {
-            if (onSelectReaction) {
-              onSelectReaction(recipe.id, next);
-            } else {
+        {guestReadOnly ? (
+          <button
+            type="button"
+            onPointerDown={stopPress}
+            onPointerUp={stopPress}
+            onClick={(e) => {
+              e.stopPropagation();
               onToggleLike(recipe.id);
-            }
-          }}
-        />
+            }}
+            className={`${actionButton(false, '')} rounded-bl-2xl`}
+          >
+            <Heart className="w-4 h-4" />
+            <span>{isEn ? 'Like' : 'Thích'}</span>
+          </button>
+        ) : (
+          <ReactionPicker
+            reaction={activeReaction}
+            language={language}
+            buttonClassName="rounded-bl-2xl"
+            onSelectReaction={(next) => {
+              if (onSelectReaction) {
+                onSelectReaction(recipe.id, next);
+              } else {
+                onToggleLike(recipe.id);
+              }
+            }}
+          />
+        )}
         <button
           onPointerDown={stopPress}
           onPointerUp={stopPress}
@@ -543,11 +603,12 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
         <button
           onPointerDown={stopPress}
           onPointerUp={stopPress}
+          disabled={!canShare}
           onClick={(e) => {
             e.stopPropagation();
             onShare(recipe);
           }}
-          className={`${actionButton(Boolean(sharedPost), 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40')} ${
+          className={`disabled:opacity-50 ${actionButton(Boolean(sharedPost), 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40')} ${
             isNonRecipe ? 'rounded-br-2xl' : ''
           }`}
         >

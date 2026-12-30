@@ -7,6 +7,7 @@ const root = new URL('../', import.meta.url);
 const schema = await readFile(new URL('schema.sql', root), 'utf8');
 const migration = await readFile(new URL('daily_recipes.sql', root), 'utf8');
 const assertions = await readFile(new URL('tests/daily_recipes.test.sql', root), 'utf8');
+const community = await readFile(new URL('community.sql', root), 'utf8');
 const scheduling = await readFile(new URL('schedule_daily_recipes.sql', root), 'utf8');
 const bootstrap = `
   create role anon;
@@ -41,6 +42,7 @@ test('local PostgreSQL: every function in schema public locks search_path to pg_
     await db.exec(bootstrap);
     await db.exec(schema);
     await db.exec(migration);
+    await db.exec(community);
     const functions = await db.query<{ proname: string; proconfig: string[] | null }>(`
       select p.proname, p.proconfig
       from pg_proc p
@@ -146,6 +148,81 @@ test('local PostgreSQL: schedule validates configuration, is idempotent, and res
     assert.equal(last.rows[0].headers['x-cron-secret'], rotated);
     await db.exec("delete from vault.decrypted_secrets where name='bepviet_daily_recipes_secret';");
     await assert.rejects(db.exec('select public.dispatch_daily_recipes();'), /DAILY_RECIPES_CONFIG_ERROR/);
+  } finally {
+    await db.close();
+  }
+});
+
+test('community: separate identities, private queue, stale review, resubmission and withdrawal', async () => {
+  const db = new PGlite();
+  const member = '00000000-0000-4000-8000-000000000012';
+  const admin = '00000000-0000-4000-8000-000000000011';
+  const other = '00000000-0000-4000-8000-000000000013';
+  const login = (id: string) => db.exec(`reset role; set role authenticated; set request.jwt.claim.sub = '${id}'`);
+  const read = async () => (await db.query<{revision: string; item: any}>('select * from public.community_items')).rows;
+  const draft = {
+    title: 'Test', description: 'Message', postType: 'status', isPrivate: false, image: '',
+    author: { id: admin, email: 'secret@example.test', name: 'Member', badgeTitle: 'Quản Trị Viên' },
+    moderationStatus: 'approved', moderationNote: 'secret', category: 'man', region: 'all',
+    mealTime: 'all', difficulty: 'easy', servings: 1, prepTimeMinutes: 0, cookTimeMinutes: 0,
+    calories: 0, protein: 0, carbs: 0, fat: 0, ingredients: [], steps: [], tags: [],
+  };
+  const change = (action: string, revision: string | null, reason = '', body = draft) =>
+    db.query("select public.change_community_item($1,'status-test',$2,$3,$4)", [action, revision, JSON.stringify(body), reason]);
+  try {
+    await db.exec(bootstrap);
+    await db.exec(migration);
+    await db.exec(community);
+    await db.exec(community);
+    await db.exec(`insert into auth.users values ('${member}','{}','{"role":"admin"}'), ('${admin}','{"role":"admin"}','{}'), ('${other}','{}','{}')`);
+    await login(member);
+    await assert.rejects(change('submit', null, '', { ...draft, isPrivate: true }));
+    await assert.rejects(change('submit', null, '', { ...draft, postType: 'announcement' }));
+    await assert.rejects(change('submit', null, '', { ...draft, image: 'javascript:alert(1)' }));
+    await assert.rejects(change('submit', null, '', { ...draft, image: 'data:image/svg+xml;base64,PHN2Zz4=' }));
+    await assert.rejects(change('submit', null, '', { ...draft, image: 'http://example.com/a.jpg' }));
+    await assert.rejects(change('submit', null, '', { ...draft, image: 'https://user:pass@example.com/a.jpg' }));
+    await assert.rejects(change('submit', null, '', { ...draft, image: '/images/../secret.png' }));
+    await change('submit', null);
+    const [first] = await read();
+    assert.equal(first.item.moderationStatus, 'pending');
+    assert.equal(first.item.author.id, member);
+    assert.equal(first.item.author.email, undefined);
+    assert.equal(first.item.moderationNote, undefined);
+    await assert.rejects(change('approve', first.revision));
+    await assert.rejects(db.exec('delete from public.community_items'));
+    await login(other);
+    assert.equal((await read()).length, 0);
+    await assert.rejects(change('submit', first.revision));
+    await assert.rejects(change('withdraw', first.revision));
+    await login(admin);
+    assert.equal((await read()).length, 1);
+    await assert.rejects(change('reject', first.revision, '  '));
+    await change('reject', first.revision, 'Edit');
+    await login(member);
+    const [rejected] = await read();
+    assert.equal(rejected.item.moderationNote, 'Edit');
+    await change('submit', rejected.revision);
+    const [second] = await read();
+    await login(admin);
+    await assert.rejects(change('approve', first.revision));
+    await change('approve', second.revision);
+    await login(other);
+    const [published] = await read();
+    assert.equal(published.item.moderationStatus, 'approved');
+    assert.equal(published.item.moderationNote, undefined);
+    await login(member);
+    await change('submit', published.revision);
+    const [edit] = await read();
+    await db.exec("set role anon; set request.jwt.claim.sub = ''");
+    assert.equal((await read()).length, 0);
+    await assert.rejects(change('approve', edit.revision));
+    await login(member);
+    await change('withdraw', edit.revision);
+    await login(admin);
+    assert.equal((await read()).length, 0);
+    await change('submit', null);
+    assert.equal((await read())[0].item.moderationStatus, 'approved');
   } finally {
     await db.close();
   }

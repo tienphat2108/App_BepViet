@@ -8,6 +8,7 @@ export function isRecipeOwnedBy(recipe: Recipe, user: User): boolean {
   if (!recipe.isCustom) return false;
   const author = recipe.author;
   if (!author) return false;
+  if (recipe.serverRevision) return author.id === user.id;
   if (author.name === ADMIN_AUTHOR_NAME) {
     return isAdminRole(user.role);
   }

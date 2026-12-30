@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ChefHat,
   Globe,
   ImagePlus,
+  Loader2,
   Lock,
   MapPin,
   Megaphone,
@@ -11,7 +11,7 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
-import type { Language, User } from '../types';
+import type { Language, Recipe, User } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { isAdminRole } from '../utils/roles';
 import {
@@ -24,6 +24,7 @@ import {
 } from '../utils/communityPosts';
 import { UserAvatar } from './UserAvatar';
 import { canvasToCompactDataUrl } from '../utils/storageQuota';
+import { searchWorldLocations, type WorldLocation } from '../services/worldLocations';
 
 export interface CommunityPostDraftPayload {
   title?: string;
@@ -41,9 +42,10 @@ export type ComposerInitialPanel = 'none' | 'photo' | 'feeling' | 'location' | '
 interface CreateCommunityPostModalProps {
   user: User;
   language: Language;
+  original?: Recipe;
   initialPanel?: ComposerInitialPanel;
   onClose: () => void;
-  onSubmit: (payload: CommunityPostDraftPayload) => boolean;
+  onSubmit: (payload: CommunityPostDraftPayload) => Promise<boolean>;
   onSwitchToCreateRecipe?: () => void;
 }
 
@@ -86,14 +88,8 @@ async function readPostPhotoDataUrl(file: File): Promise<string> {
   });
 }
 
-const QUICK_LOCATIONS = [
-  'Bếp nhà mình',
-  'TP. Hồ Chí Minh',
-  'Hà Nội',
-  'Đà Nẵng',
-  'Huế',
-  'Cần Thơ',
-];
+const HOME_KITCHEN_LOCATION_VI = 'Bếp nhà mình';
+const HOME_KITCHEN_LOCATION_EN = 'My home kitchen';
 
 /**
  * Hộp thoại soạn bài viết / thông báo chuẩn thẩm mỹ tạp chí ẩm thực Bếp Việt:
@@ -103,6 +99,7 @@ const QUICK_LOCATIONS = [
 export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> = ({
   user,
   language,
+  original,
   initialPanel = 'none',
   onClose,
   onSubmit,
@@ -111,15 +108,15 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
   const isEn = language === 'en';
   const isAdmin = isAdminRole(user.role);
 
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [image, setImage] = useState('');
+  const [title, setTitle] = useState(original?.title ?? '');
+  const [content, setContent] = useState(original?.description ?? '');
+  const [image, setImage] = useState(original?.image ?? '');
   const [photoError, setPhotoError] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
-  const [feeling, setFeeling] = useState('');
-  const [location, setLocation] = useState('');
-  const [topic, setTopic] = useState(isAdmin ? (isEn ? 'New update' : 'Cập nhật mới') : '');
-  const [bgStyle, setBgStyle] = useState('');
+  const [feeling, setFeeling] = useState(original?.communityMeta?.feeling ?? '');
+  const [location, setLocation] = useState(original?.communityMeta?.location ?? '');
+  const [topic, setTopic] = useState(isAdmin ? (isEn ? 'New update' : 'Cập nhật mới') : original?.communityMeta?.topic ?? '');
+  const [bgStyle, setBgStyle] = useState(original?.communityMeta?.bgStyle ?? '');
   const [activeTray, setActiveTray] = useState<ActiveTray>(() => {
     if (initialPanel === 'feeling') return 'feeling';
     if (initialPanel === 'location') return 'location';
@@ -127,25 +124,96 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
     return 'none';
   });
 
+  const [locationResults, setLocationResults] = useState<WorldLocation[]>([]);
+  const [locationSearching, setLocationSearching] = useState(false);
+  const [locationSearchedQuery, setLocationSearchedQuery] = useState('');
+  const [locationOffline, setLocationOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const locationInputRef = useRef<HTMLInputElement>(null);
 
   useModalA11y(true, onClose);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (initialPanel === 'photo') {
-        fileInputRef.current?.click();
-      } else {
-        textareaRef.current?.focus();
-      }
-    }, 60);
-    return () => window.clearTimeout(timer);
+    if (initialPanel === 'photo') {
+      const timer = window.setTimeout(() => fileInputRef.current?.click(), 60);
+      return () => window.clearTimeout(timer);
+    }
+    if (initialPanel !== 'location') textareaRef.current?.focus();
   }, [initialPanel]);
+
+  useEffect(() => {
+    const syncOnline = () => setLocationOffline(navigator.onLine === false);
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeTray === 'location') {
+      locationInputRef.current?.focus();
+    }
+  }, [activeTray]);
+
+  useEffect(() => {
+    if (activeTray !== 'location') {
+      setLocationSearching(false);
+      return;
+    }
+    const q = location.trim();
+    if (q.length < 2 || q.length > 100) {
+      setLocationResults([]);
+      setLocationSearching(false);
+      setLocationSearchedQuery('');
+      return;
+    }
+    setLocationResults([]);
+    setLocationSearching(true);
+    let controller: AbortController | null = null;
+    const timer = window.setTimeout(() => {
+      controller = new AbortController();
+      const { signal } = controller;
+      searchWorldLocations(q, language, signal)
+        .then((items) => {
+          if (signal.aborted) return;
+          setLocationResults(items);
+          setLocationSearchedQuery(q);
+          setLocationSearching(false);
+        })
+        .catch(() => {
+          if (signal.aborted) return;
+          setLocationResults([]);
+          setLocationSearchedQuery(q);
+          setLocationSearching(false);
+        });
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [activeTray, location, language, locationOffline]);
+
+  const handleSelectWorldLocation = (item: WorldLocation) => {
+    const formatted =
+      item.id.startsWith('country-') || !item.sublabel
+        ? item.label
+        : `${item.label}, ${item.sublabel}`.slice(0, 100);
+    setLocation(formatted);
+    setLocationResults([]);
+    setLocationSearchedQuery('');
+    setActiveTray('none');
+  };
 
   const activeBg = !image && content.length <= 220 ? getCulinaryBgPreset(bgStyle) : undefined;
   const topicOptions = isAdmin ? ADMIN_ANNOUNCEMENT_TOPICS : CULINARY_TOPICS;
-  const canPublish = Boolean(content.trim() || image);
+  const [publishing, setPublishing] = useState(false);
+  const canPublish = !publishing && Boolean(content.trim() || image);
 
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -175,10 +243,11 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
     setActiveTray((prev) => (prev === tray ? 'none' : tray));
   };
 
-  const handlePublish = (e: React.FormEvent) => {
+  const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canPublish) return;
-    const ok = onSubmit({
+    setPublishing(true);
+    const ok = await onSubmit({
       title: !activeBg && title.trim() ? title.trim() : undefined,
       content: content.trim() || (image ? (isEn ? 'Shared a culinary moment' : 'Chia sẻ khoảnh khắc bếp núc') : ''),
       image: image || undefined,
@@ -188,6 +257,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
       bgStyle: activeBg?.id || undefined,
       isPrivate: isAdmin ? false : isPrivate,
     });
+    setPublishing(false);
     if (ok) onClose();
   };
 
@@ -234,6 +304,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
               ) : (
                 <button
                   type="button"
+                  disabled={Boolean(original)}
                   onClick={() => setIsPrivate((prev) => !prev)}
                   title={isEn ? 'Switch post visibility' : 'Đổi chế độ hiển thị'}
                   className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-semibold leading-none transition-colors ${
@@ -484,29 +555,111 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
 
               {activeTray === 'location' && (
                 <div className="space-y-2">
-                  <input
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    maxLength={60}
-                    placeholder={isEn ? 'Kitchen, eatery, or city...' : 'Nhập tên gian bếp, quán ăn hoặc khu vực...'}
-                    className="w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-2 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_LOCATIONS.map((loc) => (
+                  <div className="relative flex items-center">
+                    <MapPin className="w-3.5 h-3.5 text-stone-400 absolute left-3 pointer-events-none" strokeWidth={1.85} />
+                    <input
+                      ref={locationInputRef}
+                      type="text"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      maxLength={100}
+                      aria-label={isEn ? 'Search worldwide location' : 'Tìm kiếm địa điểm trên thế giới'}
+                      placeholder={
+                        isEn
+                          ? 'Search any city, region, country, or eatery worldwide...'
+                          : 'Tìm thành phố, tỉnh, quốc gia hoặc quán ăn trên thế giới...'
+                      }
+                      className="w-full min-h-10 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 pl-8 pr-8 py-2 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    />
+                    {locationSearching ? (
+                      <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin absolute right-3" aria-hidden="true" />
+                    ) : location ? (
                       <button
-                        key={loc}
                         type="button"
                         onClick={() => {
-                          setLocation(loc);
-                          setActiveTray('none');
+                          setLocation('');
+                          setLocationResults([]);
+                          setLocationSearchedQuery('');
+                          locationInputRef.current?.focus();
                         }}
-                        className="px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-[11px] font-medium text-stone-700 dark:text-stone-200 transition-colors"
+                        aria-label={isEn ? 'Clear location' : 'Xóa địa điểm'}
+                        className="absolute right-2.5 w-6 h-6 rounded-full text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center justify-center"
                       >
-                        {loc}
+                        <X className="w-3.5 h-3.5" />
                       </button>
-                    ))}
+                    ) : null}
                   </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocation(isEn ? HOME_KITCHEN_LOCATION_EN : HOME_KITCHEN_LOCATION_VI);
+                        setLocationResults([]);
+                        setLocationSearchedQuery('');
+                        setActiveTray('none');
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-[11px] font-medium text-stone-700 dark:text-stone-200 transition-colors"
+                    >
+                      {isEn ? HOME_KITCHEN_LOCATION_EN : HOME_KITCHEN_LOCATION_VI}
+                    </button>
+                    {locationOffline && (
+                      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        {isEn ? 'Offline: searching countries' : 'Ngoại tuyến: tìm theo quốc gia'}
+                      </span>
+                    )}
+                  </div>
+
+                  {locationResults.length > 0 ? (
+                    <div
+                      role="listbox"
+                      aria-label={isEn ? 'Worldwide location suggestions' : 'Gợi ý địa điểm toàn cầu'}
+                      className="max-h-48 overflow-y-auto custom-scrollbar rounded-xl border border-stone-200/90 dark:border-stone-700/80 bg-white dark:bg-stone-900 divide-y divide-stone-100 dark:divide-stone-800"
+                    >
+                      {locationResults.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          onClick={() => handleSelectWorldLocation(item)}
+                          className="w-full min-h-10 px-3 py-2 text-left hover:bg-amber-50/80 dark:hover:bg-amber-950/40 flex items-center justify-between gap-2 transition-colors"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
+                              {item.label}
+                            </span>
+                            {item.sublabel && (
+                              <span className="block text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                                {item.sublabel}
+                              </span>
+                            )}
+                          </span>
+                          {item.countryCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-[10px] font-bold text-stone-600 dark:text-stone-300 shrink-0">
+                              {item.countryCode}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  ) : location.trim().length >= 2 && !locationSearching && locationSearchedQuery === location.trim() ? (
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn
+                        ? 'No matching places found. You can still keep your typed location.'
+                        : 'Không tìm thấy địa điểm khớp. Bạn vẫn có thể giữ tên tự nhập.'}
+                    </p>
+                  ) : location.trim().length < 2 ? (
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isEn
+                        ? 'Type at least 2 characters to search places worldwide.'
+                        : 'Nhập ít nhất 2 ký tự để tìm mọi địa điểm trên thế giới.'}
+                    </p>
+                  ) : null}
+
+                  <p className="text-[10px] text-stone-400 dark:text-stone-500">
+                    © OpenStreetMap contributors (Photon)
+                  </p>
                 </div>
               )}
 
@@ -597,7 +750,6 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                     }}
                     className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/60 transition-colors"
                   >
-                    <ChefHat className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                     <span>{isEn ? 'Recipe' : 'Công thức'}</span>
                   </button>
                 </>
@@ -623,6 +775,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
               >
                 {isAdmin
                   ? isEn ? 'Publish' : 'Đăng thông báo'
+                  : original ? (isEn ? 'Resubmit for review' : 'Gửi lại để duyệt')
                   : isEn ? 'Publish' : 'Đăng bài'}
               </button>
             </div>
