@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { seedMemberSession } from './helpers/memberSession';
 
 test('daily import and bundled recipes switch between Vietnamese and English', async ({ page }) => {
+  await seedMemberSession(page);
   const fresh = {
     idMeal: '99991', strMeal: 'Tomato Salad', strCategory: 'Side', strArea: 'British',
     strMealThumb: 'https://www.themealdb.com/images/media/meals/qa-salad.jpg',

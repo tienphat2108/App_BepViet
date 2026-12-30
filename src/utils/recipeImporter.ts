@@ -6,10 +6,10 @@ export interface ParsedImportedRecipe {
   title: string;
   description: string;
   category: RecipeCategory;
-  servings: number;
-  prepTimeMinutes: number;
-  cookTimeMinutes: number;
-  calories: number;
+  servings?: number;
+  prepTimeMinutes?: number;
+  cookTimeMinutes?: number;
+  calories?: number;
   difficulty: Difficulty;
   ingredients: Ingredient[];
   steps: CookingStep[];
@@ -122,12 +122,15 @@ export function parseJsonLdRecipe(rawInput: string): ParsedImportedRecipe | null
           : `Công thức ${title} nhập từ chuẩn JSON-LD.`;
 
       const yieldRaw = Array.isArray(node.recipeYield) ? node.recipeYield[0] : node.recipeYield;
-      const yieldMatch = String(yieldRaw ?? '').match(/(\d+)/);
-      const servings = yieldMatch ? Math.min(20, Math.max(1, Number(yieldMatch[1]))) : 4;
+      // “Makes 12” có thể là số bánh, không phải số người.
+      const portions = String(yieldRaw ?? '').trim().match(/^(?:serves\s+)?(\d{1,2})(?:\s*(?:servings?|portions?|người|suất))?$/i);
+      const count = Number(portions?.[1]);
+      const servings = count >= 1 && count <= 50 ? count : undefined;
 
       const nutrition = (node.nutrition ?? {}) as Record<string, unknown>;
-      const calMatch = String(nutrition.calories ?? '').match(/(\d{2,4})/);
-      const calories = calMatch ? Math.min(2500, Math.max(50, Number(calMatch[1]))) : 380;
+      const calMatch = String(nutrition.calories ?? '').trim().match(/^(\d{1,4}(?:\.\d+)?)\s*(?:kcal|calories?|cal)?$/i);
+      const kcal = Math.round(Number(calMatch?.[1]));
+      const calories = kcal >= 10 && kcal <= 3000 ? kcal : undefined;
 
       const rawIngredients = Array.isArray(node.recipeIngredient) ? node.recipeIngredient : [];
       const ingredients = rawIngredients
@@ -142,12 +145,13 @@ export function parseJsonLdRecipe(rawInput: string): ParsedImportedRecipe | null
         timerSeconds: extractTimerSecondsFromStep(instruction),
       }));
 
-      const prepTimeMinutes = parseIsoDurationMinutes(node.prepTime) ?? Math.min(45, Math.max(10, ingredients.length * 2));
-      const cookTimeMinutes = parseIsoDurationMinutes(node.cookTime) ?? 25;
+      const prep = parseIsoDurationMinutes(node.prepTime);
+      const prepTimeMinutes = prep && prep <= 300 ? prep : undefined;
+      const cookTimeMinutes = parseIsoDurationMinutes(node.cookTime) ?? undefined;
       const difficulty: Difficulty =
-        steps.length >= 6 || cookTimeMinutes >= 45
+        steps.length >= 6 || (cookTimeMinutes ?? 0) >= 45
           ? 'hard'
-          : steps.length <= 3 && cookTimeMinutes <= 20
+          : steps.length <= 3 && cookTimeMinutes !== undefined && cookTimeMinutes <= 20
             ? 'easy'
             : 'medium';
 

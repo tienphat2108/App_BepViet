@@ -61,6 +61,19 @@ test('parseJsonLdRecipe extracts schema.org/Recipe from HTML script tags and @gr
   assert.equal(parseJsonLdRecipe(objectHtml)?.image, parsed.image);
 });
 
+test('JSON-LD keeps unknown quantities unset instead of fabricating values for the form', () => {
+  const parse = (fields: object) => parseJsonLdRecipe(JSON.stringify({ '@type': 'Recipe', name: 'Bánh', ...fields }))!;
+  const partial = parse({ recipeYield: 'Makes 12', cookTime: 'PT12M', nutrition: { calories: '185 kJ' } });
+  assert.equal(partial.servings, undefined);
+  assert.equal(partial.calories, undefined);
+  assert.equal(partial.prepTimeMinutes, undefined);
+  assert.equal(partial.cookTimeMinutes, 12);
+  const large = parse({ recipeYield: 'Serves 24', nutrition: { calories: '35 kcal' } });
+  assert.equal(large.servings, 24);
+  assert.equal(large.calories, 35);
+  assert.equal(large.cookTimeMinutes, undefined);
+});
+
 test('parseRawRecipeText cleans YouTube/TikTok video descriptions, strips timestamps/hashtags and extracts videoUrl', () => {
   const ytDesc = `
     https://www.youtube.com/watch?v=dQw4w9WgXcQ

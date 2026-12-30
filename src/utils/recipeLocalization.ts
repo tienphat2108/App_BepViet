@@ -1065,7 +1065,7 @@ export function formatScaledMeasure(amount: string, unit: string, factor: number
   if (grams !== null) {
     return '≈' + grams.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: grams < 1 ? 3 : 1 }) + ' g';
   }
-  const value = formatIngredientAmount(scaleAmount(amount, factor), language);
+  const value = formatIngredientAmount(scaleAmount(amount, factor, unit), language);
   const text = `${value} ${formatIngredientUnit(unit, language)}`.trim();
   return language === 'vi' ? text.replace(/(\d)\.(?=\d)/g, '$1,') : text;
 }

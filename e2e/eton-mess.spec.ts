@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { buildRecipeFromMeal } from '../src/services/dishSync';
+import { seedMemberSession } from './helpers/memberSession';
 
 test('Eton Mess stays responsive through serving changes, cooking and reopening', async ({ page }) => {
+  await seedMemberSession(page);
   const recipe = buildRecipeFromMeal({
     idMeal: '52791', strMeal: 'Eton Mess', strCategory: 'Dessert', strArea: 'British',
     strMealThumb: 'https://www.themealdb.com/images/media/meals/uuxwvq1483907861.jpg',
