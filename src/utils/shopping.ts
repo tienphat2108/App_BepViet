@@ -669,17 +669,29 @@ export function resolveShoppingAisle(item: ShoppingItem): AisleType {
   return classifyIngredientAisle(item.name, item.aisle);
 }
 
+// Round the combined shopping quantity, not each fractional ingredient in a recipe.
+function wholeShoppingCounts(item: ShoppingItem): string {
+  if (item.checked || !item.recipeOrigin || /^(custom-shop-|restock-)/.test(item.id)) return item.quantity;
+  return item.quantity.replace(/[^+]+/g, text => {
+    const part = parseQuantityPart(text);
+    if (!part || part.value <= 0 || Number.isInteger(part.value) || !/^(quả|trái|eggs?)$/iu.test(part.unit)) return text;
+    return text.replace(text.trim(), Math.max(1, Math.round(part.value)) + ' ' + part.unit);
+  });
+}
+
 export function normalizeShoppingItem(item: ShoppingItem): ShoppingItem {
   const repairedAisle =
     item.aisle === 'vegetable'
       ? classifyIngredientAisle(item.name, 'vegetable')
       : resolveShoppingAisle(item);
-  const estimatedPriceVnd = estimateIngredientPriceVnd(item.name, item.quantity, repairedAisle);
-  if (repairedAisle === item.aisle && estimatedPriceVnd === item.estimatedPriceVnd) {
+  const quantity = wholeShoppingCounts(item);
+  const estimatedPriceVnd = estimateIngredientPriceVnd(item.name, quantity, repairedAisle);
+  if (quantity === item.quantity && repairedAisle === item.aisle && estimatedPriceVnd === item.estimatedPriceVnd) {
     return item;
   }
   return {
     ...item,
+    quantity,
     aisle: repairedAisle,
     estimatedPriceVnd,
   };
@@ -724,7 +736,12 @@ export function mergeShoppingItems(existing: ShoppingItem[], incoming: ShoppingI
     });
   }
 
-  return [...added, ...result];
+  return [...added, ...result].map(item => {
+    const quantity = wholeShoppingCounts(item);
+    return quantity === item.quantity ? item : {
+      ...item, quantity, estimatedPriceVnd: estimateIngredientPriceVnd(item.name, quantity, item.aisle),
+    };
+  });
 }
 
 export interface RecipeShoppingGroup {

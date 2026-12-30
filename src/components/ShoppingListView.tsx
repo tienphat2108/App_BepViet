@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatVnd } from '../utils/i18n';
 import { createPortal } from 'react-dom';
 import {
@@ -87,6 +87,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   const [subTab, setSubTab] = useState<'shopping' | 'pantry'>(initialSubTab);
   const [groupBy, setGroupBy] = useState<'aisle' | 'recipe'>('aisle');
+  const [marketMode, setMarketMode] = useState(false);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -98,6 +99,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const [inputAisle, setInputAisle] = useState<AisleType>('vegetable');
   const [aisleManuallyPicked, setAisleManuallyPicked] = useState(false);
   const [copiedNotification, setCopiedNotification] = useState(false);
+  const [shareFallbackText, setShareFallbackText] = useState<string | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+  const shareRunIdRef = useRef(0);
   const [movedNotice, setMovedNotice] = useState<number | null>(null);
   const [skippedPantryNotice, setSkippedPantryNotice] = useState<{ count: number; savedVnd: number } | null>(null);
   const [undoEntry, setUndoEntry] = useState<
@@ -231,8 +235,20 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     setAisleManuallyPicked(false);
   };
 
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    shareRunIdRef.current += 1;
+    setShareFallbackText(null);
+  }, [items, language]);
+
   const handleCopyList = async () => {
     if (items.length === 0) return;
+    const runId = ++shareRunIdRef.current;
     const groupedLines: string[] = [
       `${isEn ? 'SHOPPING LIST' : 'DANH SÁCH ĐI CHỢ'} - BẾP VIỆT (${new Date().toLocaleDateString(isEn ? 'en-US' : 'vi-VN')}):`,
       '--------------------------------',
@@ -248,16 +264,30 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     groupedLines.push('--------------------------------');
     groupedLines.push(`${isEn ? 'Estimated total' : 'Tổng dự toán'}: ~${formatVnd(totalCost, language)}`);
     const payload = groupedLines.join('\n');
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: 'Danh sách đi chợ - Bếp Việt', text: payload });
-      } else {
-        await navigator.clipboard.writeText(payload);
-        setCopiedNotification(true);
-        setTimeout(() => setCopiedNotification(false), 3000);
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: isEn ? 'Shopping list - Bep Viet' : 'Danh sách đi chợ - Bếp Việt',
+          text: payload,
+        });
+        if (shareRunIdRef.current === runId) setShareFallbackText(null);
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
       }
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(payload);
+      if (shareRunIdRef.current !== runId) return;
+      setShareFallbackText(null);
+      setCopiedNotification(true);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedNotification(false), 3000);
     } catch {
-      // Bỏ qua nếu người dùng đóng hộp thoại chia sẻ
+      if (shareRunIdRef.current !== runId) return;
+      setCopiedNotification(false);
+      setShareFallbackText(payload);
     }
   };
 
@@ -344,89 +374,121 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
       ? allOrigins.filter((o) => normalizeIngredientName(o) !== normalizeIngredientName(currentOrigin))
       : [];
 
+    const currentPrice = item.actualPriceVnd ?? getItemPrice(item);
     return (
       <div
         key={`${currentOrigin ?? 'aisle'}-${item.id}`}
-        className="py-2.5 flex items-center justify-between gap-3 group"
+        className={`${marketMode ? 'py-3.5 space-y-2.5' : 'py-2.5'} group`}
       >
-        <button
-          onClick={() => onToggleItem(item.id)}
-          className="flex items-center gap-3 text-left min-w-0 flex-1 focus:outline-none"
-        >
-          <div
-            className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-              item.checked
-                ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
-                : 'border-stone-300 dark:border-stone-600 hover:border-stone-900 dark:hover:border-stone-300'
-            }`}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => onToggleItem(item.id)}
+            className={`flex items-center gap-3 text-left min-w-0 flex-1 focus:outline-none ${marketMode ? 'min-h-11' : ''}`}
           >
-            {item.checked && <Check className="w-3.5 h-3.5" />}
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`text-sm font-medium truncate ${
-                  item.checked
-                    ? 'line-through text-stone-400 dark:text-stone-500'
-                    : 'text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                {isEn && item.nameEn ? item.nameEn : item.name}
-              </span>
-              {existingPantry && !item.checked && (
-                <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-300">
-                  {isEn ? `In fridge: ${existingPantry.quantity}` : `Tủ lạnh còn: ${existingPantry.quantity}`}
-                </span>
-              )}
+            <div
+              className={`${marketMode ? 'w-7 h-7 rounded-lg' : 'w-5 h-5 rounded-md'} border flex items-center justify-center transition-colors shrink-0 ${
+                item.checked
+                  ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900'
+                  : 'border-stone-300 dark:border-stone-600 hover:border-stone-900 dark:hover:border-stone-300'
+              }`}
+            >
+              {item.checked && <Check className={marketMode ? 'w-4 h-4' : 'w-3.5 h-3.5'} />}
             </div>
-            {currentOrigin ? (
-              sharedOtherOrigins.length > 0 && (
-                <span className="text-[11px] text-stone-400 block truncate">
-                  {isEn ? 'Also used in:' : 'Dùng chung với:'} {sharedOtherOrigins.join(', ')}
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`${marketMode ? 'text-base font-semibold' : 'text-sm font-medium'} truncate ${
+                    item.checked
+                      ? 'line-through text-stone-400 dark:text-stone-500'
+                      : 'text-stone-800 dark:text-stone-200'
+                  }`}
+                >
+                  {isEn && item.nameEn ? item.nameEn : item.name}
                 </span>
-              )
+                {existingPantry && !item.checked && (
+                  <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-300">
+                    {isEn ? `In fridge: ${existingPantry.quantity}` : `Tủ lạnh còn: ${existingPantry.quantity}`}
+                  </span>
+                )}
+              </div>
+              {!marketMode && (currentOrigin ? (
+                sharedOtherOrigins.length > 0 && (
+                  <span className="text-[11px] text-stone-400 block truncate">
+                    {isEn ? 'Also used in:' : 'Dùng chung với:'} {sharedOtherOrigins.join(', ')}
+                  </span>
+                )
+              ) : (
+                item.recipeOrigin && (
+                  <span className="text-[11px] text-stone-400 block truncate">
+                    {isEn ? 'For:' : 'Cho món:'} {item.recipeOrigin}
+                  </span>
+                )
+              ))}
+            </div>
+          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className={`${marketMode ? 'text-sm px-2.5 py-1' : 'text-xs px-2 py-0.5'} font-semibold text-stone-600 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 rounded-md tabular-nums`}>
+              {item.quantity}
+            </span>
+            {onUpdateItem ? (
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                aria-label={isEn ? `Price of ${item.name}` : `Giá thực trả ${item.name}`}
+                value={currentPrice}
+                onChange={(e) =>
+                  onUpdateItem(item.id, { actualPriceVnd: Math.max(0, Number(e.target.value) || 0) })
+                }
+                className={`${marketMode ? 'w-24 py-1.5 text-sm' : 'w-20 py-0.5 text-xs'} px-1.5 font-semibold text-stone-800 dark:text-stone-200 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md text-right tabular-nums`}
+              />
             ) : (
-              item.recipeOrigin && (
-                <span className="text-[11px] text-stone-400 block truncate">
-                  {isEn ? 'For:' : 'Cho món:'} {item.recipeOrigin}
-                </span>
-              )
+              <span className="text-xs font-semibold text-stone-700 dark:text-stone-300 tabular-nums min-w-[68px] text-right">
+                ~{formatVnd(getItemPrice(item), language)}
+              </span>
+            )}
+
+            {!marketMode && (
+              <button
+                type="button"
+                onClick={() => handleDeleteShoppingWithUndo(item)}
+                className="p-1.5 text-stone-400 hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity"
+                title={isEn ? 'Delete item' : 'Xóa mục này'}
+                aria-label={isEn ? `Delete ${item.name}` : `Xóa ${item.name}`}
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             )}
           </div>
-        </button>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-semibold text-stone-600 dark:text-stone-300 px-2 py-0.5 bg-stone-100 dark:bg-stone-800 rounded-md tabular-nums">
-            {item.quantity}
-          </span>
-          {onUpdateItem ? (
-            <input
-              type="number"
-              min={0}
-              step={1000}
-              aria-label={isEn ? `Price of ${item.name}` : `Giá thực trả ${item.name}`}
-              value={item.actualPriceVnd ?? getItemPrice(item)}
-              onChange={(e) =>
-                onUpdateItem(item.id, { actualPriceVnd: Math.max(0, Number(e.target.value) || 0) })
-              }
-              className="w-20 px-1.5 py-0.5 text-xs font-semibold text-stone-800 dark:text-stone-200 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md text-right tabular-nums"
-            />
-          ) : (
-            <span className="text-xs font-semibold text-stone-700 dark:text-stone-300 tabular-nums min-w-[68px] text-right">
-              ~{formatVnd(getItemPrice(item), language)}
-            </span>
-          )}
-
-          <button
-            onClick={() => handleDeleteShoppingWithUndo(item)}
-            className="p-1.5 text-stone-400 hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity"
-            title={isEn ? 'Delete item' : 'Xóa mục này'}
-            aria-label={isEn ? `Delete ${item.name}` : `Xóa ${item.name}`}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
         </div>
+
+        {marketMode && onUpdateItem && (
+          <div className="pl-9 flex flex-wrap items-center gap-1.5">
+            {[5000, 10000, 20000, 50000].map((delta) => (
+              <button
+                key={delta}
+                type="button"
+                onClick={() => onUpdateItem(item.id, { actualPriceVnd: currentPrice + delta })}
+                aria-label={isEn ? `Add ${delta / 1000}k to ${item.name}` : `Cộng ${delta / 1000} nghìn cho ${item.name}`}
+                className="min-h-11 sm:h-9 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-semibold text-stone-800 dark:text-stone-200 tabular-nums"
+              >
+                +{delta / 1000}k
+              </button>
+            ))}
+            {item.actualPriceVnd !== undefined && item.actualPriceVnd !== getItemPrice({ ...item, actualPriceVnd: undefined }) && (
+              <button
+                type="button"
+                onClick={() => onUpdateItem(item.id, { actualPriceVnd: undefined })}
+                className="min-h-11 sm:h-9 px-2.5 rounded-xl border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-stone-500 dark:text-stone-400"
+              >
+                {isEn ? 'Reset est.' : 'Về dự toán'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -457,16 +519,21 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           <div
             role="tablist"
             aria-label={isEn ? 'Market and pantry tabs' : 'Chuyển giữa Đi chợ và Tủ lạnh'}
-            className="inline-flex p-1 rounded-2xl bg-stone-100 dark:bg-stone-800 border border-stone-200/80 dark:border-stone-700 self-start sm:self-auto shrink-0"
+            className="relative grid grid-cols-2 p-1 rounded-2xl bg-stone-100 dark:bg-stone-800 border border-stone-200/80 dark:border-stone-700 self-start sm:self-auto shrink-0"
           >
+            <span
+              aria-hidden="true"
+              className="duet-segmented-thumb pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-xl bg-white dark:bg-stone-900 shadow-xs"
+              style={{ transform: subTab === 'pantry' ? 'translateX(100%)' : 'translateX(0%)' }}
+            />
             <button
               type="button"
               role="tab"
               aria-selected={subTab === 'shopping'}
               onClick={() => setSubTab('shopping')}
-              className={`min-h-11 sm:min-h-9 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`relative z-10 min-h-11 sm:min-h-9 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                 subTab === 'shopping'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
+                  ? 'text-stone-900 dark:text-stone-100'
                   : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
@@ -480,9 +547,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               role="tab"
               aria-selected={subTab === 'pantry'}
               onClick={() => setSubTab('pantry')}
-              className={`min-h-11 sm:min-h-9 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`relative z-10 min-h-11 sm:min-h-9 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                 subTab === 'pantry'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
+                  ? 'text-stone-900 dark:text-stone-100'
                   : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
@@ -508,13 +575,37 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleCopyList}
-                disabled={items.length === 0}
-                className="h-9 px-3.5 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
-                title={t.copyList}
+                onClick={() => {
+                  setMarketMode((prev) => {
+                    const next = !prev;
+                    if (next) setGroupBy('aisle');
+                    return next;
+                  });
+                }}
+                aria-pressed={marketMode}
+                data-market-mode={marketMode ? 'on' : 'off'}
+                className={`min-h-11 sm:min-h-9 px-3.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  marketMode
+                    ? 'bg-amber-700 border-amber-700 text-white'
+                    : 'bg-white dark:bg-stone-900 border-amber-300 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                }`}
               >
-                {isEn ? 'Share list' : 'Chia sẻ Zalo/SMS'}
+                {marketMode
+                  ? isEn ? 'Exit Market Mode' : 'Thoát chế độ chợ'
+                  : isEn ? 'At the Market (1-hand)' : 'Đang ở chợ (1 tay)'}
               </button>
+
+              {!marketMode && (
+                <button
+                  type="button"
+                  onClick={handleCopyList}
+                  disabled={items.length === 0}
+                  className="h-9 px-3.5 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
+                  title={t.copyList}
+                >
+                  {isEn ? 'Share list' : 'Chia sẻ Zalo/SMS'}
+                </button>
+              )}
 
               {inFridgeUncheckedItems.length > 0 && (
                 <button
@@ -672,7 +763,39 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         </div>
       )}
 
-      {/* Add Custom Item Form */}
+      {shareFallbackText && (
+        <div
+          role="status"
+          className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
+              {isEn
+                ? 'Clipboard access is blocked. Select and copy the shopping list below:'
+                : 'Trình duyệt chặn sao chép tự động. Chọn nội dung bên dưới để sao chép thủ công:'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShareFallbackText(null)}
+              className="min-h-11 px-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-xs font-semibold text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors shrink-0"
+            >
+              {isEn ? 'Close' : 'Đóng'}
+            </button>
+          </div>
+          <textarea
+            readOnly
+            rows={4}
+            value={shareFallbackText}
+            aria-label={isEn ? 'Shopping list to copy' : 'Danh sách đi chợ để sao chép'}
+            onFocus={(e) => e.currentTarget.select()}
+            onClick={(e) => e.currentTarget.select()}
+            className="w-full px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-xs text-stone-800 dark:text-stone-100 font-mono leading-relaxed resize-none"
+          />
+        </div>
+      )}
+
+      {/* Add Custom Item Form (ẩn gọn khi đang bật Chế độ ngoài chợ 1 tay) */}
+      {!marketMode && (
       <form onSubmit={handleAddNew} className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 shadow-xs space-y-2.5">
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <input
@@ -739,6 +862,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           </div>
         )}
       </form>
+      )}
 
       {/* Shopping Items List: Toggle By Aisle vs By Recipe */}
       {items.length === 0 ? (
@@ -898,7 +1022,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         </div>
       )}
 
-      {kitchenFinance && onUpdateMonthlyBudget && (
+      {!marketMode && kitchenFinance && onUpdateMonthlyBudget && (
         <KitchenBudgetPanel
           store={kitchenFinance}
           onToggleSpend={onToggleSpend}

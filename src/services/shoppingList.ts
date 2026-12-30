@@ -21,8 +21,7 @@ function cleanItems(value: unknown): ShoppingItem[] {
     .filter(
       (item): item is ShoppingItem =>
         Boolean(item) && typeof item === 'object' && typeof (item as ShoppingItem).id === 'string',
-    )
-    .map(normalizeShoppingItem);
+    );
 }
 
 function readStore(): ShoppingStore {
@@ -59,10 +58,10 @@ export function loadShoppingForUser(user: User): ShoppingItem[] {
   if (!key) return [];
   const store = readStore();
   const existing = store[key];
-  if (existing) return existing;
+  if (existing) return existing.map(normalizeShoppingItem);
 
   // Danh sách chung của bản cũ thuộc về tài khoản đăng nhập đầu tiên.
-  const legacy = store[LEGACY_BUCKET] ?? [];
+  const legacy = (store[LEGACY_BUCKET] ?? []).map(normalizeShoppingItem);
   delete store[LEGACY_BUCKET];
   store[key] = legacy;
   writeStore(store);

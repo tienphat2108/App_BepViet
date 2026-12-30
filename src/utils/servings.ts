@@ -27,16 +27,22 @@ function formatAmount(value: number): string {
 }
 
 /** Nhân định lượng theo số người ăn; chuỗi không phải số ("một nhúm") giữ nguyên. */
-export function scaleAmount(raw: string, factor: number): string {
+export function scaleAmount(raw: string, factor: number, unit = ''): string {
   if (factor === 1) return raw;
   const range = raw.trim().match(/^(\d+(?:[.,]\d+)?)\s*([-\u2013])\s*(\d+(?:[.,]\d+)?)$/);
   if (range) {
-    const endpoint = (s: string) => scaleAmount(s, factor);
-    const result = endpoint(range[1]) + range[2] + endpoint(range[3]);
+    const endpoint = (s: string) => scaleAmount(s, factor, unit);
+    const low = endpoint(range[1]);
+    const high = endpoint(range[3]);
+    const result = low === high ? low : low + range[2] + high;
     return raw.includes(',') ? result.replaceAll('.', ',') : result;
   }
   const value = parseAmount(raw);
   if (value === null) return raw;
+  // Preserve explicit fractional measures such as half a lime.
+  if (/^(quả|trái|eggs?)$/iu.test(unit.trim()) && Number.isInteger(value) && value > 0 && factor > 0) {
+    return String(Math.max(1, Math.round(value * factor)));
+  }
   if (raw.includes('/') || GLYPHS[raw.trim()] !== undefined) {
     const scaled = value * factor;
     for (let d = 1; d <= 128; d++) {
@@ -95,6 +101,7 @@ const CULINARY_UNITS = [
   'nhánh',
   'củ',
   'quả',
+  'eggs?',
   'trái',
   'cây',
   'bó',
@@ -127,8 +134,9 @@ export function scaleInstructionText(text: string, factor: number): string {
   return counted.replace(STEP_AMOUNT_REGEX, (_match, rawNum: string, space: string, unit: string) => {
     const trimmedNum = rawNum.trim();
     const cleanFraction = trimmedNum.replace(/\s*\/\s*/, '/');
-    const scaled = scaleAmount(cleanFraction, factor);
+    const scaled = scaleAmount(cleanFraction, factor, unit);
     const amount = /[^a-z ]/i.test(unit) || /\d,\d/.test(text) ? scaled.replaceAll('.', ',') : scaled;
+    if (/^eggs?$/i.test(unit)) return amount + space + (scaled === '1' ? 'egg' : 'eggs');
     return amount + space + unit;
   });
 }

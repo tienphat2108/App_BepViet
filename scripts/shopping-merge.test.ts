@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { INITIAL_RECIPES } from '../src/data/recipes';
+import { collectShoppingItemsFromPlans } from '../src/utils/mealRandomizer';
 
 import {
   classifyIngredientAisle,
@@ -195,4 +197,33 @@ test('tự sửa mục đi chợ cũ bị lưu nhầm quầy rau củ và làm m
   const fixedMamTom = normalizeShoppingItem(legacyMamTom);
   assert.equal(fixedMamTom.aisle, 'spice');
   assert.equal(fixedMamTom.estimatedPriceVnd, 25000);
+});
+
+test('suggested egg totals round after merging and repair old estimates on reload', () => {
+  const eggs = item({ id: 'shop-plan-eggs', name: 'Trứng gà', quantity: '26.67 quả', estimatedPriceVnd: 107000 });
+  for (const result of [normalizeShoppingItem(eggs), mergeShoppingItems([], [eggs])[0],
+    mergeShoppingItems([{ ...eggs, quantity: '26 quả' }], [{ ...eggs, quantity: '0,67 quả' }])[0]]) {
+    assert.equal(result.quantity, '27 quả');
+    assert.equal(result.estimatedPriceVnd, 108000);
+    assert.deepEqual(normalizeShoppingItem(result), result);
+  }
+  assert.equal(mergeShoppingItems([], [eggs, eggs].map(e => ({ ...e, quantity: '1/2 quả' })))[0].quantity, '1 quả');
+  assert.equal(normalizeShoppingItem({ ...eggs, quantity: '0,33 quả + 0.5 kg' }).quantity, '1 quả + 0.5 kg');
+  assert.equal(normalizeShoppingItem({ ...eggs, actualPriceVnd: 97000 }).actualPriceVnd, 97000);
+  for (const override of [{ checked: true }, { id: 'custom-shop-1' }, { id: 'restock-1' }, { recipeOrigin: undefined }]) {
+    assert.equal(normalizeShoppingItem({ ...eggs, ...override }).quantity, eggs.quantity);
+  }
+});
+
+test('weekly suggestions combine whole eggs from different serving sizes', () => {
+  const suSu = INITIAL_RECIPES.find(r => r.id === 'vn-su-su-xao-trung')!;
+  const omelet = INITIAL_RECIPES.find(r => r.id === 'vn-trung-duc-thit')!;
+  const empty = { man: null, canh: null, xao: null };
+  const plans = Array.from({ length: 6 }, (_, i) => ({
+    date: '2026-12-0' + (i + 1), householdSize: i < 5 ? 8 : 5,
+    breakfast: null, lunch: { ...empty, xao: i < 5 ? suSu : null, man: i === 5 ? omelet : null }, dinner: empty,
+  }));
+  const eggs = collectShoppingItemsFromPlans(plans).filter(i => i.name === 'Trứng gà');
+  assert.deepEqual(eggs.map(i => i.quantity), ['27 quả']);
+  assert.equal(eggs[0].estimatedPriceVnd, 108000);
 });

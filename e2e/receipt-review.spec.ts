@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { seedMemberSession } from './helpers/memberSession';
 
 test('receipt review shows selected total, warns on mismatch without auto-editing prices, and avoids double counting', async ({ page }) => {
+  await seedMemberSession(page);
   await page.goto('/#shopping');
   await page.getByRole('tab', { name: /Tủ lạnh/i }).click();
   await page.getByRole('button', { name: /Hóa đơn \/ Ảnh AI/ }).click();

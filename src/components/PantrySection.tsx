@@ -19,6 +19,7 @@ import {
   type QuickPantryPreset,
 } from '../utils/pantry';
 import { classifyIngredientAisle, normalizeIngredientName, validShoppingQuantity } from '../utils/shopping';
+import { leftoverIdeas } from '../services/kitchenStories';
 
 interface PantrySectionProps {
   items: PantryItem[];
@@ -89,6 +90,10 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
         ? getRescueRecipesForExpiringItems(recipes, items, pantryMatchMap, { maxDays: 3, limit: 3 })
         : { expiringItems: [], suggestions: [] },
     [recipes, items, pantryMatchMap],
+  );
+  const leftoverSuggestions = useMemo(
+    () => (recipes.length > 0 ? leftoverIdeas(items, recipes) : []),
+    [items, recipes],
   );
 
   const existingNames = useMemo(
@@ -291,6 +296,80 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
         onImportPantryItems={onAddItems}
         onRecordReceiptSpend={onRecordReceiptSpend}
       />
+
+      {/* Leftover Transformation Ideas */}
+      {leftoverSuggestions.length > 0 && (
+        <section
+          aria-label={isEn ? 'Leftover transformation ideas' : 'Biến tấu đồ dư tối qua'}
+          className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 space-y-3"
+        >
+          <div>
+            <h3 className="font-heading font-semibold text-sm sm:text-base text-stone-900 dark:text-stone-100">
+              {isEn ? 'Transform last night leftovers' : 'Biến tấu đồ dư thành bữa mới'}
+            </h3>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+              {isEn
+                ? 'Fresh recipes matched from your kitchen catalog for saved leftovers.'
+                : 'Gợi ý món mới từ danh mục phù hợp hồ sơ bếp cho phần đồ dư đang trữ.'}
+            </p>
+          </div>
+          <div className="space-y-3">
+            {leftoverSuggestions.map(({ item, recipes: matched }) => (
+              <div key={item.id} className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-stone-800 dark:text-stone-200">
+                  <span>{isEn && item.nameEn ? item.nameEn : item.name}</span>
+                  <span className="text-[11px] font-normal text-stone-500 dark:text-stone-400">({item.quantity})</span>
+                  {renderExpiryBadge(item.expiresAt)}
+                </div>
+                {matched.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {matched.map((recipe) => {
+                    const title = isEn && recipe.titleEn ? recipe.titleEn : recipe.title;
+                    return (
+                      <div
+                        key={`${item.id}-${recipe.id}`}
+                        className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/50 p-2.5 flex items-center gap-2.5"
+                      >
+                        <img
+                          src={resolveLocalImage(recipe.image)}
+                          alt={title}
+                          loading="lazy"
+                          className="w-12 h-12 rounded-lg object-cover shrink-0 bg-stone-200 dark:bg-stone-700"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => onSelectRecipe?.(recipe)}
+                            className="text-left text-xs font-semibold text-stone-900 dark:text-stone-100 hover:underline line-clamp-1 block w-full"
+                          >
+                            {title}
+                          </button>
+                          {onStartCooking && (
+                            <button
+                              type="button"
+                              onClick={() => onStartCooking(recipe)}
+                              className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 hover:underline"
+                            >
+                              {isEn ? 'Cook now' : 'Nấu ngay'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                ) : (
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
+                    {isEn
+                      ? 'No matching transformation recipe in your filtered catalog yet. Reheat safely or enjoy as a side.'
+                      : 'Chưa có món biến tấu khớp hồ sơ bếp cho lô đồ dư này. Bạn có thể hâm nóng dùng sớm trong hạn.'}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Rescue Expiring Food Banner (<= 3 days) */}
       {rescuePlan.expiringItems.length > 0 && (

@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import type { FoodItem, Language, PantryItem, ShoppingItem } from '../types';
 import { formatVnd } from '../utils/i18n';
 import { analyzeFoodPhoto, FoodVisionError, prepareFoodImage } from '../services/foodVision';
+import { updateConsentPurposes } from '../data/privacy';
 import { normalizeIngredientName, validShoppingQuantity } from '../utils/shopping';
 import {
   draftsToPantryAndSpend,
@@ -78,6 +79,7 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
     }
     setBusy(true);
     try {
+      updateConsentPurposes({ aiPhotoAnalysis: true });
       const dataUrl = await prepareFoodImage(selectedFile);
       const analysis = await analyzeFoodPhoto(dataUrl, true, photoKind);
       const parsed = visionAnalysisToScanDrafts(analysis);
@@ -351,10 +353,17 @@ export const PantryScannerPanel: React.FC<PantryScannerPanelProps> = ({
 
           {drafts.length > 0 && (
             <div className="rounded-2xl bg-stone-50 dark:bg-stone-950/60 border border-stone-200 dark:border-stone-800 p-3.5 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-stone-900 dark:text-stone-100">
-                  {isEn ? `Detected items (${selectedCount}/${drafts.length})` : `Nguyên liệu nhận diện (${selectedCount}/${drafts.length})`}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-stone-900 dark:text-stone-100">
+                    {isEn ? `Detected items (${selectedCount}/${drafts.length})` : `Nguyên liệu nhận diện (${selectedCount}/${drafts.length})`}
+                  </span>
+                  {parsedSource?.mode === 'photo' && (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                      {isEn ? 'AI estimate - review before importing' : 'Kết quả do AI ước tính - kiểm tra trước khi nhập'}
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { seedMemberSession } from './helpers/memberSession';
 
 function isoOffsetDays(days: number): string {
   const date = new Date();
@@ -10,6 +11,7 @@ function isoOffsetDays(days: number): string {
 }
 
 test('pantry splits expired alerts, keeps separate lots, validates quantities, and meets 44px touch targets', async ({ page }) => {
+  await seedMemberSession(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/#shopping');
   await page.getByRole('tab', { name: /Tủ lạnh/i }).click();
