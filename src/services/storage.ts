@@ -1,3 +1,6 @@
+import type { KitchenFilters } from '../utils/cookingHelpers';
+import { collectCookingDays, mergeCookingDays } from '../utils/gamificationSync';
+import { journalActivity } from './cookJournal';
 import {
   User,
   Recipe,
@@ -19,6 +22,7 @@ import { DEFAULT_HEALTH_PROFILE, normalizeHealthProfile } from '../utils/nutriti
 import { localDateKey } from '../utils/localDate';
 import { handleStorageWriteError } from '../utils/storageQuota';
 import {
+  filterSavedPlan,
   generateDailyMealPlan,
   generateWeeklyMealPlan,
   getMondayDateStr,
@@ -108,6 +112,8 @@ function normalizeStoredUser(parsed: User): User {
   const normalizedRole = normalizeUserRole(parsed.role);
   return {
     ...parsed,
+    cookingDays: parsed.provider === 'guest' ? [] :
+      [...collectCookingDays(parsed, journalActivity(parsed.id).days, loadSubmissions())].sort(),
     role: normalizedRole,
     avatar: isAdminRole(normalizedRole) ? SYSTEM_LOGO_AVATAR : parsed.avatar,
     likedRecipeIds: parsed.likedRecipeIds ?? [],
@@ -167,7 +173,6 @@ export function removeUserProfile(email: string): boolean {
 
 export function saveUser(user: User): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
     const emailKey = user.email?.trim().toLowerCase();
     if (emailKey && user.provider !== 'guest' && user.id !== 'guest') {
       let profiles: Record<string, User> = {};
@@ -180,8 +185,12 @@ export function saveUser(user: User): void {
       } catch {
         profiles = {};
       }
+      user = { ...user, cookingDays: mergeCookingDays(user, profiles[emailKey]) };
       profiles[emailKey] = user;
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
       localStorage.setItem(STORAGE_KEYS.USER_PROFILES, JSON.stringify(profiles));
+    } else {
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
     }
   } catch (e) {
     handleStorageWriteError(e);
@@ -234,16 +243,18 @@ export function loadCustomRecipes(): Recipe[] {
   return INITIAL_CUSTOM_RECIPES;
 }
 
-export function saveCustomRecipes(recipes: Recipe[]): void {
+export function saveCustomRecipes(recipes: Recipe[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEYS.CUSTOM_RECIPES, JSON.stringify(recipes));
+    return true;
   } catch (e) {
     handleStorageWriteError(e);
     console.warn('Failed saving custom recipes', e);
+    return false;
   }
 }
 
-export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: number): DailyMealPlan {
+export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: number, profile?: KitchenFilters): DailyMealPlan {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.MEAL_PLAN);
     if (raw) {
@@ -255,7 +266,7 @@ export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: numbe
         const byId = new Map(recipes.map((r) => [r.id, r]));
         const refresh = (dish: Recipe | null | undefined): Recipe | null =>
           dish ? byId.get(dish.id) ?? localizeRecipe({ ...dish, image: resolveLocalImage(dish.image) }) : null;
-        return {
+        const refreshed: DailyMealPlan = {
           ...parsed,
           cuisine: parsed.cuisine === 'all' ? 'all' : 'vietnam',
           plannerVersion: MEAL_PLANNER_VERSION,
@@ -271,6 +282,7 @@ export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: numbe
             xao: refresh(parsed.dinner?.xao),
           },
         };
+        return filterSavedPlan(refreshed, [], recipes, profile);
       }
     }
   } catch (e) {
@@ -278,8 +290,10 @@ export function loadDailyMealPlan(recipes: Recipe[], targetDailyCalories?: numbe
   }
   const newPlan = generateDailyMealPlan(recipes, {
     targetCalories: targetDailyCalories,
-    cuisine: 'vietnam',
+    cuisine: 'all',
+    profile,
   });
+  if (profile?.householdSize) newPlan.householdSize = profile.householdSize;
   saveDailyMealPlan(newPlan);
   return newPlan;
 }
@@ -295,7 +309,8 @@ export function saveDailyMealPlan(plan: DailyMealPlan): void {
 export function loadWeeklyMealPlan(
   recipes: Recipe[],
   targetDailyCalories?: number,
-  todayPlanOverride?: DailyMealPlan | null
+  todayPlanOverride?: DailyMealPlan | null,
+  profile?: KitchenFilters
 ): WeeklyMealPlan {
   const currentWeekStart = getMondayDateStr();
   try {
@@ -315,7 +330,7 @@ export function loadWeeklyMealPlan(
         for (const dayInfo of WEEKDAY_ORDER) {
           const d = parsed.days[dayInfo.key];
           if (!d) throw new Error('incomplete week');
-          refreshedDays[dayInfo.key] = {
+          refreshedDays[dayInfo.key] = filterSavedPlan({
             ...d,
             breakfast: refresh(d.breakfast),
             lunch: {
@@ -328,7 +343,7 @@ export function loadWeeklyMealPlan(
               canh: refresh(d.dinner?.canh),
               xao: refresh(d.dinner?.xao),
             },
-          };
+          }, [], recipes, profile);
         }
         return {
           ...parsed,
@@ -342,8 +357,9 @@ export function loadWeeklyMealPlan(
   const freshWeek = generateWeeklyMealPlan(recipes, {
     weekStartDate: currentWeekStart,
     targetCalories: targetDailyCalories,
-    cuisine: todayPlanOverride?.cuisine ?? 'vietnam',
-    diet: todayPlanOverride?.diet ?? 'balanced',
+    profile,
+    cuisine: todayPlanOverride?.cuisine ?? 'all',
+    diet: todayPlanOverride?.diet ?? profile?.dietGoal ?? 'balanced',
     todayPlanOverride,
   });
   saveWeeklyMealPlan(freshWeek);

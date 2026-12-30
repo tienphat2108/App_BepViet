@@ -1,5 +1,7 @@
+import { isApproved } from '../utils/communityPosts';
+import { mergeCookingDays } from '../utils/gamificationSync';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
-import type { User, UserRole } from '../types';
+import type { Recipe, User, UserRole } from '../types';
 import { normalizeUserRole } from '../utils/roles';
 import { hydrateWorldRecipes, worldRecipesRaw, mergeWorldRecipesRaw, saveWorldRecipes, loadUser, removeUserProfile } from './storage';
 import { removeOwnerChats } from './messages';
@@ -36,6 +38,18 @@ const EMAIL_STORES = new Set<SyncKey>([
   SYNC_KEYS.shoppingList, SYNC_KEYS.pantry, SYNC_KEYS.downloadedRecipes,
   SYNC_KEYS.kitchenFinance, SYNC_KEYS.familyKitchen,
 ]);
+const HEALTH_SENSITIVE_KEYS = new Set<SyncKey>([
+  SYNC_KEYS.foodLog,
+  SYNC_KEYS.wellnessLog,
+]);
+
+export function hasSensitiveHealthConsent(): boolean {
+  return readConsent()?.purposes?.sensitiveHealthData === true;
+}
+
+export function isKeyAllowedForCloudSync(key: SyncKey, healthConsent = hasSensitiveHealthConsent()): boolean {
+  return !HEALTH_SENSITIVE_KEYS.has(key) || healthConsent;
+}
 
 // Copy only the signed-in account between the shared device and its cloud row.
 export function syncEmailBucket(email: string | null, source: string, destination = ''): string {
@@ -121,6 +135,68 @@ export interface CloudStatus {
 export interface SyncResult {
   applied: SyncKey[];
   pushed: number;
+}
+
+export interface CloudSignOutOptions {
+  force?: boolean;
+  expectedOwnerId?: string;
+}
+
+export interface CloudSignOutResult {
+  signedOut: boolean;
+  pendingKeys: SyncKey[];
+}
+
+export function getPendingSyncKeys(): SyncKey[] {
+  return Object.keys(readMeta().dirtyAt).filter(isSyncKey);
+}
+
+export async function executeSafeCloudSignOut(
+  deps: {
+    signedIn: boolean;
+    cancelTimers: () => void;
+    flushDirty: () => Promise<number>;
+    getMeta: () => Pick<CloudMeta, 'ownerId' | 'dirtyAt'>;
+    remoteSignOut: () => Promise<void>;
+    clearLocal: () => void;
+    onBlocked?: (pendingKeys: SyncKey[]) => void;
+  },
+  options?: CloudSignOutOptions,
+): Promise<CloudSignOutResult> {
+  const force = options?.force === true;
+  const owner = deps.getMeta().ownerId;
+  if (owner && options?.expectedOwnerId && owner !== options.expectedOwnerId) {
+    throw new CloudError('unauthenticated', 'Tài khoản đã thay đổi.');
+  }
+  const checkOwner = () => {
+    const meta = deps.getMeta();
+    if (meta.ownerId !== owner) throw new CloudError('unauthenticated', 'Tài khoản đã thay đổi.');
+    return meta.dirtyAt;
+  };
+  deps.cancelTimers();
+  if (deps.signedIn && !force) {
+    try {
+      await deps.flushDirty();
+    } catch {
+      // Mất mạng giữa chừng: giữ nguyên phiên để kiểm tra lại khóa còn bẩn.
+    }
+  }
+  const before = checkOwner();
+  const remaining = Object.keys(before).filter(isSyncKey);
+  if (!force && remaining.length > 0) {
+    deps.onBlocked?.(remaining);
+    return { signedOut: false, pendingKeys: remaining };
+  }
+  await deps.remoteSignOut();
+  // Trong lúc chờ máy chủ, tab khác có thể đổi tài khoản hoặc ghi thêm dữ liệu.
+  const after = checkOwner();
+  const pending = Object.keys(after).filter(isSyncKey);
+  if (pending.some(key => !force || after[key] !== before[key])) {
+    deps.onBlocked?.(pending);
+    return { signedOut: false, pendingKeys: pending };
+  }
+  deps.clearLocal();
+  return { signedOut: true, pendingKeys: [] };
 }
 
 function emptyMeta(): CloudMeta {
@@ -253,6 +329,7 @@ function captureBaselines(): void {
 
 function onLocalMutation(key: string, value: string): void {
   if (!initialized || applyingRemote || !isSyncKey(key)) return;
+  if (!isKeyAllowedForCloudSync(key)) return;
   if (lastKnown[key] === value) return;
   lastKnown[key] = value;
   const meta = readMeta();
@@ -305,9 +382,28 @@ function writeLocal(key: SyncKey, value: string): void {
   }
 }
 
-/** Vai trò do máy chủ ký; không bao giờ đẩy trường này lên dữ liệu đồng bộ. */
-function serializeForCloud(key: SyncKey, raw: string): string {
+/** Vai trò do máy chủ ký; không đẩy trường này và không đẩy hồ sơ sức khỏe khi chưa có đồng ý nhạy cảm. */
+export function syncRecipeList(email: string | null, source: string, destination = ''): string {
+  const owner = email?.trim().toLowerCase();
+  if (!owner) throw new Error('Missing sync account');
+  const incoming = JSON.parse(source || '[]');
+  const current = JSON.parse(destination || '[]');
+  if (![incoming, current].every(list => Array.isArray(list) && list.every(isPlainObject))) {
+    throw new Error('Invalid custom recipes');
+  }
+  const allowed = (r: Recipe) => (!r.isPrivate && isApproved(r)) || r.author?.email?.trim().toLowerCase() === owner;
+  const preserved: Recipe[] = current.filter((r: Recipe) => !allowed(r));
+  const protectedIds = new Set(preserved.map(r => r.id));
+  return JSON.stringify([...preserved, ...incoming.filter((r: Recipe) => allowed(r) && !protectedIds.has(r.id))]);
+}
+
+export function serializeForCloud(
+  key: SyncKey,
+  raw: string,
+  healthConsent = hasSensitiveHealthConsent(),
+): string {
   if (key === SYNC_KEYS.worldRecipes && raw) return mergeWorldRecipesRaw('', raw);
+  if (key === SYNC_KEYS.customRecipes) return syncRecipeList(status.email, raw);
   if (EMAIL_STORES.has(key)) return syncEmailBucket(status.email, raw);
   if (key !== PROFILE_KEY || !raw) return raw;
   try {
@@ -315,6 +411,7 @@ function serializeForCloud(key: SyncKey, raw: string): string {
     delete parsed.role;
     delete parsed.status;
     delete parsed.joinedDate;
+    if (!healthConsent) delete parsed.healthProfile;
     return JSON.stringify(parsed);
   } catch {
     return raw;
@@ -322,6 +419,10 @@ function serializeForCloud(key: SyncKey, raw: string): string {
 }
 
 function applyRemote(key: SyncKey, value: string): void {
+  if (key === SYNC_KEYS.customRecipes) {
+    writeLocal(key, syncRecipeList(status.email, value, localStorage.getItem(key) ?? ''));
+    return;
+  }
   if (EMAIL_STORES.has(key)) {
     writeLocal(key, syncEmailBucket(status.email, value, localStorage.getItem(key) ?? ''));
     return;
@@ -333,6 +434,9 @@ function applyRemote(key: SyncKey, value: string): void {
       incoming.role = local.role;
       incoming.status = local.status;
       incoming.joinedDate = local.joinedDate;
+      if (!incoming.healthProfile && local.healthProfile) {
+        incoming.healthProfile = local.healthProfile;
+      }
       writeLocal(key, JSON.stringify(incoming));
       return;
     } catch {
@@ -373,6 +477,14 @@ export function readWorldParts(value: string, rows: { data_key: string; value: s
 
 async function pushKey(key: SyncKey): Promise<boolean> {
   if (!status.signedIn || !hasCurrentConsent()) return false;
+  if (!isKeyAllowedForCloudSync(key)) {
+    const skippedMeta = readMeta();
+    if (skippedMeta.dirtyAt[key] !== undefined) {
+      delete skippedMeta.dirtyAt[key];
+      writeMeta(skippedMeta);
+    }
+    return false;
+  }
   const meta = readMeta();
   const uid = meta.ownerId;
   if (!uid || !initialized) return false;
@@ -514,6 +626,12 @@ export function mergeCloudValue(key: SyncKey, localRaw: string, remoteRaw: strin
   try {
     const local = JSON.parse(localRaw);
     const remote = JSON.parse(remoteRaw);
+
+    if (key === PROFILE_KEY && isPlainObject(local) && isPlainObject(remote)) {
+      const cookingDays = mergeCookingDays(local, remote);
+      if (!cookingDays.length || JSON.stringify(cookingDays) === JSON.stringify(local.cookingDays)) return localRaw;
+      return JSON.stringify({ ...local, cookingDays });
+    }
 
     if (key === SYNC_KEYS.downloadedRecipes) {
       if (Array.isArray(local) && Array.isArray(remote)) {
@@ -675,7 +793,11 @@ async function pullAndApply(uid: string): Promise<{ applied: SyncKey[]; serverKe
       continue;
     }
     if (!shouldApplyRemote(meta, row.data_key, row.updated_at, row.value !== lastKnown[row.data_key])) continue;
-    applyRemote(row.data_key, row.value);
+    const value = row.data_key === PROFILE_KEY
+      ? mergeCloudValue(PROFILE_KEY, row.value, readSyncValue(PROFILE_KEY))
+      : row.value;
+    applyRemote(row.data_key, value);
+    if (value !== row.value) meta.dirtyAt[row.data_key] = Date.now();
     meta.serverAt[row.data_key] = row.updated_at;
     applied.push(row.data_key);
   }
@@ -687,6 +809,7 @@ async function seedMissing(serverKeys: Set<string>): Promise<number> {
   let pushed = 0;
   for (const key of SYNC_KEY_LIST) {
     if (serverKeys.has(key)) continue;
+    if (!isKeyAllowedForCloudSync(key)) continue;
     if (!(lastKnown[key] ?? '')) continue;
     if (await pushKey(key)) pushed += 1;
   }
@@ -746,6 +869,10 @@ function buildUserFromSession(session: Session): User {
       xpPoints: 0,
       level: 1,
       dishesCookedCount: 0,
+      cookingHistory: [],
+      pantryCookingDays: [],
+      cookingDays: [],
+      dietaryProfile: undefined,
       favoriteRecipeIds: [],
       createdRecipeIds: [],
       unlockedBadgeIds: [],
@@ -798,16 +925,61 @@ function requireCurrentConsent(): void {
 async function recordConsentOnServer(supabase: SupabaseClient, session: Session): Promise<void> {
   requireCurrentConsent();
   const current = (session.user.user_metadata ?? {}) as Record<string, unknown>;
-  if (current.consent_version === PRIVACY_VERSION) return;
   const record = readConsent()!;
+  const desiredHealth = record.purposes?.sensitiveHealthData === true;
+  if (current.consent_version === PRIVACY_VERSION && current.consent_health_data === desiredHealth) return;
   const { error } = await supabase.auth.updateUser({
     data: {
       consent_version: record.version,
       consent_at: record.at,
-      consent_health_data: record.purposes?.sensitiveHealthData === true,
+      consent_health_data: desiredHealth,
     },
   });
   if (error) throw toCloudError(error.message);
+}
+
+/** Đồng bộ lại lựa chọn mục đích đồng ý (nhất là dữ liệu sức khỏe nhạy cảm) lên Supabase. */
+export async function cloudSyncConsentPreferences(): Promise<void> {
+  if (!isCloudConfigured || !status.signedIn || !hasCurrentConsent()) return;
+  const record = readConsent();
+  if (!record) return;
+  const healthConsent = record.purposes?.sensitiveHealthData === true;
+  if (!healthConsent) {
+    const meta = readMeta();
+    let changed = false;
+    for (const key of HEALTH_SENSITIVE_KEYS) {
+      const timer = pushTimers.get(key);
+      if (timer) {
+        window.clearTimeout(timer);
+        pushTimers.delete(key);
+      }
+      if (meta.dirtyAt[key] !== undefined) {
+        delete meta.dirtyAt[key];
+        changed = true;
+      }
+    }
+    if (changed) writeMeta(meta);
+  }
+  try {
+    const supabase = await getCloudClient();
+    await supabase.auth.updateUser({
+      data: {
+        consent_version: record.version,
+        consent_at: record.at,
+        consent_health_data: healthConsent,
+      },
+    });
+    if (initialized) {
+      schedulePush(PROFILE_KEY);
+      if (healthConsent) {
+        for (const key of HEALTH_SENSITIVE_KEYS) {
+          if (readSyncValue(key)) schedulePush(key);
+        }
+      }
+    }
+  } catch {
+    // Ghi nhận lại ở lần đồng bộ kế tiếp.
+  }
 }
 
 async function finishSession(supabase: SupabaseClient, session: Session): Promise<SyncResult> {
@@ -1018,29 +1190,51 @@ export async function cloudUpdateDisplayName(name: string): Promise<void> {
   if (error) throw toCloudError(error.message);
 }
 
-export async function cloudSignOut(): Promise<void> {
-  if (!isCloudConfigured) return;
-  const supabase = await getCloudClient();
-  const email = status.email;
-  if (status.signedIn) await flushDirty();
-  try {
-    await supabase.auth.signOut();
-  } catch {
-    // Vẫn đặt lại trạng thái cục bộ nếu mất mạng.
-  }
-  // Đăng xuất là rút đồng ý và dọn dữ liệu đồng bộ trên thiết bị dùng chung.
-  clearLocalSyncKeys(email);
-  try {
-    localStorage.removeItem(META_KEY);
-  } catch {
-    // bỏ qua
-  }
-  clearConsent();
-  status.signedIn = false;
-  status.email = null;
-  status.role = 'user';
-  status.lastSyncAt = null;
-  emit();
+export async function cloudSignOut(options?: CloudSignOutOptions): Promise<CloudSignOutResult> {
+  if (!isCloudConfigured) return { signedOut: true, pendingKeys: [] };
+  const email = status.email ?? loadUser().email;
+  const runRemoteSignOut = async () => {
+    const supabase = await getCloudClient();
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) {
+      // Supabase có thể đã xóa phiên trên máy dù yêu cầu thu hồi token gặp lỗi mạng.
+      const session = await supabase.auth.getSession();
+      if (session.error || session.data.session) throw toCloudError(error.message);
+    }
+  };
+  return executeSafeCloudSignOut(
+    {
+      signedIn: status.signedIn,
+      cancelTimers: () => {
+        pushTimers.forEach((timer) => window.clearTimeout(timer));
+        pushTimers.clear();
+      },
+      flushDirty,
+      getMeta: readMeta,
+      remoteSignOut: runRemoteSignOut,
+      onBlocked: () => {
+        status.error = 'sync-failed';
+        emit();
+      },
+      clearLocal: () => {
+        // Đăng xuất là rút đồng ý và dọn dữ liệu đồng bộ trên thiết bị dùng chung.
+        clearLocalSyncKeys(email);
+        try {
+          localStorage.removeItem(META_KEY);
+        } catch {
+          // bỏ qua
+        }
+        clearConsent();
+        status.signedIn = false;
+        status.email = null;
+        status.role = 'user';
+        status.lastSyncAt = null;
+        status.error = null;
+        emit();
+      },
+    },
+    options,
+  );
 }
 
 export async function cloudSyncNow(): Promise<SyncResult> {

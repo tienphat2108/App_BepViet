@@ -1,11 +1,14 @@
+import { isApproved } from '../utils/communityPosts';
+import { mergeCookingDays } from '../utils/gamificationSync';
 import type { Language, Recipe } from '../types';
 import { loadProgress, parseProgress } from './academyProgress';
 import { journalOwner, parseJournal } from './cookJournal';
+import { MEMORY_PREFIX, parseMemories } from './kitchenStories';
 import { CHAT_GROUPS_STORAGE_KEY, CHAT_HISTORY_PREFIX } from './messages';
-import { mergeWorldRecipesRaw, worldRecipesRaw, removeUserProfile, USER_PROFILES_KEY } from './storage';
+import { mergeWorldRecipesRaw, worldRecipesRaw, USER_PROFILES_KEY } from './storage';
 import { FAMILY_KITCHEN_KEY } from './familyKitchen';
 import { KITCHEN_FINANCE_KEY } from './kitchenFinance';
-import { cacheOfflineRecipeImage, hasOfflineRecipeImage } from './offlineDownloads';
+import { cacheOfflineRecipeImage, listCachedOfflineImageUrls } from './offlineDownloads';
 import { DISH_PLACEHOLDER_IMAGE, sanitizeExternalDishImageUrl } from '../assets/images';
 import { localDateKey } from '../utils/localDate';
 
@@ -191,6 +194,7 @@ function sanitizeUserImport(incomingJson: string, currentJson: string | null): s
     return JSON.stringify({
       ...current,
       ...safeIncoming,
+      cookingDays: mergeCookingDays(incoming, current),
       // Không cho tệp sao lưu tự nâng quyền, đổi trạng thái khóa hay chiếm tài khoản khác.
       id: current.id ?? 'user_default',
       email: current.email ?? '',
@@ -368,6 +372,11 @@ function ownsSubmission(entry: unknown, userId: string, email: string | null) {
 
 // Older backups contain every account. Never trust an owner supplied by the file.
 function scopedItem(key: string, raw: string, userId: string): string | null {
+  if (key.startsWith(MEMORY_PREFIX)) {
+    if (!userId || userId === 'guest' || key !== MEMORY_PREFIX + userId) return null;
+    if (!parseMemories(raw)) throw new Error('invalid-memories');
+    return raw;
+  }
   if (key === CHAT_GROUPS_STORAGE_KEY || key.startsWith(CHAT_HISTORY_PREFIX)) {
     const owner = userId === 'guest' ? 'guest' : activeOwnerEmail(userId);
     if (!owner) return null;
@@ -393,7 +402,7 @@ function scopedItem(key: string, raw: string, userId: string): string | null {
     if (!Array.isArray(parsed)) throw new Error('invalid-custom-recipes');
     if (userId === 'guest') return null;
     const filtered = parsed.filter(
-      (r) => record(r) && (!r.isPrivate || isCustomRecipeOwnedBy(r, userId, owner)),
+      (r) => record(r) && ((!r.isPrivate && isApproved({ moderationStatus: r.moderationStatus })) || isCustomRecipeOwnedBy(r, userId, owner)),
     );
     return filtered.length > 0 ? JSON.stringify(filtered) : null;
   }
@@ -452,7 +461,7 @@ function allowedItem(key: string, value: string, userId: string) {
 export function buildBackup(userId = 'guest'): BackupBundle {
   const data: Record<string, string> = {};
   for (const key of allKeys()) {
-    if (!BACKUP_ALLOWED_KEYS.has(key) && !key.startsWith(CHAT_HISTORY_PREFIX) && journalOwner(key)?.[0] !== userId) continue;
+    if (!BACKUP_ALLOWED_KEYS.has(key) && !key.startsWith(CHAT_HISTORY_PREFIX) && journalOwner(key)?.[0] !== userId && key !== MEMORY_PREFIX + userId) continue;
     const raw = key === 'bepviet_world_recipes_v1' ? worldRecipesRaw() : localStorage.getItem(key);
     const value = raw == null ? null : scopedItem(key, raw, userId);
     if (value !== null) {
@@ -511,18 +520,32 @@ export async function readBackup(file: File, userId = 'guest'): Promise<BackupBu
 
 export type Snapshot = Record<string, string | null>;
 
-export function snapshotKeys(keys: string[]): Snapshot {
-  const snapshot: Snapshot = {};
-  for (const key of keys) snapshot[key] = localStorage.getItem(key);
-  return snapshot;
+function writeValue(storage: Storage, key: string, value: string | null) {
+  if (value === null) storage.removeItem(key);
+  else storage.setItem(key, value);
 }
 
-export function restoreSnapshot(snapshot: Snapshot): void {
-  for (const [key, value] of Object.entries(snapshot)) {
-    const storage = key.startsWith(GUEST_BUDGET_PREFIX) ? sessionStorage : localStorage;
-    if (value === null) storage.removeItem(key);
-    else storage.setItem(key, value);
+// Chỉ hoàn tác những khóa đã ghi thành công, theo thứ tự ngược để trả lại dung lượng.
+export function restoreSnapshot(changes: Snapshot): Snapshot {
+  const previous: Snapshot = {};
+  const written: [Storage, string][] = [];
+  try {
+    for (const [key, value] of Object.entries(changes)) {
+      const storage = key.startsWith(GUEST_BUDGET_PREFIX) ? sessionStorage : localStorage;
+      previous[key] = storage.getItem(key);
+      writeValue(storage, key, value);
+      written.push([storage, key]);
+    }
+  } catch (error) {
+    let incomplete = false;
+    for (const [storage, key] of written.reverse()) {
+      try { writeValue(storage, key, previous[key]); }
+      catch { incomplete = true; }
+    }
+    if (incomplete) throw new Error('rollback-incomplete');
+    throw error;
   }
+  return previous;
 }
 
 /** Ghi bản sao lưu; hỏng giữa chừng (hết hạn mức) thì trả lại nguyên trạng. */
@@ -532,7 +555,12 @@ export function applyBackup(bundle: BackupBundle, userId = 'guest'): { keys: num
     const value = scopedItem(key, raw, userId);
     if (value === null) continue;
     const current = localStorage.getItem(key);
-    if (key === 'bepviet_world_recipes_v1') {
+    if (key.startsWith(MEMORY_PREFIX)) {
+      const existing = parseMemories(current ?? '[]');
+      if (!existing) throw new Error('invalid-memories');
+      const ids = new Set(existing.map(m => m.id));
+      updates[key] = JSON.stringify([...existing, ...parseMemories(value)!.filter(m => !ids.has(m.id))]);
+    } else if (key === 'bepviet_world_recipes_v1') {
       const local = worldRecipesRaw();
       if (local === undefined) throw new Error('world-archive-not-ready');
       updates[key] = mergeWorldRecipesRaw(local || '[]', value);
@@ -567,19 +595,7 @@ export function applyBackup(bundle: BackupBundle, userId = 'guest'): { keys: num
       updates[key] = key === 'bepviet_user_v1' ? sanitizeUserImport(value, current) : value;
     }
   }
-  const keys = Object.keys(updates);
-  const snapshot = snapshotKeys(keys);
-  const written: string[] = [];
-  try {
-    for (const key of keys) {
-      localStorage.setItem(key, updates[key]);
-      written.push(key);
-    }
-  } catch (error) {
-    for (const key of written.reverse()) restoreSnapshot({ [key]: snapshot[key] });
-    throw error;
-  }
-  return { keys: keys.length, snapshot };
+  return { keys: Object.keys(updates).length, snapshot: restoreSnapshot(updates) };
 }
 
 export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[]; snapshot: Snapshot } {
@@ -590,6 +606,7 @@ export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[
   const targetKeys = rawKeys.filter((key) => {
     if (PROTECTED_SYSTEM_KEYS.has(key)) return false;
     if (key === USER_PROFILES_KEY) return !!owner;
+    if (key.startsWith(MEMORY_PREFIX)) return userId !== 'guest' && key === MEMORY_PREFIX + userId;
     if (key.startsWith(WEEKLY_BUDGET_PREFIX)) return !!owner && key.startsWith(WEEKLY_BUDGET_PREFIX + owner + ':');
     if (key.startsWith(CHAT_HISTORY_PREFIX)) return !!bucketKey && key === CHAT_HISTORY_PREFIX + bucketKey;
     const journal = journalOwner(key);
@@ -600,67 +617,38 @@ export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[
     return true;
   });
 
-  const present = targetKeys.filter((key) => localStorage.getItem(key) !== null);
-  const snapshot = snapshotKeys(present);
-  const touched: string[] = [];
-  if (scope === 'all' && userId === 'guest') {
-    try {
-      for (let i = sessionStorage.length - 1; i >= 0; i--) {
-        const key = sessionStorage.key(i);
-        if (!key?.startsWith(GUEST_BUDGET_PREFIX)) continue;
-        snapshot[key] = sessionStorage.getItem(key);
-        sessionStorage.removeItem(key);
-        touched.push(key);
-      }
-    } catch { /* Session storage may be unavailable in private browsing. */ }
+  const changes: Snapshot = {};
+  if (scope === 'all' && userId === 'guest' && typeof sessionStorage !== 'undefined') {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith(GUEST_BUDGET_PREFIX)) changes[key] = null;
+    }
   }
 
-  for (const key of present) {
-    if (key === USER_PROFILES_KEY) {
-      if (owner && removeUserProfile(owner)) touched.push(key);
-      continue;
-    }
-    if (accountStores.has(key) || key === CHAT_GROUPS_STORAGE_KEY) {
+  for (const key of targetKeys) {
+    const raw = localStorage.getItem(key);
+    if (raw === null) continue;
+    if (key === USER_PROFILES_KEY || accountStores.has(key) || key === CHAT_GROUPS_STORAGE_KEY) {
       if (!bucketKey) continue;
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      try {
-        const store = accountMap(raw);
-        const parsed = key === CHAT_GROUPS_STORAGE_KEY ? store.byOwner : store;
-        if (!record(parsed)) continue;
-        if (!Object.hasOwn(parsed, bucketKey)) continue;
-        delete parsed[bucketKey];
-        if (Object.keys(parsed).length === 0) localStorage.removeItem(key);
-        else localStorage.setItem(key, JSON.stringify(store));
-        touched.push(key);
-      } catch {
-        // Không xóa bừa dữ liệu tài khoản khác nếu JSON lỗi.
-      }
-      continue;
-    }
-    if (key === 'bepviet_custom_recipes_v1' || key === 'bepviet_submissions_v1') {
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
+      const store = accountMap(raw);
+      const parsed = key === CHAT_GROUPS_STORAGE_KEY ? store.byOwner : store;
+      if (!record(parsed)) throw new Error('invalid-account-store');
+      if (!Object.hasOwn(parsed, bucketKey)) continue;
+      delete parsed[bucketKey];
+      changes[key] = Object.keys(parsed).length ? JSON.stringify(store) : null;
+    } else if (key === 'bepviet_custom_recipes_v1' || key === 'bepviet_submissions_v1') {
       if (userId === 'guest') continue;
-      try {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const owns = key === 'bepviet_submissions_v1' ? ownsSubmission : isCustomRecipeOwnedBy;
-          const remaining = parsed.filter(r => !owns(r, userId, owner));
-          if (remaining.length === parsed.length) continue;
-          if (remaining.length === 0) localStorage.removeItem(key);
-          else localStorage.setItem(key, JSON.stringify(remaining));
-          touched.push(key);
-        }
-        continue;
-      } catch {
-        continue;
-      }
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) throw new Error('invalid-recipe-store');
+      const owns = key === 'bepviet_submissions_v1' ? ownsSubmission : isCustomRecipeOwnedBy;
+      const remaining = parsed.filter(r => !owns(r, userId, owner));
+      if (remaining.length === parsed.length) continue;
+      changes[key] = remaining.length ? JSON.stringify(remaining) : null;
+    } else {
+      changes[key] = null;
     }
-    localStorage.removeItem(key);
-    touched.push(key);
   }
-  return { keys: touched, snapshot };
+  return { keys: Object.keys(changes), snapshot: restoreSnapshot(changes) };
 }
 
 export interface PrefetchProgress {
@@ -676,32 +664,32 @@ export async function prefetchRecipeImages(
   onProgress: (progress: PrefetchProgress) => void,
   signal?: AbortSignal,
 ): Promise<{ ok: number; failed: number; ids: string[] }> {
-  const targets = recipes.filter((recipe) => Boolean(recipe.image));
-  const total = targets.length;
-  let done = 0;
-  let ok = 0;
-  let failed = 0;
-  const ids: string[] = [];
-  const queue = [...targets];
+  const urls = new Set(recipes.map(recipe => recipe.image).filter(Boolean));
+  const total = urls.size;
+  if (signal?.aborted) return { ok: 0, failed: 0, ids: [] };
+  onProgress({ done: 0, total, ok: 0, failed: 0 });
+  const cached = await listCachedOfflineImageUrls();
+  const pending = [...urls].filter(url => !cached.has(url));
+  const queue = pending.values();
+  let done = total - pending.length;
+  let ok = done;
+  const report = () => onProgress({ done, total, ok, failed: done - ok });
   const worker = async () => {
-    while (queue.length && !signal?.aborted) {
-      const recipe = queue.shift()!;
-      let success = false;
-      if (!signal?.aborted) {
-        await cacheOfflineRecipeImage(recipe.image, signal);
-        success = !signal?.aborted && await hasOfflineRecipeImage(recipe.image);
-      }
-      done += 1;
-      if (success) {
-        ok += 1;
-        ids.push(recipe.id);
-      } else {
-        failed += 1;
-      }
-      onProgress({ done, total, ok, failed });
+    for (const url of queue) {
+      if (signal?.aborted) return;
+      const success = await cacheOfflineRecipeImage(url, signal);
+      if (signal?.aborted) return;
+      if (success) ok++;
+      done++;
+      report();
     }
   };
-  onProgress({ done, total, ok, failed });
+  if (done && !signal?.aborted) report();
   await Promise.all([worker(), worker(), worker(), worker()]);
-  return { ok, failed, ids };
+  // Workbox có thể loại ảnh đầu lô khi danh mục lớn hơn giới hạn bộ nhớ đệm.
+  const saved = pending.length && !signal?.aborted ? await listCachedOfflineImageUrls() : cached;
+  if (signal?.aborted) return { ok: 0, failed: 0, ids: [] };
+  ok = [...urls].filter(url => saved.has(url)).length;
+  const ids = recipes.filter(recipe => saved.has(recipe.image)).map(recipe => recipe.id);
+  return { ok, failed: total - ok, ids };
 }

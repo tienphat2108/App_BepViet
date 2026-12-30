@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { seedMemberSession } from './helpers/memberSession';
 
 test('budget validates range with keyboard and privacy copy buttons have unique labels >= 44px in VI and EN at 320px', async ({ page }) => {
+  await seedMemberSession(page);
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('/#shopping');
 

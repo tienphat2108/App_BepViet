@@ -148,6 +148,47 @@ test('six private stores export and restore only the active account, including l
   assert.deepEqual(store, before);
 });
 
+test('reset and undo roll back partial writes and leave untouched accounts alone', () => {
+  const store = installMemoryLocalStorage();
+  const first = 'academy:guest';
+  const second = 'academy:v2:guest';
+  const pantry = 'bepviet_pantry_v1';
+  store.set(first, '{"cut":1}');
+  store.set(second, '{"cut":2}');
+  store.set(pantry, '{"other":{}}');
+  const before = new Map(store);
+  const remove = localStorage.removeItem;
+  localStorage.removeItem = key => {
+    if (key === second) throw new Error('blocked');
+    remove(key);
+  };
+  assert.throws(() => resetScope('all'), /blocked/);
+  assert.deepEqual(store, before);
+  localStorage.removeItem = remove;
+  const { snapshot } = resetScope('all');
+  store.set(pantry, '{"other":{"updated":true}}');
+  const write = localStorage.setItem;
+  localStorage.setItem = (key, value) => {
+    if (key === second) throw new Error('quota');
+    write(key, value);
+  };
+  assert.throws(() => restoreSnapshot(snapshot), /quota/);
+  assert.equal(store.has(first), false);
+  localStorage.setItem = write;
+  restoreSnapshot(snapshot);
+  assert.equal(store.get(pantry), '{"other":{"updated":true}}');
+  assert.equal(store.get(first), before.get(first));
+});
+
+test('reset validates shared storage before deleting any keys', () => {
+  const store = installMemoryLocalStorage();
+  store.set('academy:guest', '{}');
+  store.set('bepviet_pantry_v1', '{');
+  const before = new Map(store);
+  assert.throws(() => resetScope('all'));
+  assert.deepEqual(store, before);
+});
+
 test('all-data reset counts both academy versions and journals, undo restores exact values', () => {
   const store = installMemoryLocalStorage();
   store.set('academy:guest', '{"cut":0}');

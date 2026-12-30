@@ -14,7 +14,7 @@ import {
 import type { Language } from '../types';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { localDateKey } from '../utils/localDate';
-import { getCloudStatus, subscribeCloudStatus } from '../services/cloudSync';
+import { cloudSyncConsentPreferences, getCloudStatus, subscribeCloudStatus } from '../services/cloudSync';
 import {
   IS_LEGAL_OWNER_CONFIGURED,
   LEGAL_ADDRESS,
@@ -71,6 +71,9 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
   const handleTogglePurpose = (key: 'sensitiveHealthData' | 'aiPhotoAnalysis', nextValue: boolean) => {
     const updated = updateConsentPurposes({ [key]: nextValue });
     setConsentRecord(updated);
+    if (key === 'sensitiveHealthData') {
+      void cloudSyncConsentPreferences();
+    }
     setStatusMessage(
       isEn
         ? 'Updated your processing preference and saved a new timestamped consent record.'

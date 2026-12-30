@@ -83,6 +83,10 @@ describe('VN legal compliance helpers (Luat 91/2025/QH15 & ND 356/2025/ND-CP)', 
     const afterHealthRevoked = updateConsentPurposes({ sensitiveHealthData: false });
     assert.equal(afterHealthRevoked.purposes?.sensitiveHealthData, false);
     assert.equal(afterHealthRevoked.purposes?.aiPhotoAnalysis, true);
+
+    const afterChatOn = updateConsentPurposes({ aiChatAssistant: true });
+    assert.equal(afterChatOn.purposes?.aiChatAssistant, true);
+    assert.ok(typeof afterChatOn.aiChatConsentAt === 'string' && afterChatOn.aiChatConsentAt.length > 0);
   });
 
   it('withdraws all consents cleanly and returns a verifiable receipt', () => {

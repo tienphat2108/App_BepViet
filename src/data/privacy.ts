@@ -27,6 +27,7 @@ export interface ConsentPurposes {
   accountAndUsage: boolean;
   sensitiveHealthData: boolean;
   aiPhotoAnalysis: boolean;
+  aiChatAssistant?: boolean;
 }
 
 export interface ConsentRecord {
@@ -35,6 +36,7 @@ export interface ConsentRecord {
   ageConfirmed16Plus?: boolean;
   purposes?: ConsentPurposes;
   aiPhotoConsentAt?: string;
+  aiChatConsentAt?: string;
 }
 
 export interface ConsentWithdrawalReceipt {
@@ -50,6 +52,7 @@ export const DEFAULT_CONSENT_PURPOSES: ConsentPurposes = {
   accountAndUsage: false,
   sensitiveHealthData: false,
   aiPhotoAnalysis: false,
+  aiChatAssistant: false,
 };
 
 function normalizePurposes(raw?: Partial<ConsentPurposes>): ConsentPurposes {
@@ -57,6 +60,7 @@ function normalizePurposes(raw?: Partial<ConsentPurposes>): ConsentPurposes {
     accountAndUsage: raw?.accountAndUsage === true,
     sensitiveHealthData: raw?.sensitiveHealthData === true,
     aiPhotoAnalysis: raw?.aiPhotoAnalysis === true,
+    ...(typeof raw?.aiChatAssistant === 'boolean' ? { aiChatAssistant: raw.aiChatAssistant } : {}),
   };
 }
 
@@ -78,6 +82,9 @@ export function readConsent(): ConsentRecord | null {
       ...(typeof parsed.aiPhotoConsentAt === 'string'
         ? { aiPhotoConsentAt: parsed.aiPhotoConsentAt }
         : {}),
+      ...(typeof parsed.aiChatConsentAt === 'string'
+        ? { aiChatConsentAt: parsed.aiChatConsentAt }
+        : {}),
     };
   } catch {
     return null;
@@ -93,6 +100,7 @@ export function saveConsent(options?: {
   ageConfirmed16Plus?: boolean;
   purposes?: Partial<ConsentPurposes>;
   aiPhotoConsentAt?: string;
+  aiChatConsentAt?: string;
 }): ConsentRecord {
   const previous = readConsent();
   const ageConfirmed16Plus = options?.ageConfirmed16Plus ?? previous?.ageConfirmed16Plus;
@@ -103,12 +111,16 @@ export function saveConsent(options?: {
   const aiPhotoConsentAt =
     options?.aiPhotoConsentAt ??
     (purposes.aiPhotoAnalysis ? previous?.aiPhotoConsentAt ?? new Date().toISOString() : undefined);
+  const aiChatConsentAt =
+    options?.aiChatConsentAt ??
+    (purposes.aiChatAssistant ? previous?.aiChatConsentAt ?? new Date().toISOString() : undefined);
   const record: ConsentRecord = {
     version: PRIVACY_VERSION,
     at: new Date().toISOString(),
     ...(typeof ageConfirmed16Plus === 'boolean' ? { ageConfirmed16Plus } : {}),
     purposes,
     ...(aiPhotoConsentAt ? { aiPhotoConsentAt } : {}),
+    ...(aiChatConsentAt ? { aiChatConsentAt } : {}),
   };
   try {
     localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(record));
@@ -130,6 +142,7 @@ export function updateConsentPurposes(patch: Partial<ConsentPurposes>): ConsentR
     ageConfirmed16Plus: previous?.ageConfirmed16Plus,
     purposes: nextPurposes,
     aiPhotoConsentAt: patch.aiPhotoAnalysis ? now : nextPurposes.aiPhotoAnalysis ? previous?.aiPhotoConsentAt : undefined,
+    aiChatConsentAt: patch.aiChatAssistant ? now : nextPurposes.aiChatAssistant ? previous?.aiChatConsentAt : undefined,
   });
 }
 
@@ -266,6 +279,7 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
       'Quyền thiết bị tùy chọn (chỉ bật khi bạn bấm kích hoạt): micro cho điều khiển giọng nói trong Chế độ Nấu (xử lý qua Web Speech API của trình duyệt, Bếp Việt không ghi âm và không tải âm thanh lên máy chủ); camera cho quét mã vạch sản phẩm (giải mã trực tiếp trên thiết bị, chỉ gửi chuỗi số mã vạch để tra cứu Open Food Facts).',
       'Hồ sơ xác minh (tự nguyện): họ tên, số điện thoại, ngày sinh; với trang nhà hàng thêm tên quán và các mục tùy chọn (địa chỉ, ngày mở cửa, ẩm thực, mô tả). Không thu căn cước công dân hay thông tin thanh toán. Với trang nhà hàng đã duyệt, tên quán, tên người đại diện và các mục tùy chọn hiển thị công khai; số điện thoại và ngày sinh không hiển thị công khai.',
       'Phân loại dữ liệu: email, tên hiển thị, ảnh đại diện, nhật ký ăn uống và hồ sơ xác minh là dữ liệu cá nhân cơ bản; hồ sơ sức khỏe là dữ liệu cá nhân nhạy cảm. Ứng dụng không thu thập dữ liệu theo dõi hành vi trực tuyến.',
+      'Ký ức căn bếp (ghi chú, ảnh, âm thanh) được lưu riêng theo tài khoản trên thiết bị, không tự đồng bộ. Tệp sao lưu cá nhân có chứa các ký ức này.',
       'Dữ liệu sử dụng: nhật ký ăn uống và calo, thực đơn hằng ngày/tuần, danh sách đi chợ, ghi chú chi tiêu bếp và tiết kiệm thực phẩm, tủ lạnh ảo (nguyên liệu sẵn có, đồ ăn dư và hạn sử dụng), giờ nhắc bữa ăn, công thức tự tạo, ghi chú nấu ăn cá nhân, danh sách món đã lưu xem ngoại tuyến, nhóm bếp gia đình cục bộ, chuỗi ngày nấu và điểm thưởng.',
       'Không thu thập vị trí, danh bạ, dữ liệu sinh trắc học hay lịch sử duyệt web. Số điện thoại chỉ được lưu khi bạn chủ động nhập trong Cài đặt tài khoản hoặc khi tự nguyện gửi hồ sơ xác minh. Ảnh món ăn bạn chọn để chấm điểm được xử lý ngay trên thiết bị.',
       'Ảnh món ăn dùng cho tính năng ước tính calo tự động chỉ được gửi đi sau khi bạn tích ô đồng ý riêng. Trước khi gửi, ảnh được thu nhỏ và gỡ bỏ thông tin vị trí, thiết bị. Ảnh không được lưu lại sau khi phân tích xong. Chỉ gửi ảnh món ăn - không gửi ảnh có mặt người, giấy tờ hoặc thông tin nhạy cảm khác.',
@@ -276,6 +290,7 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
       'Optional device permissions (only activated when you tap them): microphone for hands-free voice control in Cooking Mode (handled by the browser Web Speech API; Bếp Việt never records or uploads audio); camera for barcode scanning (frames are decoded locally on-device; only barcode digits are queried against Open Food Facts).',
       'Verification application (voluntary): full name, phone number, date of birth; for a restaurant page, the restaurant name plus optional details (address, opening date, cuisine, description). No citizen ID or payment information is collected. Once a restaurant page is approved, the restaurant name, representative name and optional details are shown publicly; phone number and date of birth are never shown publicly.',
       'Data classification: email, display name, avatar, food log and verification application are basic personal data; the health profile is sensitive personal data. The app collects no online behavioural tracking data.',
+      'Kitchen memories (notes, photos and audio) stay local to each account without automatic sync. Personal backups include these memories.',
       'Usage data: food and calorie log, daily/weekly meal plans, shopping list, kitchen budget and food-waste savings records, virtual fridge (ingredients on hand, cooked leftovers and optional expiry dates), meal reminder times, custom recipes, private recipe notes, offline saved dishes, local family kitchen polls, cooking streak and reward points.',
       'We do not collect location, contacts, biometrics or browsing history. A phone number is only saved when you voluntarily enter it in Account Settings or submit a verification application. Dish photos you pick for scoring are processed on-device.',
       'Dish photos used for automatic calorie estimation are sent only after you tick a separate consent box. Before sending, the photo is resized and location/device details are removed. The photo is not kept after analysis. Send food photos only - not photos showing faces, identity documents or other sensitive information.',
@@ -345,20 +360,22 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleVi: '6. Đối tác cung cấp dịch vụ và lưu trữ',
     titleEn: '6. Service partners and storage',
     bodyVi: [
-      `Hệ thống lưu trữ tài khoản và dữ liệu đồng bộ đặt tại ${HOSTING_REGION}.`,
-      'Ảnh món ăn và công thức thế giới được tải trực tiếp từ các thư viện ẩm thực công khai; các thư viện này chỉ nhận yêu cầu tải nội dung thông thường, không kèm email hay thông tin cá nhân của bạn.',
-      'Tính năng tra cứu thực phẩm đóng gói chỉ gửi tên sản phẩm bạn tìm kiếm, không kèm email hay hồ sơ sức khỏe.',
-      'Tính năng ước tính calo từ ảnh chỉ gửi ảnh món ăn khi bạn tích ô đồng ý riêng; không kèm email, tên hay hồ sơ sức khỏe và không lưu lại ảnh sau khi trả kết quả.',
+      `Supabase (hệ thống xác thực, cơ sở dữ liệu đồng bộ và kho công thức): đặt tại ${HOSTING_REGION}.`,
+      'Netlify (hạ tầng lưu trữ web tĩnh và hàm serverless xử lý trung gian): tiếp nhận yêu cầu nhập công thức từ liên kết và chuyển tiếp ảnh món ăn sau khi bạn đồng ý.',
+      'Google Gemini API (phân tích ảnh món ăn, tủ lạnh, hóa đơn bằng AI): chỉ nhận ảnh đã thu nhỏ và gỡ EXIF/GPS khi bạn chủ động tích ô đồng ý riêng; không kèm email, tên hay hồ sơ sức khỏe và không lưu ảnh sau khi trả kết quả.',
+      'Open Food Facts và các thư viện ẩm thực công khai (TheMealDB, nguồn công thức mở): chỉ nhận từ khóa/mã vạch hoặc yêu cầu tải nội dung công khai, không kèm thông tin cá nhân.',
+      'Đầu cuối Trợ lý AI tùy chọn (TPhase AI, nếu được bật trên bản triển khai): chỉ nhận câu hỏi nấu ăn khi bạn tích ô đồng ý riêng trong khung chat, không kèm hồ sơ sức khỏe hay email.',
       'Không có dịch vụ quảng cáo, không có công cụ phân tích hành vi.',
-      'Việc lưu trữ dữ liệu ngoài lãnh thổ Việt Nam tuân thủ quy định tại Điều 20 Luật 91/2025/QH15.',
+      'Việc lưu trữ và xử lý dữ liệu qua các nhà cung cấp ngoài lãnh thổ Việt Nam thực hiện theo quy định tại Điều 20 Luật 91/2025/QH15.',
     ],
     bodyEn: [
-      `Account and sync data storage is hosted in ${HOSTING_REGION}.`,
-      'Dish photos and world recipes are loaded from public culinary libraries; those services only receive standard content requests without your email or personal details.',
-      'Packaged food search sends only your search keywords, with no email or health profile attached.',
-      'Photo calorie estimation sends a dish photo only when you tick the dedicated consent box; no email, name or health profile is attached, and the photo is not retained after returning the estimate.',
+      `Supabase (authentication, sync database and recipe catalog): hosted in ${HOSTING_REGION}.`,
+      'Netlify (web hosting and serverless proxy functions): handles recipe URL imports and forwards dish photos only after your consent.',
+      'Google Gemini API (AI dish, fridge and receipt photo analysis): receives resized EXIF/GPS-stripped photos only when you explicitly tick the separate consent box; no email, name or health profile is attached and photos are not retained.',
+      'Open Food Facts and public culinary libraries (TheMealDB, open recipe feeds): receive only search keywords, barcode digits or public content requests without personal details.',
+      'Optional AI Cooking Assistant endpoint (TPhase AI, when enabled on the deployment): receives cooking questions only after you tick the separate chat consent box, without your email or health profile.',
       'No advertising services and no behavioral analytics are used.',
-      'Storing data outside Vietnam complies with Article 20 of Law 91/2025/QH15.',
+      'Storing and processing data via providers outside Vietnam follows Article 20 of Law 91/2025/QH15.',
     ],
   },
   {
@@ -464,6 +481,7 @@ export const STORAGE_KEY_REGISTRY = {
     'bepviet_shopping_list_v1',
     'bepviet_pantry_v1',
     'bepviet_kitchen_finance_v1',
+    'bepviet_kitchen_memories_v1:',
     'bepviet_family_kitchen_v1',
     'bepviet_guest_kitchen_v1',
     'bepviet_onboarding_done_v1',

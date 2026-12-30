@@ -2,7 +2,7 @@ import { INITIAL_RECIPES } from '../src/data/recipes';
 import { RESET_SCOPES, applyBackup, BACKUP_VERSION } from '../src/services/dataManager';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { syncRows, readWorldParts, mergeCloudValue, shouldApplyRemote, syncEmailBucket, SYNC_KEYS } from '../src/services/cloudSync';
+import { syncRecipeList, executeSafeCloudSignOut, isKeyAllowedForCloudSync, serializeForCloud, syncRows, readWorldParts, mergeCloudValue, shouldApplyRemote, syncEmailBucket, SYNC_KEYS, type SyncKey } from '../src/services/cloudSync';
 
 test('cloud upload, download and sign-out only transfer the active email bucket', () => {
   const a = 'a@example.com';
@@ -176,4 +176,120 @@ test('a trusted remote photo fills a missing photo without replacing the local d
   const [result] = JSON.parse(merged);
   assert.equal(result.image, image);
   assert.notEqual(result.title, 'Old');
+});
+
+test('executeSafeCloudSignOut blocks sign-out on partial flush failure, succeeds on retry, and isolates on force', async () => {
+  const dirty = new Set<SyncKey>([SYNC_KEYS.pantry, SYNC_KEYS.shoppingList]);
+  let timersCancelled = 0;
+  let remoteSignOutCalls = 0;
+  let clearLocalCalls = 0;
+  let blockedKeys: SyncKey[] = [];
+  let networkRecovered = false;
+
+  const deps = {
+    signedIn: true,
+    cancelTimers: () => { timersCancelled += 1; },
+    flushDirty: async () => {
+      let pushed = 0;
+      if (dirty.delete(SYNC_KEYS.pantry)) pushed += 1;
+      if (networkRecovered && dirty.delete(SYNC_KEYS.shoppingList)) pushed += 1;
+      return pushed;
+    },
+    getMeta: () => ({ ownerId: 'A', dirtyAt: Object.fromEntries(Array.from(dirty, key => [key, 1])) }),
+    remoteSignOut: async () => {
+      remoteSignOutCalls += 1;
+    },
+    clearLocal: () => { clearLocalCalls += 1; },
+    onBlocked: (keys: SyncKey[]) => { blockedKeys = keys; },
+  };
+
+  // 1. Offline partial failure: keep session and local data intact.
+  const blocked = await executeSafeCloudSignOut(deps, { force: false });
+  assert.equal(blocked.signedOut, false);
+  assert.deepEqual(blocked.pendingKeys, [SYNC_KEYS.shoppingList]);
+  assert.deepEqual(blockedKeys, [SYNC_KEYS.shoppingList]);
+  assert.equal(timersCancelled, 1);
+  assert.equal(remoteSignOutCalls, 0);
+  assert.equal(clearLocalCalls, 0);
+
+  // 2. Force exit while still offline: discard pending edits and always clear local keys for A-B isolation.
+  const forced = await executeSafeCloudSignOut(deps, { force: true });
+  assert.equal(forced.signedOut, true);
+  assert.deepEqual(forced.pendingKeys, []);
+  assert.equal(remoteSignOutCalls, 1);
+  assert.equal(clearLocalCalls, 1);
+
+  // 3. Normal retry after network recovers: flush remaining key, sign out cleanly, and clear local keys.
+  networkRecovered = true;
+  const recovered = await executeSafeCloudSignOut(deps, { force: false });
+  assert.equal(recovered.signedOut, true);
+  assert.deepEqual(recovered.pendingKeys, []);
+  assert.equal(remoteSignOutCalls, 2);
+  assert.equal(clearLocalCalls, 2);
+});
+
+test('sign-out preserves local data on a stale owner, late edits or failed session removal', async () => {
+  let ownerId = 'A';
+  let stamp = 1;
+  const deps = {
+    signedIn: true,
+    cancelTimers: () => {},
+    flushDirty: async () => 0,
+    getMeta: () => ({ ownerId, dirtyAt: { [SYNC_KEYS.pantry]: stamp } }),
+    remoteSignOut: async () => { stamp++; },
+    clearLocal: () => assert.fail('Unexpected local cleanup'),
+  };
+  const options = { expectedOwnerId: 'A', force: true };
+  assert.equal((await executeSafeCloudSignOut(deps, options)).signedOut, false);
+  await assert.rejects(executeSafeCloudSignOut({
+    ...deps, remoteSignOut: async () => { throw new Error('Session retained'); },
+  }, options), /Session retained/);
+  await assert.rejects(executeSafeCloudSignOut({
+    ...deps, remoteSignOut: async () => { ownerId = 'B'; },
+  }, options), { code: 'unauthenticated' });
+  await assert.rejects(executeSafeCloudSignOut(deps, options), { code: 'unauthenticated' });
+});
+
+test('sensitive health data stays off cloud sync until explicitly opted in', () => {
+  assert.equal(isKeyAllowedForCloudSync(SYNC_KEYS.foodLog, false), false);
+  assert.equal(isKeyAllowedForCloudSync(SYNC_KEYS.wellnessLog, false), false);
+  assert.equal(isKeyAllowedForCloudSync(SYNC_KEYS.mealPlan, false), true);
+  assert.equal(isKeyAllowedForCloudSync(SYNC_KEYS.foodLog, true), true);
+  assert.equal(isKeyAllowedForCloudSync(SYNC_KEYS.wellnessLog, true), true);
+
+  const profileRaw = JSON.stringify({
+    id: 'u1',
+    name: 'Lan',
+    role: 'admin',
+    status: 'active',
+    joinedDate: '2026-01-01',
+    healthProfile: { weight: 58, height: 162, targetDailyCalories: 1750 },
+  });
+  const withoutHealth = JSON.parse(serializeForCloud(SYNC_KEYS.profile, profileRaw, false));
+  assert.equal('healthProfile' in withoutHealth, false);
+  assert.equal('role' in withoutHealth, false);
+  assert.equal(withoutHealth.name, 'Lan');
+
+  const withHealth = JSON.parse(serializeForCloud(SYNC_KEYS.profile, profileRaw, true));
+  assert.deepEqual(withHealth.healthProfile, { weight: 58, height: 162, targetDailyCalories: 1750 });
+  assert.equal('role' in withHealth, false);
+});
+
+test('cloud profile reconciles cooking days only within the same account', () => {
+  const left = JSON.stringify({ email: 'a@example.test', cookingDays: ['2026-12-12'], xpPoints: 7 });
+  const merge = (email: string) => JSON.parse(mergeCloudValue(SYNC_KEYS.profile, left,
+    JSON.stringify({ email, pantryCookingDays: ['2026-12-10'], xpPoints: 88 })));
+  assert.deepEqual(merge('A@example.test').cookingDays, ['2026-12-10', '2026-12-12']);
+  assert.equal(merge('a@example.test').xpPoints, 7);
+  assert.deepEqual(merge('b@example.test').cookingDays, ['2026-12-12']);
+});
+
+test('sync preserves moderation decisions and isolates other authors on a shared device', () => {
+  const pending = { id: 'a', author: { email: 'a@test.vn' }, moderationStatus: 'pending' };
+  const other = { id: 'b', author: { email: 'b@test.vn' }, moderationStatus: 'rejected', moderationNote: 'Lặp' };
+  const local = JSON.stringify([pending, other]);
+  assert.deepEqual(JSON.parse(syncRecipeList('a@test.vn', local)), [pending]);
+  const decision = { ...pending, moderationStatus: 'approved', updatedAt: '2026-12-30T10:00:00Z' };
+  const merged = mergeCloudValue(SYNC_KEYS.customRecipes, local, JSON.stringify([decision]));
+  assert.deepEqual(JSON.parse(syncRecipeList('a@test.vn', merged, local)), [other, decision]);
 });
