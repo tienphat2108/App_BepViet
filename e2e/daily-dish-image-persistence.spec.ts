@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Recipe } from '../src/types';
+import { seedMemberSession } from './helpers/memberSession';
 
 // 1x1 PNG hop le de kiem thu hien thi anh ngoai tuyen trong E2E khong phu thuoc mang.
 const TINY_PNG = Buffer.from(
@@ -67,6 +68,7 @@ function makeWorldDish(overrides: Partial<Recipe>): Recipe {
 }
 
 test('daily synced dishes persist across reload and broken dish photos auto-repair with new allowed hosts', async ({ page }) => {
+  await seedMemberSession(page);
   const brokenUrl = 'https://www.themealdb.com/images/media/meals/broken-404-e2e.jpg';
   const deadCandidate = 'https://beptruong.edu.vn/another-404.jpg';
   const repairedUrl = 'https://images.production.immediate.co.uk/volatile/sites/30/2010/10/beef-bourguignon-f3bd4cb.jpg';

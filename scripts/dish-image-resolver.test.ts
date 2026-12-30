@@ -411,3 +411,26 @@ test('Food search matches BBC and embedded WordPress images, decodes entities, s
   assert.deepEqual(vnHits.map(hit => hit.url), ['https://beptruong.edu.vn/0.jpg']);
   assert.equal(vnHits[0].title, 'Bún bò - chuẩn vị');
 });
+
+test('canonical WordPress host survives malformed providers and avoids extra requests for exact matches', async () => {
+  const hosts: string[] = [];
+  const fetchImpl: typeof fetch = async input => {
+    const { hostname } = new URL(String(input));
+    hosts.push(hostname);
+    if (hostname === 'www.themealdb.com') return Response.json({ meals: [null, { strMeal: 2 }] });
+    if (hostname === 'vickypham.com') return Response.json([1, 2].map(id => ({
+      title: { rendered: 'Fried rice' },
+      _embedded: { 'wp:featuredmedia': [{ source_url: 'https://vickypham.com/' + id + '.jpg' }] },
+    })));
+    if (hostname.endsWith('wikipedia.org')) return Response.json({ query: { pages: { bad: null } } });
+    if (hostname === 'commons.wikimedia.org') return Response.json({ query: { pages: { bad: { title: {} } } } });
+    throw new TypeError('Source unavailable');
+  };
+  const hits = await searchDishImages('Fried rice', { fetchImpl, limit: 2 });
+  assert.equal(hits.length, 2);
+  assert.ok(!hosts.includes('www.vickypham.com'));
+  assert.ok(!hosts.includes('en.wikipedia.org'));
+  const remaining = await searchDishImages('Fried rice', { fetchImpl, limit: 2, excludeUrls: new Set([hits[0].url]) });
+  assert.deepEqual(remaining, hits.slice(1));
+  assert.ok(hosts.includes('commons.wikimedia.org'));
+});

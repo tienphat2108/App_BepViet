@@ -35,7 +35,7 @@ const ALLOWED_EXTERNAL_IMAGE_HOSTS = [
   'thewoksoflife.com',
   'recipetineats.com',
   'wp.com',
-  'images.production.immediate.co.uk',
+  'images.immediate.co.uk', 'images.production.immediate.co.uk',
   'beptruong.edu.vn',
   'delightfulplate.com',
   'vickypham.com',

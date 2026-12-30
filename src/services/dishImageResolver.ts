@@ -103,8 +103,8 @@ function cleanWikimediaUrl(rawUrl: string): string {
   }
 }
 
-function isUsableImageCandidate(url: string, label: string): string | null {
-  if (!url || NON_FOOD_MEDIA_RE.test(url) || NON_FOOD_MEDIA_RE.test(label)) return null;
+function isUsableImageCandidate(url: unknown, label: string): string | null {
+  if (typeof url !== 'string' || !url || NON_FOOD_MEDIA_RE.test(url) || NON_FOOD_MEDIA_RE.test(label)) return null;
   const cleaned = cleanWikimediaUrl(url);
   const safe = sanitizeExternalDishImageUrl(cleaned);
   return safe && /^https:\/\//i.test(safe) ? safe : null;
@@ -169,7 +169,8 @@ async function searchTheMealDb(
 
   const results: DishImageCandidate[] = [];
   for (const meal of meals.slice(0, 6)) {
-    const title = (meal.strMeal || '').trim();
+    if (typeof meal?.strMeal !== 'string') continue;
+    const title = meal.strMeal.trim();
     const url = isUsableImageCandidate(meal.strMealThumb || '', title);
     if (!title || !url) continue;
     const score = scoreTitleMatch(clean, title);
@@ -213,7 +214,8 @@ async function searchWikipediaImages(
   const results: DishImageCandidate[] = [];
 
   for (const page of pages) {
-    const title = (page.title || '').trim();
+    if (typeof page?.title !== 'string') continue;
+    const title = page.title.trim();
     const thumb = page.thumbnail;
     if (!title || !thumb?.source) continue;
     if (typeof thumb.width === 'number' && thumb.width < 300) continue;
@@ -268,7 +270,8 @@ async function searchWikimediaCommons(
   const results: DishImageCandidate[] = [];
 
   for (const page of pages) {
-    const rawTitle = (page.title || '').replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, '').trim();
+    if (typeof page?.title !== 'string') continue;
+    const rawTitle = page.title.replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, '').trim();
     const info = page.imageinfo?.[0];
     if (!rawTitle || !info) continue;
     if (info.mime && !/^image\/(?:jpeg|jpg|webp|png)$/i.test(info.mime)) continue;
@@ -404,7 +407,8 @@ export async function searchDishImages(
     sites.push(['beptruong.edu.vn', primary], ['www.savourydays.com', primary]);
   }
   if (englishQuery) {
-    for (const host of ['www.bbcgoodfood.com', 'www.delightfulplate.com', 'www.vickypham.com', 'www.recipetineats.com', 'thewoksoflife.com']) {
+    // www.vickypham.com chuyển hướng trước khi trả tiêu đề CORS.
+    for (const host of ['www.bbcgoodfood.com', 'www.delightfulplate.com', 'vickypham.com', 'www.recipetineats.com', 'thewoksoflife.com']) {
       sites.push([host, englishQuery]);
     }
   }
@@ -412,13 +416,11 @@ export async function searchDishImages(
     const batch = sites.slice(i, i + 2);
     for (const hits of await Promise.all(batch.map(([host, q]) => searchFoodSite(host, q, fetchImpl, signal)))) addCandidates(hits);
   }
-  if (limit === 1) {
-    const topFoodSite = filterExcluded(Array.from(collected.values()).sort((a, b) => b.score - a.score))[0];
-    if (topFoodSite && topFoodSite.score >= 0.75) {
-      const list = Array.from(collected.values()).sort((a, b) => b.score - a.score);
-      if (useCache) setCache(cacheKey, list);
-      return [topFoodSite];
-    }
+  const foodHits = [...collected.values()].sort((a, b) => b.score - a.score);
+  const selected = filterExcluded(foodHits);
+  if (selected.length === limit && selected.every(hit => hit.score >= (limit === 1 ? 0.75 : 1))) {
+    if (useCache) setCache(cacheKey, foodHits);
+    return selected;
   }
 
   // 2. Wikipedia PageImages (song song VI + EN khi cần)
