@@ -10,7 +10,11 @@ export function searchWords(text: string): string {
 
 export function indexRecipe(recipe: Recipe) {
   const titles = [recipe.title, recipe.titleEn || ''];
-  const ingredientNames = recipe.ingredients.map(i => ' ' + searchWords(i.name) + ' ');
+  const rawIngredients =
+    recipe.ingredients.length > 0
+      ? recipe.ingredients.map(i => i.name)
+      : (recipe.ingredientKeys ?? []);
+  const ingredientNames = rawIngredients.map(name => ' ' + searchWords(name) + ' ');
   const fields = [...titles, recipe.description, recipe.country || '', ...(recipe.tags || [])];
   return {
     // "pho" chỉ tìm món phở, còn "bánh phở" vẫn tìm trong nguyên liệu.

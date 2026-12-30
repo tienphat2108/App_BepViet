@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { INITIAL_RECIPES } from '../src/data/recipes';
 import { buildWorldFoodAtlas, filterWorldFoodAtlas } from '../src/utils/worldAtlas';
-import { deleteCook, journalRecipeIds, recordCook } from '../src/services/cookJournal';
+import { deleteCook, journalActivity, recordCook } from '../src/services/cookJournal';
 
 test('atlas counts unique public dishes and combines region, stamp and accent-free search', () => {
   const vn = INITIAL_RECIPES.find(r => r.countryCode === 'VN')!;
@@ -38,13 +38,16 @@ test('journal stamps follow the current account and disappear after the last ent
   const input = { recipeId: 'pho', servings: 2, rating: 5, tasteOutcome: 'balanced', nextTimeNote: '' } as const;
   recordCook('a', input);
   const entries = recordCook('a', input)!;
-  assert.deepEqual(journalRecipeIds('a'), ['pho']);
-  assert.deepEqual(journalRecipeIds('b'), []);
-  assert.deepEqual(journalRecipeIds(undefined), []);
+  assert.equal(journalActivity('a').days.size, 1);
+  assert.equal(journalActivity('b').days.size, 0);
+  assert.deepEqual([...journalActivity('a').ids], ['pho']);
+  assert.deepEqual([...journalActivity('b').ids], []);
+  assert.deepEqual([...journalActivity(undefined).ids], []);
   deleteCook('a', 'pho', entries[0].id);
-  assert.deepEqual(journalRecipeIds('a'), ['pho']);
+  assert.deepEqual([...journalActivity('a').ids], ['pho']);
   deleteCook('a', 'pho', entries[1].id);
-  assert.deepEqual(journalRecipeIds('a'), []);
+  assert.deepEqual([...journalActivity('a').ids], []);
+  assert.equal(journalActivity('a').days.size, 0);
 });
 
 test('buildWorldFoodAtlas groups built-in catalog across 50+ countries and 5 continents', () => {

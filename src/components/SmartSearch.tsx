@@ -11,7 +11,8 @@ import {
   ChevronRight,
   ArrowUpDown,
 } from 'lucide-react';
-import { Recipe, Language, PantryItem, RecipePantryMatch, KitchenAppliance } from '../types';
+import { Recipe, Language, PantryItem, RecipePantryMatch, KitchenAppliance, RecipeCollection, RecipeCategory, CuisineZone } from '../types';
+import type { CatalogSearchParams } from '../services/recipeCatalogApi';
 import { getTranslation } from '../utils/i18n';
 import { COUNTRIES, CUISINE_ZONES } from '../data/countries';
 import { countExpiringPantryItems, sortRecipesByPantryMatch } from '../utils/pantry';
@@ -46,6 +47,10 @@ interface SmartSearchProps {
   onFilteredResults: (results: Recipe[]) => void;
   language: Language;
   canDownloadOffline: boolean;
+  downloadedRecipeIds?: string[];
+  favoriteRecipeIds?: string[];
+  cookedRecipeIds?: string[];
+  recipeCollections?: RecipeCollection[];
   pantryItems?: PantryItem[];
   pantryMatchMap?: Map<string, RecipePantryMatch>;
   cookFromPantryOnly?: boolean;
@@ -55,49 +60,58 @@ interface SmartSearchProps {
   initialDislikes?: string[];
   initialRegion?: string;
   weatherMood?: WeatherMood;
+  onRemoteSearch?: (params: CatalogSearchParams) => void;
+  isRemoteSearching?: boolean;
 }
 
 type RecipeSearchEntry = ReturnType<typeof indexRecipe>;
 
-// Lưu đệm chỉ mục tìm kiếm và giá ước tính theo tham chiếu mảng recipes; chỉ xây khi người dùng thực sự lọc/tìm.
-const recipeCostCache = new WeakMap<Recipe[], Map<string, number>>();
-const recipeSearchIndexCache = new WeakMap<Recipe[], Map<string, RecipeSearchEntry>>();
-const recipeApplianceIndexCache = new WeakMap<Recipe[], Map<string, string>>();
+// Lưu đệm chỉ mục tìm kiếm và giá ước tính theo từng đối tượng Recipe để khi phân trang +24 món không phải tính lại cả 590+ món cũ.
+const recipeCostPerItem = new WeakMap<Recipe, number>();
+const recipeSearchPerItem = new WeakMap<Recipe, RecipeSearchEntry>();
+const recipeAppliancePerItem = new WeakMap<Recipe, string>();
 const EMPTY_COST_MAP = new Map<string, number>();
 const EMPTY_SEARCH_INDEX = new Map<string, RecipeSearchEntry>();
 const EMPTY_APPLIANCE_INDEX = new Map<string, string>();
 
 function getRecipeCostMap(recipes: Recipe[]): Map<string, number> {
-  const cached = recipeCostCache.get(recipes);
-  if (cached) return cached;
   const map = new Map<string, number>();
-  for (const r of recipes) map.set(r.id, estimateRecipeCostVnd(r));
-  recipeCostCache.set(recipes, map);
+  for (const r of recipes) {
+    let cost = recipeCostPerItem.get(r);
+    if (cost === undefined) {
+      cost = estimateRecipeCostVnd(r);
+      recipeCostPerItem.set(r, cost);
+    }
+    map.set(r.id, cost);
+  }
   return map;
 }
 
 function getRecipeSearchIndex(recipes: Recipe[]): Map<string, RecipeSearchEntry> {
-  const cached = recipeSearchIndexCache.get(recipes);
-  if (cached) return cached;
   const map = new Map<string, RecipeSearchEntry>();
-  for (const r of recipes) map.set(r.id, indexRecipe(r));
-  recipeSearchIndexCache.set(recipes, map);
+  for (const r of recipes) {
+    let entry = recipeSearchPerItem.get(r);
+    if (entry === undefined) {
+      entry = indexRecipe(r);
+      recipeSearchPerItem.set(r, entry);
+    }
+    map.set(r.id, entry);
+  }
   return map;
 }
 
 function getRecipeApplianceIndex(recipes: Recipe[]): Map<string, string> {
-  const cached = recipeApplianceIndexCache.get(recipes);
-  if (cached) return cached;
   const map = new Map<string, string>();
   for (const r of recipes) {
-    map.set(
-      r.id,
-      normalizeIngredientName(
+    let hay = recipeAppliancePerItem.get(r);
+    if (hay === undefined) {
+      hay = normalizeIngredientName(
         `${r.title} ${r.description} ${(r.tags || []).join(' ')} ${r.steps.map((s) => s.instruction).join(' ')}`
-      )
-    );
+      );
+      recipeAppliancePerItem.set(r, hay);
+    }
+    map.set(r.id, hay);
   }
-  recipeApplianceIndexCache.set(recipes, map);
   return map;
 }
 
@@ -113,6 +127,10 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   onFilteredResults,
   language,
   canDownloadOffline,
+  downloadedRecipeIds,
+  favoriteRecipeIds = [],
+  cookedRecipeIds = [],
+  recipeCollections = [],
   pantryItems = [],
   pantryMatchMap,
   cookFromPantryOnly = false,
@@ -122,10 +140,18 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   initialDislikes = [],
   initialRegion = 'all',
   weatherMood = 'auto',
+  onRemoteSearch,
+  isRemoteSearching = false,
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
   const pantryAlerts = useMemo(() => countExpiringPantryItems(pantryItems), [pantryItems]);
+  const downloadedIdSet = useMemo(
+    () => (downloadedRecipeIds ? new Set(downloadedRecipeIds) : null),
+    [downloadedRecipeIds]
+  );
+  const favoriteIdSet = useMemo(() => new Set(favoriteRecipeIds), [favoriteRecipeIds]);
+  const cookedIdSet = useMemo(() => new Set(cookedRecipeIds), [cookedRecipeIds]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [expandSearchFilters, setExpandSearchFilters] = useState(false);
@@ -136,6 +162,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const [selectedCountry, setSelectedCountry] = useState<string>('all');
   const [selectedCuisineZone, setSelectedCuisineZone] = useState<string>('all');
   const [showOnlyOffline, setShowOnlyOffline] = useState(false);
+  const [showOnlyFavorites, setShowOnlyFavorites] = useState(false);
+  const [cookedStatus, setCookedStatus] = useState<'all' | 'cooked' | 'uncooked'>('all');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
   const [maxTime, setMaxTime] = useState<number>(240);
   const [maxCalories, setMaxCalories] = useState<number>(800);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -153,7 +182,8 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
   const [selectedPracticalTags, setSelectedPracticalTags] = useState<PracticalMealTag[]>([]);
   const [selectedGuards, setSelectedGuards] = useState<DietaryGuardMode[]>([]);
   const activeQuickFilters = selectedPracticalTags.length + selectedGuards.length +
-    Number(cookFromPantryOnly) + Number(showOnlyOffline);
+    Number(cookFromPantryOnly) + Number(showOnlyOffline) +
+    Number(showOnlyFavorites) + Number(cookedStatus !== 'all') + Number(selectedCollectionId !== 'all');
   const compactSearch = Boolean(searchTerm.trim());
 
   const [budgetTier, setBudgetTier] = useState<BudgetTier>('all');
@@ -229,6 +259,12 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     if (!canDownloadOffline && showOnlyOffline) setShowOnlyOffline(false);
   }, [canDownloadOffline, showOnlyOffline]);
 
+  useEffect(() => {
+    if (selectedCollectionId !== 'all' && !recipeCollections.some((c) => c.id === selectedCollectionId)) {
+      setSelectedCollectionId('all');
+    }
+  }, [recipeCollections, selectedCollectionId]);
+
   // Scroll refs for smooth horizontal scrolling
   const zoneScrollRef = useRef<HTMLDivElement>(null);
   const countryScrollRef = useRef<HTMLDivElement>(null);
@@ -267,6 +303,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     setSelectedCountry('all');
     setSelectedCuisineZone('all');
     setShowOnlyOffline(false);
+    setShowOnlyFavorites(false);
+    setCookedStatus('all');
+    setSelectedCollectionId('all');
     setMaxTime(240);
     setMaxCalories(800);
     setSelectedIngredients([]);
@@ -315,9 +354,25 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         if (selectedAppliance === 'no_oven' && /(lo nuong|oven|bake at)/.test(hay)) return false;
       }
 
-      // Offline filter
-      if (showOnlyOffline && !r.isDownloadedOffline) {
+      // Offline filter: bám sát danh sách món tài khoản hiện tại đã chủ động lưu.
+      if (showOnlyOffline) {
+        const isSavedByUser = downloadedIdSet ? downloadedIdSet.has(r.id) : Boolean(r.isDownloadedOffline);
+        if (!isSavedByUser) return false;
+      }
+
+      // Personal filters (Favorites, Cooked / Uncooked, Collection)
+      if (showOnlyFavorites && !favoriteIdSet.has(r.id)) {
         return false;
+      }
+      if (cookedStatus === 'cooked' && !cookedIdSet.has(r.id)) {
+        return false;
+      }
+      if (cookedStatus === 'uncooked' && cookedIdSet.has(r.id)) {
+        return false;
+      }
+      if (selectedCollectionId !== 'all') {
+        const col = recipeCollections.find((item) => item.id === selectedCollectionId);
+        if (!col || !col.recipeIds.includes(r.id)) return false;
       }
 
       // Country filter
@@ -393,8 +448,9 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         if (!matchesAllGuards) return false;
       }
 
-      // Budget tier filter
+      // Budget tier filter (bỏ qua món tóm tắt Catalog API chưa tải nguyên liệu để tránh xếp nhầm vào nhóm 0đ)
       if (budgetTier !== 'all') {
+        if (r.detailLoaded === false && r.ingredients.length === 0) return false;
         const cost = recipeCostMap.get(r.id) ?? 0;
         if (!matchesBudgetTier(cost, budgetTier)) return false;
       }
@@ -415,9 +471,11 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
       return [...matched].sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
     }
     if (sortBy === 'budget') {
-      return [...matched].sort(
-        (a, b) => (recipeCostMap.get(a.id) ?? 0) - (recipeCostMap.get(b.id) ?? 0)
-      );
+      return [...matched].sort((a, b) => {
+        const costA = a.detailLoaded === false && a.ingredients.length === 0 ? Infinity : (recipeCostMap.get(a.id) ?? 0);
+        const costB = b.detailLoaded === false && b.ingredients.length === 0 ? Infinity : (recipeCostMap.get(b.id) ?? 0);
+        return costA - costB;
+      });
     }
 
     return matched;
@@ -433,6 +491,13 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     selectedCountry,
     selectedCuisineZone,
     showOnlyOffline,
+    downloadedIdSet,
+    showOnlyFavorites,
+    favoriteIdSet,
+    cookedStatus,
+    cookedIdSet,
+    selectedCollectionId,
+    recipeCollections,
     maxTime,
     maxCalories,
     selectedIngredients,
@@ -445,7 +510,6 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
     selectedGuards,
     budgetTier,
     sortBy,
-    recipeCostMap,
     cookFromPantryOnly,
     pantryItems.length,
     pantryMatchMap,
@@ -463,6 +527,44 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
       onFilteredResults(filtered);
     });
   }, [filtered, onFilteredResults]);
+
+  // Truy van bo sung tu Catalog API phia server (debounce 220ms) khi bat Supabase va nguoi dung tim/loc.
+  useEffect(() => {
+    if (!onRemoteSearch) return;
+    const trimmed = deferredSearchTerm.trim();
+    const hasFilter =
+      trimmed.length >= 2 ||
+      (selectedCategory !== 'all' && selectedCategory !== 'user') ||
+      selectedCountry !== 'all' ||
+      selectedCuisineZone !== 'all' ||
+      maxCalories < 800 ||
+      maxTime < 240 ||
+      selectedIngredients.length > 0;
+    if (!hasFilter) return;
+
+    const timer = window.setTimeout(() => {
+      onRemoteSearch({
+        query: trimmed || undefined,
+        category: selectedCategory !== 'all' && selectedCategory !== 'user' ? (selectedCategory as RecipeCategory) : undefined,
+        countryCode: selectedCountry !== 'all' ? selectedCountry : undefined,
+        cuisineZone: selectedCuisineZone !== 'all' ? (selectedCuisineZone as CuisineZone) : undefined,
+        maxCalories: maxCalories < 800 ? maxCalories : undefined,
+        maxMinutes: maxTime < 240 ? maxTime : undefined,
+        ingredients: selectedIngredients.length > 0 ? selectedIngredients : undefined,
+      });
+    }, 220);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    onRemoteSearch,
+    deferredSearchTerm,
+    selectedCategory,
+    selectedCountry,
+    selectedCuisineZone,
+    maxCalories,
+    maxTime,
+    selectedIngredients,
+  ]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -580,6 +682,11 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         ))}
       </div>
 
+      {isRemoteSearching && (
+        <p role="status" aria-live="polite" className="mt-2 text-xs text-amber-700 dark:text-amber-300 font-medium">
+          {isEn ? 'Searching additional recipes in the online catalog...' : 'Đang tìm thêm công thức trong kho trực tuyến...'}
+        </p>
+      )}
       {selectedCategory === 'chay' && (
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-stone-700 dark:text-stone-200">
           <span>{isEn ? 'Vegetarian dishes may include eggs or dairy.' : 'Món chay có thể dùng trứng hoặc sữa. Đây không phải bộ lọc thuần chay.'}</span>
@@ -649,6 +756,7 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             {canDownloadOffline && (
               <button
                 type="button"
+                aria-pressed={showOnlyOffline}
                 onClick={() => setShowOnlyOffline(!showOnlyOffline)}
                 className={`min-h-9 px-3 rounded-lg text-[13px] font-semibold border transition-[color,background-color,border-color,box-shadow,transform] inline-flex items-center gap-1.5 ${
                   showOnlyOffline
@@ -661,6 +769,70 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Personal Kitchen Filters: Favorites, Cooked / Uncooked, Collection */}
+        <div
+          role="group"
+          aria-label={isEn ? 'Personal recipe filters' : 'Bộ lọc cá nhân'}
+          className="flex flex-wrap items-center gap-2 mb-3"
+        >
+          <button
+            type="button"
+            aria-pressed={showOnlyFavorites}
+            onClick={() => setShowOnlyFavorites((prev) => !prev)}
+            className={`min-h-9 px-3 rounded-lg text-[13px] font-medium border transition-colors ${
+              showOnlyFavorites
+                ? 'bg-rose-600 border-rose-600 text-white font-semibold'
+                : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            {isEn ? 'Favorites' : 'Yêu thích'}
+            {favoriteRecipeIds.length > 0 ? ` (${favoriteRecipeIds.length})` : ''}
+          </button>
+          <button
+            type="button"
+            aria-pressed={cookedStatus === 'uncooked'}
+            onClick={() => setCookedStatus((prev) => (prev === 'uncooked' ? 'all' : 'uncooked'))}
+            className={`min-h-9 px-3 rounded-lg text-[13px] font-medium border transition-colors ${
+              cookedStatus === 'uncooked'
+                ? 'bg-stone-900 dark:bg-stone-100 border-stone-900 dark:border-stone-100 text-white dark:text-stone-900 font-semibold'
+                : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            {isEn ? 'Uncooked' : 'Chưa thử'}
+          </button>
+          <button
+            type="button"
+            aria-pressed={cookedStatus === 'cooked'}
+            onClick={() => setCookedStatus((prev) => (prev === 'cooked' ? 'all' : 'cooked'))}
+            className={`min-h-9 px-3 rounded-lg text-[13px] font-medium border transition-colors ${
+              cookedStatus === 'cooked'
+                ? 'bg-emerald-700 border-emerald-700 text-white font-semibold'
+                : 'bg-stone-50/70 dark:bg-stone-800/50 border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            {isEn ? 'Cooked' : 'Đã nấu'}
+            {cookedRecipeIds.length > 0 ? ` (${cookedRecipeIds.length})` : ''}
+          </button>
+          {recipeCollections.length > 0 && (
+            <div className="min-w-0 max-w-full">
+              <CustomSelect
+                ariaLabel={isEn ? 'Recipe collection' : 'Bộ sưu tập'}
+                size="sm"
+                value={selectedCollectionId}
+                onChange={setSelectedCollectionId}
+                options={[
+                  { value: 'all', label: isEn ? 'All collections' : 'Tất cả bộ sưu tập' },
+                  ...recipeCollections.map((col) => ({
+                    value: col.id,
+                    label: `${col.name} (${col.recipeIds.length})`,
+                  })),
+                ]}
+                buttonClassName="min-h-9 max-w-[220px] px-3 rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[13px] font-medium text-stone-700 dark:text-stone-200"
+              />
+            </div>
+          )}
         </div>
 
         {/* Practical Home-Cooking Filter Strip (Lunchbox, Reheat, Freezable, One-pot) */}
