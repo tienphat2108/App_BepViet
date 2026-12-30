@@ -13,3 +13,5 @@ graphify-out/
 .freebuff/
 playwright-report/
 test-results/
+ui-review/
+/AI_TASKS.md
