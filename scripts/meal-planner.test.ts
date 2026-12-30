@@ -1,8 +1,12 @@
+import { matchesKitchenProfile, type KitchenFilters } from '../src/utils/cookingHelpers';
+import { loadDailyMealPlan, loadWeeklyMealPlan, saveDailyMealPlan, saveWeeklyMealPlan } from '../src/services/storage';
+import { localDateKey } from '../src/utils/localDate';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { INITIAL_RECIPES } from '../src/data/recipes';
 import {
+  pickDailyFeaturedRecipe,
   calculateDailyMealPlanCalories,
   filterSavedPlan,
   collectShoppingItemsFromPlans,
@@ -108,6 +112,16 @@ test('chế độ mâm giảm cân giữ tổng calo thấp và hài hòa món V
   }
 });
 
+test('mâm có món ghim vượt ngưỡng vẫn giữ món khi không có phương án khác', () => {
+  const old = generateDailyMealPlan(INITIAL_RECIPES);
+  const pinned = { ...INITIAL_RECIPES[0], calories: 1700 };
+  old.breakfast = pinned;
+  const plan = generateDailyMealPlan(INITIAL_RECIPES, {
+    leanMode: true, previousPlan: old, pinnedSlots: ['breakfast'], preferLowerCost: true,
+  });
+  assert.equal(plan.breakfast, pinned);
+});
+
 test('đổi 1 món giữ đúng gu cơm Việt và không trùng món cùng nhóm ở bữa còn lại', () => {
   const plan = generateDailyMealPlan(INITIAL_RECIPES, {
     targetCalories: 1676,
@@ -182,4 +196,56 @@ test('các chế độ ăn Eat Clean, Low-Carb, Ăn chay, Cho bé, Tiết kiệm
     assert.equal(plan.diet, diet);
     assert.ok(plan.breakfast && plan.lunch.man && plan.dinner.man);
   }
+});
+
+test('daily feature is stable across ordering, changes at midnight and covers the whole pool', () => {
+  const pool = INITIAL_RECIPES.slice(0, 11);
+  const picks = pool.map((_, i) => pickDailyFeaturedRecipe(pool, localDateKey(new Date(2026, 11, 31 + i)))?.id);
+  assert.equal(new Set(picks).size, pool.length);
+  assert.equal(pickDailyFeaturedRecipe([...pool].reverse(), '2026-12-31')?.id, picks[0]);
+  assert.equal(pickDailyFeaturedRecipe([], '2026-12-31'), null);
+});
+
+test('profile checks ingredients, titles and steps and removes unsafe pins and weekly overrides', () => {
+  const profile: KitchenFilters = { dislikedIngredients: ['shrimp_paste', 'offal', 'bitter_melon'],
+    excludedAllergens: ['eggs'], kitchenAppliances: ['rice_cooker', 'no_oven'] };
+  const dish = { ...INITIAL_RECIPES[0], title: 'Cơm', titleEn: 'Rice', description: '', descriptionEn: '',
+    tags: [], ingredientKeys: [], ingredients: [{ name: 'Gạo', unit: 'g', amount: '100', aisle: 'pantry' as const }],
+    steps: [{ stepNumber: 1, instruction: 'Nấu cơm', instructionEn: 'Cook rice' }] };
+  assert.ok(matchesKitchenProfile(dish, profile));
+  for (const title of ['Canh khổ qua', 'Mướp đắng', 'Bún mắm tôm', 'Lòng lợn', 'Cháo lòng', 'Phá lấu', 'Gan gà', 'Trứng chiên', 'Shrimp paste']) {
+    assert.equal(matchesKitchenProfile({ ...dish, title }, profile), false, title);
+  }
+  assert.ok(!matchesKitchenProfile({ ...dish, title: 'Canh tôm' }, profile, ['seafood']));
+  for (const instruction of ['Nêm mắm ruốc.', 'Preheat the oven', 'Bật lò nướng ở 180°C']) {
+    assert.ok(!matchesKitchenProfile({ ...dish, steps: [{ ...dish.steps[0], instruction }] }, profile));
+  }
+  for (const instruction of ['Preheat a pan', 'Cook kidney beans in a Dutch oven', 'Cho vào lò vi sóng']) {
+    assert.ok(matchesKitchenProfile({ ...dish, steps: [{ ...dish.steps[0], instruction }] }, profile));
+  }
+  const unsafe = { ...dish, id: 'offal', title: 'Nội tạng' };
+  const old = generateDailyMealPlan([unsafe], '2026-12-28');
+  old.breakfast = unsafe;
+  old.pinnedSlots = ['breakfast'];
+  const day = generateDailyMealPlan([unsafe], { previousPlan: old, profile });
+  assert.equal(day.breakfast, null);
+  assert.deepEqual(day.pinnedSlots, []);
+  assert.equal(pickReplacementRecipe([unsafe], 'breakfast', day, { profile }), null);
+  const week = generateWeeklyMealPlan([unsafe, dish], { profile, weekStartDate: old.date, todayPlanOverride: old });
+  for (const d of Object.values(week.days)) {
+    for (const r of [d.breakfast, ...Object.values(d.lunch), ...Object.values(d.dinner)]) assert.notEqual(r?.id, unsafe.id);
+  }
+  const store = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: store.get.bind(store), setItem: store.set.bind(store),
+  } });
+  saveDailyMealPlan({ ...old, date: '2001-01-01' });
+  const today = loadDailyMealPlan([dish, unsafe], 1800, profile);
+  assert.equal(today.date, localDateKey());
+  saveDailyMealPlan({ ...old, date: today.date });
+  assert.notEqual(loadDailyMealPlan([dish, unsafe], 1800, profile).breakfast?.id, unsafe.id);
+  const stale = generateWeeklyMealPlan([unsafe]);
+  stale.days.mon = old;
+  saveWeeklyMealPlan(stale);
+  assert.notEqual(loadWeeklyMealPlan([dish, unsafe], 1800, null, profile).days.mon.breakfast?.id, unsafe.id);
 });

@@ -23,6 +23,7 @@ import {
   ChatGroup,
 } from '../types';
 import { formatVnd, getTranslation } from '../utils/i18n';
+import { localDateKey } from '../utils/localDate';
 import {
   calculateDailyMealPlanCalories,
   collectShoppingItemsFromPlans,
@@ -59,6 +60,7 @@ import { buildPlanShareUrl, encodeDailyPlanShareParam } from '../utils/planShare
 import type { FamilyKitchenState } from '../services/familyKitchen';
 
 interface DailyMenuPlannerProps {
+  todayDateKey?: string;
   excludedAllergens?: string[];
   plan: DailyMealPlan;
   recipes: Recipe[];
@@ -177,6 +179,7 @@ function getReadableProfileLabel(
 }
 
 export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
+  todayDateKey,
   excludedAllergens = [],
   plan,
   recipes,
@@ -204,7 +207,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
 }) => {
   const t = getTranslation(language);
   const isEn = language === 'en';
-  const todayKey = useMemo(() => getTodayWeekdayKey(), []);
+  const activeDateKey = todayDateKey ?? localDateKey();
+  const todayKey = useMemo(() => getTodayWeekdayKey(new Date(`${activeDateKey}T12:00:00`)), [activeDateKey]);
 
   const [boxCount, setBoxCount] = useState<3 | 4 | 5>(5);
   const [viewMode, setViewMode] = useState<'today' | 'week' | 'feast' | 'batch'>(() =>
@@ -227,7 +231,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   const [subtractPantryOnExport, setSubtractPantryOnExport] = useState(true);
   const [prioritizeExpiring, setPrioritizeExpiring] = useState(true);
   const [storedWeek, setWeeklyPlan] = useState<WeeklyMealPlan>(() =>
-    loadWeeklyMealPlan(recipes, targetDailyCalories, plan)
+    loadWeeklyMealPlan(recipes, targetDailyCalories, plan, dietaryProfile)
   );
   const [weeklyBudgetVnd, setWeeklyBudgetVnd] = useState<number>(() => {
     const saved = readStoredWeeklyBudget(storedWeek.weekStartDate);
@@ -240,17 +244,39 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
   const [showWeeklyGroceryPreview, setShowWeeklyGroceryPreview] = useState(true);
   const [copiedWeeklyList, setCopiedWeeklyList] = useState(false);
   const [timelineState, setTimelineState] = useState<{ label: string; dishes: Recipe[] } | null>(null);
+  const hasProfileFilters =
+    excludedAllergens.length > 0 ||
+    (dietaryProfile?.dislikedIngredients?.length ?? 0) > 0 ||
+    (dietaryProfile?.kitchenAppliances?.length ?? 0) > 0;
   const weeklyPlan = useMemo(() => {
-    if (!excludedAllergens.length && storedWeek.diet !== 'vegetarian') return storedWeek;
+    if (!hasProfileFilters && storedWeek.diet !== 'vegetarian') return storedWeek;
     const days = { ...storedWeek.days };
-    for (const { key } of WEEKDAY_ORDER) days[key] = filterSavedPlan(days[key], excludedAllergens, recipes);
+    for (const { key } of WEEKDAY_ORDER) {
+      days[key] = filterSavedPlan(days[key], excludedAllergens, recipes, dietaryProfile);
+    }
     return { ...storedWeek, days };
-  }, [storedWeek, recipes, excludedAllergens]);
+  }, [storedWeek, recipes, excludedAllergens, dietaryProfile, hasProfileFilters]);
+
+  // Nếu mở lại tab sang ngày mới, tự làm mới thực đơn ngẫu nhiên từ toàn bộ Khám phá hợp lệ.
+  useEffect(() => {
+    if (plan.date === activeDateKey || recipes.length === 0) return;
+    onUpdatePlan(
+      generateDailyMealPlan(recipes, {
+        dateStr: activeDateKey,
+        targetCalories: targetDailyCalories,
+        cuisine: plan.cuisine === 'all' ? 'all' : 'vietnam',
+        diet: plan.diet || 'balanced',
+        previousPlan: plan,
+        profile: dietaryProfile,
+      }),
+    );
+  }, [activeDateKey, plan, recipes, targetDailyCalories, dietaryProfile, onUpdatePlan]);
   const [pickerState, setPickerState] = useState<{
     slot: MealSlotKey;
     label: string;
   } | null>(null);
   const [shoppingNotice, setShoppingNotice] = useState<string | null>(null);
+  const [shareFallbackUrl, setShareFallbackUrl] = useState<string | null>(null);
 
   useEffect(() => {
     saveWeeklyMealPlan(storedWeek);
@@ -345,10 +371,44 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
     };
   }, []);
 
-  const showShoppingFlash = (msg: string) => {
+  const shareRequest = useRef<symbol | null>(null);
+  const invalidateShare = React.useCallback(() => {
+    if (!shareRequest.current) return;
+    shareRequest.current = null;
+    setShareFallbackUrl(null);
+    setShoppingNotice(null);
+  }, []);
+  const planParam = useMemo(
+    () => encodeDailyPlanShareParam(activePlan, householdSize),
+    [activePlan, householdSize]
+  );
+  useEffect(invalidateShare, [invalidateShare, viewMode, activeWeekdayKey, planParam]);
+
+  const showShoppingFlash = (msg: string, fallbackUrl?: string, request?: symbol) => {
+    if (request && request !== shareRequest.current) return;
+    shareRequest.current = request ?? null;
     setShoppingNotice(msg);
+    setShareFallbackUrl(fallbackUrl ?? null);
     if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => setShoppingNotice(null), 3500);
+    if (!fallbackUrl) {
+      noticeTimerRef.current = window.setTimeout(() => setShoppingNotice(null), 3500);
+    }
+  };
+
+  const shareLink = async (url: string, success: string) => {
+    invalidateShare();
+    const request = Symbol();
+    shareRequest.current = request;
+    try {
+      await navigator.clipboard.writeText(url);
+      showShoppingFlash(success, undefined, request);
+    } catch {
+      showShoppingFlash(
+        isEn ? 'Automatic copy was blocked. Select and copy the link below:'
+          : 'Trình duyệt chặn sao chép tự động. Chạm vào ô bên dưới để sao chép liên kết.',
+        url, request,
+      );
+    }
   };
 
   const handleToggleCarryOverDinner = () => {
@@ -394,6 +454,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         diet: activeDiet,
         previousWeek: weeklyPlan,
         prioritizeExpiringPantry: pantryItems,
+        profile: dietaryProfile,
       });
       setWeeklyPlan(nextWeek);
       onUpdatePlan(nextWeek.days[todayKey]);
@@ -414,6 +475,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       pinnedSlots: activePlan.pinnedSlots,
       previousPlan: activePlan,
       prioritizeExpiringPantry: pantryItems,
+      profile: dietaryProfile,
     });
     commitActivePlan(nextPlan);
     const rescuedCount = getPlanRescuedExpiringItems(nextPlan, pantryItems).length;
@@ -449,6 +511,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         pinnedSlots: activePlan.pinnedSlots,
         previousPlan: activePlan,
         prioritizeExpiringPantry: expiringList,
+        profile: dietaryProfile,
       })
     );
   };
@@ -463,6 +526,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         diet: nextDiet,
         previousWeek: weeklyPlan,
         prioritizeExpiringPantry: expiringList,
+        profile: dietaryProfile,
       });
       setWeeklyPlan(nextWeek);
       onUpdatePlan(nextWeek.days[todayKey]);
@@ -477,6 +541,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         pinnedSlots: activePlan.pinnedSlots,
         previousPlan: activePlan,
         prioritizeExpiringPantry: expiringList,
+        profile: dietaryProfile,
       })
     );
   };
@@ -491,6 +556,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         pinnedSlots: activePlan.pinnedSlots,
         previousPlan: activePlan,
         prioritizeExpiringPantry: prioritizeExpiring ? pantryItems : undefined,
+        profile: dietaryProfile,
       })
     );
   };
@@ -503,6 +569,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       diet: activeDiet,
       previousWeek: weeklyPlan,
       prioritizeExpiringPantry: prioritizeExpiring ? pantryItems : undefined,
+      profile: dietaryProfile,
     });
     setWeeklyPlan(nextWeek);
     onUpdatePlan(nextWeek.days[todayKey]);
@@ -525,6 +592,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       targetCalories: targetDailyCalories,
       cuisine: activeCuisine,
       diet: activeDiet,
+      profile: dietaryProfile,
     });
     if (!pick) return;
 
@@ -674,6 +742,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       weeklyBudgetVnd,
       estimateWeekCost: estimateWeeklyNetCost,
       prioritizeExpiringPantry: prioritizeExpiring ? pantryItems : undefined,
+      profile: dietaryProfile,
     });
     setWeeklyPlan(nextWeek);
     setOptimizedWeek(nextWeek);
@@ -1202,25 +1271,11 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
 
             <button
               type="button"
-              onClick={async () => {
-                const encoded = encodeDailyPlanShareParam(activePlan, householdSize);
-                const shareUrl = buildPlanShareUrl(window.location.href, 'plan', encoded);
-                try {
-                  if (!navigator.clipboard) throw new Error('no-clipboard');
-                  await navigator.clipboard.writeText(shareUrl);
-                  showShoppingFlash(
-                    isEn
-                      ? 'Copied shareable menu link. Anyone can open it without signing in.'
-                      : 'Đã sao chép link chia sẻ thực đơn. Gửi qua Zalo/Messenger để cả nhà xem ngay không cần đăng nhập.',
-                  );
-                } catch {
-                  showShoppingFlash(
-                    isEn
-                      ? 'Could not copy automatically. Copy the URL from your browser bar.'
-                      : 'Trình duyệt chặn tự động sao chép. Hãy cấp quyền bộ nhớ tạm rồi thử lại.',
-                  );
-                }
-              }}
+              onClick={() => shareLink(
+                buildPlanShareUrl(window.location.href, 'plan', planParam),
+                isEn ? 'Copied shareable menu link. Anyone can open it without signing in.'
+                  : 'Đã sao chép link chia sẻ thực đơn. Gửi qua Zalo/Messenger để cả nhà xem ngay không cần đăng nhập.',
+              )}
               className="h-9 px-3.5 border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl font-medium text-sm transition-colors"
             >
               {isEn ? 'Copy link' : 'Chia sẻ link'}
@@ -1231,8 +1286,31 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
       </div>
 
       {shoppingNotice && (
-        <div className="rounded-2xl border border-stone-800 dark:border-stone-200 bg-stone-900 dark:bg-stone-100 px-4 py-3 text-xs font-semibold text-white dark:text-stone-900 animate-in fade-in duration-150">
-          {shoppingNotice}
+        <div
+          role="status"
+          className="rounded-2xl border border-stone-800 dark:border-stone-200 bg-stone-900 dark:bg-stone-100 px-4 py-3 text-xs font-semibold text-white dark:text-stone-900 animate-in fade-in duration-150 space-y-2"
+        >
+          <p>{shoppingNotice}</p>
+          {shareFallbackUrl && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={shareFallbackUrl}
+                aria-label={isEn ? 'Shareable menu link' : 'Liên kết chia sẻ thực đơn'}
+                onFocus={(e) => e.currentTarget.select()}
+                onClick={(e) => e.currentTarget.select()}
+                className="min-h-11 flex-1 min-w-[200px] rounded-xl bg-white px-3 text-xs font-normal text-stone-900 select-all dark:bg-stone-800 dark:text-stone-100"
+              />
+              <button
+                type="button"
+                onClick={invalidateShare}
+                className="min-h-11 rounded-xl bg-amber-600 px-3.5 text-xs font-semibold text-white hover:bg-amber-700"
+              >
+                {isEn ? 'Close' : 'Đóng'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1266,7 +1344,8 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
           onSelectRecipe={onSelectRecipe}
           onStartCooking={onStartCooking}
           onOpenTimeline={(label, dishes) => setTimelineState({ label, dishes })}
-          onShareLinkCopied={(msg) => showShoppingFlash(msg)}
+          onShare={shareLink}
+          onMenuChange={invalidateShare}
           onExportShopping={(items, guests, count) => {
             onAddIngredientsToShopping(items);
             showShoppingFlash(

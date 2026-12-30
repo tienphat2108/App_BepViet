@@ -46,7 +46,9 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
   const [newAllergens, setNewAllergens] = useState<string[]>([]);
   const [activeVoterId, setActiveVoterId] = useState(state.members[0]?.id ?? 'member-owner');
   const [copied, setCopied] = useState(false);
+  const [pollFallbackText, setPollFallbackText] = useState<string | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  const shareRunIdRef = useRef(0);
   const [sharingRecipeId, setSharingRecipeId] = useState<string | null>(null);
   const [quickGroupName, setQuickGroupName] = useState('');
   const [pollNotice, setPollNotice] = useState<string | null>(null);
@@ -221,20 +223,36 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
     });
   };
 
+  useEffect(() => {
+    shareRunIdRef.current += 1;
+    setPollFallbackText(null);
+  }, [state.activePoll, state.members, language]);
+
   const handleSharePoll = async () => {
     if (!state.activePoll) return;
+    const runId = ++shareRunIdRef.current;
     const text = formatPollShareText(state, state.activePoll, language);
-    try {
-      if (navigator.share) {
+    if (navigator.share) {
+      try {
         await navigator.share({ title: display.householdName, text });
-      } else {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
-        copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+        if (shareRunIdRef.current === runId) setPollFallbackText(null);
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
       }
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      if (shareRunIdRef.current !== runId) return;
+      setPollFallbackText(null);
+      setCopied(true);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // User dismissed share sheet
+      if (shareRunIdRef.current !== runId) return;
+      setCopied(false);
+      setPollFallbackText(text);
     }
   };
 
@@ -407,6 +425,37 @@ export const FamilyKitchenPanel: React.FC<FamilyKitchenPanelProps> = ({
               </button>
             </div>
           </div>
+
+          {pollFallbackText && (
+            <div
+              role="status"
+              className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
+                  {isEn
+                    ? 'Clipboard access is blocked. Select and copy the poll below:'
+                    : 'Trình duyệt chặn sao chép tự động. Chọn nội dung bên dưới để sao chép thủ công:'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPollFallbackText(null)}
+                  className="min-h-11 px-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-xs font-semibold text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors shrink-0"
+                >
+                  {isEn ? 'Close' : 'Đóng'}
+                </button>
+              </div>
+              <textarea
+                readOnly
+                rows={4}
+                value={pollFallbackText}
+                aria-label={isEn ? 'Dinner poll to copy' : 'Bình chọn bữa tối để sao chép'}
+                onFocus={(e) => e.currentTarget.select()}
+                onClick={(e) => e.currentTarget.select()}
+                className="w-full px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-xs text-stone-800 dark:text-stone-100 font-mono leading-relaxed resize-none"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {state.activePoll.options.map((opt, idx) => {

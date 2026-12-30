@@ -11,9 +11,20 @@ import {
 } from '../types';
 import { estimateIngredientPriceVnd, mergeShoppingItems } from './shopping';
 import { findExpiringItemsWithinDays, pantryItemMatchesIngredient, usablePantryItems } from './pantry';
-import { matchesDietaryExclusions } from './cookingHelpers';
+import { matchesKitchenProfile, type KitchenFilters } from './cookingHelpers';
+import { hashString } from './time';
 import { scaleAmount } from './servings';
 import { localDateKey } from './localDate';
+
+/** Stable shuffled rotation over the full catalog, independent of API ordering. */
+export function pickDailyFeaturedRecipe(candidates: readonly Recipe[], dateKey: string): Recipe | null {
+  if (!candidates.length) return null;
+  const day = Math.floor(Date.parse(dateKey) / 86400000);
+  if (!Number.isFinite(day)) return null;
+  const ranked = candidates.map(recipe => ({ recipe, rank: hashString(recipe.id) }));
+  ranked.sort((a, b) => a.rank - b.rank || a.recipe.id.localeCompare(b.recipe.id));
+  return ranked[((day % ranked.length) + ranked.length) % ranked.length].recipe;
+}
 
 export const MEAL_PLANNER_VERSION = 2;
 
@@ -81,6 +92,7 @@ export const MEAL_DIET_PRESETS: {
 ];
 
 export interface GenerateMealPlanOptions {
+  profile?: KitchenFilters;
   dateStr?: string;
   targetCalories?: number;
   cuisine?: MealCuisinePreference;
@@ -248,12 +260,12 @@ export function setRecipeSlot(plan: DailyMealPlan, slot: MealSlotKey, recipe: Re
 }
 
 /** Recheck cached and pinned dishes, retaining all compatible slots. */
-export function filterSavedPlan(plan: DailyMealPlan, excluded: string[], recipes: Recipe[]): DailyMealPlan {
-  const vegetarian = plan.diet === 'vegetarian';
-  if (!excluded.length && !vegetarian) return plan;
+export function filterSavedPlan(plan: DailyMealPlan, excluded: string[], recipes: Recipe[], profile?: KitchenFilters): DailyMealPlan {
+  const vegetarian = plan.diet === 'vegetarian' || profile?.dietGoal === 'vegetarian';
+  if (!excluded.length && !vegetarian && !profile) return plan;
   const compatible = (dish: Recipe) =>
     (!vegetarian || (dish.ingredients.length > 0 && !isMeatOrSeafoodRecipe(dish))) &&
-    !matchesDietaryExclusions(dish, excluded);
+    matchesKitchenProfile(dish, profile, excluded);
   let result = plan;
   for (const slot of ['breakfast', 'lunch.man', 'lunch.canh', 'lunch.xao', 'dinner.man', 'dinner.canh', 'dinner.xao'] as const) {
     const dish = getRecipeSlot(plan, slot);
@@ -520,10 +532,17 @@ export function generateDailyMealPlan(
       : dateStrOrOptions ?? {};
 
   const today = options.dateStr || localDateKey();
+  if (options.profile) recipes = recipes.filter(r => matchesKitchenProfile(r, options.profile));
   const cuisine: MealCuisinePreference = options.cuisine ?? 'vietnam';
-  const diet: MealDietPreset = options.diet ?? (options.leanMode ? 'eat_clean' : 'balanced');
+  const diet: MealDietPreset = options.profile?.dietGoal === 'vegetarian' ? 'vegetarian' : options.diet ?? options.profile?.dietGoal ?? (options.leanMode ? 'eat_clean' : 'balanced');
   const leanMode = Boolean(options.leanMode) || diet === 'eat_clean';
   const pinnedSet = new Set<MealSlotKey>(options.pinnedSlots ?? options.previousPlan?.pinnedSlots ?? []);
+  if (options.profile && options.previousPlan) {
+    for (const slot of pinnedSet) {
+      const dish = getRecipeSlot(options.previousPlan, slot);
+      if (!dish || !matchesKitchenProfile(dish, options.profile)) pinnedSet.delete(slot);
+    }
+  }
 
   const targetCalories =
     options.targetCalories && Number.isFinite(options.targetCalories) && options.targetCalories > 0
@@ -569,7 +588,7 @@ export function generateDailyMealPlan(
       : pools;
 
   const SAMPLE_SIZE = recipeExpiringHits.size > 0 ? 108 : 72;
-  const scored: { plan: DailyMealPlan; score: number }[] = [];
+  const samples: { plan: DailyMealPlan; score: number; total: number }[] = [];
 
   for (let i = 0; i < SAMPLE_SIZE; i += 1) {
     const candidate = buildPlanCandidate(weightedPools, today, cuisine, diet, pinnedSet, options.previousPlan);
@@ -604,9 +623,12 @@ export function generateDailyMealPlan(
     }
 
     const score = rawDiff + overshootPenalty + dietScore + overlapPenalty - expiringBonus;
-    scored.push({ plan: candidate, score });
+    samples.push({ plan: candidate, score, total });
   }
 
+  // Nếu món ghim khiến mọi mâm vượt ngưỡng, vẫn giữ ghim và chọn theo điểm.
+  const withinLimit = leanMode ? samples.filter(item => item.total <= 1550) : [];
+  const scored = withinLimit.length ? withinLimit : samples;
   scored.sort((a, b) => a.score - b.score);
   const bestScore = scored[0]?.score ?? 0;
   if (options.preferLowerCost) {
@@ -623,13 +645,15 @@ export function pickReplacementRecipe(
   slot: MealSlotKey,
   currentPlan: DailyMealPlan,
   options: {
+    profile?: KitchenFilters;
     targetCalories?: number;
     cuisine?: MealCuisinePreference;
     diet?: MealDietPreset;
   } = {}
 ): Recipe | null {
+  if (options.profile) recipes = recipes.filter(r => matchesKitchenProfile(r, options.profile));
   const cuisine: MealCuisinePreference = options.cuisine ?? currentPlan.cuisine ?? 'vietnam';
-  const diet: MealDietPreset = options.diet ?? currentPlan.diet ?? 'balanced';
+  const diet: MealDietPreset = options.profile?.dietGoal === 'vegetarian' ? 'vegetarian' : options.diet ?? options.profile?.dietGoal ?? currentPlan.diet ?? 'balanced';
   const pools = getSlotPools(recipes, cuisine, diet);
 
   let pool: Recipe[];
@@ -702,6 +726,7 @@ export function generateWeeklyMealPlan(
   recipes: Recipe[],
   options: {
     weekStartDate?: string;
+    profile?: KitchenFilters;
     targetCalories?: number;
     cuisine?: MealCuisinePreference;
     diet?: MealDietPreset;
@@ -713,8 +738,9 @@ export function generateWeeklyMealPlan(
   } = {}
 ): WeeklyMealPlan {
   const weekStartDate = options.weekStartDate || getMondayDateStr();
+  if (options.profile) recipes = recipes.filter(r => matchesKitchenProfile(r, options.profile));
   const cuisine: MealCuisinePreference = options.cuisine ?? 'vietnam';
-  const diet: MealDietPreset = options.diet ?? 'balanced';
+  const diet: MealDietPreset = options.profile?.dietGoal === 'vegetarian' ? 'vegetarian' : options.diet ?? options.profile?.dietGoal ?? 'balanced';
   const days = {} as Record<WeekdayKey, DailyMealPlan>;
 
   let rollingPrev: DailyMealPlan | null = null;
@@ -722,7 +748,7 @@ export function generateWeeklyMealPlan(
     const dateStr = addDaysToIso(weekStartDate, idx);
     if (options.todayPlanOverride && options.todayPlanOverride.date === dateStr) {
       days[dayInfo.key] = {
-        ...options.todayPlanOverride,
+        ...filterSavedPlan({ ...options.todayPlanOverride, diet }, [], recipes, options.profile),
         cuisine,
         diet,
         plannerVersion: MEAL_PLANNER_VERSION,
@@ -731,7 +757,8 @@ export function generateWeeklyMealPlan(
       return;
     }
 
-    const prevForDay = options.previousWeek?.days?.[dayInfo.key];
+    const previous = options.previousWeek?.days?.[dayInfo.key];
+    const prevForDay = previous && options.profile ? filterSavedPlan(previous, [], recipes, options.profile) : previous;
     const generated = generateDailyMealPlan(recipes, {
       dateStr,
       targetCalories: options.targetCalories,
@@ -758,7 +785,7 @@ export function generateWeeklyMealPlan(
   const allowed = new Set(recipes.filter(r => diet !== 'vegetarian' || (r.ingredients.length > 0 && !isMeatOrSeafoodRecipe(r))).map(r => r.id));
   if (previousWeek && previousWeek.weekStartDate === weekStartDate &&
       Object.values(previousWeek.days).every(day =>
-        [day.breakfast, ...Object.values(day.lunch), ...Object.values(day.dinner)].every(r => !r || allowed.has(r.id))) &&
+        [day.breakfast, ...Object.values(day.lunch), ...Object.values(day.dinner)].every(r => !r || (allowed.has(r.id) && matchesKitchenProfile(r, options.profile)))) &&
       previousWeek.diet === diet && previousWeek.cuisine === cuisine && !options.todayPlanOverride) {
     const previousPrice = cost(previousWeek);
     if (previousPrice <= price) {
@@ -830,7 +857,7 @@ export function collectShoppingItemsFromPlans(
         if (pantry.some(p => pantryItemMatchesIngredient(p, ing))) {
           return;
         }
-        const scaledAmount = scaleAmount(ing.amount, ratio);
+        const scaledAmount = scaleAmount(ing.amount, ratio, ing.unit);
         const quantity = `${scaledAmount} ${ing.unit}`.trim();
         rawItems.push({
           id: `shop-plan-${planIdx}-${dish.id}-${ingIdx}-${Date.now()}`,

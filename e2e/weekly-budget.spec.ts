@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { seedMemberSession } from './helpers/memberSession';
 
 test.describe('G16 - Weekly budget optimization & reload persistence', () => {
+  test.beforeEach(async ({ page }) => {
+    await seedMemberSession(page);
+  });
   test('Reports honest over-budget overage and persists chosen weekly budget across reload', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Thực Đơn/i }).first().click();

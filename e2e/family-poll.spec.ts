@@ -67,8 +67,8 @@ test('family dinner poll distinguishes 0 votes and ties, reconciles allergens, a
     }
   );
 
-  await page.goto('/#daily-menu');
   await page.reload();
+  await page.goto('/#daily-menu');
   const familySection = page.getByRole('region', { name: 'Không gian Bếp Gia Đình' });
   await expect(familySection).toBeVisible();
 
