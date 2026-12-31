@@ -497,6 +497,7 @@ export const DailyMenuPlanner: React.FC<DailyMenuPlannerProps> = ({
         diet: activeDiet,
         previousWeek: weeklyPlan,
         prioritizeExpiringPantry: expiringList,
+        profile: dietaryProfile,
       });
       setWeeklyPlan(nextWeek);
       onUpdatePlan(nextWeek.days[todayKey]);

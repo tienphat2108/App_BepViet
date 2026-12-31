@@ -1,9 +1,12 @@
+import { ACCOUNT_CONSENT_PREFIX } from './accountConsent';
+import { MEMORY_PREFIX } from './kitchenStories';
+import { journalOwner } from './cookJournal';
 import { isApproved } from '../utils/communityPosts';
 import { mergeCookingDays } from '../utils/gamificationSync';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { Recipe, User, UserRole } from '../types';
 import { normalizeUserRole } from '../utils/roles';
-import { hydrateWorldRecipes, worldRecipesRaw, mergeWorldRecipesRaw, saveWorldRecipes, loadUser, removeUserProfile } from './storage';
+import { INITIAL_USER, SYSTEM_USERS_STORAGE_KEY, hydrateWorldRecipes, worldRecipesRaw, mergeWorldRecipesRaw, saveWorldRecipes, loadUser, removeUserProfile } from './storage';
 import { removeOwnerChats } from './messages';
 import { PRIVACY_VERSION, clearConsent, hasCurrentConsent, readConsent, saveConsent } from '../data/privacy';
 
@@ -411,11 +414,32 @@ export function serializeForCloud(
     delete parsed.role;
     delete parsed.status;
     delete parsed.joinedDate;
+    delete parsed.phone;
+    delete parsed.birthDate;
     if (!healthConsent) delete parsed.healthProfile;
     return JSON.stringify(parsed);
   } catch {
-    return raw;
+    throw new Error('Invalid local profile');
   }
+}
+
+export function pinCloudProfile(local: User, incoming: User, healthConsent: boolean): User {
+  if (!isPlainObject(incoming)) throw new Error('Invalid remote profile');
+  return {
+    ...incoming,
+    id: local.id, email: local.email, provider: local.provider,
+    role: local.role, status: local.status, joinedDate: local.joinedDate,
+    phone: local.phone, birthDate: local.birthDate,
+    healthProfile: healthConsent && incoming.healthProfile ? incoming.healthProfile : local.healthProfile,
+  };
+}
+
+export function remainingRecipesAfterSignOut(raw: string, email: string | null) {
+  const owner = email?.trim().toLowerCase();
+  if (!owner) return raw;
+  const list = JSON.parse(raw || '[]');
+  if (!Array.isArray(list) || !list.every(isPlainObject)) throw new Error('Invalid custom recipes');
+  return JSON.stringify(list.filter(r => !isPlainObject(r.author) || typeof r.author.email !== 'string' || r.author.email.trim().toLowerCase() !== owner));
 }
 
 function applyRemote(key: SyncKey, value: string): void {
@@ -427,21 +451,9 @@ function applyRemote(key: SyncKey, value: string): void {
     writeLocal(key, syncEmailBucket(status.email, value, localStorage.getItem(key) ?? ''));
     return;
   }
-  if (key === PROFILE_KEY && value) {
-    try {
-      const incoming = JSON.parse(value) as User;
-      const local = loadUser();
-      incoming.role = local.role;
-      incoming.status = local.status;
-      incoming.joinedDate = local.joinedDate;
-      if (!incoming.healthProfile && local.healthProfile) {
-        incoming.healthProfile = local.healthProfile;
-      }
-      writeLocal(key, JSON.stringify(incoming));
-      return;
-    } catch {
-      return;
-    }
+  if (key === PROFILE_KEY) {
+    if (value) writeLocal(key, JSON.stringify(pinCloudProfile(loadUser(), JSON.parse(value), hasSensitiveHealthConsent())));
+    return;
   }
   writeLocal(key, value);
 }
@@ -475,6 +487,9 @@ export function readWorldParts(value: string, rows: { data_key: string; value: s
   return raw;
 }
 
+// Ending a session also clears local consent, but must never erase cloud logs.
+let lastHealthWithdrawal: { owner: string } | undefined;
+
 async function pushKey(key: SyncKey): Promise<boolean> {
   if (!status.signedIn || !hasCurrentConsent()) return false;
   if (!isKeyAllowedForCloudSync(key)) {
@@ -489,9 +504,12 @@ async function pushKey(key: SyncKey): Promise<boolean> {
   const uid = meta.ownerId;
   if (!uid || !initialized) return false;
   const sentDirtyAt = meta.dirtyAt[key];
+  const withdrawalAtStart = lastHealthWithdrawal;
   try {
     const value = readSyncValue(key);
     const supabase = await getCloudClient();
+    requireSyncOwner(uid);
+    if (!isKeyAllowedForCloudSync(key)) return false;
     const { data, error } = await supabase
       .from('user_sync')
       .upsert(
@@ -500,6 +518,11 @@ async function pushKey(key: SyncKey): Promise<boolean> {
       )
       .select('data_key,updated_at');
     if (error) throw error;
+    if (HEALTH_SENSITIVE_KEYS.has(key) && lastHealthWithdrawal !== withdrawalAtStart &&
+        lastHealthWithdrawal?.owner === uid && !hasSensitiveHealthConsent()) {
+      await deleteHealthLogs(supabase, uid);
+      return false;
+    }
     const stamped = data?.find(row => row.data_key === key)?.updated_at;
     if (!stamped || !Number.isFinite(Date.parse(stamped))) throw new Error('Missing server timestamp');
     const fresh = readMeta();
@@ -754,13 +777,16 @@ export function shouldApplyRemote(
 
 async function pullAndApply(uid: string): Promise<{ applied: SyncKey[]; serverKeys: Set<string> }> {
   const supabase = await getCloudClient();
-  const { data, error } = await supabase.from('user_sync').select('data_key,value,updated_at').eq('user_id', uid);
+  requireSyncOwner(uid);
+  const query = supabase.from('user_sync').select('data_key,value,updated_at').eq('user_id', uid);
+  if (!hasSensitiveHealthConsent()) for (const key of HEALTH_SENSITIVE_KEYS) query.neq('data_key', key);
+  const { data, error } = await query;
   if (error) throw toCloudError(error.message);
   const serverKeys = new Set<string>();
   const applied: SyncKey[] = [];
   const meta = requireSyncOwner(uid);
   for (const row of (data ?? []) as { data_key: string; value: string; updated_at: string }[]) {
-    if (!isSyncKey(row.data_key)) continue;
+    if (!isSyncKey(row.data_key) || !isKeyAllowedForCloudSync(row.data_key)) continue;
     serverKeys.add(row.data_key);
     const known = Date.parse(meta.serverAt[row.data_key] ?? '') || 0;
     const incoming = Date.parse(row.updated_at);
@@ -831,9 +857,12 @@ function clearLocalSyncKeys(email = status.email): void {
   for (const key of SYNC_KEY_LIST) {
     if (key === SYNC_KEYS.worldRecipes) continue;
     let remaining = '';
-    if (EMAIL_STORES.has(key)) {
+    if (EMAIL_STORES.has(key) || key === SYNC_KEYS.customRecipes) {
       try {
-        remaining = syncEmailBucket(email, '', localStorage.getItem(key) ?? '');
+        const raw = localStorage.getItem(key) ?? '';
+        remaining = key === SYNC_KEYS.customRecipes
+          ? remainingRecipesAfterSignOut(raw, email)
+          : syncEmailBucket(email, '', raw);
       } catch {
         // Keep unreadable buckets intact rather than deleting other accounts.
         continue;
@@ -854,11 +883,11 @@ function buildUserFromSession(session: Session): User {
   const avatar =
     typeof metadata.avatar_url === 'string' && metadata.avatar_url
       ? metadata.avatar_url
-      : local.avatar;
+      : local.email.toLowerCase() === email ? local.avatar : '';
   const samePerson = local.email.toLowerCase() === email;
   if (!samePerson) {
     return {
-      ...local,
+      ...INITIAL_USER,
       id: session.user.id,
       email,
       name: displayName,
@@ -922,6 +951,11 @@ function requireCurrentConsent(): void {
   }
 }
 
+export async function deleteHealthLogs(client: SupabaseClient, uid: string) {
+  const { error } = await client.from('user_sync').delete().eq('user_id', uid).in('data_key', [...HEALTH_SENSITIVE_KEYS]);
+  if (error) throw toCloudError(error.message);
+}
+
 async function recordConsentOnServer(supabase: SupabaseClient, session: Session): Promise<void> {
   requireCurrentConsent();
   const current = (session.user.user_metadata ?? {}) as Record<string, unknown>;
@@ -943,8 +977,11 @@ export async function cloudSyncConsentPreferences(): Promise<void> {
   if (!isCloudConfigured || !status.signedIn || !hasCurrentConsent()) return;
   const record = readConsent();
   if (!record) return;
+  const uid = readMeta().ownerId;
+  if (!uid) return;
   const healthConsent = record.purposes?.sensitiveHealthData === true;
   if (!healthConsent) {
+    lastHealthWithdrawal = { owner: uid };
     const meta = readMeta();
     let changed = false;
     for (const key of HEALTH_SENSITIVE_KEYS) {
@@ -962,13 +999,19 @@ export async function cloudSyncConsentPreferences(): Promise<void> {
   }
   try {
     const supabase = await getCloudClient();
-    await supabase.auth.updateUser({
+    requireSyncOwner(uid);
+    if (!healthConsent) await deleteHealthLogs(supabase, uid);
+    requireSyncOwner(uid);
+    if (healthConsent !== hasSensitiveHealthConsent()) return;
+    const { error } = await supabase.auth.updateUser({
       data: {
         consent_version: record.version,
         consent_at: record.at,
         consent_health_data: healthConsent,
       },
     });
+    if (error) throw error;
+    requireSyncOwner(uid);
     if (initialized) {
       schedulePush(PROFILE_KEY);
       if (healthConsent) {
@@ -978,7 +1021,8 @@ export async function cloudSyncConsentPreferences(): Promise<void> {
       }
     }
   } catch {
-    // Ghi nhận lại ở lần đồng bộ kế tiếp.
+    status.error = 'sync-failed';
+    emit();
   }
 }
 
@@ -1034,6 +1078,15 @@ async function bootstrap(): Promise<void> {
 
   captureBaselines();
   installStorageHook();
+  window.addEventListener('bepviet:withdraw-all', () => {
+    const uid = readMeta().ownerId;
+    if (!uid || !status.signedIn) return;
+    lastHealthWithdrawal = { owner: uid };
+    void getCloudClient().then(client => deleteHealthLogs(client, uid)).catch(() => {
+      status.error = 'sync-failed';
+      emit();
+    });
+  });
   initialized = true;
 
   supabase.auth.onAuthStateChange((event, session) => {
@@ -1190,11 +1243,51 @@ export async function cloudUpdateDisplayName(name: string): Promise<void> {
   if (error) throw toCloudError(error.message);
 }
 
+async function disconnectPush() {
+  try {
+    const { unsubscribeWebPush } = await import('./webPush');
+    await unsubscribeWebPush();
+  } catch {
+    // A broken service worker must not trap a member in a signed-in session.
+    localStorage.removeItem('bepviet_web_push_v1');
+  }
+}
+
+export function clearDeletedAccount(uid: string, email: string) {
+  if (!uid || uid === 'guest' || !email.trim()) return;
+  const owner = email.trim().toLowerCase();
+  for (const key of [ACCOUNT_CONSENT_PREFIX + uid, MEMORY_PREFIX + uid, 'academy:' + uid, 'academy:v2:' + uid]) {
+    localStorage.removeItem(key);
+  }
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key && journalOwner(key)?.[0] === uid) localStorage.removeItem(key);
+  }
+  for (const key of ['bepviet_verifications_v1', 'bepviet_password_changed_v1', 'bepviet_local_credentials_v1']) {
+    try {
+      const records = JSON.parse(localStorage.getItem(key) ?? '{}');
+      if (!isPlainObject(records) || !Object.hasOwn(records, owner)) continue;
+      delete records[owner];
+      localStorage.setItem(key, JSON.stringify(records));
+    } catch { /* Never replace another member's unreadable records. */ }
+  }
+  for (const key of [SYSTEM_USERS_STORAGE_KEY, 'bepviet_submissions_v1']) {
+    try {
+      const entries = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (!Array.isArray(entries)) continue;
+      const remaining = entries.filter(item => (key === SYSTEM_USERS_STORAGE_KEY ? item?.id : item?.userId) !== uid);
+      if (remaining.length !== entries.length) localStorage.setItem(key, JSON.stringify(remaining));
+    } catch { /* Keep unreadable shared stores. */ }
+  }
+}
+
 export async function cloudSignOut(options?: CloudSignOutOptions): Promise<CloudSignOutResult> {
   if (!isCloudConfigured) return { signedOut: true, pendingKeys: [] };
   const email = status.email ?? loadUser().email;
   const runRemoteSignOut = async () => {
     const supabase = await getCloudClient();
+    await disconnectPush();
+    if (options?.expectedOwnerId && readMeta().ownerId !== options.expectedOwnerId) throw new CloudError('unauthenticated', 'Phiên đã thay đổi.');
     const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) {
       // Supabase có thể đã xóa phiên trên máy dù yêu cầu thu hồi token gặp lỗi mạng.
@@ -1260,9 +1353,17 @@ export async function cloudSyncNow(): Promise<SyncResult> {
 /** Xóa tài khoản đăng nhập + toàn bộ dữ liệu đồng bộ trên mây (RLS không cho xóa hộ người khác). */
 export async function cloudDeleteAccount(): Promise<void> {
   const supabase = await getCloudClient();
+  const { data } = await supabase.auth.getUser();
+  const uid = data.user?.id;
+  const email = data.user?.email;
+  if (!uid || !email || readMeta().ownerId !== uid) throw new CloudError('unauthenticated', 'Phiên đã thay đổi.');
+  await disconnectPush();
+  if (readMeta().ownerId !== uid) throw new CloudError('unauthenticated', 'Phiên đã thay đổi.');
   const { error } = await supabase.rpc('delete_own_account');
   if (error) throw toCloudError(error.message);
-  clearLocalSyncKeys();
+  if (readMeta().ownerId !== uid) return;
+  clearDeletedAccount(uid, email);
+  clearLocalSyncKeys(email);
   try {
     localStorage.removeItem(META_KEY);
   } catch {

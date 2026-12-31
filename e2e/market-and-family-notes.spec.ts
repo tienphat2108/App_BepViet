@@ -73,4 +73,109 @@ test.describe('G54 - 1-hand Market Mode & Family Seasoning Notes', () => {
     await notesTab.click();
     await expect(page.getByText('[Công thức Mẹ làm] Bớt nửa đường, thêm 1 muỗng mắm nhĩ')).toBeVisible();
   });
+
+  test('G60 - Regional 3-region seasoning toggle adjusts from original and resets cleanly; shopping list shows fresh produce tips only on fresh items', async ({ page }) => {
+    const user = await seedMemberSession(page, { id: 'region-tips-user', email: 'region.tips@example.test', name: 'Huy' });
+
+    // Seed 1 công thức có đúng "Đường" 4 g và "Ớt bột" 4 g để kiểm chứng đủ 3 miền + đặt lại Gốc
+    await page.addInitScript((u) => {
+      const now = new Date().toISOString();
+      const custom = [{
+        id: 'custom-g60-region-test',
+        title: 'Sườn Rim Ba Miền Thử Nghiệm',
+        titleEn: 'Regional Glazed Ribs Test',
+        description: 'Công thức kiểm thử điều chỉnh khẩu vị Bắc Trung Nam.',
+        descriptionEn: 'Test recipe for regional seasoning.',
+        category: 'man',
+        mealTime: 'dinner',
+        prepTimeMinutes: 10,
+        cookTimeMinutes: 20,
+        servings: 2,
+        calories: 320,
+        protein: 24,
+        carbs: 12,
+        fat: 18,
+        difficulty: 'easy',
+        region: 'all',
+        image: '',
+        ingredients: [
+          { name: 'Đường', amount: '4', unit: 'g', aisle: 'spice' },
+          { name: 'Ớt bột', amount: '4', unit: 'g', aisle: 'spice' },
+          { name: 'Muối', amount: '4', unit: 'g', aisle: 'spice' },
+        ],
+        steps: [{ stepNumber: 1, instruction: 'Ướp sườn rồi rim lửa nhỏ.', instructionEn: 'Marinate and simmer.' }],
+        author: { id: u.id, email: u.email, name: u.name, avatar: '', isVerified: false, badgeTitle: 'Thành Viên' },
+        likesCount: 0,
+        createdAt: now,
+        isPrivate: true,
+        isCommunityShared: false,
+        comments: [],
+        isCustom: true,
+        tags: ['Riêng tư'],
+      }];
+      localStorage.setItem('bepviet_custom_recipes_v1', JSON.stringify(custom));
+    }, user);
+
+    // 1. Khẩu vị 3 miền trong RecipeDetailModal (mở từ Sổ tay)
+    await page.goto('/#my-recipes');
+    await page.getByRole('button', { name: 'Chi Tiết', exact: true }).first().click();
+
+    const dialog = page.getByRole('dialog', { name: /Chi tiết công thức/i });
+    await expect(dialog).toBeVisible();
+
+    const regionGroup = dialog.getByRole('group', { name: 'Điều chỉnh khẩu vị 3 miền' });
+    await expect(regionGroup).toBeVisible();
+    const sugarCard = dialog.locator('.recipe-detail-ingredients > div.grid > div').nth(0);
+    const chiliCard = dialog.locator('.recipe-detail-ingredients > div.grid > div').nth(1);
+    const saltCard = dialog.locator('.recipe-detail-ingredients > div.grid > div').nth(2);
+
+    await expect(sugarCard).toContainText('4 g');
+    await expect(chiliCard).toContainText('4 g');
+    await expect(saltCard).toContainText('4 g');
+
+    // Miền Nam: đường +25% (5 g), ớt & muối giữ nguyên (4 g)
+    await regionGroup.getByRole('button', { name: 'Miền Nam', exact: true }).click();
+    await expect(regionGroup.getByRole('button', { name: 'Miền Nam', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(sugarCard).toContainText('5 g');
+    await expect(chiliCard).toContainText('4 g');
+    await expect(saltCard).toContainText('4 g');
+
+    // Miền Trung: ớt +25% (5 g), đường & muối về gốc (4 g)
+    await regionGroup.getByRole('button', { name: 'Miền Trung', exact: true }).click();
+    await expect(sugarCard).toContainText('4 g');
+    await expect(chiliCard).toContainText('5 g');
+    await expect(saltCard).toContainText('4 g');
+
+    // Miền Bắc: đường & ớt -25% (3 g), muối giữ nguyên (4 g)
+    await regionGroup.getByRole('button', { name: 'Miền Bắc', exact: true }).click();
+    await expect(sugarCard).toContainText('3 g');
+    await expect(chiliCard).toContainText('3 g');
+    await expect(saltCard).toContainText('4 g');
+
+    // Đặt lại Gốc: khôi phục chính xác 4 g
+    await regionGroup.getByRole('button', { name: 'Gốc', exact: true }).click();
+    await expect(sugarCard).toContainText('4 g');
+    await expect(chiliCard).toContainText('4 g');
+    await expect(saltCard).toContainText('4 g');
+
+    // 2. Mẹo chọn đồ tươi ở ShoppingListView: hiện cho Cà chua (đồ tươi), KHÔNG hiện cho Gạo tẻ (hàng khô)
+    await page.keyboard.press('Escape');
+    await page.goto('/#shopping');
+
+    await page.getByLabel('Tên nguyên liệu').fill('Cà chua');
+    await page.getByLabel('Số lượng').fill('500g');
+    await page.locator('#main-content').getByRole('button', { name: 'Thêm', exact: true }).click();
+
+    await page.getByLabel('Tên nguyên liệu').fill('Gạo tẻ');
+    await page.getByLabel('Số lượng').fill('2kg');
+    await page.locator('#main-content').getByRole('button', { name: 'Thêm', exact: true }).click();
+
+    const tomatoRow = page.locator('#main-content div.group').filter({ hasText: 'Cà chua' }).first();
+    await expect(tomatoRow.locator('[data-fresh-tip="true"]')).toBeVisible();
+    await expect(tomatoRow).toContainText('Mẹo chọn:');
+
+    const riceRow = page.locator('#main-content div.group').filter({ hasText: 'Gạo tẻ' }).first();
+    await expect(riceRow).toBeVisible();
+    await expect(riceRow.locator('[data-fresh-tip="true"]')).toHaveCount(0);
+  });
 });

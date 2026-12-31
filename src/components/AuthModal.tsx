@@ -182,6 +182,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const runSessionExit = async (action: 'sign-out' | 'switch', force = false) => {
     if (!cloud) {
+      const { unsubscribeWebPush } = await import('../services/webPush');
+      await unsubscribeWebPush().catch(() => undefined);
       if (action === 'switch') {
         onClose();
         onSwitchAccount();

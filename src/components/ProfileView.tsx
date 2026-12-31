@@ -345,8 +345,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     className="w-full min-h-11 sm:min-h-9 px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                   >
                     {isEn
-                      ? 'Complete your profile (phone, city, short bio...)'
-                      : 'Hoàn thiện hồ sơ (số điện thoại, khu vực, giới thiệu...)'}
+                      ? 'Complete your profile (city, short bio...)'
+                      : 'Hoàn thiện hồ sơ (khu vực, giới thiệu ngắn...)'}
                   </button>
                 </div>
               ) : null}

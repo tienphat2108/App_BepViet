@@ -16,6 +16,15 @@ create policy community_read on public.community_items for select to anon, authe
   or (select public.is_world_dish_admin())
 );
 
+-- One counter per member. Withdrawals do not reset the submission limit.
+create table if not exists public.community_submit_rate (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  started_at timestamptz not null,
+  attempts integer not null
+);
+alter table public.community_submit_rate enable row level security;
+revoke all on public.community_submit_rate from public, anon, authenticated;
+
 create or replace function public.change_community_item(
   action text, item_id text, expected uuid, payload jsonb default null, reason text default null
 ) returns public.community_items
@@ -64,6 +73,15 @@ begin
       or (kind <> 'recipe' and trim(payload->>'description') = '')
     then raise exception 'Invalid submission'; end if;
 
+    if (payload->>'servings')::numeric not between 1 and 50
+      or trunc((payload->>'servings')::numeric) <> (payload->>'servings')::numeric
+      or exists (select 1 from unnest(array['prepTimeMinutes','cookTimeMinutes','calories','protein','carbs','fat']) k
+                 where (payload->>k)::numeric not between 0 and
+                   case when k in ('prepTimeMinutes','cookTimeMinutes') then 10080 else 10000 end)
+      or jsonb_array_length(payload->'ingredients') > 200 or jsonb_array_length(payload->'steps') > 200
+      or jsonb_array_length(payload->'tags') > 100
+    then raise exception 'Invalid submission range'; end if;
+
     if exists (select 1 from jsonb_array_elements(payload->'ingredients') i
                where jsonb_typeof(i->'name') is distinct from 'string'
                   or jsonb_typeof(i->'amount') is distinct from 'string'
@@ -76,6 +94,25 @@ begin
       or exists (select 1 from jsonb_array_elements(payload->'tags') t where jsonb_typeof(t) <> 'string')
       or exists (select 1 from jsonb_each(coalesce(payload->'communityMeta','{}')) m where jsonb_typeof(m.value) <> 'string')
     then raise exception 'Invalid content'; end if;
+
+    if exists (select 1 from jsonb_array_elements(payload->'steps') s
+               where (s->>'stepNumber')::numeric not between 1 and 200
+                  or (s->>'timerSeconds')::numeric not between 0 and 604800
+                  or trunc((s->>'stepNumber')::numeric) <> (s->>'stepNumber')::numeric)
+    then raise exception 'Invalid step range'; end if;
+
+    if not admin then
+      insert into public.community_submit_rate as rate values(actor, stamp, 1)
+      on conflict (owner_id) do update set
+        attempts = case when rate.started_at <= stamp - interval '1 minute' then 1 else rate.attempts + 1 end,
+        started_at = case when rate.started_at <= stamp - interval '1 minute' then stamp else rate.started_at end
+      where rate.attempts < 10 or rate.started_at <= stamp - interval '1 minute';
+      if not found then raise exception 'Submission rate exceeded'; end if;
+      if (select count(*) from public.community_items where owner_id = actor and id <> item_id
+          and item->>'moderationStatus' = 'pending') >= 20 then
+        raise exception 'Pending submission limit reached';
+      end if;
+    end if;
 
     select jsonb_object_agg(key,value) into doc from jsonb_each(payload)
       where key in ('title','description','category','mealTime','region','difficulty','image',

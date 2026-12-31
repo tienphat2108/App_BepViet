@@ -1,3 +1,4 @@
+import { changeAccountConsent } from '../services/accountConsent';
 import React, { useState } from 'react';
 import {
   X,
@@ -34,6 +35,7 @@ import {
 } from '../data/privacy';
 
 interface PrivacyPolicyModalProps {
+  account?: string;
   language: Language;
   onClose: () => void;
 }
@@ -50,7 +52,7 @@ function downloadJsonFile(filename: string, data: unknown): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language, onClose }) => {
+export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language, onClose, account }) => {
   const isEn = language === 'en';
   useModalA11y(true, onClose);
 
@@ -59,7 +61,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
   React.useEffect(() => subscribeCloudStatus(setCloud), []);
   const syncEnabled = cloud.configured && cloud.signedIn &&
     consentRecord?.version === PRIVACY_VERSION && consentRecord.purposes?.accountAndUsage === true;
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedKind, setCopiedKind] = useState<DataSubjectRequestKind | null>(null);
   React.useEffect(() => {
     if (!copiedKind) return;
@@ -74,35 +76,48 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
     if (key === 'sensitiveHealthData') {
       void cloudSyncConsentPreferences();
     }
-    setStatusMessage(
-      isEn
+    setStatusMessage({
+      ok: true,
+      text: isEn
         ? 'Updated your processing preference and saved a new timestamped consent record.'
-        : 'Đã cập nhật lựa chọn mục đích xử lý và lưu lại dấu thời gian bằng chứng đồng ý.'
-    );
+        : 'Đã cập nhật lựa chọn mục đích xử lý và lưu lại dấu thời gian bằng chứng đồng ý.',
+    });
   };
 
   const handleExportProof = () => {
     const payload = buildConsentProofPayload(consentRecord);
     const stamp = localDateKey();
     downloadJsonFile(`bepviet-consent-receipt-${stamp}.json`, payload);
-    setStatusMessage(
-      isEn
+    setStatusMessage({
+      ok: true,
+      text: isEn
         ? 'Downloaded your verifiable consent proof (JSON).'
-        : 'Đã tải xuống biên nhận bằng chứng đồng ý (JSON).'
-    );
+        : 'Đã tải xuống biên nhận bằng chứng đồng ý (JSON).',
+    });
   };
 
   const handleWithdrawAll = () => {
+    try {
+      if (account && account !== 'guest') changeAccountConsent(account, 'all');
+    } catch {
+      setStatusMessage({
+        ok: false,
+        text: isEn ? 'Withdrawal not completed. Check local storage.' : 'Chưa rút được đồng ý. Hãy kiểm tra bộ nhớ trình duyệt.',
+      });
+      return;
+    }
     const receipt = withdrawAllConsents();
+    window.dispatchEvent(new Event('bepviet-consent-changed'));
     setConsentRecord(null);
     setConfirmWithdraw(false);
     const stamp = localDateKey();
     downloadJsonFile(`bepviet-consent-withdrawal-${stamp}.json`, receipt);
-    setStatusMessage(
-      isEn
+    setStatusMessage({
+      ok: true,
+      text: isEn
         ? 'All consents withdrawn on this device and withdrawal receipt downloaded. Offline recipes remain available.'
-        : 'Đã rút toàn bộ đồng ý trên thiết bị này và tải biên nhận rút đồng ý. Bạn vẫn dùng được công thức ngoại tuyến bình thường.'
-    );
+        : 'Đã rút toàn bộ đồng ý trên thiết bị này và tải biên nhận rút đồng ý. Bạn vẫn dùng được công thức ngoại tuyến bình thường.',
+    });
   };
 
   const handleCopyRequest = async (kind: DataSubjectRequestKind) => {
@@ -111,9 +126,10 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
       await navigator.clipboard.writeText(`${tpl.subject}\n\n${tpl.body}`);
       setCopiedKind(kind);
     } catch {
-      setStatusMessage(
-        isEn ? 'Could not copy the request.' : 'Không sao chép được yêu cầu.'
-      );
+      setStatusMessage({
+        ok: false,
+        text: isEn ? 'Could not copy the request.' : 'Không sao chép được yêu cầu.',
+      });
     }
   };
 
@@ -259,7 +275,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
               </div>
             )}
 
-            {consentRecord && (
+            {(consentRecord || account) && (
               <div className="flex flex-wrap items-center gap-2">
                 {!confirmWithdraw ? (
                   <button
@@ -274,8 +290,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
                   <div className="w-full p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] font-semibold text-rose-800 dark:text-rose-200">
                       {isEn
-                        ? 'Clear consent record on this device and download a withdrawal receipt?'
-                        : 'Xóa bản ghi đồng ý trên thiết bị này và tải biên nhận rút đồng ý?'}
+                        ? 'Withdraw device consent and download a receipt? This also removes optional phone and birth date saved in Settings for the current account. Decision history remains.'
+                        : 'Rút đồng ý trên thiết bị và tải biên nhận? Thao tác này cũng xóa số điện thoại và ngày sinh tùy chọn đã lưu trong Cài đặt của tài khoản hiện tại. Lịch sử lựa chọn vẫn được giữ.'}
                     </p>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -330,7 +346,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
                               ? `Email request: ${btn.labelEn}`
                               : `Gửi email yêu cầu: ${btn.labelVi}`
                           }
-                          className="flex-1 min-h-11 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 text-[11px] font-bold inline-flex items-center justify-center transition-colors"
+                          className={`flex-1 min-h-11 px-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-[11px] font-bold inline-flex items-center justify-center transition-colors ${IS_LEGAL_OWNER_CONFIGURED ? 'hover:bg-stone-800 dark:hover:bg-white' : 'opacity-45 pointer-events-none cursor-not-allowed'}`}
                         >
                           {isEn ? 'Email' : 'Gửi email'}
                         </a>
@@ -359,9 +375,12 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ language
             </div>
 
             {statusMessage && (
-              <p role="status" className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 shrink-0" />
-                <span>{statusMessage}</span>
+              <p
+                role={statusMessage.ok ? 'status' : 'alert'}
+                className={`text-[11px] font-bold flex items-center gap-1.5 ${statusMessage.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}
+              >
+                {statusMessage.ok && <Check className="w-3.5 h-3.5 shrink-0" />}
+                <span>{statusMessage.text}</span>
               </p>
             )}
           </section>

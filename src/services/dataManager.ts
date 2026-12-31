@@ -1,11 +1,12 @@
-import { isApproved } from '../utils/communityPosts';
+import { ACCOUNT_CONSENT_PREFIX } from './accountConsent';
+import { isAdminRole } from '../utils/roles';
 import { mergeCookingDays } from '../utils/gamificationSync';
 import type { Language, Recipe } from '../types';
 import { loadProgress, parseProgress } from './academyProgress';
 import { journalOwner, parseJournal } from './cookJournal';
 import { MEMORY_PREFIX, parseMemories } from './kitchenStories';
 import { CHAT_GROUPS_STORAGE_KEY, CHAT_HISTORY_PREFIX } from './messages';
-import { mergeWorldRecipesRaw, worldRecipesRaw, USER_PROFILES_KEY } from './storage';
+import { hydrateWorldRecipes, saveWorldRecipes, mergeWorldRecipesRaw, worldRecipesRaw, USER_PROFILES_KEY } from './storage';
 import { FAMILY_KITCHEN_KEY } from './familyKitchen';
 import { KITCHEN_FINANCE_KEY } from './kitchenFinance';
 import { cacheOfflineRecipeImage, listCachedOfflineImageUrls } from './offlineDownloads';
@@ -14,6 +15,7 @@ import { localDateKey } from '../utils/localDate';
 
 const PREFIX = 'bepviet_';
 const WEEKLY_BUDGET_PREFIX = 'bepviet_weekly_budget_v1:';
+const GUEST_PROFILE = 'bepviet_guest_kitchen_v1';
 const GUEST_BUDGET_PREFIX = WEEKLY_BUDGET_PREFIX + 'guest:';
 export const BACKUP_VERSION = 1;
 
@@ -101,6 +103,11 @@ const accountStores = new Set([
 ]);
 
 const PROTECTED_SYSTEM_KEYS = new Set([
+  'bepviet_cloud_meta_v1',
+  'bepviet_consent_v1',
+  'bepviet_ai_vision_consent_v1',
+  'bepviet_ai_chat_consent_v1',
+  'bepviet_web_push_v1',
   'bepviet_local_credentials_v1',
   'bepviet_password_changed_v1',
   'bepviet_system_users_v1',
@@ -143,6 +150,8 @@ function sanitizeUserExport(rawJson: string): string {
     const parsed = JSON.parse(rawJson) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return rawJson;
     const { role: _role, status: _status, ...safe } = parsed;
+    delete safe.phone;
+    delete safe.birthDate;
     void _role;
     void _status;
     return JSON.stringify(safe);
@@ -180,6 +189,8 @@ function sanitizeUserImport(incomingJson: string, currentJson: string | null): s
     void _cooked;
     void _badges;
     void _claimed;
+    delete safeIncoming.phone;
+    delete safeIncoming.birthDate;
     let current: Record<string, unknown> = {};
     if (currentJson) {
       try {
@@ -357,7 +368,9 @@ function activeOwnerEmail(userId: string): string | null {
 
 function isCustomRecipeOwnedBy(entry: unknown, userId: string, ownerEmail: string | null): boolean {
   if (!record(entry)) return false;
-  if (typeof entry.authorId === 'string' && entry.authorId === userId) return true;
+  if (typeof entry.authorId === 'string' && entry.authorId !== userId) return false;
+  if (record(entry.author) && entry.author.id && entry.author.id !== userId) return false;
+  if (entry.authorId === userId && !record(entry.author)) return true;
   if (ownerEmail && record(entry.author) && typeof entry.author.email === 'string') {
     return entry.author.email.trim().toLowerCase() === ownerEmail;
   }
@@ -402,7 +415,7 @@ function scopedItem(key: string, raw: string, userId: string): string | null {
     if (!Array.isArray(parsed)) throw new Error('invalid-custom-recipes');
     if (userId === 'guest') return null;
     const filtered = parsed.filter(
-      (r) => record(r) && ((!r.isPrivate && isApproved({ moderationStatus: r.moderationStatus })) || isCustomRecipeOwnedBy(r, userId, owner)),
+      (r) => isCustomRecipeOwnedBy(r, userId, owner),
     );
     return filtered.length > 0 ? JSON.stringify(filtered) : null;
   }
@@ -531,7 +544,7 @@ export function restoreSnapshot(changes: Snapshot): Snapshot {
   const written: [Storage, string][] = [];
   try {
     for (const [key, value] of Object.entries(changes)) {
-      const storage = key.startsWith(GUEST_BUDGET_PREFIX) ? sessionStorage : localStorage;
+      const storage = key === GUEST_PROFILE || key.startsWith(GUEST_BUDGET_PREFIX) ? sessionStorage : localStorage;
       previous[key] = storage.getItem(key);
       writeValue(storage, key, value);
       written.push([storage, key]);
@@ -549,7 +562,10 @@ export function restoreSnapshot(changes: Snapshot): Snapshot {
 }
 
 /** Ghi bản sao lưu; hỏng giữa chừng (hết hạn mức) thì trả lại nguyên trạng. */
-export function applyBackup(bundle: BackupBundle, userId = 'guest'): { keys: number; snapshot: Snapshot } {
+export async function applyBackup(bundle: BackupBundle, userId = 'guest') {
+  const worldKey = 'bepviet_world_recipes_v1';
+  if (Object.hasOwn(bundle.data, worldKey)) await hydrateWorldRecipes();
+  let world: string | undefined;
   const updates: Record<string, string> = {};
   for (const [key, raw] of Object.entries(bundle.data)) {
     const value = scopedItem(key, raw, userId);
@@ -563,7 +579,7 @@ export function applyBackup(bundle: BackupBundle, userId = 'guest'): { keys: num
     } else if (key === 'bepviet_world_recipes_v1') {
       const local = worldRecipesRaw();
       if (local === undefined) throw new Error('world-archive-not-ready');
-      updates[key] = mergeWorldRecipesRaw(local || '[]', value);
+      world = mergeWorldRecipesRaw(local || '[]', value);
     } else if (key === 'bepviet_repaired_dish_images_v1') {
       const existing = current ? accountMap(current) : {};
       updates[key] = JSON.stringify({ ...accountMap(value), ...existing });
@@ -579,7 +595,13 @@ export function applyBackup(bundle: BackupBundle, userId = 'guest'): { keys: num
       if (!Array.isArray(existing)) throw new Error('invalid-custom-recipes');
       const preserved = existing.filter(r => !isCustomRecipeOwnedBy(r, userId, owner));
       const protectedIds = new Set(preserved.map(r => r?.id));
-      const incoming = (JSON.parse(value) as Record<string, unknown>[]).filter(r => !protectedIds.has(r.id));
+      const currentUser = JSON.parse(localStorage.getItem('bepviet_user_v1') ?? 'null');
+      const admin = owner && isAdminRole(currentUser?.role);
+      const incoming = (JSON.parse(value) as Record<string, unknown>[])
+        .filter(r => !protectedIds.has(r.id))
+        .map(r => admin || r.isPrivate === true ? r : {
+          ...r, moderationStatus: 'pending', isApproved: false,
+        });
       const restoredIds = new Set(incoming.map(r => r.id));
       updates[key] = JSON.stringify([...incoming, ...existing.filter(r => !restoredIds.has(r?.id))]);
     } else if (key === 'bepviet_submissions_v1') {
@@ -595,7 +617,22 @@ export function applyBackup(bundle: BackupBundle, userId = 'guest'): { keys: num
       updates[key] = key === 'bepviet_user_v1' ? sanitizeUserImport(value, current) : value;
     }
   }
-  return { keys: Object.keys(updates).length, snapshot: restoreSnapshot(updates) };
+  const snapshot = restoreSnapshot(updates);
+  if (world !== undefined) {
+    const previous = worldRecipesRaw();
+    try {
+      await saveWorldRecipes(JSON.parse(world));
+      if (worldRecipesRaw() !== world) throw new Error('world-archive-changed');
+      snapshot[worldKey] = previous ?? null;
+    } catch (error) {
+      try {
+        const unchanged = Object.entries(snapshot).filter(([key]) => localStorage.getItem(key) === updates[key]);
+        restoreSnapshot(Object.fromEntries(unchanged));
+      } catch { throw new Error('rollback-incomplete'); }
+      throw error;
+    }
+  }
+  return { keys: Object.keys(snapshot).length, snapshot };
 }
 
 export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[]; snapshot: Snapshot } {
@@ -604,6 +641,7 @@ export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[
   const bucketKey = userId === 'guest' ? 'guest' : owner;
   const rawKeys = def.keys ?? allKeys();
   const targetKeys = rawKeys.filter((key) => {
+    if (key.startsWith(ACCOUNT_CONSENT_PREFIX)) return false;
     if (PROTECTED_SYSTEM_KEYS.has(key)) return false;
     if (key === USER_PROFILES_KEY) return !!owner;
     if (key.startsWith(MEMORY_PREFIX)) return userId !== 'guest' && key === MEMORY_PREFIX + userId;
@@ -613,7 +651,8 @@ export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[
     if (journal) return journal[0] === userId;
     if (key.startsWith('academy:')) return key === 'academy:' + userId || key === 'academy:v2:' + userId;
     // Không để khách chưa đăng nhập xóa hồ sơ của tài khoản đã đăng nhập lưu gần nhất.
-    if (userId === 'guest' && (key === 'bepviet_user_v1' || key === 'bepviet_submissions_v1')) return false;
+    if (userId === 'guest') return accountStores.has(key) || key === CHAT_GROUPS_STORAGE_KEY;
+    if (key === GUEST_PROFILE) return false;
     return true;
   });
 
@@ -621,7 +660,7 @@ export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[
   if (scope === 'all' && userId === 'guest' && typeof sessionStorage !== 'undefined') {
     for (let i = 0; i < sessionStorage.length; i++) {
       const key = sessionStorage.key(i);
-      if (key?.startsWith(GUEST_BUDGET_PREFIX)) changes[key] = null;
+      if (key === GUEST_PROFILE || key?.startsWith(GUEST_BUDGET_PREFIX)) changes[key] = null;
     }
   }
 

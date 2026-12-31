@@ -51,7 +51,7 @@ test('strict streak spans weeks, years and local daylight changes without a free
   assert.equal(computeCookingStreak(['2024-02-29', '2024-03-01'], new Date(2024, 2, 1)), 2);
 });
 
-test('archived cooking days survive truncation, reload and switching accounts', () => {
+test('archived cooking days survive truncation, reload and switching accounts', async () => {
   const values = new Map<string, string>();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value),
@@ -66,7 +66,7 @@ test('archived cooking days survive truncation, reload and switching accounts', 
   saveUser(a);
   const backup = buildBackup(a.id);
   saveUser({ ...a, pantryCookingDays: ['2026-12-21'] });
-  applyBackup(backup, a.id);
+  await applyBackup(backup, a.id);
   assert.equal(loadUser().cookingDays?.length, 12);
   const photo = { recipeId: 'pho', userId: a.id, status: 'approved', submittedAt: new Date(2026, 11, 22, 0, 5).toISOString() } as DishVerificationSubmission;
   const days = collectCookingDays(a, ['2026-12-21', '2026-02-30'], [

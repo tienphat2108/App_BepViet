@@ -1,3 +1,5 @@
+import publicContact from './legalContact.json' with { type: 'json' };
+
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
 export const DEFAULT_LEGAL_OWNER = 'Bếp Việt';
@@ -5,8 +7,8 @@ export const DEFAULT_PRIVACY_CONTACT = 'hotro@bepviet.vn';
 
 // Đổi tên chủ quản, địa chỉ và hộp thư đầu mối bằng biến môi trường khi build,
 // hoặc sửa trực tiếp trước khi công bố chính thức.
-const configuredOwner = (env.VITE_LEGAL_OWNER as string | undefined)?.trim() || '';
-const configuredContact = (env.VITE_PRIVACY_CONTACT as string | undefined)?.trim() || '';
+const configuredOwner = (env.VITE_LEGAL_OWNER ?? publicContact.owner).trim();
+const configuredContact = (env.VITE_PRIVACY_CONTACT ?? publicContact.contact).trim();
 
 export const LEGAL_OWNER = configuredOwner || DEFAULT_LEGAL_OWNER;
 export const PRIVACY_CONTACT = configuredContact || DEFAULT_PRIVACY_CONTACT;

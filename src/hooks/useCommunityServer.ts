@@ -5,6 +5,7 @@ import { notify } from '../services/notifications';
 
 type Action = 'submit' | 'approve' | 'reject' | 'withdraw';
 type Row = { revision: string; item: Recipe };
+const MAX_COMMUNITY_ITEMS = 1000;
 
 function fromRow(row: Row): Recipe {
   return { ...row.item, serverRevision: row.revision };
@@ -17,17 +18,20 @@ export function useCommunityServer(account: string | null, tab: string) {
   const active = useRef(account);
   active.current = account;
   const failed = useRef(false);
+  const inFlightRef = useRef(false);
 
   const refresh = useCallback(async (manual = false) => {
     if (!isCloudConfigured) return;
+    if (!manual && inFlightRef.current) return;
     if (manual) failed.current = false;
+    inFlightRef.current = true;
     const run = ++generation.current;
     try {
       const client = await getCloudClient();
       const { data } = await client.auth.getSession();
       if ((data.session?.user.id ?? null) !== account) throw new Error('Session changed');
       const items: Recipe[] = [];
-      for (;;) {
+      for (; items.length < MAX_COMMUNITY_ITEMS;) {
         const { data: rows, error } = await client.from('community_items')
           .select('revision,item').order('id').range(items.length, items.length + 49);
         if (run !== generation.current) return;
@@ -46,6 +50,8 @@ export function useCommunityServer(account: string | null, tab: string) {
         bodyVi: 'Hãy kiểm tra kết nối và tải lại trước khi duyệt.', bodyEn: 'Check your connection and refresh before reviewing.',
         tone: 'warning',
       }, true);
+    } finally {
+      if (run === generation.current) inFlightRef.current = false;
     }
   }, [account]);
 
@@ -57,6 +63,7 @@ export function useCommunityServer(account: string | null, tab: string) {
     window.addEventListener('online', reload);
     return () => {
       generation.current++;
+      inFlightRef.current = false;
       window.removeEventListener('focus', reload);
       window.removeEventListener('online', reload);
     };
@@ -105,5 +112,6 @@ export function useCommunityServer(account: string | null, tab: string) {
     }
   }, [account, refresh]);
 
-  return { items: snapshot?.account === account ? snapshot.items : undefined, change, refresh };
+  const ready = !isCloudConfigured || snapshot?.account === account;
+  return { items: snapshot?.account === account ? snapshot.items : undefined, ready, change, refresh };
 }

@@ -576,7 +576,7 @@ const VIETNAMESE_RECIPES: Recipe[] = [
     carbs: 10,
     fat: 11,
     difficulty: 'easy',
-    region: 'all',
+    region: 'bac',
     image: '/images/dishes/dau-phu-sot-ca-chua-960w.webp',
     tags: ['món chay', 'đậu hũ', 'bình dân', 'tiết kiệm'],
     author: {

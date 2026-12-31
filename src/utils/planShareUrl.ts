@@ -1,3 +1,4 @@
+import { isVisibleInDiscoverCatalog } from './communityPosts';
 import type { DailyMealPlan, Recipe } from '../types';
 import type { FeastSlot } from './feastPlanner';
 
@@ -48,7 +49,7 @@ export function decodeDailyPlanShareParam(
   const ids = match[2].split(',');
   if (ids.length !== 7) return null;
 
-  const byId = new Map(catalog.map((r) => [r.id, r]));
+  const byId = new Map(catalog.filter(isVisibleInDiscoverCatalog).map((r) => [r.id, r]));
   const resolved = ids.map((id) => (id ? byId.get(id) ?? null : null));
   const matchedCount = resolved.filter(Boolean).length;
   if (matchedCount === 0) return null;
@@ -87,7 +88,7 @@ export function decodeFeastShareParam(
   if (!match) return null;
 
   const guestCount = Math.min(20, Math.max(6, Number(match[1]) || 10));
-  const byId = new Map(catalog.map((r) => [r.id, r]));
+  const byId = new Map(catalog.filter(isVisibleInDiscoverCatalog).map((r) => [r.id, r]));
   const seen = new Set<string>();
   const recipes: Recipe[] = [];
 

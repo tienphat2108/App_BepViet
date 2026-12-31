@@ -8,6 +8,7 @@ export interface CountryInfo {
   zoneName: string;
   zoneNameEn: string;
   descriptionVi: string;
+  descriptionEn: string;
 }
 
 export const COUNTRIES: CountryInfo[] = [
@@ -19,6 +20,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Toàn Cầu',
     zoneNameEn: 'Global Cuisine',
     descriptionVi: 'Khám phá tinh hoa ẩm thực phong phú từ khắp các châu lục trên thế giới.',
+    descriptionEn: 'Explore culinary traditions from every continent.',
   },
   {
     code: 'VN',
@@ -28,6 +30,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Việt Nam',
     zoneNameEn: 'Vietnamese Cuisine',
     descriptionVi: 'Đậm đà hương vị gia đình, hài hòa âm dương ngũ hành, mâm cơm 1 mặn 1 canh 1 xào thanh tao.',
+    descriptionEn: 'A family meal often pairs a savory dish with soup and stir-fried vegetables.',
   },
   {
     code: 'IT',
@@ -37,6 +40,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Nổi tiếng thế giới với Pasta, Pizza, dầu ô liu hảo hạng và phô mai Parmigiano thơm ngậy.',
+    descriptionEn: 'Explore pasta, pizza, olive oil and rich Parmigiano cheese.',
   },
   {
     code: 'FR',
@@ -46,6 +50,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Cái nôi ẩm thực tinh tế, hầm vang đỏ công phu, sốt bơ kem mịn màng và nghệ thuật nêm nếm đỉnh cao.',
+    descriptionEn: 'Discover slow red wine braises and smooth sauces made with butter and cream.',
   },
   {
     code: 'US',
@@ -55,6 +60,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Phong cách phóng khoáng, bít tết bò Ribeye nướng bơ tỏi, sườn heo BBQ hun khói gỗ sồi đậm đà.',
+    descriptionEn: 'Try garlic butter ribeye and smoky barbecue ribs.',
   },
   {
     code: 'JP',
@@ -64,6 +70,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Đông Á',
     zoneNameEn: 'East Asia',
     descriptionVi: 'Tôn trọng vị ngọt tự nhiên thanh khiết (Umami), mì Ramen hầm xương đậm đà, cơm cà ri ấm bụng.',
+    descriptionEn: 'Enjoy the umami of slow-simmered ramen broth and warming curry rice.',
   },
   {
     code: 'KR',
@@ -73,6 +80,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Đông Á',
     zoneNameEn: 'East Asia',
     descriptionVi: 'Cơm trộn thố đá thơm lừng sốt tương ớt Gochujang, canh kim chi cay nồng béo ngậy làm ấm cơ thể.',
+    descriptionEn: 'Explore gochujang and tangy kimchi stews.',
   },
   {
     code: 'TH',
@@ -82,6 +90,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Đông Nam Á',
     zoneNameEn: 'Southeast Asia',
     descriptionVi: 'Bùng nổ 4 vị chua cay mặn ngọt với cốt dừa béo bùi, lá chanh sả thơm nức mũi trong Tom Yum trứ danh.',
+    descriptionEn: 'Lemongrass, lime leaves and coconut balance sweet, sour, salty and spicy flavors.',
   },
   {
     code: 'IN',
@@ -91,6 +100,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Nam Á',
     zoneNameEn: 'South Asia',
     descriptionVi: 'Thiên đường gia vị thảo mộc huyền thoại, gà nướng sốt bơ cà chua Garam Masala quyến rũ vị giác.',
+    descriptionEn: 'Explore aromatic spices and chicken in a buttery tomato sauce.',
   },
   {
     code: 'MX',
@@ -100,6 +110,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Bánh Tacos bắp giòn rụm, sốt bơ Guacamole ngậy béo và sốt Salsa cà chua ớt nồng nàn rực rỡ.',
+    descriptionEn: 'Try corn tacos with guacamole and salsa.',
   },
   {
     code: 'ES',
@@ -109,6 +120,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Chảo cơm hải sản Paella vàng óng nhụy hoa nghệ tây, hải sản tươi rói Địa Trung Hải ngập tràn.',
+    descriptionEn: 'Discover saffron rice and seafood paella.',
   },
   {
     code: 'GB',
@@ -118,6 +130,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Ẩm thực cổ điển xứ sương mù với cá tuyết chiên giòn Fish & Chips sốt Tartar và bò cuộn bánh nướng Beef Wellington trứ danh.',
+    descriptionEn: 'Explore British favorites such as battered fish and chips.',
   },
   {
     code: 'DE',
@@ -127,6 +140,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Hương vị Trung Âu đậm đà với xúc xích nướng sốt cà ri Currywurst trứ danh và thịt heo tẩm bột chiên giòn Schnitzel.',
+    descriptionEn: 'Try grilled sausage with curry sauce in a classic currywurst.',
   },
   {
     code: 'GR',
@@ -136,6 +150,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Ẩm thực Địa Trung Hải trong lành với dầu ô liu nguyên chất, rau củ quả ngập nắng, phô mai Feta và món Moussaka đút lò.',
+    descriptionEn: 'Olive oil and fresh vegetables feature in many Mediterranean dishes.',
   },
   {
     code: 'CN',
@@ -145,6 +160,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Đông Á',
     zoneNameEn: 'East Asia',
     descriptionVi: 'Cái nôi ẩm thực Á Đông nghìn năm với kỹ thuật quay vịt da giòn bánh tráng, dimsum há cảo hấp lồng tre và đậu phụ Ma Po Tứ Xuyên.',
+    descriptionEn: 'Explore crisp roast duck and other regional specialties.',
   },
   {
     code: 'ID',
@@ -154,6 +170,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Đông Nam Á',
     zoneNameEn: 'Southeast Asia',
     descriptionVi: 'Cơm chiên Nasi Goreng đượm sốt tương ngọt Kecap Manis, xiên que thịt nướng sốt đậu phộng Satay béo bùi.',
+    descriptionEn: 'Try nasi goreng with sweet soy sauce and satay with peanut sauce.',
   },
   {
     code: 'AU',
@@ -163,6 +180,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ & Châu Đại Dương',
     zoneNameEn: 'Americas & Oceania',
     descriptionVi: 'Bánh nướng nhân thịt bò hầm Australian Meat Pie vỏ ngàn lớp giòn tan và bít tết cừu nướng thảo mộc rosemary.',
+    descriptionEn: 'Explore flaky meat pies and rosemary lamb.',
   },
   {
     code: 'CA',
@@ -172,6 +190,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Ẩm thực ấm áp xứ lá phong với Poutine khoai tây phô mai sốt thịt, cá hồi nướng si-rô phong và bánh tart bơ.',
+    descriptionEn: 'Try poutine with fries, cheese curds and gravy.',
   },
   {
     code: 'JM',
@@ -181,6 +200,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ & Caribe',
     zoneNameEn: 'Americas & Caribbean',
     descriptionVi: 'Hương vị nhiệt đới Caribe sôi động với gà nướng gia vị Jerk thơm cay, cơm đậu đỏ nước cốt dừa và bò hầm cà ri.',
+    descriptionEn: 'Discover the spices of Caribbean jerk chicken.',
   },
   {
     code: 'UY',
@@ -190,6 +210,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Ẩm thực Nam Mỹ đậm đà thịt nướng Asado, bánh kẹp bò Chivito và các món hầm sốt cà chua truyền thống.',
+    descriptionEn: 'Explore asado and chivito steak sandwiches.',
   },
   {
     code: 'PL',
@@ -199,6 +220,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Bánh xếp Pierogi mềm nhân khoai tây phô mai, món hầm Bigos cải chua và súp củ dền Barszcz ấm bụng.',
+    descriptionEn: 'Try potato and cheese pierogi and slow-cooked bigos.',
   },
   {
     code: 'PT',
@@ -208,6 +230,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Gà nướng ớt Piri-Piri, cá tuyết muối Bacalhau và bánh trứng nướng Pastel de Nata vỏ giòn béo ngậy.',
+    descriptionEn: 'Explore piri-piri chicken, salted cod and custard tarts.',
   },
   {
     code: 'HR',
@@ -217,6 +240,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Giao thoa Địa Trung Hải và Trung Âu với các món hầm thịt bò rượu vang, hải sản nướng dầu ô liu và bánh cuộn.',
+    descriptionEn: 'Discover hearty stews with Mediterranean and Central European influences.',
   },
   {
     code: 'IE',
@@ -226,6 +250,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Thịt cừu hầm rau củ Irish Stew đậm đà, khoai tây nghiền bơ Colcannon và bánh mì soda thơm lừng.',
+    descriptionEn: 'Try Irish lamb stew and comforting mashed potatoes.',
   },
   {
     code: 'RU',
@@ -235,6 +260,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Bò sốt kem nấm Stroganoff béo mịn, súp củ dền đỏ và bánh kếp Blini truyền thống xứ bạch dương.',
+    descriptionEn: 'Explore creamy beef Stroganoff and beet soup.',
   },
   {
     code: 'UA',
@@ -244,6 +270,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Súp củ dền Borscht đỏ rực ăn cùng kem chua, há cảo Varenyky và gà cuộn bơ thảo mộc Chicken Kyiv.',
+    descriptionEn: 'Try borscht with sour cream and filled varenyky dumplings.',
   },
   {
     code: 'TR',
@@ -253,6 +280,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Trung Đông & Địa Trung Hải',
     zoneNameEn: 'Middle East & Mediterranean',
     descriptionVi: 'Thịt nướng gia vị Kebab, bánh nhân phô mai rau chân vịt Borek và sốt sữa chua tỏi thơm mát.',
+    descriptionEn: 'Explore seasoned kebabs and pastries filled with spinach and cheese.',
   },
   {
     code: 'MA',
@@ -262,6 +290,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Bắc Phi & Trung Đông',
     zoneNameEn: 'North Africa & Middle East',
     descriptionVi: 'Nồi hầm đất nung Tagine thơm nghệ tây, quế, chanh muối và hạt Couscous tơi mịn.',
+    descriptionEn: 'Discover fragrant tagines with saffron, cinnamon and preserved lemon.',
   },
   {
     code: 'EG',
@@ -271,6 +300,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Bắc Phi & Trung Đông',
     zoneNameEn: 'North Africa & Middle East',
     descriptionVi: 'Koshari cơm đậu lăng mì sốt cà chua cay, đậu gà nghiền gia vị và các món nướng sông Nile.',
+    descriptionEn: 'Try koshari with lentils, rice, pasta and spicy tomato sauce.',
   },
   {
     code: 'TN',
@@ -280,6 +310,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Bắc Phi & Trung Đông',
     zoneNameEn: 'North Africa & Middle East',
     descriptionVi: 'Đậm vị ớt Harissa đặc trưng, trứng chần sốt cà chua Shakshuka và cá nướng thảo mộc Địa Trung Hải.',
+    descriptionEn: 'Explore fiery harissa and eggs poached in tomato sauce.',
   },
   {
     code: 'SA',
@@ -289,6 +320,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Trung Đông',
     zoneNameEn: 'Middle East',
     descriptionVi: 'Cơm gà gia vị Kabsa thơm thảo quả, đinh hương và thịt cừu hầm mềm đậm đà hương vị Trung Đông.',
+    descriptionEn: 'Try kabsa rice with chicken, cardamom and cloves.',
   },
   {
     code: 'DZ',
@@ -298,6 +330,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Bắc Phi',
     zoneNameEn: 'North Africa',
     descriptionVi: 'Ẩm thực Bắc Phi hòa quyện gia vị thảo mộc, súp Chorba, bánh nướng và các món hầm giàu dinh dưỡng.',
+    descriptionEn: 'Discover chorba soup, savory pastries and spiced stews.',
   },
   {
     code: 'SY',
@@ -307,6 +340,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Trung Đông',
     zoneNameEn: 'Middle East',
     descriptionVi: 'Tinh hoa ẩm thực vùng Levant với viên thịt lúa mì Kibbeh, sốt mè Tahini và salad thảo mộc tươi.',
+    descriptionEn: 'Explore kibbeh, sesame tahini and fresh herb salads.',
   },
   {
     code: 'KE',
@@ -316,6 +350,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Phi',
     zoneNameEn: 'Africa',
     descriptionVi: 'Thịt nướng Nyama Choma, rau cải xào Sukuma Wiki và các món hầm đậu bắp đậm đà Đông Phi.',
+    descriptionEn: 'Try nyama choma, sautéed sukuma wiki greens and okra stews.',
   },
   {
     code: 'MY',
@@ -325,6 +360,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Đông Nam Á',
     zoneNameEn: 'Southeast Asia',
     descriptionVi: 'Cơm dừa Nasi Lemak, mì Laksa béo cay và thịt bò hầm sốt Rendang thơm lừng sả riềng.',
+    descriptionEn: 'Explore coconut rice, spicy laksa and slow-cooked beef rendang.',
   },
   {
     code: 'PH',
@@ -334,6 +370,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Đông Nam Á',
     zoneNameEn: 'Southeast Asia',
     descriptionVi: 'Thịt kho giấm tỏi Adobo đậm đà, canh chua me Sinigang thanh mát và mì xào Pancit truyền thống.',
+    descriptionEn: 'Try garlic and vinegar adobo and tangy sinigang soup.',
   },
   {
     code: 'NL',
@@ -343,6 +380,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Khoai tây nghiền rau cải Stamppot ấm bụng, bánh quế si-rô Stroopwafel và súp đậu Hà Lan truyền thống.',
+    descriptionEn: 'Explore stamppot mashed potatoes and syrup-filled stroopwafels.',
   },
   {
     code: 'NO',
@@ -352,6 +390,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Cá hồi Bắc Âu tươi béo, súp cá Fiskesuppe kem mịn và thịt viên Kjøttkaker sốt nâu đậm đà.',
+    descriptionEn: 'Discover Nordic salmon and creamy fish soup.',
   },
   {
     code: 'AT',
@@ -361,6 +400,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Thịt bê tẩm bột chiên giòn Wiener Schnitzel, bánh táo cuộn Apfelstrudel và ẩm thực cung đình Vienna.',
+    descriptionEn: 'Try crisp Wiener schnitzel and apple strudel.',
   },
   {
     code: 'BE',
@@ -370,6 +410,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Vẹm hấp rượu vang trắng Moules-Frites, bò hầm bia Carbonnade Flamande và bánh tổ ong Belgian Waffle.',
+    descriptionEn: 'Explore mussels with fries and beef braised in beer.',
   },
   {
     code: 'DK',
@@ -379,6 +420,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Phương Tây & Châu Âu',
     zoneNameEn: 'Western & European',
     descriptionVi: 'Bánh mì mở Smørrebrød thanh lịch, thịt viên Frikadeller và các món cá trích đặc trưng Bắc Âu.',
+    descriptionEn: 'Try open-faced smørrebrød and frikadeller meatballs.',
   },
   {
     code: 'AR',
@@ -388,6 +430,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Thịt bò nướng Asado sốt thảo mộc Chimichurri, bánh xếp nướng Empanadas và bánh ngọt Dulce de Leche.',
+    descriptionEn: 'Explore grilled asado with chimichurri and filled empanadas.',
   },
   {
     code: 'BR',
@@ -397,6 +440,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Đậu đen hầm thịt Feijoada quốc hồn quốc túy, cá hầm nước cốt dừa Moqueca và bánh phô mai Pão de Queijo.',
+    descriptionEn: 'Discover black bean feijoada and coconut fish stew.',
   },
   {
     code: 'CO',
@@ -406,6 +450,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Súp gà khoai tây Ajiaco Bogotá, bánh ngô nướng Arepas và mâm cơm thập cẩm Bandeja Paisa.',
+    descriptionEn: 'Try Bogotá chicken and potato soup and grilled corn arepas.',
   },
   {
     code: 'VE',
@@ -415,6 +460,7 @@ export const COUNTRIES: CountryInfo[] = [
     zoneName: 'Châu Mỹ',
     zoneNameEn: 'Americas',
     descriptionVi: 'Bánh ngô kẹp thịt xé Pabellón Criollo, Arepas nhân bơ gà và các món hầm nhiệt đới đậm vị.',
+    descriptionEn: 'Explore arepas filled with shredded beef or avocado and chicken.',
   },
 ];
 

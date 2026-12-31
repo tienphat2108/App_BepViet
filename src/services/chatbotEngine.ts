@@ -1,6 +1,6 @@
 import { timeLabel } from '../utils/mealDbReview';
 import {
-  CHATBOT_KNOWLEDGE,
+  APP_GUIDES, CHATBOT_KNOWLEDGE,
   type ChatbotAction,
   type ChatbotKnowledgeEntry,
 } from '../data/chatbotKnowledge';
@@ -483,6 +483,11 @@ export function generateChatbotReply(rawInput: string, ctx: ChatbotContext): Cha
         : 'Không có gì đâu! Chúc bạn có những bữa cơm nhà thật ngon miệng và ấm cúng.',
     };
   }
+
+  const guide = APP_GUIDES.find(entry =>
+    entry.keywords.some(keyword => (' ' + folded + ' ').includes(' ' + foldForMatch(keyword) + ' '))
+  );
+  if (guide) return { matchedId: guide.id, text: isEn ? guide.answerEn : guide.answerVi, action: guide.action };
 
   // 0a. Ngữ cảnh trực tiếp: calo còn lại, lượng nước hôm nay, mâm tối đã lên lịch
   const liveReply = tryLiveContextReply(folded, ctx);

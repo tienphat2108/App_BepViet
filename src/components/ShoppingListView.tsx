@@ -18,6 +18,7 @@ import {
   splitRecipeOrigins,
   validShoppingQuantity,
 } from '../utils/shopping';
+import { getFreshProduceTip } from '../utils/freshProduceTips';
 import { PantrySection } from './PantrySection';
 import { KitchenBudgetPanel } from './KitchenBudgetPanel';
 import { CustomSelect } from './ui/CustomSelect';
@@ -115,6 +116,12 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     const id = window.setTimeout(() => setUndoEntry(null), 5000);
     return () => window.clearTimeout(id);
   }, [undoEntry]);
+
+  useEffect(() => {
+    if (!skippedPantryNotice) return;
+    const id = window.setTimeout(() => setSkippedPantryNotice(null), 4500);
+    return () => window.clearTimeout(id);
+  }, [skippedPantryNotice]);
 
   const handleDeleteShoppingWithUndo = (item: ShoppingItem) => {
     setUndoEntry({
@@ -346,12 +353,19 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   const handleSkipInFridgeItems = () => {
     if (inFridgeUncheckedItems.length === 0) return;
-    const savedVnd = inFridgeUncheckedItems.reduce((sum, item) => sum + getItemPrice(item), 0);
-    for (const item of inFridgeUncheckedItems) {
+    const snapshot = [...inFridgeUncheckedItems];
+    const savedVnd = snapshot.reduce((sum, item) => sum + getItemPrice(item), 0);
+    for (const item of snapshot) {
       onDeleteItem(item.id);
     }
-    setSkippedPantryNotice({ count: inFridgeUncheckedItems.length, savedVnd });
-    window.setTimeout(() => setSkippedPantryNotice(null), 4500);
+    setUndoEntry({
+      kind: 'shopping',
+      label: isEn
+        ? `Skipped ${snapshot.length} item(s) already in Fridge`
+        : `Đã bỏ qua ${snapshot.length} món tủ lạnh đã có`,
+      items: snapshot,
+    });
+    setSkippedPantryNotice({ count: snapshot.length, savedVnd });
   };
 
   const handleRemoveRecipeGroup = (origin: string, groupItems: ShoppingItem[]) => {
@@ -375,10 +389,11 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
       : [];
 
     const currentPrice = item.actualPriceVnd ?? getItemPrice(item);
+    const freshTip = !item.checked ? getFreshProduceTip(item.name, item.aisle) : null;
     return (
       <div
         key={`${currentOrigin ?? 'aisle'}-${item.id}`}
-        className={`${marketMode ? 'py-3.5 space-y-2.5' : 'py-2.5'} group`}
+        className={`${marketMode ? 'py-3.5 space-y-2.5' : freshTip ? 'py-2.5 space-y-1.5' : 'py-2.5'} group`}
       >
         <div className="flex items-center justify-between gap-3">
           <button
@@ -455,7 +470,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleDeleteShoppingWithUndo(item)}
-                className="p-1.5 text-stone-400 hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity"
+                className="min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 inline-flex items-center justify-center text-stone-400 hover:text-rose-500 opacity-75 group-hover:opacity-100 transition-opacity"
                 title={isEn ? 'Delete item' : 'Xóa mục này'}
                 aria-label={isEn ? `Delete ${item.name}` : `Xóa ${item.name}`}
               >
@@ -464,6 +479,18 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             )}
           </div>
         </div>
+
+        {freshTip && (
+          <p
+            data-fresh-tip="true"
+            className="pl-9 text-[11px] leading-snug text-stone-500 dark:text-stone-400"
+          >
+            <span className="font-semibold text-amber-800 dark:text-amber-300">
+              {isEn ? 'Selection tip: ' : 'Mẹo chọn: '}
+            </span>
+            {isEn ? freshTip.en : freshTip.vi}
+          </p>
+        )}
 
         {marketMode && onUpdateItem && (
           <div className="pl-9 flex flex-wrap items-center gap-1.5">
@@ -600,7 +627,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   type="button"
                   onClick={handleCopyList}
                   disabled={items.length === 0}
-                  className="h-9 px-3.5 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
+                  className="min-h-11 sm:min-h-9 px-3.5 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
                   title={t.copyList}
                 >
                   {isEn ? 'Share list' : 'Chia sẻ Zalo/SMS'}
@@ -611,7 +638,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSkipInFridgeItems}
-                  className="h-9 px-3.5 bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-semibold transition-colors"
+                  className="min-h-11 sm:min-h-9 px-3.5 bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-900 dark:text-stone-100 rounded-xl text-xs font-semibold transition-colors"
                 >
                   {isEn
                     ? `Skip ${inFridgeUncheckedItems.length} already in Fridge`
@@ -624,7 +651,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   <button
                     type="button"
                     onClick={handleMoveToPantry}
-                    className="h-9 px-3.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-semibold transition-colors"
+                    className="min-h-11 sm:min-h-9 px-3.5 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 rounded-xl text-xs font-semibold transition-colors"
                   >
                     {isEn
                       ? `Move ${checkedCount} bought to Fridge`

@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Recipe, User } from '../src/types';
 import { prefetchRecipeImages } from '../src/services/dataManager';
 import {
-  cacheOfflineRecipeImage, loadOfflineDownloads, removeOfflineRecipeImage, saveOfflineDownloads,
+  cacheOfflineRecipeImage, measureOfflineRecipeImages, loadOfflineDownloads, removeOfflineRecipeImage, saveOfflineDownloads,
 } from '../src/services/offlineDownloads';
 
 test('two accounts can save one dish and remove it independently', async () => {
@@ -73,4 +73,19 @@ test('cancelled prefetch stops reporting and never publishes partial downloads',
     ({ done }) => progress.push(done), controller.signal);
   assert.deepEqual(progress, [0]);
   assert.deepEqual(result, { ok: 0, failed: 0, ids: [] });
+});
+
+test('storage display does not decode photos or count opaque sizes as known', async t => {
+  const blob = t.mock.fn();
+  const previous = globalThis.caches;
+  t.after(() => { globalThis.caches = previous; });
+  Object.assign(globalThis, { caches: {
+    keys: async () => ['bepviet-recipe-images'],
+    open: async () => ({
+      keys: async () => ['known', 'opaque'],
+      match: async (id: string) => ({ headers: new Headers(id === 'known' ? { 'content-length': '123' } : {}), blob }),
+    }),
+  } });
+  assert.deepEqual(await measureOfflineRecipeImages(), { entries: 2, bytes: 123, unknown: 1 });
+  assert.equal(blob.mock.callCount(), 0);
 });

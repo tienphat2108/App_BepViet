@@ -251,9 +251,9 @@ export const CHATBOT_KNOWLEDGE: ChatbotKnowledgeEntry[] = [
       'notifications',
     ],
     answerVi:
-      'Mục "Nhắc uống nước mỗi 2 giờ" hoạt động hoàn toàn độc lập trong Cài đặt > Thông báo. Khi bật lên, hệ thống sẽ tự động gửi thông báo cứ đúng mỗi 2 tiếng, hiển thị giờ nhắc kế tiếp và cho phép bạn bấm Gửi thử ngay.',
+      'Mục "Nhắc uống nước mỗi 2 giờ" hoạt động hoàn toàn độc lập trong Cài đặt > Thông báo. Khi bật lên, ứng dụng lên lịch nhắc mỗi 2 giờ khi đang hoạt động, hiển thị giờ nhắc kế tiếp và cho phép bạn bấm Gửi thử ngay.',
     answerEn:
-      'The "Water reminder every 2 hours" toggle runs independently inside Settings > Notifications. Once turned on, it notifies you every 2 hours and shows your next scheduled reminder.',
+      'The "Water reminder every 2 hours" toggle runs independently inside Settings > Notifications. Once turned on, it schedules reminders every 2 hours while active and shows your next scheduled reminder.',
     action: { type: 'settings', section: 'notifications', labelVi: 'Mở Cài đặt Thông báo', labelEn: 'Open Notification Settings' },
   },
   {
@@ -298,9 +298,9 @@ export const CHATBOT_KNOWLEDGE: ChatbotKnowledgeEntry[] = [
       'verified',
     ],
     answerVi:
-      'Khi nấu ăn, gửi ảnh xác nhận món hoặc ghi nhật ký dinh dưỡng, bạn nhận XP, giữ chuỗi ngày và mở khóa huy hiệu ở mục Thử thách. Nếu là đầu bếp hoặc chủ quán ăn, bạn có thể gửi hồ sơ xác minh tích xanh ngay trên Trang cá nhân.',
+      'Mở Thử thách để xem nhiệm vụ và điểm XP. Với ảnh thành phẩm, hãy chờ duyệt trước khi kiểm tra điểm trên bảng xếp hạng. Nếu là đầu bếp hoặc chủ quán ăn, bạn có thể gửi hồ sơ xác minh tích xanh ngay trên Trang cá nhân.',
     answerEn:
-      'Cooking dishes, submitting dish photos, and logging meals earn XP, streaks, and badges in Challenges. Chefs and restaurants can apply for a verified badge from their Profile page.',
+      'Open Challenges to review tasks and XP. For dish photos, wait for approval before checking the leaderboard. Chefs and restaurants can apply for a verified badge from their Profile page.',
     action: { type: 'navigate', tab: 'challenges', labelVi: 'Mở Thử thách', labelEn: 'Open Challenges' },
   },
   {
@@ -316,9 +316,96 @@ export const CHATBOT_KNOWLEDGE: ChatbotKnowledgeEntry[] = [
       'policy',
     ],
     answerVi:
-      'Bếp Việt tôn trọng quyền riêng tư của bạn: số điện thoại và ngày sinh chỉ hiển thị với riêng bạn, và bạn có thể xem chi tiết cách xử lý dữ liệu hoặc xóa dữ liệu bất kỳ lúc nào trong Chính sách riêng tư.',
+      'Xem Chính sách riêng tư để biết cách xử lý dữ liệu. Tại Cài đặt → Tài khoản, số điện thoại và ngày sinh có lựa chọn đồng ý riêng.',
     answerEn:
-      'Bếp Việt keeps personal details such as your phone number and birth date private to you. You can review how data is handled anytime in our Privacy Policy.',
+      'See the Privacy Policy for details. Phone and birth date have separate choices in Settings → Account.',
     action: { type: 'open_privacy', labelVi: 'Xem Chính sách riêng tư', labelEn: 'View Privacy Policy' },
+  },
+];
+
+export const APP_GUIDES: ChatbotKnowledgeEntry[] = [
+  {
+    id: 'sys-guide-atlas', topic: 'recipes',
+    keywords: ['bản đồ món', 'hộ chiếu ẩm thực', 'bản đồ ẩm thực', 'food passport'],
+    answerVi: 'Khám Phá → Bản đồ món. Lọc châu lục, nhập tên nước hoặc món rồi chọn quốc gia để xem công thức.',
+    answerEn: 'Discover → Food map. Filter by continent, search by dish or country and select a country.',
+    action: { type: 'navigate', tab: 'discover', labelVi: 'Mở Khám Phá', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-filters', topic: 'recipes',
+    keywords: ['bộ lọc công thức', 'bộ lọc và quốc gia', 'bộ lọc quốc gia', 'lọc theo calo', 'lọc theo thời gian', 'recipe filters'],
+    answerVi: 'Khám Phá → Bộ lọc & Quốc gia. Kéo thanh Thời gian hoặc Calo. Nếu ít kết quả, kiểm tra vùng miền và các nguyên liệu đang loại trừ.',
+    answerEn: 'Discover → Filters & Countries. Adjust time or calories and check region and ingredient exclusions.',
+    action: { type: 'navigate', tab: 'discover', labelVi: 'Mở Khám Phá', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-book', topic: 'recipes',
+    keywords: ['thêm công thức', 'nhập công thức từ', 'thư mục công thức', 'công thức riêng tư', 'sổ tay công thức', 'import recipe', 'add recipe'],
+    answerVi: 'Sổ tay → Thêm công thức. Điền tên, nguyên liệu và các bước. Kiểm tra quyền hiển thị trước khi lưu. Chọn Riêng tư nếu chỉ muốn lưu cho mình.',
+    answerEn: 'My Recipes → Add recipe. Enter name, ingredients and steps. Check visibility and choose Private for personal use.',
+    action: { type: 'navigate', tab: 'my-recipes', labelVi: 'Mở Sổ tay', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-batch', topic: 'menu',
+    keywords: ['cơm hộp 5 ngày', 'lịch nấu gộp', 'batch prep', 'lịch nấu chủ nhật'],
+    answerVi: 'Thực Đơn Hôm Nay → Cơm Hộp 5 Ngày. Chọn số ngày và các món rồi mở Lịch nấu gộp Chủ Nhật để xem thứ tự chuẩn bị.',
+    answerEn: 'Daily Menu → 5-day lunch boxes. Choose days and dishes, then open the Sunday prep schedule.',
+    action: { type: 'navigate', tab: 'daily-menu', labelVi: 'Mở Thực Đơn Hôm Nay', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-week', topic: 'menu',
+    keywords: ['thực đơn cả tuần', 'gom cả tuần', 'weekly menu'],
+    answerVi: 'Thực Đơn → Thực Đơn Cả Tuần. Kiểm tra món từng ngày và nguyên liệu gộp trước khi thêm vào Đi chợ.',
+    answerEn: 'Menu → Weekly Menu. Review daily dishes and combined ingredients before adding to Shopping.',
+    action: { type: 'navigate', tab: 'daily-menu', labelVi: 'Mở Thực Đơn', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-family', topic: 'recipes',
+    keywords: ['hồ sơ bếp', 'thiết lập bếp', 'lọc dị ứng', 'kitchen profile'],
+    answerVi: 'Khám Phá → Thiết lập bếp. Chọn số người, ngân sách và dị ứng rồi lưu. Luôn kiểm tra nguyên liệu và nhãn sản phẩm vì bộ lọc có thể bỏ sót.',
+    answerEn: 'Discover → Kitchen setup. Save household size, budget and allergies. Always check ingredients and labels as filters can miss allergens.',
+    action: { type: 'navigate', tab: 'discover', labelVi: 'Mở Khám Phá', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-group', topic: 'community',
+    keywords: ['thêm thành viên', 'tạo nhóm trò chuyện', 'nhóm chat', 'add group member', 'create chat group'],
+    answerVi: 'Tin Nhắn → chọn nhóm → Thêm thành viên. Gõ tên rồi chọn tài khoản trong kết quả trên thiết bị này. Nhập tên thôi chưa thêm được người.',
+    answerEn: 'Messages → choose group → Add member. Search by name and select an account known on this device. Typing a name alone does not add anyone.',
+    action: { type: 'navigate', tab: 'messages', labelVi: 'Mở Tin Nhắn', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-chef', topic: 'account',
+    keywords: ['hồ sơ đầu bếp', 'xác minh đầu bếp', 'xác minh và gói tháng', 'chef verification'],
+    answerVi: 'Trang cá nhân → Xác minh & gói tháng → Đăng ký → Đầu bếp xác minh. Điền hồ sơ, kiểm tra thông tin rồi tự chọn Gửi hồ sơ.',
+    answerEn: 'Profile → Verification & plans → Register → Verified chef. Complete and review the form before choosing Submit application.',
+    action: { type: 'navigate', tab: 'profile', labelVi: 'Mở Trang cá nhân', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-post', topic: 'community',
+    keywords: ['viết bài cộng đồng', 'đăng bài cộng đồng', 'viết bài ở đâu', 'community post'],
+    answerVi: 'Cộng đồng → Viết bài. Nhập nội dung, chọn trạng thái nếu muốn và kiểm tra thông tin trước khi đăng.',
+    answerEn: 'Community → Write post. Add text, optionally choose a mood and review before posting.',
+    action: { type: 'navigate', tab: 'community', labelVi: 'Mở Cộng đồng', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-data', topic: 'settings',
+    keywords: ['sao lưu dữ liệu', 'khôi phục dữ liệu', 'ảnh ngoại tuyến', 'tải ảnh món', 'data backup', 'offline photos'],
+    answerVi: 'Cài đặt → Dữ liệu. Chọn tải ảnh để xem ngoại tuyến hoặc sao lưu. Kiểm tra nội dung bản sao trước khi khôi phục.',
+    answerEn: 'Settings → Data. Download offline photos or make a backup. Check its contents before restoring.',
+    action: { type: 'settings', section: 'data', labelVi: 'Mở Cài đặt', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-consent', topic: 'settings',
+    keywords: ['rút lại đồng ý', 'rút đồng ý', 'lưu ngày sinh', 'lưu số điện thoại', 'withdraw consent'],
+    answerVi: 'Cài đặt → Tài khoản. Đọc mục đích từng trường, chỉ tích nếu đồng ý rồi nhập và lưu. Có thể rút lại riêng từng trường. Nếu thiếu thông tin bên kiểm soát, nhập mới bị khóa.',
+    answerEn: 'Settings → Account. Read each purpose and opt in separately before entering and saving. Withdraw per field. Missing controller details block new entries.',
+    action: { type: 'settings', section: 'account', labelVi: 'Mở Cài đặt', labelEn: 'Open section' },
+  },
+  {
+    id: 'sys-guide-switch', topic: 'settings',
+    keywords: ['trợ lý bật tắt', 'trợ lý đổi cài đặt', 'assistant settings'],
+    answerVi: 'Bạn có thể yêu cầu bật hoặc tắt nhắc uống nước mỗi 2 giờ, nhắc nấu ăn, âm thanh, tương phản cao, giảm chuyển động, thông báo cộng đồng hoặc tin tức. Trả lời Có để xác nhận hoặc Không để hủy.',
+    answerEn: 'Request water or cooking reminders, sound, high contrast, reduced motion, community or news notifications. Confirm with Yes or cancel with No.',
+    action: { type: 'settings', section: 'notifications', labelVi: 'Mở Cài đặt', labelEn: 'Open section' },
   },
 ];

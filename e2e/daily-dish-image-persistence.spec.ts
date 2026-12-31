@@ -144,12 +144,16 @@ test('daily synced dishes persist across reload and broken dish photos auto-repa
 
   // 1. Mon co anh tu host moi (beptruong.edu.vn) duoc giu nguyen va hien thi.
   await search.fill('Cá Kho Tộ Đập Nồi E2E');
-  const keptCardImg = page.locator('article').filter({ hasText: 'Cá Kho Tộ Đập Nồi E2E' }).first().locator('img').first();
+  const keptCard = page.locator('article').filter({ hasText: 'Cá Kho Tộ Đập Nồi E2E' }).first();
+  await keptCard.scrollIntoViewIfNeeded();
+  const keptCardImg = keptCard.locator('img.w-full');
   await expect(keptCardImg).toHaveAttribute('src', keptUrl);
 
   // 2. Mon bi anh 404 tu dong sua sang anh hop le tu host moi (images.production.immediate.co.uk) va luu ben.
   await search.fill('Bò Hầm Rượu Vang E2E');
-  const repairedCardImg = page.locator('article').filter({ hasText: 'Bò Hầm Rượu Vang E2E' }).first().locator('img').first();
+  const repairedCard = page.locator('article').filter({ hasText: 'Bò Hầm Rượu Vang E2E' }).first();
+  await repairedCard.scrollIntoViewIfNeeded();
+  const repairedCardImg = repairedCard.locator('img.w-full');
   await expect(repairedCardImg).toHaveAttribute('src', repairedUrl, { timeout: 10_000 });
 
   expect(failedProbes).toBe(1);
@@ -167,7 +171,8 @@ test('daily synced dishes persist across reload and broken dish photos auto-repa
   await page.reload();
   await page.locator('#discover-recipe-search').fill('Bò Hầm Rượu Vang E2E');
   const cardAfterReload = page.locator('article').filter({ hasText: 'Bò Hầm Rượu Vang E2E' }).first();
-  await expect(cardAfterReload.locator('img').first()).toHaveAttribute('src', repairedUrl);
+  await cardAfterReload.scrollIntoViewIfNeeded();
+  await expect(cardAfterReload.locator('img.w-full')).toHaveAttribute('src', repairedUrl);
 
   await cardAfterReload.locator('h3').click();
   const dialog = page.getByRole('dialog').filter({ hasText: 'Bò Hầm Rượu Vang E2E' });

@@ -31,6 +31,66 @@ test.describe('G53 - Hands-free Cooking Mode & Live Parallel Kitchen Conductor',
     await expect(cookDialog.getByRole('button', { name: 'Chữ lớn' })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  test('G60 - Voice commands set 5-minute timer, pause twice without toggling back on, and open Dish Rescue', async ({ page }) => {
+    await page.addInitScript(() => {
+      class MockSpeechRecognition {
+        lang = 'vi-VN';
+        continuous = true;
+        interimResults = false;
+        onresult: ((event: unknown) => void) | null = null;
+        onerror: (() => void) | null = null;
+        onend: (() => void) | null = null;
+        start() {
+          (window as unknown as { __mockSpeech?: MockSpeechRecognition }).__mockSpeech = this;
+        }
+        stop() {
+          this.onend?.();
+        }
+        emit(transcript: string) {
+          this.onresult?.({ results: [[{ transcript }]] });
+        }
+      }
+      (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition = MockSpeechRecognition;
+    });
+
+    await seedMemberSession(page);
+    await page.goto('/');
+
+    await page.locator('#discover-recipe-search').fill('Thịt Kho Tàu');
+    await page.locator('article h3 button[type="button"]').first().click();
+    const detail = page.getByRole('dialog', { name: /Chi tiết công thức/i });
+    await expect(detail).toBeVisible();
+    await detail.getByRole('button', { name: /Bắt đầu nấu/i }).first().click();
+
+    const cookDialog = page.getByRole('dialog', { name: /Chế độ nấu ăn/i });
+    await expect(cookDialog).toBeVisible();
+
+    // Bật Bếp rảnh tay -> tự kích hoạt nhận giọng nói
+    await cookDialog.locator('[data-hands-free]').click();
+    await expect(cookDialog.getByText(/Bước 1 \//i)).toBeVisible();
+
+    const speak = (text: string) =>
+      page.evaluate((t) => {
+        (window as unknown as { __mockSpeech?: { emit: (s: string) => void } }).__mockSpeech?.emit(t);
+      }, text);
+
+    // 1. "Hẹn giờ 5 phút" -> đặt 05:00 và bắt đầu chạy
+    await speak('Hẹn giờ 5 phút');
+    await expect(cookDialog.getByText('Giọng nói: Đã hẹn giờ 5 phút')).toBeVisible();
+    await expect(cookDialog.getByRole('button', { name: /Tạm dừng/i })).toBeVisible();
+
+    // 2. "Tạm dừng" hai lần liên tiếp -> vẫn giữ trạng thái tạm dừng (nút Bắt đầu), không bật chạy lại
+    await speak('Tạm dừng');
+    await expect(cookDialog.getByRole('button', { name: /Bắt đầu/i })).toBeVisible();
+    await speak('Tạm dừng');
+    await expect(cookDialog.getByRole('button', { name: /Bắt đầu/i })).toBeVisible();
+
+    // 3. "Cứu món" -> mở bảng Cứu món ăn khẩn cấp
+    await speak('Cứu món');
+    await expect(cookDialog.getByText('Giọng nói: Đã mở Cứu món')).toBeVisible();
+    await expect(cookDialog.getByText(/Cứu món khẩn cấp|Bác sĩ cứu món/i).first()).toBeVisible();
+  });
+
   test('MealPrepTimelineModal runs live parallel cooking clock, highlights active step, advances on done, and resets', async ({ page }) => {
     await seedMemberSession(page);
     await page.goto('/#daily-menu');

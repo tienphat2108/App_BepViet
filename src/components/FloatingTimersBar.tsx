@@ -84,7 +84,7 @@ export const FloatingTimersBar: React.FC<FloatingTimersBarProps> = ({
               setShowAdd((v) => !v);
             }}
             aria-label={isEn ? 'Add timer' : 'Thêm đồng hồ mới'}
-            className="w-7 h-7 rounded-lg text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 inline-flex items-center justify-center transition-colors"
+            className="min-w-10 min-h-10 sm:min-w-8 sm:min-h-8 rounded-lg text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 inline-flex items-center justify-center transition-colors"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -160,7 +160,7 @@ export const FloatingTimersBar: React.FC<FloatingTimersBarProps> = ({
                         onClick={() => onAdjustTimer(timer.id, 60)}
                         className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-[10px] font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 tabular-nums"
                       >
-                        +1p
+                        {isEn ? '+1m' : '+1p'}
                       </button>
                     )}
                   </div>

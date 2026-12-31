@@ -105,9 +105,9 @@ test('offline saved filter and card states separate all 4 scenarios across accou
   await expect(missingCacheCard.getByRole('button', { name: 'Đã lưu ngoại tuyến' })).toBeVisible();
 });
 
-test('extended catalog recovers after initial offline chunk load failure', async ({ page }) => {
+for (const ext of ['js', 'bin']) test('extended catalog recovers after initial offline chunk load failure: ' + ext, async ({ page }) => {
   let blockExtendedChunk = true;
-  await page.route('**/extendedRecipes*.js', async (route) => {
+  await page.route('**/extendedRecipes*.' + ext, async (route) => {
     if (blockExtendedChunk) {
       await route.abort('internetdisconnected');
     } else {

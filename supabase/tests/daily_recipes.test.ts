@@ -176,6 +176,15 @@ test('community: separate identities, private queue, stale review, resubmission 
     await db.exec(community);
     await db.exec(`insert into auth.users values ('${member}','{}','{"role":"admin"}'), ('${admin}','{"role":"admin"}','{}'), ('${other}','{}','{}')`);
     await login(member);
+    for (const invalid of [{ servings: 0 }, { servings: 1.5 }, { calories: -1 }, { cookTimeMinutes: 10081 }]) {
+      await assert.rejects(change('submit', null, '', { ...draft, ...invalid }), /Invalid submission range/);
+    }
+    await assert.rejects(db.exec('delete from public.community_submit_rate'));
+    await db.exec(`reset role; insert into public.community_submit_rate values ('${member}', now(), 10)`);
+    await login(member);
+    await assert.rejects(change('submit', null), /Submission rate exceeded/);
+    await db.exec("reset role; update public.community_submit_rate set started_at = now() - interval '2 minutes'");
+    await login(member);
     await assert.rejects(change('submit', null, '', { ...draft, isPrivate: true }));
     await assert.rejects(change('submit', null, '', { ...draft, postType: 'announcement' }));
     await assert.rejects(change('submit', null, '', { ...draft, image: 'javascript:alert(1)' }));

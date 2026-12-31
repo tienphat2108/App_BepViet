@@ -1,27 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { localDateKey } from '../utils/localDate';
+import { AccountDataConsent } from './AccountDataConsent';
 import {
-  Calendar,
   Check,
   ChevronDown,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
-  Lock,
   Mail,
   MapPin,
-  Phone,
   RotateCcw,
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
 import type { AppPreferences, Language, User } from '../types';
 import { EditableAvatar } from './UserAvatar';
-import { cloudUpdateDisplayName, cloudUpdatePassword, isCloudConfigured } from '../services/cloudSync';
+import { cloudUpdateDisplayName, cloudUpdatePassword, getCloudClient, isCloudConfigured } from '../services/cloudSync';
 import { changeLocalPassword, getPasswordChangedAt, recordPasswordChanged } from '../services/localCredentials';
 import { playSound } from '../services/sound';
-import { validateMinimumAge, MIN_ACCOUNT_AGE } from '../utils/ageVerification';
 import { checkPasswordRules, passwordRuleError } from '../utils/password';
 
 interface AccountSettingsSectionProps {
@@ -45,21 +41,6 @@ const PROVIDER_LABELS: Record<User['provider'], { vi: string; en: string }> = {
   guest: { vi: 'Khách', en: 'Guest' },
 };
 
-function normalizePhone(raw: string): string {
-  return raw.replace(/[\s.-]/g, '').trim();
-}
-
-function validatePhone(raw: string, isEn: boolean): string | null {
-  const cleaned = normalizePhone(raw);
-  if (!cleaned) return null;
-  if (!/^(\+?84|0)[0-9]{8,10}$/.test(cleaned)) {
-    return isEn
-      ? 'Enter a valid phone number (e.g. 0912345678 or +84912345678).'
-      : 'Số điện thoại chưa đúng định dạng (ví dụ: 0912345678 hoặc +84912345678).';
-  }
-  return null;
-}
-
 export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
   user,
   authed,
@@ -74,8 +55,6 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
   const isGuest = !authed || user.provider === 'guest';
 
   const [name, setName] = useState(user.name);
-  const [phone, setPhone] = useState(user.phone ?? '');
-  const [birthDate, setBirthDate] = useState(user.birthDate ?? '');
   const [city, setCity] = useState(user.city ?? '');
   const [bio, setBio] = useState(user.bio ?? '');
   const [profileBusy, setProfileBusy] = useState(false);
@@ -93,11 +72,9 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
 
   useEffect(() => {
     setName(user.name);
-    setPhone(user.phone ?? '');
-    setBirthDate(user.birthDate ?? '');
     setCity(user.city ?? '');
     setBio(user.bio ?? '');
-  }, [user.id, user.name, user.phone, user.birthDate, user.city, user.bio]);
+  }, [user.id, user.name, user.city, user.bio]);
 
   const lastPassChanged = useMemo(() => {
     const iso = getPasswordChangedAt(user.email);
@@ -109,12 +86,9 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
 
   const dirty =
     name.trim().replace(/\s+/g, ' ') !== user.name ||
-    normalizePhone(phone) !== normalizePhone(user.phone ?? '') ||
-    birthDate !== (user.birthDate ?? '') ||
     city.trim() !== (user.city ?? '') ||
     bio.trim() !== (user.bio ?? '');
 
-  const todayIso = localDateKey();
 
   if (isGuest) {
     return (
@@ -145,8 +119,6 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
 
   const resetProfileForm = () => {
     setName(user.name);
-    setPhone(user.phone ?? '');
-    setBirthDate(user.birthDate ?? '');
     setCity(user.city ?? '');
     setBio(user.bio ?? '');
     setProfileMsg(null);
@@ -165,34 +137,8 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
       return;
     }
 
-    const phoneErr = validatePhone(phone, isEn);
-    if (phoneErr) {
-      setProfileMsg({ ok: false, text: phoneErr });
-      return;
-    }
-
-    if (birthDate) {
-      const ageCheck = validateMinimumAge(birthDate);
-      if (!ageCheck.ok) {
-        setProfileMsg({
-          ok: false,
-          text:
-            ageCheck.reason === 'underage'
-              ? isEn
-                ? `Account holders must be at least ${MIN_ACCOUNT_AGE} years old.`
-                : `Chủ tài khoản cần từ đủ ${MIN_ACCOUNT_AGE} tuổi trở lên.`
-              : isEn
-                ? 'Please choose a valid date of birth.'
-                : 'Ngày sinh chưa hợp lệ.',
-        });
-        return;
-      }
-    }
-
-    const cleanPhone = normalizePhone(phone) || undefined;
     const cleanCity = city.trim() || undefined;
     const cleanBio = bio.trim() || undefined;
-    const cleanBirthDate = birthDate || undefined;
 
     setProfileBusy(true);
     try {
@@ -202,8 +148,6 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
       onUpdateUser({
         ...user,
         name: cleanName,
-        phone: cleanPhone,
-        birthDate: cleanBirthDate,
         city: cleanCity,
         bio: cleanBio,
       });
@@ -225,7 +169,7 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
   const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPassMsg(null);
-    if (!cloud && !curPass) {
+    if (!curPass) {
       setPassMsg({
         ok: false,
         text: isEn ? 'Enter your current password.' : 'Vui lòng nhập mật khẩu hiện tại.',
@@ -248,6 +192,15 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
     setPassBusy(true);
     try {
       if (cloud) {
+        const client = await getCloudClient();
+        const { error: verifyErr } = await client.auth.signInWithPassword({ email: user.email, password: curPass });
+        if (verifyErr) {
+          setPassMsg({
+            ok: false,
+            text: isEn ? 'Current password is incorrect.' : 'Mật khẩu hiện tại không đúng.',
+          });
+          return;
+        }
         await cloudUpdatePassword(newPass);
         recordPasswordChanged(user.email);
       } else {
@@ -329,8 +282,8 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
             </h4>
             <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
               {isEn
-                ? 'Manage your display name, phone number, and personal profile.'
-                : 'Cập nhật tên hiển thị, số điện thoại và hồ sơ cá nhân của bạn.'}
+                ? 'Manage your display name, location, and personal profile.'
+                : 'Cập nhật tên hiển thị, khu vực và giới thiệu cá nhân của bạn.'}
             </p>
           </div>
           {dirty && (
@@ -364,29 +317,6 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
             </div>
           </label>
 
-          {/* Phone Number */}
-          <label className="block space-y-1.5">
-            <span className="flex items-center justify-between text-[11px] font-bold text-stone-600 dark:text-stone-300">
-              <span>{isEn ? 'Phone number' : 'Số điện thoại'}</span>
-              <span className="text-[10px] font-medium text-stone-400">{isEn ? 'Private' : 'Riêng tư'}</span>
-            </span>
-            <div className="relative">
-              <Phone className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="tel"
-                inputMode="tel"
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  if (profileMsg) setProfileMsg(null);
-                }}
-                maxLength={16}
-                placeholder="0912 345 678"
-                className="w-full min-h-11 pl-9 pr-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:bg-white dark:focus:bg-stone-900 focus:border-amber-500 focus-visible:ring-2 focus-visible:ring-amber-500/30 transition-colors tabular-nums"
-              />
-            </div>
-          </label>
-
           {/* Email (read-only) */}
           <label className="block space-y-1.5">
             <span className="flex items-center justify-between text-[11px] font-bold text-stone-600 dark:text-stone-300">
@@ -404,27 +334,6 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
                 disabled
                 aria-label={isEn ? 'Login email' : 'Email đăng nhập'}
                 className="w-full min-h-11 pl-9 pr-3 rounded-xl border border-stone-200/80 dark:border-stone-700/70 bg-stone-100/80 dark:bg-stone-900/50 text-xs font-medium text-stone-500 dark:text-stone-400 cursor-not-allowed"
-              />
-            </div>
-          </label>
-
-          {/* Date of Birth */}
-          <label className="block space-y-1.5">
-            <span className="flex items-center justify-between text-[11px] font-bold text-stone-600 dark:text-stone-300">
-              <span>{isEn ? 'Date of birth' : 'Ngày sinh'}</span>
-              <span className="text-[10px] font-medium text-stone-400">{isEn ? 'Private' : 'Riêng tư'}</span>
-            </span>
-            <div className="relative">
-              <Calendar className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="date"
-                value={birthDate}
-                max={todayIso}
-                onChange={(e) => {
-                  setBirthDate(e.target.value);
-                  if (profileMsg) setProfileMsg(null);
-                }}
-                className="w-full min-h-11 pl-9 pr-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:bg-white dark:focus:bg-stone-900 focus:border-amber-500 focus-visible:ring-2 focus-visible:ring-amber-500/30 transition-colors"
               />
             </div>
           </label>
@@ -470,15 +379,6 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
           </label>
         </div>
 
-        <p className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
-          <Lock className="w-3.5 h-3.5 shrink-0 text-stone-400" />
-          <span>
-            {isEn
-              ? 'Your phone number and date of birth stay private and are only visible to you.'
-              : 'Số điện thoại và ngày sinh được giữ riêng tư, chỉ hiển thị với riêng bạn.'}
-          </span>
-        </p>
-
         {profileMsg && (
           <p
             className={`text-xs font-semibold flex items-center gap-1.5 ${
@@ -512,7 +412,10 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
         </div>
       </form>
 
+      <AccountDataConsent key={user.id} account={user.id} isEn={isEn} />
+
       {/* 3. Password & Security Card */}
+      {user.provider === 'email' && (
       <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/50 overflow-hidden">
         <button
           type="button"
@@ -552,26 +455,24 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
             onSubmit={(e) => void handleSavePassword(e)}
             className="px-4 pb-4 pt-3 border-t border-stone-100 dark:border-stone-700/70 space-y-3"
           >
-            {!cloud && (
-              <div className="relative">
-                <input
-                  type={showCur ? 'text' : 'password'}
-                  value={curPass}
-                  onChange={(e) => setCurPass(e.target.value)}
-                  placeholder={isEn ? 'Current password' : 'Mật khẩu hiện tại'}
-                  autoComplete="current-password"
-                  className="w-full min-h-11 pl-3 pr-10 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowCur((prev) => !prev)}
-                  aria-label={isEn ? 'Toggle current password visibility' : 'Hiện hoặc ẩn mật khẩu hiện tại'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
-                >
-                  {showCur ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            )}
+            <div className="relative">
+              <input
+                type={showCur ? 'text' : 'password'}
+                value={curPass}
+                onChange={(e) => setCurPass(e.target.value)}
+                placeholder={isEn ? 'Current password' : 'Mật khẩu hiện tại'}
+                autoComplete="current-password"
+                className="w-full min-h-11 pl-3 pr-10 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCur((prev) => !prev)}
+                aria-label={isEn ? 'Toggle current password visibility' : 'Hiện hoặc ẩn mật khẩu hiện tại'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+              >
+                {showCur ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="relative">
@@ -682,6 +583,7 @@ export const AccountSettingsSection: React.FC<AccountSettingsSectionProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

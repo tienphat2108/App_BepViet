@@ -15,6 +15,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadEnv } from 'vite';
+import publicContact from '../src/data/legalContact.json' with { type: 'json' };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = path.join(ROOT, 'src');
@@ -112,8 +114,9 @@ if (fs.existsSync(headersPath)) {
 }
 
 // Chế độ nghiêm ngặt yêu cầu cấu hình thông tin chủ quản.
-const owner = (process.env.VITE_LEGAL_OWNER || '').trim();
-const contact = (process.env.VITE_PRIVACY_CONTACT || '').trim();
+const env = loadEnv('production', ROOT, 'VITE_');
+const owner = (env.VITE_LEGAL_OWNER ?? publicContact.owner).trim();
+const contact = (env.VITE_PRIVACY_CONTACT ?? publicContact.contact).trim();
 if (!owner || owner === 'Bếp Việt' || !contact || contact === 'hotro@bepviet.vn') {
   const msg =
     'Chưa cấu hình VITE_LEGAL_OWNER và VITE_PRIVACY_CONTACT bằng thông tin chủ quản thật (đang dùng giá trị mẫu mặc định).';

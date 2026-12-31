@@ -1,8 +1,9 @@
+import { INITIAL_USER } from '../src/services/storage';
 import { INITIAL_RECIPES } from '../src/data/recipes';
 import { RESET_SCOPES, applyBackup, BACKUP_VERSION } from '../src/services/dataManager';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { syncRecipeList, executeSafeCloudSignOut, isKeyAllowedForCloudSync, serializeForCloud, syncRows, readWorldParts, mergeCloudValue, shouldApplyRemote, syncEmailBucket, SYNC_KEYS, type SyncKey } from '../src/services/cloudSync';
+import { deleteHealthLogs, pinCloudProfile, remainingRecipesAfterSignOut, syncRecipeList, executeSafeCloudSignOut, isKeyAllowedForCloudSync, serializeForCloud, syncRows, readWorldParts, mergeCloudValue, shouldApplyRemote, syncEmailBucket, SYNC_KEYS, type SyncKey } from '../src/services/cloudSync';
 
 test('cloud upload, download and sign-out only transfer the active email bucket', () => {
   const a = 'a@example.com';
@@ -132,7 +133,7 @@ test('mergeCloudValue handles real email-keyed maps for downloadedRecipes, shopp
   assert.equal(mergedFinance[email].homeMealsCookedByMonth['2026-12'], 5);
 });
 
-test('world recipes merge by id, keep local repairs and survive custom reset', () => {
+test('world recipes merge by id, keep local repairs and survive custom reset', async () => {
   const key = SYNC_KEYS.worldRecipes;
   const dish = INITIAL_RECIPES[0];
   const local = JSON.stringify([{ ...dish, id: 'one' }]);
@@ -147,7 +148,7 @@ test('world recipes merge by id, keep local repairs and survive custom reset', (
     setItem: (k: string, v: string) => store.set(k, v),
   } });
   try {
-    applyBackup({ app: 'bepviet', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data: { [key]: remote } });
+    await applyBackup({ app: 'bepviet', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data: { [key]: remote } });
     assert.deepEqual(JSON.parse(store.get(key)!), merged);
   } finally {
     if (before) Object.defineProperty(globalThis, 'localStorage', before);
@@ -292,4 +293,29 @@ test('sync preserves moderation decisions and isolates other authors on a shared
   const decision = { ...pending, moderationStatus: 'approved', updatedAt: '2026-12-30T10:00:00Z' };
   const merged = mergeCloudValue(SYNC_KEYS.customRecipes, local, JSON.stringify([decision]));
   assert.deepEqual(JSON.parse(syncRecipeList('a@test.vn', merged, local)), [other, decision]);
+});
+
+test('cloud session pins local identity, hides withdrawn health data and preserves other authors', () => {
+  const local = { ...INITIAL_USER, id: 'a', email: 'a@example.test' };
+  const incoming = { ...local, id: 'b', email: 'b@example.test', role: 'admin' as const, provider: 'guest' as const,
+    healthProfile: { ...local.healthProfile, weight: 83 } };
+  assert.deepEqual(pinCloudProfile(local, incoming, false), { ...local, phone: undefined, birthDate: undefined, status: local.status, joinedDate: local.joinedDate });
+  assert.equal(pinCloudProfile(local, incoming, true).healthProfile.weight, 83);
+  const other = { author: { email: incoming.email }, isPrivate: true };
+  const raw = JSON.stringify([other, { author: { email: local.email } }]);
+  assert.deepEqual(JSON.parse(remainingRecipesAfterSignOut(raw, local.email.toUpperCase())), [other]);
+  assert.equal(remainingRecipesAfterSignOut(raw, null), raw);
+  assert.throws(() => remainingRecipesAfterSignOut('{', local.email));
+});
+
+test('withdrawal removes only the two health rows for the current account', async () => {
+  const calls: unknown[] = [];
+  const query = {
+    from(table: string) { calls.push(table); return this; },
+    delete() { return this; },
+    eq(key: string, value: string) { calls.push([key, value]); return this; },
+    in(key: string, values: string[]) { calls.push([key, values]); return { error: null }; },
+  };
+  await deleteHealthLogs(query as unknown as Parameters<typeof deleteHealthLogs>[0], 'a');
+  assert.deepEqual(calls, ['user_sync', ['user_id', 'a'], ['data_key', [SYNC_KEYS.foodLog, SYNC_KEYS.wellnessLog]]]);
 });

@@ -2,23 +2,18 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'path';
+import { createHash } from 'node:crypto';
+import { packCatalog } from './src/data/catalogCodec.ts';
+import type { Recipe } from './src/types/index.ts';
 import { gzipSync } from 'node:zlib';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// Chia theo ranh giới món, đo sau nén để mỗi mô-đun còn chỗ cho mã giải nén.
-function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
-  parts.clear();
-  function pack(batch: unknown[]): void {
-    // Đặt các bước cùng ngôn ngữ cạnh nhau để gzip tìm được nhiều cụm từ lặp hơn.
-    const vi: string[] = [];
-    const en: string[] = [];
-    const rows = JSON.stringify(batch, (key, value) => {
-      if (key === 'instruction') vi.push(value);
-      else if (key === 'instructionEn') en.push(value);
-      else return value;
-    });
-    const data = gzipSync(`[${rows},${JSON.stringify(vi)},${JSON.stringify(en)}]`, { level: 9 }).toString('base64');
+// Tách theo món và giữ từng gói nén dưới 500 KB.
+function catalogModule(recipes: Recipe[], emit: (fileName: string, source: Buffer) => void): string {
+  const files: string[] = [];
+  function pack(batch: Recipe[]): void {
+    const data = gzipSync(JSON.stringify(packCatalog(batch)), { level: 9 });
     if (data.length > 480_000) {
       if (batch.length < 2) throw new Error('Một công thức vượt giới hạn gói ngoại tuyến');
       const mid = Math.floor(batch.length / 2);
@@ -26,25 +21,23 @@ function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
       pack(batch.slice(mid));
       return;
     }
-    parts.set('extendedRecipes-part' + parts.size, `
-      const raw = atob("${data}");
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const [recipes, vi, en] = await new Response(stream).json();
-      let index = 0;
-      for (const recipe of recipes) {
-        for (const step of recipe.steps) {
-          step.instruction = vi[index];
-          step.instructionEn = en[index++];
-        }
-      }
-      export default recipes;
-    `);
+    const hash = createHash('sha256').update(data).digest('hex').slice(0, 16);
+    const file = 'assets/extendedRecipes-part' + files.length + '-' + hash + '.bin';
+    emit(file, data);
+    files.push('/' + file);
   }
-  pack(recipes);
-  const imports = Array.from(parts.keys(), (id, i) => `import part${i} from "${id}";`);
-  return imports.join('\n') + '\nexport default [' + imports.map((_, i) => '...part' + i).join(',') + ']';
+  // Fixed boundaries keep existing PWA assets reusable when recipes are appended.
+  for (let i = 0; i < recipes.length; i += 300) pack(recipes.slice(i, i + 300));
+  return `
+    import { unpackCatalog } from '/src/data/catalogCodec.ts';
+    async function load(url) {
+      const response = await fetch(url, { priority: 'low' });
+      if (!response.ok || !response.body) throw Error('Không tải được danh mục');
+      const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+      return unpackCatalog(await new Response(stream).json());
+    }
+    export default async () => (await Promise.all(${JSON.stringify(files)}.map(load))).flat();
+  `;
 }
 
 function isLoopbackRequest(req: any): boolean {
@@ -174,7 +167,6 @@ function recipeApis(): Plugin {
 
 
 export default defineConfig(({ mode, command }) => {
-  const catalogParts = new Map<string, string>();
   const env = loadEnv(mode, process.cwd(), '');
   const cloudEnabled = env.VITE_SUPABASE_URL?.trim() && env.VITE_SUPABASE_ANON_KEY?.trim();
   const serverKey = env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? env.GEMINI_API_KEY : '';
@@ -185,6 +177,23 @@ export default defineConfig(({ mode, command }) => {
   if (env.SUPABASE_ANON_KEY) process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY;
   return {
     plugins: [
+      {
+        name: 'bepviet-production-endpoints',
+        apply: 'build',
+        configResolved({ env }) {
+          // Địa chỉ máy phát triển không dùng được trên điện thoại của người thử.
+          for (const key of ['VITE_FOOD_VISION_URL', 'VITE_TPHASE_CHAT_URL']) {
+            const value = env[key]?.trim();
+            if (!value) continue;
+            const url = new URL(value, 'https://app.invalid');
+            const host = url.hostname.replace(/\.$/, '');
+            if (host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) ||
+                host === '[::1]' || host === '0.0.0.0') {
+              env[key] = '';
+            }
+          }
+        },
+      },
       react(),
       tailwindcss(),
       recipeApis(),
@@ -193,13 +202,11 @@ export default defineConfig(({ mode, command }) => {
         name: 'bepviet-catalog',
         enforce: 'pre',
         resolveId(source, importer) {
-          if (catalogParts.has(source)) return '\0' + source;
           if (source === './githubRecipes.json' && importer?.endsWith('extendedRecipes.ts')) {
             return '\0bepviet-catalog';
           }
         },
         load(id) {
-          if (id.startsWith('\0extendedRecipes-part')) return catalogParts.get(id.slice(1));
           if (id !== '\0bepviet-catalog') return;
           const file = path.resolve(import.meta.dirname, 'src/data/githubRecipes.json');
           this.addWatchFile(file);
@@ -208,12 +215,12 @@ export default defineConfig(({ mode, command }) => {
           if (command === 'serve') {
             return { code: 'export default JSON.parse(' + JSON.stringify(JSON.stringify(recipes)) + ')', map: { mappings: '' } };
           }
-          return catalogModule(recipes, catalogParts);
+          return catalogModule(recipes, (fileName, source) => this.emitFile({ type: 'asset', fileName, source }));
         },
         transformIndexHtml(_, { bundle }) {
           // Tải song song với giao diện, vẫn để useRecipeCatalog khởi tạo khi trình duyệt rảnh.
           const catalog = Object.values(bundle ?? {}).filter(
-            (file) => file.type === 'chunk' && (file.name === 'extendedRecipes' || catalogParts.has(file.name))
+            (file) => file.type === 'chunk' && file.name === 'extendedRecipes'
           );
           return catalog.map(file => ({
             tag: 'link',
@@ -256,7 +263,7 @@ export default defineConfig(({ mode, command }) => {
           // Nạp thêm trình xử lý sự kiện Web Push nền (public/sw-push.js).
           importScripts: ['/sw-push.js'],
           // Cài đủ các gói công thức trước khi service worker sẵn sàng cho lần mở ngoại tuyến đầu.
-          globPatterns: ['**/*.{js,css,html,woff2,ico,svg,mp3}'],
+          globPatterns: ['**/*.{js,css,html,woff2,ico,svg,mp3,bin}'],
           // Bản chỉ lưu trên thiết bị không bao giờ gọi SDK. Bản có cloud cần SDK để khôi phục phiên.
           globIgnores: ['fonts/fraunces-latin-ext.woff2', ...cloudEnabled ? [] : ['assets/supabase-*.js']],
           navigateFallback: 'index.html',
@@ -305,6 +312,16 @@ export default defineConfig(({ mode, command }) => {
               handler: 'CacheFirst',
               options: {
                 cacheName: 'bepviet-recipe-images',
+                // Ngưỡng mềm cho ảnh tự lưu. Không xóa ảnh người dùng chủ động tải.
+                plugins: [{
+                  cacheWillUpdate: async ({ response }) => {
+                    const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
+                    if (!estimate?.usage) return response;
+                    const limit = Math.min(96 * 1024 * 1024, (estimate.quota ?? Infinity) * 0.8);
+                    const size = Number(response.headers.get('content-length')) || 0;
+                    return estimate.usage + size >= limit ? null : response;
+                  },
+                }],
                 expiration: { maxEntries: 350, maxAgeSeconds: 30 * 24 * 60 * 60 },
                 cacheableResponse: { statuses: [0, 200] },
               },
@@ -335,7 +352,6 @@ export default defineConfig(({ mode, command }) => {
           // Giữ cache thư viện khi chỉ mã ứng dụng thay đổi.
           codeSplitting: {
             groups: [
-              { debugName: 'extended-recipes-parts', name: id => id.slice(1), test: /^\0extendedRecipes-part/ },
               { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
               { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
               { name: 'lucide', test: /node_modules[\\/]lucide-react[\\/]/, priority: 15 },

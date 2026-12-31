@@ -1,9 +1,10 @@
 import { timeLabel } from '../utils/mealDbReview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { Language, Recipe } from '../types';
+import type { Language, Recipe, Region } from '../types';
+import { buildVietnamAtlas } from '../utils/vietnamAtlas';
 import { useModalA11y } from '../hooks/useModalA11y';
-import { localImageSrcSet, resolveLocalImage } from '../assets/images';
+import { handleRecipeImageError, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import {
   ATLAS_CONTINENTS,
   type WorldFoodAtlasSummary,
@@ -42,6 +43,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
   const [stampFilter, setStampFilter] = useState<'all' | 'unlocked' | 'unvisited'>('all');
   const [query, setQuery] = useState('');
   const [selectedCode, setSelectedCode] = useState<string>('VN');
+  const [region, setRegion] = useState<Region | null>(null);
 
   useModalA11y(open, onClose);
 
@@ -59,6 +61,13 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
       null
     );
   }, [filteredCountries, selectedCode]);
+
+  const regions = useMemo(
+    () => activeCountry?.code === 'VN' ? buildVietnamAtlas(activeCountry.recipes, cookedSet) : [],
+    [activeCountry, cookedSet],
+  );
+  const selectedRegion = regions.find(group => group.id === region);
+  useEffect(() => setRegion(null), [open, query, continent, stampFilter, selectedCode]);
 
   useEffect(() => {
     if (open) {
@@ -122,7 +131,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label={isEn ? 'Close world food atlas' : 'Đóng bản đồ ẩm thực'}
-              className="w-9 h-9 rounded-xl text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors"
+              className="min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 rounded-xl text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -338,7 +347,9 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                       </h3>
                     </div>
                     <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                      {activeCountry.descriptionVi}
+                      {isEn && 'descriptionEn' in activeCountry && typeof activeCountry.descriptionEn === 'string' && activeCountry.descriptionEn
+                        ? activeCountry.descriptionEn
+                        : activeCountry.descriptionVi}
                     </p>
                   </div>
                   <span className="text-xs text-stone-600 dark:text-stone-300 tabular-nums shrink-0">
@@ -348,8 +359,33 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                   </span>
                 </div>
 
+                {regions.length > 0 && (
+                  <section aria-labelledby="vn-atlas-title" className="text-stone-900 dark:text-stone-100">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+                      <h4 id="vn-atlas-title" className="font-heading font-semibold">
+                        {isEn ? 'Vietnam by region' : 'Bản đồ ẩm thực Việt Nam'}
+                      </h4>
+                      <span className="text-sm text-stone-600 dark:text-stone-300">
+                        {isEn ? 'Cooked / shown' : 'Đã nấu / đang hiển thị'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {regions.map(group => (
+                          <button key={group.id} type="button" aria-pressed={region === group.id}
+                            onClick={() => setRegion(region === group.id ? null : group.id)}
+                            className="flex min-h-11 flex-wrap items-center justify-between gap-1 rounded-xl border border-stone-300 px-3 py-1 text-sm dark:border-stone-700 aria-pressed:bg-stone-900 aria-pressed:text-white dark:aria-pressed:bg-stone-100 dark:aria-pressed:text-stone-900">
+                            <span className="font-medium">{isEn ? group.en : group.vi}</span>
+                            <span className="tabular-nums">{group.cookedCount}/{group.recipes.length}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {activeCountry.recipes.map((dish) => {
+                  {(selectedRegion?.recipes ?? activeCountry.recipes).map((dish) => {
                     const isCooked = cookedSet.has(dish.id);
                     const dishTitle = isEn && dish.titleEn ? dish.titleEn : dish.title;
                     return (
@@ -365,6 +401,7 @@ export const WorldFoodAtlasModal: React.FC<WorldFoodAtlasModalProps> = ({
                             alt={dishTitle}
                             loading="lazy"
                             decoding="async"
+                            onError={(e) => handleRecipeImageError(e, dish)}
                             className="w-full h-full object-cover"
                           />
                           {isCooked && (

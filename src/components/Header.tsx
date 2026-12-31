@@ -186,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={onToggleTheme}
               aria-label={isEn ? 'Switch light or dark theme' : 'Đổi giao diện Sáng hoặc Tối'}
-              title="Đổi giao diện Sáng / Tối"
+              title={isEn ? 'Switch light / dark theme' : 'Đổi giao diện Sáng / Tối'}
               className="w-9 h-9 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg inline-flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}

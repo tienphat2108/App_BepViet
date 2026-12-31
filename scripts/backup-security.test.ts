@@ -15,13 +15,16 @@ test('weekly budget reset and undo isolate guest session and member accounts', t
   const guest = 'bepviet_weekly_budget_v1:guest:2026-12-21';
   const a = guest.replace('guest', 'a@example.test');
   const b = guest.replace('guest', 'b@example.test');
+  sessionStorage.setItem('bepviet_guest_kitchen_v1', '{}');
   sessionStorage.setItem(guest, '600000');
   store.set(a, '900000');
   store.set(b, '1200000');
   const { snapshot } = resetScope('all');
+  assert.equal(sessionStorage.getItem('bepviet_guest_kitchen_v1'), null);
   assert.equal(sessionStorage.getItem(guest), null);
   assert.equal(store.get(a), '900000');
   restoreSnapshot(snapshot);
+  assert.equal(sessionStorage.getItem('bepviet_guest_kitchen_v1'), '{}');
   assert.equal(sessionStorage.getItem(guest), '600000');
   store.set('bepviet_user_v1', JSON.stringify({ id: 'a', email: 'a@example.test' }));
   const profiles = 'bepviet_user_profiles_v1';
@@ -36,7 +39,7 @@ test('weekly budget reset and undo isolate guest session and member accounts', t
 });
 import { CHAT_GROUPS_STORAGE_KEY as groupsKey, CHAT_HISTORY_PREFIX as historyPrefix, removeOwnerChats } from '../src/services/messages';
 
-test('chat backups, guest reset, undo and cloud cleanup keep other owners intact', () => {
+test('chat backups, guest reset, undo and cloud cleanup keep other owners intact', async () => {
   const store = installMemoryLocalStorage();
   const email = 'a@example.test';
   const group = { id: 'g', name: 'A', createdAt: '2026-12-26', members: [], messages: [] };
@@ -60,11 +63,11 @@ test('chat backups, guest reset, undo and cloud cleanup keep other owners intact
   assert.deepEqual(buckets(), { guest: [] });
   assert.equal(store.get(historyPrefix + 'guest'), '[]');
   assert.equal(store.has(historyPrefix + email), false);
-  applyBackup(backup, 'a');
+  await applyBackup(backup, 'a');
   assert.deepEqual(buckets(), { guest: [], [email]: [group] });
   assert.equal(store.get(historyPrefix + email), history);
   backup.data[groupsKey] = JSON.stringify({ byOwner: { [email]: [{}] } });
-  assert.throws(() => applyBackup(backup, 'a'), /invalid-groups/);
+  await assert.rejects(() => applyBackup(backup, 'a'), /invalid-groups/);
 });
 import { loadJournal, recordCook } from '../src/services/cookJournal';
 import { createDefaultFamilyState, FAMILY_KITCHEN_KEY } from '../src/services/familyKitchen';
@@ -121,7 +124,7 @@ test('six private stores export and restore only the active account, including l
     store.set(key, JSON.stringify({ [b]: { newer: true } }));
   }
   const parsed = await read();
-  applyBackup(parsed, 'A');
+  await applyBackup(parsed, 'A');
   for (const [key, data] of Object.entries(buckets)) {
     assert.deepEqual(JSON.parse(store.get(key)!), { [a]: data, [b]: { newer: true } });
   }
@@ -135,7 +138,7 @@ test('six private stores export and restore only the active account, including l
     const old = bundle.data[key];
     bundle.data[key] = raw;
     await assert.rejects(read);
-    assert.throws(() => applyBackup(bundle, 'A'));
+    await assert.rejects(() => applyBackup(bundle, 'A'));
     bundle.data[key] = old;
   }
   const write = localStorage.setItem;
@@ -144,7 +147,7 @@ test('six private stores export and restore only the active account, including l
     write(key, value);
   };
   parsed.data[FAMILY_KITCHEN_KEY] = JSON.stringify({ [a]: { ...family, householdName: 'Changed' } });
-  assert.throws(() => applyBackup(parsed, 'A'), /quota/);
+  await assert.rejects(() => applyBackup(parsed, 'A'), /quota/);
   assert.deepEqual(store, before);
 });
 
@@ -219,10 +222,10 @@ test('backup migrates old progress, isolates profiles and validates before writi
   assert.deepEqual(Object.keys(bundle.data).sort(), ['academy:v2:a', journal]);
   const file = () => new File([JSON.stringify(bundle)], 'backup.json');
   await assert.rejects(readBackup(file(), 'b'));
-  assert.throws(() => applyBackup(bundle, 'b'));
+  await assert.rejects(() => applyBackup(bundle, 'b'));
   store.delete(journal);
   store.delete('academy:a');
-  applyBackup(await readBackup(file(), 'a'), 'a');
+  await applyBackup(await readBackup(file(), 'a'), 'a');
   assert.deepEqual(loadProgress('a'), { cut: 2 });
   assert.deepEqual(loadJournal('a', 'pho'), entries);
   assert.deepEqual(loadProgress('b'), { taste: 3 });
@@ -230,7 +233,7 @@ test('backup migrates old progress, isolates profiles and validates before writi
   bundle.data.bepviet_theme_v1 = 'dark';
   bundle.data[journal] = JSON.stringify([{ ...entries[0], recipeId: 'bun' }]);
   await assert.rejects(readBackup(file(), 'a'));
-  assert.throws(() => applyBackup(bundle, 'a'));
+  await assert.rejects(() => applyBackup(bundle, 'a'));
   bundle.data[journal] = JSON.stringify(entries);
   bundle.data['academy:v2:a'] = '{"cut":3}';
   await assert.rejects(readBackup(file(), 'a'));
@@ -299,7 +302,7 @@ test('readBackup and applyBackup block injected sensitive keys and prevent role/
   assert.equal('bepviet_system_users_v1' in parsed.data, false);
   assert.equal(parsed.data.bepviet_theme_v1, 'dark');
 
-  applyBackup(parsed, 'u-normal');
+  await applyBackup(parsed, 'u-normal');
   assert.equal(store.get('bepviet_local_credentials_v1'), '{"orig":true}');
   assert.equal(store.get('bepviet_system_users_v1'), undefined);
   assert.equal(store.get('bepviet_theme_v1'), 'dark');
@@ -331,7 +334,7 @@ test('guest and member resets preserve other journals, academy progress and subm
   assert.ok(keys('a').every(key => store.has(key)));
 });
 
-test('restore cannot replace another account’s recipes or borrow its approved submission', () => {
+test('restore cannot replace another account’s recipes or borrow its approved submission', async () => {
   const store = installMemoryLocalStorage();
   const recipes = 'bepviet_custom_recipes_v1';
   const submissions = 'bepviet_submissions_v1';
@@ -342,7 +345,7 @@ test('restore cannot replace another account’s recipes or borrow its approved 
   const bundle = buildBackup('a');
   bundle.data[recipes] = JSON.stringify([{ ...other, authorId: 'a' }]);
   bundle.data[submissions] = JSON.stringify([{ ...approved, userId: 'a' }]);
-  applyBackup(bundle, 'a');
+  await applyBackup(bundle, 'a');
   assert.deepEqual(JSON.parse(store.get(recipes)!), [other]);
   assert.deepEqual(JSON.parse(store.get(submissions)!), [approved]);
 });
@@ -364,4 +367,21 @@ test('guest backup excludes other accounts downloaded/private recipes and guest 
   assert.ok(store.get('bepviet_local_credentials_v1')?.includes('victim@bepviet.vn'));
   assert.ok(store.get('bepviet_messages_v1')?.includes('victim@bepviet.vn'));
   assert.ok(store.get('bepviet_custom_recipes_v1')?.includes('priv-1'));
+});
+
+test('guest reset preserves shared state and backup cannot publish forged posts', async () => {
+  const store = installMemoryLocalStorage();
+  const keys = ['cloud_meta', 'consent', 'ai_chat_consent', 'ai_vision_consent', 'web_push', 'food_log', 'meal_plan'];
+  for (const key of keys) store.set('bepviet_' + key + '_v1', '{}');
+  resetScope('all', 'guest');
+  for (const key of keys) assert.equal(store.get('bepviet_' + key + '_v1'), '{}');
+  store.set('bepviet_user_v1', JSON.stringify({ id: 'a', email: 'a@example.test', role: 'user' }));
+  const bundle = buildBackup('a');
+  const key = 'bepviet_custom_recipes_v1';
+  const post = { id: 'own', author: { id: 'a', email: 'a@example.test' }, isPrivate: false, isApproved: true, moderationStatus: 'approved' };
+  bundle.data = { [key]: JSON.stringify([post, { ...post, id: 'other', author: { email: 'b@example.test' } }]) };
+  await applyBackup(bundle, 'a');
+  assert.deepEqual(JSON.parse(store.get(key)!), [{ ...post, moderationStatus: 'pending', isApproved: false }]);
+  resetScope('all', 'a');
+  for (const protectedKey of keys.slice(0, 5)) assert.equal(store.get('bepviet_' + protectedKey + '_v1'), '{}');
 });

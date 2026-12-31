@@ -1,7 +1,7 @@
 import { timeLabel } from '../utils/mealDbReview';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pin, PinOff, RotateCw } from 'lucide-react';
-import { localImageSrcSet, resolveLocalImage } from '../assets/images';
+import { handleRecipeImageError, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import type { Language, PantryItem, Recipe, ShoppingItem } from '../types';
 import { formatVnd } from '../utils/i18n';
 import {
@@ -110,12 +110,19 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
     );
   }, [initialSharedFeast]);
 
-  // Giữ danh sách mâm luôn đầy đủ nếu danh mục công thức vừa nạp thêm.
+  // Giữ danh sách mâm luôn đầy đủ và loại bỏ món vi phạm dị ứng/không ăn khi hồ sơ bếp thay đổi.
   useEffect(() => {
-    if (slots.length === 0 && recipes.length > 0) {
-      setSlots(buildFeastMenu(recipes, { guestCount, dishCount, style, seed }).slots);
-    }
-  }, [recipes, slots.length, guestCount, dishCount, style, seed]);
+    if (recipes.length === 0) return;
+    const allowedIds = new Set(recipes.map((r) => r.id));
+    setSlots((prev) => {
+      if (prev.length === 0) {
+        return buildFeastMenu(recipes, { guestCount, dishCount, style, seed }).slots;
+      }
+      const hasDisallowed = prev.some((slot) => !allowedIds.has(slot.recipe.id));
+      if (!hasDisallowed) return prev;
+      return buildFeastMenu(recipes, { guestCount, dishCount, style, seed }).slots;
+    });
+  }, [recipes, guestCount, dishCount, style, seed]);
 
   const summary = useMemo(
     () => summarizeFeastMenu(slots, guestCount, style),
@@ -428,6 +435,7 @@ export const FeastModePanel: React.FC<FeastModePanelProps> = ({
                     sizes="72px"
                     alt={title}
                     loading="lazy"
+                    onError={(e) => handleRecipeImageError(e, dish)}
                     className="w-18 h-18 rounded-xl object-cover shrink-0 bg-stone-100 dark:bg-stone-800"
                   />
                   <div className="min-w-0 flex-1 space-y-1">

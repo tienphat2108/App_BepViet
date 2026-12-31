@@ -178,30 +178,58 @@ export function getIngredientSubstitution(
 
 export type VoiceCookingCommand = 'next' | 'prev' | 'read' | 'timer_toggle' | 'ingredients';
 
-export function parseVoiceCookingCommand(transcript: string): VoiceCookingCommand | null {
-  const norm = normalizeIngredientName(transcript);
-  if (!norm) return null;
+export type VoiceCookingAction =
+  | { type: VoiceCookingCommand | 'timer_pause' | 'timer_start' | 'rescue' }
+  | { type: 'timer_set'; minutes: number };
 
-  if (['tiep theo', 'buoc tiep', 'buoc sau', 'next', 'forward'].some((kw) => norm.includes(kw)) || norm === 'tiep') {
-    return 'next';
+function spokenMinutes(text: string): number {
+  if (/^\d+$/.test(text)) return Number(text);
+  const digits = ['khong', 'mot', 'hai', 'ba', 'bon', 'nam', 'sau', 'bay', 'tam', 'chin'];
+  const english = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+  const tens = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const [first, second, third] = text.split(' ');
+  if (!second) {
+    if (first === 'muoi') return 10;
+    if (tens.includes(first)) return (tens.indexOf(first) + 2) * 10;
+    return Math.max(digits.indexOf(first), english.indexOf(first));
   }
-  if (['quay lai', 'buoc truoc', 'lui lai', 'previous', 'back'].some((kw) => norm.includes(kw))) {
-    return 'prev';
+  if (tens.includes(first)) {
+    const unit = english.indexOf(second);
+    return !third && unit > 0 && unit < 10 ? (tens.indexOf(first) + 2) * 10 + unit : 0;
   }
-  if (['doc lai', 'doc buoc', 'nghe lai', 'repeat', 'read', 'speak'].some((kw) => norm.includes(kw)) || norm === 'doc') {
-    return 'read';
+  const ten = first === 'muoi' ? 1 : second === 'muoi' ? digits.indexOf(first) : 0;
+  const last = first === 'muoi' ? second : third;
+  if (ten < 1 || (first === 'muoi' && third)) return 0;
+  if (!last) return ten * 10;
+  const unit = last === 'lam' ? 5 : last === 'tu' ? 4 : digits.indexOf(last);
+  return unit > 0 ? ten * 10 + unit : 0;
+}
+
+export function parseVoiceCookingAction(transcript: string): VoiceCookingAction | null {
+  const text = normalizeIngredientName(transcript).replace(/[.!?]+$/, '').trim()
+    .replace(/^(?:please|hay) /, '').replace(/ (?:please|giup toi|giup minh)$/, '');
+  const timer = text.match(/^(?:(?:dat |bat dau )?(?:hen gio|dong ho|dem gio)(?: trong)?|(?:(?:set|start) (?:a |the )?)?timer(?: for)?) ([a-z0-9]+(?: [a-z]+){0,2}) (?:phut|minutes?|mins?)$/)
+    ?? text.match(/^(?:set |start )?(?:a )?([a-z0-9]+(?: [a-z]+){0,2})[ -]minute timer$/);
+  if (timer) {
+    const minutes = spokenMinutes(timer[1]);
+    return minutes >= 1 && minutes <= 1440 ? { type: 'timer_set', minutes } : null;
   }
-  if (
-    ['hen gio', 'dem gio', 'bat dau', 'tam dung', 'dung gio', 'timer', 'start', 'pause', 'stop'].some((kw) =>
-      norm.includes(kw)
-    )
-  ) {
-    return 'timer_toggle';
-  }
-  if (['nguyen lieu', 'thanh phan', 'ingredients'].some((kw) => norm.includes(kw))) {
-    return 'ingredients';
-  }
+  if (/^(?:tam dung|dung gio|dung|pause|stop)(?: (?:hen gio|dong ho|the timer|timer))?$/.test(text)) return { type: 'timer_pause' };
+  if (/^(?:bat dau|tiep tuc|start|resume)(?: (?:hen gio|dong ho|the timer|timer))?$/.test(text)) return { type: 'timer_start' };
+  if (/^(?:mo |open )?(?:cuu mon(?: an)?|bac si cuu mon|dish rescue|rescue(?: my dish)?)$/.test(text)) return { type: 'rescue' };
+  if (/^(?:tiep|tiep theo|(?:chuyen )?buoc (?:tiep(?: theo)?|sau)|next(?: step)?|forward)$/.test(text)) return { type: 'next' };
+  if (/^(?:quay lai(?: buoc truoc)?|buoc truoc|lui lai|previous(?: step)?|(?:go )?back)$/.test(text)) return { type: 'prev' };
+  if (/^(?:(?:doc(?: lai)?|nghe lai)(?: buoc(?: nay)?)?|(?:repeat|read|speak)(?: (?:this|the) step)?(?: again)?)$/.test(text)) return { type: 'read' };
+  if (/^(?:hen gio|dem gio|timer)$/.test(text)) return { type: 'timer_toggle' };
+  if (/^(?:mo |dong |show |hide )?(?:nguyen lieu|thanh phan|ingredients)$/.test(text)) return { type: 'ingredients' };
   return null;
+}
+
+export function parseVoiceCookingCommand(transcript: string): VoiceCookingCommand | null {
+  const action = parseVoiceCookingAction(transcript);
+  if (!action || action.type === 'rescue' || action.type === 'timer_set') return null;
+  if (action.type === 'timer_pause' || action.type === 'timer_start') return 'timer_toggle';
+  return action.type;
 }
 
 export interface CookwareItem {

@@ -19,6 +19,7 @@ import {
   CULINARY_BG_STYLES,
   CULINARY_EMOJIS,
   CULINARY_FEELINGS,
+  DAILY_FEELINGS,
   CULINARY_TOPICS,
   getCulinaryBgPreset,
 } from '../utils/communityPosts';
@@ -247,22 +248,25 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
     e.preventDefault();
     if (!canPublish) return;
     setPublishing(true);
-    const ok = await onSubmit({
-      title: !activeBg && title.trim() ? title.trim() : undefined,
-      content: content.trim() || (image ? (isEn ? 'Shared a culinary moment' : 'Chia sẻ khoảnh khắc bếp núc') : ''),
-      image: image || undefined,
-      feeling: feeling || undefined,
-      location: location.trim() || undefined,
-      topic: topic || undefined,
-      bgStyle: activeBg?.id || undefined,
-      isPrivate: isAdmin ? false : isPrivate,
-    });
-    setPublishing(false);
-    if (ok) onClose();
+    try {
+      const ok = await onSubmit({
+        title: !activeBg && title.trim() ? title.trim() : undefined,
+        content: content.trim() || (image ? (isEn ? 'Shared a culinary moment' : 'Chia sẻ khoảnh khắc bếp núc') : ''),
+        image: image || undefined,
+        feeling: feeling || undefined,
+        location: location.trim() || undefined,
+        topic: topic || undefined,
+        bgStyle: activeBg?.id || undefined,
+        isPrivate: isAdmin ? false : isPrivate,
+      });
+      if (ok) onClose();
+    } finally {
+      setPublishing(false);
+    }
   };
 
   const toolBtnClass = (active: boolean) =>
-    `inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-medium transition-colors ${
+    `inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:min-w-0 sm:px-2 rounded-xl text-xs font-medium transition-colors ${
       active
         ? 'bg-amber-100/90 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200'
         : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800/90 hover:text-stone-900 dark:hover:text-stone-100'
@@ -282,18 +286,17 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
         onClick={(e) => e.stopPropagation()}
         className="w-full sm:max-w-[640px] max-h-[92dvh] bg-[#FAF7F2] dark:bg-[#1B1815] rounded-t-[26px] sm:rounded-[26px] border border-stone-200/90 dark:border-stone-800 shadow-[0_28px_70px_-16px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
       >
-        {/* Minimal Editorial Top Strip: Identity + Visibility + Close */}
-        <div className="px-6 pt-5 pb-3.5 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center justify-between gap-3 shrink-0 px-4 sm:px-6 py-3 border-b border-amber-900/10 dark:border-white/10 bg-amber-100/40 dark:bg-amber-900/15">
           <div className="flex items-center gap-3 min-w-0">
             <UserAvatar
               name={user.name}
               avatar={user.avatar}
               seed={user.avatarSeed || user.id}
               isAdmin={isAdmin}
-              className="w-9 h-9 rounded-xl shrink-0 ring-1 ring-stone-900/10 dark:ring-white/10"
+              className="w-11 h-11 rounded-full shrink-0 ring-2 ring-white dark:ring-stone-700"
             />
-            <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
-              <span className="text-sm font-semibold text-stone-900 dark:text-stone-100 leading-none truncate">
+            <div className="min-w-0 flex flex-col items-start gap-0.5">
+              <span className="min-w-0 max-w-full text-base font-semibold leading-6 text-stone-900 dark:text-stone-100 [overflow-wrap:anywhere]">
                 {user.name}
               </span>
               {isAdmin ? (
@@ -307,7 +310,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                   disabled={Boolean(original)}
                   onClick={() => setIsPrivate((prev) => !prev)}
                   title={isEn ? 'Switch post visibility' : 'Đổi chế độ hiển thị'}
-                  className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-semibold leading-none transition-colors ${
+                  className={`inline-flex items-center gap-1.5 min-h-7 px-2.5 rounded-full text-xs font-semibold leading-5 transition-colors ${
                     isPrivate
                       ? 'bg-stone-200/90 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-300/80 dark:hover:bg-stone-700'
                       : 'bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200/70 dark:hover:bg-emerald-900/70'
@@ -324,16 +327,14 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close' : 'Đóng'}
-            className="w-8 h-8 -mr-1.5 rounded-full text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/70 dark:hover:bg-stone-800 flex items-center justify-center transition-colors shrink-0"
+            className="w-11 h-11 -mr-1.5 rounded-full text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/70 dark:hover:bg-stone-800 flex items-center justify-center transition-colors shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={1.9} />
           </button>
         </div>
 
         <form onSubmit={handlePublish} className="flex flex-col flex-1 min-h-0">
-          {/* Open, Uncluttered Writing Canvas (Zero nested boxes!) */}
-          <div className="flex-1 overflow-y-auto custom-scrollbar px-6 pt-1 pb-5 space-y-4">
-            {/* Hero Fraunces Serif Headline */}
+          <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar px-4 sm:px-6 py-4 space-y-3">
             {!activeBg && (
               <input
                 type="text"
@@ -345,33 +346,9 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                     ? isEn ? 'Announcement title...' : 'Tiêu đề thông báo...'
                     : isEn ? 'Title (optional)...' : 'Tiêu đề bài viết (tùy chọn)...'
                 }
-                className="w-full bg-transparent font-heading text-2xl sm:text-[26px] font-semibold tracking-[-0.02em] leading-snug text-stone-900 dark:text-stone-50 placeholder:text-stone-400/80 dark:placeholder:text-stone-600 focus:outline-none caret-amber-600"
+                className="w-full bg-transparent font-heading text-xl sm:text-2xl font-semibold leading-normal text-stone-900 dark:text-stone-50 placeholder:text-stone-600 dark:placeholder:text-stone-300 focus:outline-none caret-amber-600"
               />
             )}
-
-            {/* Understated 1-Tap Topic Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {topicOptions.map((item) => {
-                const label = isEn ? item.en : item.vi;
-                const selected = topic === label;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTopic(selected ? '' : label)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                      selected
-                        ? isAdmin
-                          ? 'bg-rose-600 text-white shadow-xs'
-                          : 'bg-amber-600 text-white shadow-xs'
-                        : 'bg-stone-200/55 dark:bg-stone-800/75 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-200'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
 
             {/* Active Feeling / Location Inline Chips (only when selected) */}
             {(feeling || location.trim()) && (
@@ -430,7 +407,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                 ref={textareaRef}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                rows={6}
+                rows={5}
                 maxLength={3000}
                 placeholder={
                   isAdmin
@@ -441,9 +418,32 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                       ? 'Share a cooking tip, kitchen moment, or favorite dish review...'
                       : 'Viết câu chuyện bếp núc, mẹo nấu ăn hay cảm nhận món ngon của bạn...'
                 }
-                className="w-full min-h-[150px] bg-transparent resize-none text-[15px] sm:text-base leading-[1.7] text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none caret-amber-600"
+                className="w-full block bg-transparent resize-none text-base leading-relaxed text-stone-800 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-400 focus:outline-none caret-amber-600"
               />
             )}
+            <div role="group" aria-label={isEn ? 'Topic' : 'Chủ đề'} className="flex flex-wrap items-center gap-1.5 border-t border-stone-200 dark:border-stone-700 pt-3">
+              {topicOptions.map((item) => {
+                const label = isEn ? item.en : item.vi;
+                const selected = topic === label;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setTopic(selected ? '' : label)}
+                    className={`px-2 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                      selected
+                        ? isAdmin
+                          ? 'bg-rose-600 text-white shadow-xs'
+                          : 'bg-amber-800 text-white shadow-xs'
+                        : 'bg-stone-200/55 dark:bg-stone-800/75 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
 
             {/* Attached Photo Frame */}
             {image && (
@@ -488,7 +488,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
 
           {/* Expandable Tool Drawer (Docked cleanly above bottom bar when opened) */}
           {activeTray !== 'none' && (
-            <div className="px-6 py-3.5 border-t border-stone-200/80 dark:border-stone-800 bg-white/75 dark:bg-[#221E1A] animate-in fade-in slide-in-from-bottom-1 duration-150 shrink-0">
+            <div className="px-4 sm:px-6 py-3 max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain border-t border-stone-200/80 dark:border-stone-800 bg-white/75 dark:bg-[#221E1A] animate-in fade-in slide-in-from-bottom-1 duration-150 shrink-0">
               {activeTray === 'card-style' && !image && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
@@ -505,13 +505,21 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                       </button>
                     )}
                   </div>
+                  {content.length > 220 && (
+                    <p role="status" className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                      {isEn
+                        ? 'Editorial card tone applies to posts up to 220 characters.'
+                        : 'Phông thẻ chữ nổi chỉ áp dụng cho bài viết tối đa 220 ký tự.'}
+                    </p>
+                  )}
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                     {CULINARY_BG_STYLES.map((preset) => (
                       <button
                         key={preset.id}
                         type="button"
+                        disabled={content.length > 220}
                         onClick={() => setBgStyle(bgStyle === preset.id ? '' : preset.id)}
-                        className={`h-11 rounded-xl transition-all flex items-end p-1.5 ring-2 ${preset.swatchClass} ${
+                        className={`h-11 rounded-xl transition-all flex items-end p-1.5 ring-2 disabled:opacity-45 disabled:cursor-not-allowed ${preset.swatchClass} ${
                           bgStyle === preset.id
                             ? 'ring-stone-900 dark:ring-amber-300 scale-[1.03]'
                             : 'ring-transparent opacity-90 hover:opacity-100'
@@ -526,32 +534,39 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                 </div>
               )}
 
-              {activeTray === 'feeling' && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {CULINARY_FEELINGS.map((item) => {
-                    const value = `${item.emoji} ${isEn ? item.en : item.vi}`;
-                    const selected = feeling === value;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setFeeling(selected ? '' : value);
-                          setActiveTray('none');
-                        }}
-                        className={`px-2.5 py-2 rounded-xl text-left text-xs font-medium flex items-center gap-1.5 transition-colors ${
-                          selected
-                            ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200'
-                            : 'bg-stone-100/80 dark:bg-stone-800/70 text-stone-700 dark:text-stone-200 hover:bg-stone-200/70 dark:hover:bg-stone-800'
-                        }`}
-                      >
-                        <span className="text-sm leading-none shrink-0">{item.emoji}</span>
-                        <span className="truncate">{isEn ? item.en : item.vi}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              {activeTray === 'feeling' && [
+                { heading: isEn ? 'How are you feeling?' : 'Bạn đang cảm thấy thế nào?', items: DAILY_FEELINGS },
+                { heading: isEn ? 'In the kitchen' : 'Chuyện trong bếp', items: CULINARY_FEELINGS },
+              ].map(({ heading, items }) => (
+                <section key={heading} className="mb-3 last:mb-0">
+                  <h3 className="mb-2 text-sm font-semibold text-stone-800 dark:text-stone-100">{heading}</h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {items.map((item) => {
+                      const value = `${item.emoji} ${isEn ? item.en : item.vi}`;
+                      const selected = feeling === value;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => {
+                            setFeeling(selected ? '' : value);
+                            setActiveTray('none');
+                          }}
+                          className={`min-h-11 px-2 py-2 rounded-xl text-left text-sm leading-5 font-medium flex items-center gap-1.5 transition-colors ${
+                            selected
+                              ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200'
+                              : 'bg-stone-100/80 dark:bg-stone-800/70 text-stone-700 dark:text-stone-200 hover:bg-stone-200/70 dark:hover:bg-stone-800'
+                          }`}
+                        >
+                          <span className="text-lg leading-none shrink-0">{item.emoji}</span>
+                          <span className="break-words min-w-0">{isEn ? item.en : item.vi}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
 
               {activeTray === 'location' && (
                 <div className="space-y-2">
@@ -681,11 +696,12 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
           )}
 
           {/* Sculpted Unified Bottom Utility & Publish Bar */}
-          <div className="px-6 py-3.5 border-t border-stone-200/80 dark:border-stone-800 bg-white/60 dark:bg-[#171411] flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div className="-ml-2.5 flex items-center gap-0.5 sm:gap-1 flex-wrap">
+          <div className="px-3 sm:px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-stone-200/80 dark:border-stone-800 bg-white/60 dark:bg-[#171411] flex flex-col sm:flex-row items-center justify-between gap-2 shrink-0">
+            <div className="flex w-full sm:w-auto justify-between items-center flex-wrap">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
+                aria-label={isEn ? 'Attach photo' : 'Đính kèm ảnh'}
                 title={isEn ? 'Attach photo' : 'Đính kèm ảnh'}
                 className={toolBtnClass(Boolean(image))}
               >
@@ -697,6 +713,8 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                 <button
                   type="button"
                   onClick={() => toggleTray('card-style')}
+                  aria-expanded={activeTray === 'card-style'}
+                  aria-label={isEn ? 'Editorial card tone' : 'Thẻ màu'}
                   title={isEn ? 'Editorial card tone' : 'Thẻ màu'}
                   className={toolBtnClass(activeTray === 'card-style' || Boolean(bgStyle))}
                 >
@@ -708,16 +726,20 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
               <button
                 type="button"
                 onClick={() => toggleTray('feeling')}
+                aria-expanded={activeTray === 'feeling'}
+                aria-label={isEn ? 'Mood' : 'Trạng thái'}
                 title={isEn ? 'Kitchen mood' : 'Trạng thái bếp'}
                 className={toolBtnClass(activeTray === 'feeling' || Boolean(feeling))}
               >
                 <UtensilsCrossed className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                <span className="hidden sm:inline">{isEn ? 'Mood' : 'Trạng thái'}</span>
+                <span className="hidden min-[375px]:inline">{isEn ? 'Mood' : 'Trạng thái'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => toggleTray('location')}
+                aria-expanded={activeTray === 'location'}
+                aria-label={isEn ? 'Location' : 'Địa điểm'}
                 title={isEn ? 'Location' : 'Địa điểm'}
                 className={toolBtnClass(activeTray === 'location' || Boolean(location.trim()))}
               >
@@ -730,7 +752,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                 onClick={() => toggleTray('emoji')}
                 title={isEn ? 'Emoji' : 'Biểu tượng'}
                 aria-label={isEn ? 'Emoji' : 'Biểu tượng'}
-                className={`inline-flex items-center justify-center w-8 h-8 rounded-xl transition-colors ${
+                className={`inline-flex items-center justify-center w-10 h-11 rounded-xl transition-colors ${
                   activeTray === 'emoji'
                     ? 'bg-amber-100/90 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200'
                     : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800/90 hover:text-stone-900 dark:hover:text-stone-100'
@@ -748,7 +770,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
                       onClose();
                       onSwitchToCreateRecipe();
                     }}
-                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/60 transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-11 px-1.5 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/60 transition-colors"
                   >
                     <span>{isEn ? 'Recipe' : 'Công thức'}</span>
                   </button>
@@ -756,7 +778,7 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
               )}
             </div>
 
-            <div className="flex items-center gap-2.5 ml-auto">
+            <div className="flex w-full sm:w-auto items-center gap-2.5 ml-auto">
               {content.length > 0 && (
                 <span className="text-[11px] font-medium tabular-nums text-stone-400 dark:text-stone-500">
                   {content.length}/{activeBg ? 220 : 3000}
@@ -765,12 +787,12 @@ export const CreateCommunityPostModal: React.FC<CreateCommunityPostModalProps> =
               <button
                 type="submit"
                 disabled={!canPublish}
-                className={`inline-flex items-center justify-center h-9 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                className={`inline-flex items-center justify-center flex-1 min-h-11 whitespace-nowrap px-5 rounded-xl text-sm font-semibold transition-all ${
                   canPublish
                     ? isAdmin
                       ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-[0_6px_18px_-6px_rgba(150,80,63,0.6)] active:scale-[0.98]'
-                      : 'bg-amber-600 hover:bg-amber-700 text-white shadow-[0_6px_18px_-6px_rgba(138,79,47,0.6)] active:scale-[0.98]'
-                    : 'bg-stone-200/90 dark:bg-stone-800 text-stone-400 dark:text-stone-500 cursor-not-allowed'
+                      : 'bg-amber-800 hover:bg-amber-900 text-white shadow-[0_6px_18px_-6px_rgba(138,79,47,0.6)] active:scale-[0.98]'
+                    : 'bg-stone-200/90 dark:bg-stone-800 text-stone-600 dark:text-stone-400 cursor-not-allowed'
                 }`}
               >
                 {isAdmin

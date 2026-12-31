@@ -159,6 +159,7 @@ export function clearConsent(): void {
 export function withdrawAllConsents(): ConsentWithdrawalReceipt {
   const previous = readConsent();
   clearConsent();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('bepviet:withdraw-all'));
   return {
     action: 'consent_withdrawn',
     at: new Date().toISOString(),
@@ -274,25 +275,25 @@ export const PRIVACY_SECTIONS: PolicySection[] = [
     titleVi: '2. Dữ liệu thu thập',
     titleEn: '2. Data we collect',
     bodyVi: [
-      'Tài khoản: địa chỉ email, tên hiển thị, ảnh đại diện (nếu bạn chọn), thời điểm đồng ý và xác nhận từ đủ 16 tuổi. Ngoài ra bạn có thể tự nguyện bổ sung số điện thoại, ngày sinh, tỉnh/thành phố và lời giới thiệu trong Cài đặt → Tài khoản; số điện thoại và ngày sinh luôn được giữ riêng tư, chỉ hiển thị với riêng bạn. Mật khẩu được mã hóa một chiều; ứng dụng không đọc được mật khẩu. Người dưới 16 tuổi không tạo tài khoản (theo Điều 24 Luật 91/2025/QH15) nhưng vẫn dùng được chế độ Khách mà không thu thập dữ liệu cá nhân.',
+      'Tài khoản: địa chỉ email, tên hiển thị, ảnh đại diện (nếu bạn chọn), thời điểm đồng ý và xác nhận từ đủ 16 tuổi. Số điện thoại và ngày sinh nhập mới tại Cài đặt được lưu riêng trên trình duyệt theo từng lựa chọn, có thể rút tại đó. Hồ sơ đăng ký hoặc bản cũ có thể chứa ngày sinh hoặc số liên kết Zalo. Danh bạ quản trị có thể hiển thị số điện thoại cũ. Mật khẩu được mã hóa một chiều; ứng dụng không đọc được mật khẩu. Người dưới 16 tuổi không tạo tài khoản (theo Điều 24 Luật 91/2025/QH15) nhưng vẫn dùng được chế độ Khách mà không thu thập dữ liệu cá nhân.',
       'Hồ sơ sức khỏe do bạn tự nhập: giới tính, tuổi, chiều cao, cân nặng, mức vận động, mục tiêu cân nặng và mục tiêu dinh dưỡng. Đây là dữ liệu cá nhân nhạy cảm (theo Điều 4 Nghị định 356/2025/NĐ-CP) và có ô đồng ý tách riêng (không tích sẵn); bạn có thể từ chối đồng ý mục này mà vẫn tạo tài khoản và dùng công thức bình thường.',
       'Quyền thiết bị tùy chọn (chỉ bật khi bạn bấm kích hoạt): micro cho điều khiển giọng nói trong Chế độ Nấu (xử lý qua Web Speech API của trình duyệt, Bếp Việt không ghi âm và không tải âm thanh lên máy chủ); camera cho quét mã vạch sản phẩm (giải mã trực tiếp trên thiết bị, chỉ gửi chuỗi số mã vạch để tra cứu Open Food Facts).',
       'Hồ sơ xác minh (tự nguyện): họ tên, số điện thoại, ngày sinh; với trang nhà hàng thêm tên quán và các mục tùy chọn (địa chỉ, ngày mở cửa, ẩm thực, mô tả). Không thu căn cước công dân hay thông tin thanh toán. Với trang nhà hàng đã duyệt, tên quán, tên người đại diện và các mục tùy chọn hiển thị công khai; số điện thoại và ngày sinh không hiển thị công khai.',
       'Phân loại dữ liệu: email, tên hiển thị, ảnh đại diện, nhật ký ăn uống và hồ sơ xác minh là dữ liệu cá nhân cơ bản; hồ sơ sức khỏe là dữ liệu cá nhân nhạy cảm. Ứng dụng không thu thập dữ liệu theo dõi hành vi trực tuyến.',
       'Ký ức căn bếp (ghi chú, ảnh, âm thanh) được lưu riêng theo tài khoản trên thiết bị, không tự đồng bộ. Tệp sao lưu cá nhân có chứa các ký ức này.',
       'Dữ liệu sử dụng: nhật ký ăn uống và calo, thực đơn hằng ngày/tuần, danh sách đi chợ, ghi chú chi tiêu bếp và tiết kiệm thực phẩm, tủ lạnh ảo (nguyên liệu sẵn có, đồ ăn dư và hạn sử dụng), giờ nhắc bữa ăn, công thức tự tạo, ghi chú nấu ăn cá nhân, danh sách món đã lưu xem ngoại tuyến, nhóm bếp gia đình cục bộ, chuỗi ngày nấu và điểm thưởng.',
-      'Không thu thập vị trí, danh bạ, dữ liệu sinh trắc học hay lịch sử duyệt web. Số điện thoại chỉ được lưu khi bạn chủ động nhập trong Cài đặt tài khoản hoặc khi tự nguyện gửi hồ sơ xác minh. Ảnh món ăn bạn chọn để chấm điểm được xử lý ngay trên thiết bị.',
+      'Không thu thập vị trí, danh bạ, dữ liệu sinh trắc học hay lịch sử duyệt web. Ảnh món ăn bạn chọn để chấm điểm được xử lý ngay trên thiết bị.',
       'Ảnh món ăn dùng cho tính năng ước tính calo tự động chỉ được gửi đi sau khi bạn tích ô đồng ý riêng. Trước khi gửi, ảnh được thu nhỏ và gỡ bỏ thông tin vị trí, thiết bị. Ảnh không được lưu lại sau khi phân tích xong. Chỉ gửi ảnh món ăn - không gửi ảnh có mặt người, giấy tờ hoặc thông tin nhạy cảm khác.',
     ],
     bodyEn: [
-      'Account: email address, display name, avatar (if you choose one), consent timestamp and 16+ age confirmation. You may also optionally add a phone number, date of birth, city and short bio under Settings → Account; your phone number and date of birth stay private and are only visible to you. Passwords are one-way encrypted; the app cannot read them. Users under 16 do not create accounts (Article 24 of Law 91/2025/QH15) and can still browse in Guest mode without personal data collection.',
+      'Account: email address, display name, avatar (if you choose one), consent timestamp and 16+ age confirmation. New phone and birth date entries in Settings are stored separately in this browser with individual consent. Withdraw there. Registration and older records may contain dates of birth or Zalo numbers. Local administrators may see legacy phone numbers. Passwords are one-way encrypted; the app cannot read them. Users under 16 do not create accounts (Article 24 of Law 91/2025/QH15) and can still browse in Guest mode without personal data collection.',
       'Health profile you enter: sex, age, height, weight, activity level, weight goal and nutrition targets. This is sensitive personal data (Article 4 of Decree 356/2025/ND-CP) with its own separate, non-preselected consent checkbox; you can decline it and still create an account and use all recipes.',
       'Optional device permissions (only activated when you tap them): microphone for hands-free voice control in Cooking Mode (handled by the browser Web Speech API; Bếp Việt never records or uploads audio); camera for barcode scanning (frames are decoded locally on-device; only barcode digits are queried against Open Food Facts).',
       'Verification application (voluntary): full name, phone number, date of birth; for a restaurant page, the restaurant name plus optional details (address, opening date, cuisine, description). No citizen ID or payment information is collected. Once a restaurant page is approved, the restaurant name, representative name and optional details are shown publicly; phone number and date of birth are never shown publicly.',
       'Data classification: email, display name, avatar, food log and verification application are basic personal data; the health profile is sensitive personal data. The app collects no online behavioural tracking data.',
       'Kitchen memories (notes, photos and audio) stay local to each account without automatic sync. Personal backups include these memories.',
       'Usage data: food and calorie log, daily/weekly meal plans, shopping list, kitchen budget and food-waste savings records, virtual fridge (ingredients on hand, cooked leftovers and optional expiry dates), meal reminder times, custom recipes, private recipe notes, offline saved dishes, local family kitchen polls, cooking streak and reward points.',
-      'We do not collect location, contacts, biometrics or browsing history. A phone number is only saved when you voluntarily enter it in Account Settings or submit a verification application. Dish photos you pick for scoring are processed on-device.',
+      'We do not collect location, contacts, biometrics or browsing history. Dish photos you pick for scoring are processed on-device.',
       'Dish photos used for automatic calorie estimation are sent only after you tick a separate consent box. Before sending, the photo is resized and location/device details are removed. The photo is not kept after analysis. Send food photos only - not photos showing faces, identity documents or other sensitive information.',
     ],
   },
@@ -452,6 +453,7 @@ export const STORAGE_KEY_REGISTRY = {
   profileAndCommunity: [
     'bepviet_user_v1',
     'bepviet_user_profiles_v1',
+    'bepviet_account_consent_v1',
     'bepviet_system_users_v1',
     'bepviet_system_users_version_v1',
     'bepviet_verifications_v1',

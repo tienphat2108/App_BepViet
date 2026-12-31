@@ -273,7 +273,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [clockTick, setClockTick] = useState(0);
   const [usageTick, setUsageTick] = useState(0);
   const [imageCacheTick, setImageCacheTick] = useState(0);
-  const [imageUsage, setImageUsage] = useState({ entries: 0, bytes: 0 });
+  const [imageUsage, setImageUsage] = useState({ entries: 0, bytes: 0, unknown: 0 });
+  const [estimate, setEstimate] = useState<StorageEstimate>();
   const [prefetch, setPrefetch] = useState<PrefetchProgress | null>(null);
   const [prefetchDone, setPrefetchDone] = useState<{ ok: number; failed: number } | null>(null);
   const [confirmClearImages, setConfirmClearImages] = useState(false);
@@ -326,13 +327,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const maxGroup = Math.max(1, ...usage.groups.map((group) => group.bytes));
 
   useEffect(() => {
-    if (section !== 'data' || !canDownloadOffline) return;
+    if (section !== 'data') return;
     let active = true;
-    void measureOfflineRecipeImages().then((result) => {
+    void navigator.storage?.estimate?.().then(result => {
+      if (active) setEstimate(result);
+    }).catch(() => { if (active) setEstimate(undefined); });
+    if (canDownloadOffline) void measureOfflineRecipeImages().then((result) => {
       if (active) setImageUsage(result);
     });
     return () => { active = false; };
-  }, [imageCacheTick, section, canDownloadOffline]);
+  }, [imageCacheTick, section, canDownloadOffline, usageTick]);
 
   useEffect(() => {
     if (!prefs.notifications.water) {
@@ -495,10 +499,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return isEn ? 'Changes could not be saved. Check the data, storage space and permissions.' : 'Không lưu được thay đổi. Hãy kiểm tra dữ liệu, dung lượng và quyền lưu trữ.';
   };
 
-  const handleApplyImport = () => {
+  const handleApplyImport = async () => {
     if (!pendingImport) return;
     try {
-      const result = applyBackup(pendingImport.bundle, effectiveUserId);
+      const result = await applyBackup(pendingImport.bundle, effectiveUserId);
       setResetDone(null);
       setResetError('');
       setImportDone(result.keys);
@@ -1099,11 +1103,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div>
                     <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Storage used' : 'Dung lượng lưu trữ'}</p>
                     <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                      {isEn ? `${usage.keyCount} items measured on this device` : `Đo thật ${usage.keyCount} mục trên thiết bị này`}
+                      {isEn ? `${usage.keyCount} items measured on this device` : `${usage.keyCount} mục trong bộ nhớ cục bộ`}
                     </p>
                   </div>
                   <span className="text-lg font-black tabular-nums text-stone-900 dark:text-stone-100">{formatBytes(usage.totalBytes, language)}</span>
                 </div>
+                {estimate?.usage != null && (
+                  <div className="mt-3 text-sm leading-6 text-stone-700 dark:text-stone-200">
+                    <p>{isEn ? 'Estimated site usage including caches' : 'Ước tính toàn bộ trang, gồm bộ nhớ đệm'} · {formatBytes(estimate.usage, language)}
+                      {estimate.quota != null && <> / {formatBytes(estimate.quota, language)}</>}
+                    </p>
+                    <p>{isEn ? 'Automatic photo caching pauses at 96 MiB or 80% of browser quota, whichever comes first.' : 'Tự lưu ảnh tạm dừng khi trang dùng khoảng 96 MiB hoặc 80% hạn mức trình duyệt, tùy mốc nào đến trước.'}</p>
+                    <button type="button" className="min-h-11 underline font-semibold" onClick={() => setImageCacheTick(t => t + 1)}>
+                      {isEn ? 'Refresh storage estimate' : 'Cập nhật dung lượng'}
+                    </button>
+                  </div>
+                )}
                 <div className="mt-3 h-2.5 rounded-full overflow-hidden flex bg-stone-100 dark:bg-stone-700">
                   {usage.groups.filter((group) => group.bytes > 0).map((group) => (
                     <span
@@ -1135,9 +1150,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{isEn ? 'Offline recipe images' : 'Ảnh món ăn ngoại tuyến'}</p>
                     <p className="text-[11px] text-stone-500 dark:text-stone-400">
                       {isEn
-                        ? `${downloadedCount}/${recipes.length} recipes saved for offline reading. ${missingImageCount} have no saved photo (${imageUsage.entries} photos stored, about ${formatBytes(imageUsage.bytes, language)}).`
-                        : `${downloadedCount}/${recipes.length} món đã lưu xem ngoại tuyến. ${missingImageCount} món chưa lưu ảnh (đã lưu ${imageUsage.entries} ảnh, khoảng ${formatBytes(imageUsage.bytes, language)}).`}
+                        ? `${downloadedCount}/${recipes.length} recipes saved for offline reading. ${missingImageCount} have no saved photo (${imageUsage.entries} photos stored, known size: ${formatBytes(imageUsage.bytes, language)}).`
+                        : `${downloadedCount}/${recipes.length} món đã lưu xem ngoại tuyến. ${missingImageCount} món chưa lưu ảnh (đã lưu ${imageUsage.entries} ảnh, dung lượng đọc được ${formatBytes(imageUsage.bytes, language)}).`}
                     </p>
+                    {imageUsage.unknown > 0 && <p className="text-sm">
+                      {isEn ? `Size unavailable for ${imageUsage.unknown} photos.` : `Chưa tính được kích thước của ${imageUsage.unknown} ảnh.`}
+                    </p>}
                   </div>
                   {prefetch ? (
                     <button

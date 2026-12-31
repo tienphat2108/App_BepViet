@@ -56,3 +56,32 @@ test('core offline cooking flow (search, detail modal, cooking mode) works after
 
   await expect(page.getByRole('dialog').filter({ hasText: /Bước 1/i })).toBeVisible();
 });
+
+test('automatic image cache pauses at the storage budget without removing saved photos', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.reload();
+  const worker = context.serviceWorkers()[0];
+  const load = async (usage: number) => {
+    await worker.evaluate(bytes => {
+      Object.defineProperty(navigator.storage, 'estimate', {
+        configurable: true, value: async () => ({ usage: bytes, quota: 1024 ** 3 }),
+      });
+    }, usage);
+    return page.evaluate(async n => {
+      const img = new Image();
+      img.src = '/images/dishes/beef-bourguignon-france-480w.webp?budget=' + n;
+      await img.decode();
+      return img.src;
+    }, usage);
+  };
+  const cached = (url: string) => page.evaluate(async key =>
+    Boolean(await (await caches.open('bepviet-recipe-images')).match(key)), url);
+  const first = await load(1024);
+  await expect.poll(() => cached(first)).toBe(true);
+  const over = await load(96 * 1024 ** 2);
+  const last = await load(2048);
+  await expect.poll(() => cached(last)).toBe(true);
+  expect(await cached(over)).toBe(false);
+  expect(await cached(first)).toBe(true);
+});

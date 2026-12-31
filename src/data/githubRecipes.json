@@ -63194,7 +63194,7 @@
     "id": "world-53251",
     "title": "Lahmacun Thổ Nhĩ Kỳ",
     "titleEn": "Turkish lahmacun",
-    "description": "Lahmacun Thổ Nhĩ Kỳ kiểu Việt Nam nướng vàng dậy mùi thơm từ bột mì trắng giàu đạm làm bánh mì, men nở tác dụng nhanh, bột bắp và cà chua (khẩu phần 4 người), dùng nóng cho bữa chính hoặc dịp sum họp.",
+    "description": "Bánh mì dẹt Thổ Nhĩ Kỳ phủ một lớp thịt bò băm trộn cà chua và gia vị, nướng giòn rồi ăn kèm ngò tây, hành tím và chanh vàng.",
     "descriptionEn": "Turkish lahmacun is roasted until golden and aromatic featuring strong white bread flour, fast action yeast, corn flour and tomato (serves 4).",
     "category": "man",
     "mealTime": "trua",
@@ -63207,9 +63207,9 @@
     "fat": 27,
     "difficulty": "hard",
     "region": "all",
-    "country": "Việt Nam",
-    "countryCode": "VN",
-    "cuisineZone": "vietnam",
+    "country": "Thổ Nhĩ Kỳ (Turkey)",
+    "countryCode": "TR",
+    "cuisineZone": "all",
     "image": "/images/dishes/dish-tqd3ac1763786065-504dbc87-960w.webp",
     "ingredients": [
       {
@@ -63370,7 +63370,7 @@
     "isApproved": true,
     "tags": [
       "Quốc tế",
-      "Việt Nam"
+      "Thổ Nhĩ Kỳ (Turkey)"
     ],
     "source": {
       "provider": "themealdb",
@@ -63835,7 +63835,7 @@
     "carbs": 18,
     "fat": 28,
     "difficulty": "medium",
-    "region": "all",
+    "region": "nam",
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
@@ -82830,9 +82830,9 @@
   },
   {
     "id": "gh-dummy-32",
-    "title": "Gỏi Cuốn Tôm Thịt Tươi",
+    "title": "Gỏi Cuốn Tôm",
     "titleEn": "Vietnamese Fresh Spring Rolls",
-    "description": "Gỏi Cuốn Tôm Thịt Tươi kiểu Việt Nam trộn tươi giòn từ bánh tráng cuốn, tôm, bún gạo sợi nhỏ và xà lách lá (thời gian khoảng 25 phút, khẩu phần 4 người), vị thanh nhẹ thích hợp làm khai vị hoặc bữa ăn ít dầu mỡ.",
+    "description": "Bánh tráng cuốn tôm, bún, xà lách, cà rốt, dưa chuột và bạc hà, ăn kèm sốt đậu phộng.",
     "descriptionEn": "Vietnamese Fresh Spring Rolls is a Vietnamese savory main dish featuring rice paper wrappers, shrimp, rice vermicelli and lettuce leaves (about 25 min, serves 4).",
     "category": "man",
     "mealTime": "trua",
@@ -82844,7 +82844,7 @@
     "carbs": 22,
     "fat": 28,
     "difficulty": "easy",
-    "region": "all",
+    "region": "nam",
     "country": "Việt Nam",
     "countryCode": "VN",
     "cuisineZone": "vietnam",
@@ -82915,22 +82915,22 @@
       },
       {
         "stepNumber": 2,
-        "instruction": "Đặt màng bọc thực phẩm lên một mặt phẳng rồi cho tôm, bún, xà lách, cà rốt, dưa chuột và lá bạc hà vào.",
+        "instruction": "Trải bánh tráng lên mặt phẳng, xếp tôm, bún, xà lách, cà rốt, dưa chuột và lá bạc hà lên trên.",
         "instructionEn": "Lay a wrapper on a flat surface and fill with shrimp, rice vermicelli, lettuce, carrots, cucumber, and mint leaves."
       },
       {
         "stepNumber": 3,
-        "instruction": "Gấp các cạnh của giấy gói lại và cuộn chặt lại để dán kín.",
+        "instruction": "Gấp hai mép bánh tráng vào trong rồi cuốn chặt tay.",
         "instructionEn": "Fold the sides of the wrapper and roll tightly to seal."
       },
       {
         "stepNumber": 4,
-        "instruction": "Phục vụ những chiếc chả giò tươi Việt Nam này với nước chấm đậu phộng.",
+        "instruction": "Dọn gỏi cuốn cùng sốt đậu phộng.",
         "instructionEn": "Serve these Vietnamese Fresh Spring Rolls with peanut dipping sauce."
       },
       {
         "stepNumber": 5,
-        "instruction": "Hãy thưởng thức những món bánh cuộn nhẹ nhàng và sảng khoái này như một món khai vị hoặc món ăn nhẹ thú vị.",
+        "instruction": "Dùng làm món khai vị hoặc bữa ăn nhẹ.",
         "instructionEn": "Enjoy these light and refreshing rolls as a delightful appetizer or snack."
       }
     ],
@@ -82952,8 +82952,7 @@
     "tags": [
       "Quốc tế",
       "Việt Nam",
-      "Chả giò",
-      "Tiếng Việt"
+      "Gỏi cuốn"
     ],
     "source": {
       "provider": "github-dummyjson",

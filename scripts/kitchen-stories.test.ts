@@ -18,7 +18,7 @@ function storage() {
   return data;
 }
 
-test('Private memories isolate owners in storage, backup, reset, undo and restore', () => {
+test('Private memories isolate owners in storage, backup, reset, undo and restore', async () => {
   const data = storage();
   const input = { recipeId: 'pho', title: 'Phở của mẹ', note: 'Bí quyết riêng', photo: 'data:image/png;base64,AQ==', audio: 'data:audio/webm;base64,AQ==' };
   assert.equal(saveMemory('guest', input), null);
@@ -31,7 +31,7 @@ test('Private memories isolate owners in storage, backup, reset, undo and restor
   const backup = buildBackup('a');
   assert.ok(!JSON.stringify(backup).includes('Other account'));
   assert.ok(!JSON.stringify(buildBackup()).includes(input.note));
-  applyBackup(backup, 'b');
+  await applyBackup(backup, 'b');
   assert.deepEqual(loadMemories('b'), b);
   resetScope('all');
   assert.deepEqual(loadMemories('a'), a);
@@ -42,12 +42,12 @@ test('Private memories isolate owners in storage, backup, reset, undo and restor
   assert.deepEqual(loadMemories('a'), a);
   assert.deepEqual(deleteMemory('a', a[0].id), []);
   saveMemory('a', { ...input, title: 'Bản mới' });
-  applyBackup(backup, 'a');
-  applyBackup(backup, 'a');
+  await applyBackup(backup, 'a');
+  await applyBackup(backup, 'a');
   assert.equal(loadMemories('a')?.length, 2);
   data.set(MEMORY_PREFIX + 'a', '{');
   assert.equal(saveMemory('a', input), null);
-  assert.throws(() => applyBackup(backup, 'a'), /invalid-memories/);
+  await assert.rejects(() => applyBackup(backup, 'a'), /invalid-memories/);
   assert.equal(data.get(MEMORY_PREFIX + 'a'), '{');
 });
 

@@ -68,7 +68,7 @@ const EXACT_DISH_TITLE_MAP: Record<string, string> = {
   // Món Việt trên TheMealDB / BBC / DummyJSON
   'vietnamese style caramel pork': 'Thịt Heo Kho Caramel Kiểu Việt',
   'vietnamese grilled pork bun thit nuong': 'Bún Thịt Nướng Kiểu Việt',
-  'vietnamese fresh spring rolls': 'Gỏi Cuốn Tôm Thịt Tươi',
+  'vietnamese fresh spring rolls': 'Gỏi Cuốn Tươi Kiểu Việt',
   'vietnamese prawn spiralized rolls': 'Gỏi Cuốn Tôm Bào Sợi Kiểu Việt',
   'prawn spiralized rolls': 'Gỏi Cuốn Tôm Bào Sợi',
   'bang bang prawn salad': 'Gỏi Tôm Sốt Mè Cay',

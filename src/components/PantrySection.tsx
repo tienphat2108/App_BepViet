@@ -1,4 +1,4 @@
-import { resolveLocalImage } from '../assets/images';
+import { handleRecipeImageError, resolveLocalImage } from '../assets/images';
 import React, { useMemo, useRef, useState } from 'react';
 import { CustomSelect } from './ui/CustomSelect';
 import {
@@ -63,7 +63,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
   const isEn = language === 'en';
 
   const [inputName, setInputName] = useState('');
-  const [inputQuantity, setInputQuantity] = useState('1 phần');
+  const [inputQuantity, setInputQuantity] = useState(() => (isEn ? '1 portion' : '1 phần'));
   const [inputAisle, setInputAisle] = useState<AisleType>('vegetable');
   const [aisleManuallySet, setAisleManuallySet] = useState(false);
   const [inputZone, setInputZone] = useState<PantryZone>('fridge');
@@ -334,6 +334,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                           src={resolveLocalImage(recipe.image)}
                           alt={title}
                           loading="lazy"
+                          onError={(e) => handleRecipeImageError(e, recipe)}
                           className="w-12 h-12 rounded-lg object-cover shrink-0 bg-stone-200 dark:bg-stone-700"
                         />
                         <div className="min-w-0 flex-1 space-y-1">
@@ -442,6 +443,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                         src={resolveLocalImage(recipe.image)}
                         alt={title}
                         referrerPolicy="no-referrer"
+                        onError={(e) => handleRecipeImageError(e, recipe)}
                         className="w-14 h-14 rounded-xl object-cover shrink-0 group-hover:scale-[1.03] transition-transform"
                       />
                       <div className="min-w-0 flex-1">
@@ -903,7 +905,7 @@ export const PantrySection: React.FC<PantrySectionProps> = ({
                     {item.expiresAt && (
                       <>
                         <span>·</span>
-                        <span className="tabular-nums">HSD: {item.expiresAt}</span>
+                        <span className="tabular-nums">{isEn ? 'Exp:' : 'HSD:'} {item.expiresAt}</span>
                       </>
                     )}
                   </div>

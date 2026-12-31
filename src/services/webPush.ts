@@ -293,14 +293,15 @@ export async function subscribeWebPush(
 
 export async function unsubscribeWebPush(): Promise<WebPushStatus> {
   const stored = readStoredRecord();
-  let endpointToDelete = stored?.endpoint ?? null;
+  const endpoints = new Set<string>();
+  if (stored?.endpoint) endpoints.add(stored.endpoint);
 
   if (isWebPushSupported()) {
     try {
       const registration = await navigator.serviceWorker.getRegistration();
       const existing = registration ? await registration.pushManager.getSubscription() : null;
       if (existing) {
-        endpointToDelete = existing.endpoint;
+        endpoints.add(existing.endpoint);
         await existing.unsubscribe();
       }
     } catch {
@@ -310,7 +311,7 @@ export async function unsubscribeWebPush(): Promise<WebPushStatus> {
 
   writeStoredRecord(null);
 
-  if (endpointToDelete && isCloudConfigured && getCloudStatus().signedIn) {
+  if (endpoints.size && isCloudConfigured && getCloudStatus().signedIn) {
     try {
       const client = await getCloudClient();
       const { data } = await client.auth.getUser();
@@ -319,7 +320,7 @@ export async function unsubscribeWebPush(): Promise<WebPushStatus> {
           .from('push_subscriptions')
           .delete()
           .eq('user_id', data.user.id)
-          .eq('endpoint', endpointToDelete);
+          .in('endpoint', [...endpoints]);
       }
     } catch {
       // Không chặn thao tác tắt thông báo phía trình duyệt.

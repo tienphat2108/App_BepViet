@@ -16,6 +16,8 @@ test('bulk image download can be cancelled and retried without clearing other ac
   const start = settings.getByRole('button', { name: 'Tải tất cả' });
   const clear = settings.getByRole('button', { name: 'Xóa ảnh đã lưu' });
   await expect(start).toBeVisible();
+  await settings.getByRole('button', { name: 'Cập nhật dung lượng' }).click();
+  await expect(settings.getByText(/Ước tính toàn bộ trang/)).toBeVisible();
   // Hold the cache read to exercise cancellation without downloading the full catalog.
   await page.evaluate(() => {
     const keys = CacheStorage.prototype.keys;

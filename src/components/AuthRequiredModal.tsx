@@ -42,7 +42,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
           <button
             onClick={onClose}
             aria-label={isEn ? 'Close' : 'Đóng'}
-            className="absolute top-3 right-3 p-2 rounded-full text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+            className="absolute top-2 right-2 min-w-11 min-h-11 rounded-full text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -72,7 +72,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2 text-xs font-semibold text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 transition-colors flex items-center justify-center"
+            className="w-full min-h-11 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 transition-colors flex items-center justify-center"
           >
             {isEn ? 'Keep browsing as guest' : 'Tiếp tục xem với tư cách khách'}
           </button>

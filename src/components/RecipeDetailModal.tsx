@@ -19,10 +19,12 @@ import {
   FolderHeart,
   ImagePlus
 } from 'lucide-react';
-import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User, UserHealthProfile } from '../types';
+import { Recipe, Language, ShoppingItem, RecipeComment, RecipePantryMatch, RecipeCollection, User, UserHealthProfile, Region } from '../types';
+import { applyRegionalTaste } from '../utils/recipeCustomization';
 import { getTranslation } from '../utils/i18n';
 import { DISH_PLACEHOLDER_IMAGE, getFallbackDishImage, handleRecipeImageError, localImageSrcSet, resolveLocalImage } from '../assets/images';
 import { recipeSourceUrl } from '../services/worldCatalog';
+import { centralSources } from '../data/centralSources';
 import { CookJournalSection } from './CookJournalSection';
 import { scaleAmount, scaleFactor, scaleInstructionText, scaledGrams } from '../utils/servings';
 import {
@@ -79,7 +81,7 @@ interface RecipeDetailModalProps {
   onForkRecipe?: (recipe: Recipe) => void;
   existingCustomFork?: Recipe;
   onOpenCustomFork?: (fork: Recipe) => void;
-  onAddToMealPlan?: (recipe: Recipe, slot: 'breakfast' | 'lunch.man' | 'dinner.man') => void;
+  onAddToMealPlan?: (recipe: Recipe, slot?: 'breakfast' | 'lunch.man' | 'dinner.man') => void;
   allRecipes?: Recipe[];
   onSelectRelatedRecipe?: (recipe: Recipe) => void;
   onApplyTrioToMealPlan?: (trio: { man: Recipe; canh: Recipe; xao: Recipe }, meal: 'lunch' | 'dinner') => void;
@@ -216,10 +218,19 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [deductedSuccess, setDeductedSuccess] = useState(false);
   const [openSubIndices, setOpenSubIndices] = useState<number[]>([]);
   const [unitSystem, setUnitSystem] = useState<MeasurementSystem>('metric');
+  const [tasteRegion, setTasteRegion] = useState<Region>('all');
   const [noteDraft, setNoteDraft] = useState(personalNote);
   useEffect(() => {
     setNoteDraft(personalNote);
   }, [recipe.id, personalNote]);
+  useEffect(() => {
+    setTasteRegion('all');
+  }, [recipe.id]);
+
+  const displayedIngredients = useMemo(
+    () => applyRegionalTaste(recipe.ingredients, tasteRegion),
+    [recipe.ingredients, tasteRegion],
+  );
 
   const familyNoteTags = isEn
     ? ['Family twist', "Mom's version", 'Kid-friendly', 'Lighter version']
@@ -242,6 +253,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [servings, setServings] = useState(() => Math.min(12, Math.max(1, defaultServings ?? recipe.servings)));
   const isMealDb = !recipe.isCustom && recipe.source?.provider === 'themealdb' && recipe.source.catalog !== 'shared';
   const published = isMealDb ? publishedMeals[recipe.source?.id || ''] : undefined;
+  const central = !recipe.isCustom && Object.hasOwn(centralSources, recipe.id) && centralSources[recipe.id];
   const referenceServings = isMealDb && recipe.source?.id !== '52810' && !published?.servings;
   const factor = scaleFactor(servings, recipe.servings);
   const displayDecimals = (value: string) => isEn ? value : value.replace(/(\d)\.(?=\d)/g, '$1,');
@@ -260,7 +272,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       setDownloadNotice(
         isEn ? 'Removed this recipe from offline downloads.' : 'Đã gỡ công thức khỏi danh sách lưu ngoại tuyến.'
       );
-      setTimeout(() => setDownloadNotice(null), 3000);
+      resetLater(setDownloadNotice, null, 3000);
       return;
     }
 
@@ -298,32 +310,37 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       );
     } finally {
       setDownloadBusy(false);
-      if (downloadTimerRef.current !== null) window.clearTimeout(downloadTimerRef.current);
-      downloadTimerRef.current = window.setTimeout(() => setDownloadNotice(null), 5000);
+      resetLater(setDownloadNotice, null, 5000);
     }
   };
 
-  const shareTimerRef = useRef<number | null>(null);
-  const downloadTimerRef = useRef<number | null>(null);
   const shareRequestRef = useRef(0);
+  const noticeTimers = useRef<Map<unknown, number> | null>(null);
   useEffect(() => {
+    const timers = new Map<unknown, number>();
+    noticeTimers.current = timers;
     return () => {
-      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
-      if (downloadTimerRef.current !== null) window.clearTimeout(downloadTimerRef.current);
+      for (const id of timers.values()) window.clearTimeout(id);
+      noticeTimers.current = null;
+      shareRequestRef.current++;
     };
-  }, []);
+  }, [recipe.id]);
+
+  function resetLater<T>(set: (value: T) => void, value: T, delay: number) {
+    const timers = noticeTimers.current;
+    if (!timers) return;
+    window.clearTimeout(timers.get(set));
+    timers.set(set, window.setTimeout(() => set(value), delay));
+  }
 
   const handleShare = async () => {
     const reqId = ++shareRequestRef.current;
-    if (shareTimerRef.current !== null) {
-      window.clearTimeout(shareTimerRef.current);
-      shareTimerRef.current = null;
-    }
+    window.clearTimeout(noticeTimers.current?.get(setShareMessage));
     const link = buildRecipeShareUrl(recipe);
     if (!link) {
       setShareFallbackLink('');
       setShareMessage(isEn ? 'This recipe cannot be shared by link.' : 'Không thể tạo liên kết cho công thức này.');
-      shareTimerRef.current = window.setTimeout(() => setShareMessage(''), 3000);
+      resetLater(setShareMessage, '', 3000);
       return;
     }
     try {
@@ -331,7 +348,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       if (reqId !== shareRequestRef.current) return;
       setShareFallbackLink('');
       setShareMessage(isEn ? 'Recipe link copied.' : 'Đã sao chép liên kết công thức.');
-      shareTimerRef.current = window.setTimeout(() => setShareMessage(''), 3000);
+      resetLater(setShareMessage, '', 3000);
     } catch {
       if (reqId !== shareRequestRef.current) return;
       setShareFallbackLink(link);
@@ -355,7 +372,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   };
 
   const handleAddAllIngredients = () => {
-    const items: ShoppingItem[] = recipe.ingredients.map((ing) => {
+    const items: ShoppingItem[] = displayedIngredients.map((ing) => {
       const quantity = `${scaled(ing.amount, ing.unit)} ${ing.unit}`;
       return {
         id: `shop-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -370,12 +387,12 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     });
     onAddAllIngredientsToShopping(items);
     setAddedAllSuccess(true);
-    setTimeout(() => setAddedAllSuccess(false), 2500);
+    resetLater(setAddedAllSuccess, false, 2500);
   };
 
   const handleAddMissingIngredients = () => {
     if (!pantryMatch || pantryMatch.missingIngredients.length === 0) return;
-    const items: ShoppingItem[] = pantryMatch.missingIngredients.map((ing) => {
+    const items: ShoppingItem[] = applyRegionalTaste(pantryMatch.missingIngredients, tasteRegion).map((ing) => {
       const quantity = `${scaled(ing.amount, ing.unit)} ${ing.unit}`;
       return {
         id: `shop-missing-${recipe.id}-${ing.name}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -390,7 +407,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     });
     onAddAllIngredientsToShopping(items);
     setAddedMissingSuccess(true);
-    setTimeout(() => setAddedMissingSuccess(false), 2500);
+    resetLater(setAddedMissingSuccess, false, 2500);
   };
 
   const handleDeductMatchedPantry = () => {
@@ -409,7 +426,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     if (deductions.length === 0) return;
     onDeductPantry(deductions);
     setDeductedSuccess(true);
-    setTimeout(() => setDeductedSuccess(false), 3000);
+    resetLater(setDeductedSuccess, false, 3000);
   };
 
   const handleCooksnapFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -453,7 +470,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           ? `Cooksnap shared! You earned +${COOKSNAP_REWARD_XP} XP.`
           : `Đã chia sẻ ảnh thành phẩm Cooksnap! Bạn nhận +${COOKSNAP_REWARD_XP} XP.`
       );
-      window.setTimeout(() => setCooksnapNotice(null), 4000);
+      resetLater(setCooksnapNotice, null, 4000);
     }
   };
 
@@ -930,28 +947,43 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             })()}
 
             {/* Nutrition Macro Strip */}
+            {central && (
+              <div className="mt-3 text-sm leading-relaxed text-stone-700 dark:text-stone-300 break-words">
+                <a className="underline" href={central.recipe} target="_blank" rel="noreferrer">
+                  {isEn ? 'Original recipe' : 'Công thức gốc'}
+                </a>
+                {' · '}{isEn ? 'Photo (WebP) by ' : 'Ảnh (WebP) của '}
+                <a className="underline" href={central.photo} target="_blank" rel="noreferrer">{central.author}</a>
+                {central.terms && <> · <a className="underline" href={central.terms} target="_blank" rel="noreferrer">{central.license}</a></>}
+                <p>{central.nutrition ? (
+                  <a className="underline" href={central.nutrition} target="_blank" rel="noreferrer">
+                    {isEn ? 'Nutrition estimate for a similar serving' : 'Dinh dưỡng tham khảo từ một khẩu phần tương tự'}
+                  </a>
+                ) : (isEn ? 'Nutrition estimated by the recipe author.' : 'Dinh dưỡng ước tính theo tác giả công thức.')}</p>
+              </div>
+            )}
             <div className="mt-4 grid grid-cols-4 gap-2.5 p-3.5 bg-stone-50 dark:bg-stone-800/80 rounded-2xl text-center">
               <div>
-                <span className="text-[11px] text-stone-500 block">Calo</span>
+                <span className="text-[11px] text-stone-500 block">{isEn ? 'Calories' : 'Calo'}</span>
                 <span className="text-sm sm:text-base font-extrabold text-stone-900 dark:text-stone-100 tabular-nums">
                   {recipe.calories}
                 </span>
                 <span className="text-[10px] text-stone-400">kcal</span>
               </div>
               <div>
-                <span className="text-[11px] text-stone-500 block">Đạm (Protein)</span>
+                <span className="text-[11px] text-stone-500 block">{isEn ? 'Protein' : 'Đạm (Protein)'}</span>
                 <span className="text-sm sm:text-base font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
                   {recipe.protein}g
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-stone-500 block">Tinh bột (Carb)</span>
+                <span className="text-[11px] text-stone-500 block">{isEn ? 'Carbs' : 'Tinh bột (Carb)'}</span>
                 <span className="text-sm sm:text-base font-extrabold text-stone-800 dark:text-stone-200 tabular-nums">
                   {recipe.carbs}g
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-stone-500 block">Chất béo (Fat)</span>
+                <span className="text-[11px] text-stone-500 block">{isEn ? 'Fat' : 'Chất béo (Fat)'}</span>
                 <span className="text-sm sm:text-base font-extrabold text-stone-800 dark:text-stone-200 tabular-nums">
                   {recipe.fat}g
                 </span>
@@ -1184,8 +1216,47 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               </div>
             )}
 
+            {recipe.ingredients.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200/80 dark:border-stone-700/80">
+                <span className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+                  {isEn ? 'Regional seasoning:' : 'Khẩu vị 3 miền:'}
+                </span>
+                <div role="group" aria-label={isEn ? 'Regional taste seasoning' : 'Điều chỉnh khẩu vị 3 miền'} className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      { id: 'all', vi: 'Gốc', en: 'Original' },
+                      { id: 'bac', vi: 'Miền Bắc', en: 'North' },
+                      { id: 'trung', vi: 'Miền Trung', en: 'Central' },
+                      { id: 'nam', vi: 'Miền Nam', en: 'South' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={tasteRegion === opt.id}
+                      onClick={() => setTasteRegion(opt.id)}
+                      className={`min-h-8 px-2.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                        tasteRegion === opt.id
+                          ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                          : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                      }`}
+                    >
+                      {isEn ? opt.en : opt.vi}
+                    </button>
+                  ))}
+                </div>
+                {tasteRegion !== 'all' && (
+                  <p className="w-full text-[11px] text-stone-500 dark:text-stone-400">
+                    {isEn
+                      ? 'Seasoning suggestion calculated from original amounts. Select Original to reset.'
+                      : 'Gợi ý điều chỉnh độ ngọt/cay từ định lượng gốc. Chọn "Gốc" để đặt lại.'}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-2.5">
-              {recipe.ingredients.map((ing, idx) => {
+              {displayedIngredients.map((ing, idx) => {
                 const matchEntry = hasPantryItems ? pantryMatch?.ingredientStatuses[idx] : undefined;
                 const status = matchEntry?.status;
                 const subTip = getIngredientSubstitution(ing.name, language);
@@ -1292,7 +1363,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
             <div className="space-y-4">
               {recipe.steps.map((st) => {
-                const stepIngredients = extractStepIngredients(st, recipe.ingredients);
+                const stepIngredients = extractStepIngredients(st, displayedIngredients);
                 const stepCookware = extractStepCookware(st);
                 return (
                   <div
@@ -1566,8 +1637,10 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-stone-400 italic">
-                Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận hoặc ảnh Cooksnap!
+              <p className="text-xs text-stone-500 dark:text-stone-400 italic">
+                {isEn
+                  ? 'No comments yet. Be the first to share your thoughts or a Cooksnap photo!'
+                  : 'Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận hoặc ảnh Cooksnap!'}
               </p>
             )}
             </>}
@@ -1610,6 +1683,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                           sizes="56px"
                           alt={compTitle}
                           loading="lazy"
+                          onError={(e) => handleRecipeImageError(e, comp.recipe)}
                           className="w-14 h-14 rounded-lg object-cover shrink-0 bg-stone-200 dark:bg-stone-800"
                         />
                         <div className="min-w-0 flex-1 space-y-0.5">
@@ -1647,7 +1721,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                       onClick={() => {
                         onApplyTrioToMealPlan(pairing.trio!, 'dinner');
                         setAppliedTrioMsg(isEn ? 'Applied to tonight dinner' : 'Đã ghép vào mâm Tối hôm nay');
-                        window.setTimeout(() => setAppliedTrioMsg(null), 3000);
+                        resetLater(setAppliedTrioMsg, null, 3000);
                       }}
                       className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold hover:opacity-90 transition-opacity"
                     >
@@ -1658,7 +1732,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                       onClick={() => {
                         onApplyTrioToMealPlan(pairing.trio!, 'lunch');
                         setAppliedTrioMsg(isEn ? 'Applied to today lunch' : 'Đã ghép vào mâm Trưa hôm nay');
-                        window.setTimeout(() => setAppliedTrioMsg(null), 3000);
+                        resetLater(setAppliedTrioMsg, null, 3000);
                       }}
                       className="h-9 px-3.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-xs font-medium hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
                     >
@@ -1717,7 +1791,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                         onClick={() => {
                           onSavePersonalNote(recipe.id, noteDraft.trim());
                           setNoteSaved(true);
-                          window.setTimeout(() => setNoteSaved(false), 2000);
+                          resetLater(setNoteSaved, false, 2000);
                         }}
                         className="h-9 px-3.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-semibold hover:opacity-90 transition-opacity shrink-0"
                       >
@@ -1745,10 +1819,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const slot = recipe.category === 'sang' ? 'breakfast' : 'dinner.man';
-                        onAddToMealPlan(recipe, slot);
+                        onAddToMealPlan(recipe);
                         setAddedToPlanLabel(isEn ? 'Added to today menu' : 'Đã đưa vào Thực đơn hôm nay');
-                        window.setTimeout(() => setAddedToPlanLabel(null), 2500);
+                        resetLater(setAddedToPlanLabel, null, 2500);
                       }}
                       className="h-8 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-emerald-400 inline-flex items-center transition-colors"
                     >

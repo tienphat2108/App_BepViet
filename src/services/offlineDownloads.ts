@@ -138,8 +138,8 @@ export async function removeOfflineRecipeImage(url: string | undefined, recipeId
   }
 }
 
-export async function measureOfflineRecipeImages(): Promise<{ entries: number; bytes: number }> {
-  const empty = { entries: 0, bytes: 0 };
+export async function measureOfflineRecipeImages(): Promise<{ entries: number; bytes: number; unknown: number }> {
+  const empty = { entries: 0, bytes: 0, unknown: 0 };
   if (typeof caches === 'undefined') return empty;
   try {
     if (!(await caches.keys()).includes(IMAGE_CACHE_NAME)) return empty;
@@ -147,18 +147,21 @@ export async function measureOfflineRecipeImages(): Promise<{ entries: number; b
     const requests = await cache.keys();
     let bytes = 0;
     let entries = 0;
+    let unknown = 0;
     for (const request of requests) {
       try {
         const response = await cache.match(request, { ignoreVary: true });
         if (!response) continue;
         entries += 1;
         const headerLen = Number(response.headers.get('content-length'));
-        bytes += Number.isFinite(headerLen) && headerLen > 0 ? headerLen : (await response.blob()).size;
+        // Opaque responses hide their size. Never load entire photos just to display usage.
+        if (Number.isFinite(headerLen) && headerLen > 0) bytes += headerLen;
+        else unknown++;
       } catch {
         // Bỏ qua response không thể đọc hoặc đã bị xóa trong lúc đo.
       }
     }
-    return { entries, bytes };
+    return { entries, bytes, unknown };
   } catch {
     return empty;
   }

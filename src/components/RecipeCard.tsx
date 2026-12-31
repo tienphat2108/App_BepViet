@@ -81,16 +81,27 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   const resolvedImage = resolveLocalImage(recipe.image) || fallbackImage;
   const [useFallbackImg, setUseFallbackImg] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  const [nearby, setNearby] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (nearby || !card.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setNearby(true);
+    }, { rootMargin: '480px 0px' });
+    observer.observe(card.current);
+    return () => observer.disconnect();
+  }, [nearby]);
+
   const repairAttemptKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!onRepairImage) return;
+    if (!nearby || !onRepairImage) return;
     if (recipe.image && resolvedImage !== DISH_PLACEHOLDER_IMAGE) return;
     const key = `${recipe.id}|${recipe.image || 'empty'}`;
     if (repairAttemptKeyRef.current === key) return;
     repairAttemptKeyRef.current = key;
     void onRepairImage(recipe);
-  }, [onRepairImage, recipe, resolvedImage]);
+  }, [nearby, onRepairImage, recipe, resolvedImage]);
 
   useEffect(() => {
     setUseFallbackImg(false);
@@ -113,10 +124,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
   const difficultyLabels = isEn ? DIFFICULTY_LABELS_EN : DIFFICULTY_LABELS_VI;
 
   return (
-    <article className="group card-interactive recipe-card-cv bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
+    <article ref={card} className="group card-interactive recipe-card-cv bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/80 dark:border-stone-800/80 overflow-hidden hover:shadow-lg hover:border-stone-300/90 dark:hover:border-stone-700 flex flex-col">
       {/* Visual Image Slot */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 dark:bg-stone-800 cursor-pointer" onClick={() => onSelectRecipe(recipe)}>
-        {!imgFailed && activeImageSrc ? (
+        {!nearby ? null : !imgFailed && activeImageSrc ? (
           <img loading="lazy" decoding="async"
             src={activeImageSrc}
             srcSet={activeImageSrcSet}

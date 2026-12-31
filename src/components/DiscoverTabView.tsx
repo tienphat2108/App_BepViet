@@ -444,6 +444,7 @@ export const DiscoverTabView: React.FC<DiscoverTabViewProps> = React.memo((props
       {/* Smart Search & Fridge Ingredients Engine (Public recipes only) */}
       <div>
         <SmartSearch
+          key={user.id}
           recipes={publicRecipes}
           onFilteredResults={handleFilteredResults}
           language={language}

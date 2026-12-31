@@ -125,7 +125,7 @@ export function useRecipeCatalog({
   onRecipeDeleted,
 }: UseRecipeCatalogParams) {
   const [localRecipes, setCustomRecipes] = useState<Recipe[]>(() => loadCustomRecipes());
-  const { items, change: changeCommunity, refresh: refreshCommunity } = useCommunityServer(account, currentTab);
+  const { items, ready: communityServerReady, change: changeCommunity, refresh: refreshCommunity } = useCommunityServer(account, currentTab);
   const customRecipes = useMemo(() => {
     if (!isCloudConfigured) return localRecipes;
     // Local backups never grant publication or put unsigned drafts in the admin queue.
@@ -324,10 +324,11 @@ export function useRecipeCatalog({
     let active = true;
     const load = () => {
       import('../data/extendedRecipes')
-        .then((mod) => {
+        .then(mod => mod.loadExtendedRecipes())
+        .then((recipes) => {
           if (!active) return;
           startTransition(() => {
-            setExtendedRecipes(mod.EXTENDED_RECIPES);
+            setExtendedRecipes(recipes);
             setExtendedCatalogReady(true);
             setExtendedCatalogFailed(false);
           });
@@ -835,6 +836,7 @@ export function useRecipeCatalog({
     setWorldRecipes,
     allRecipes,
     archiveReady,
+    communityServerReady,
     extendedCatalogReady,
     extendedCatalogFailed,
     retryExtendedCatalog,

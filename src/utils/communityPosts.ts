@@ -100,6 +100,17 @@ export const CULINARY_BG_STYLES: CulinaryBgPreset[] = [
   },
 ];
 
+export const DAILY_FEELINGS = [
+  { id: 'happy', emoji: '😊', vi: 'Vui vẻ', en: 'Happy' },
+  { id: 'sad', emoji: '😢', vi: 'Buồn', en: 'Sad' },
+  { id: 'excited', emoji: '🤩', vi: 'Háo hức', en: 'Excited' },
+  { id: 'tired', emoji: '😮‍💨', vi: 'Mệt mỏi', en: 'Tired' },
+  { id: 'peaceful', emoji: '😌', vi: 'Bình yên', en: 'At peace' },
+  { id: 'homesick', emoji: '🥹', vi: 'Nhớ nhà', en: 'Homesick' },
+  { id: 'worried', emoji: '😟', vi: 'Lo lắng', en: 'Worried' },
+  { id: 'grateful', emoji: '🧡', vi: 'Biết ơn', en: 'Grateful' },
+];
+
 export const CULINARY_FEELINGS: { id: string; emoji: string; vi: string; en: string }[] = [
   { id: 'cooking', emoji: '🍳', vi: 'đang vào bếp', en: 'cooking right now' },
   { id: 'hungry', emoji: '😋', vi: 'đang thèm món ngon', en: 'craving something tasty' },

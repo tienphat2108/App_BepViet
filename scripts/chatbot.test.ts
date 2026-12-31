@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { APP_GUIDES } from '../src/data/chatbotKnowledge';
+import { parseSettingRequest } from '../src/services/assistantSettings';
 import { INITIAL_RECIPES } from '../src/data/recipes';
 import { generateChatbotReply } from '../src/services/chatbotEngine';
 import {
@@ -138,4 +140,17 @@ const ctx = { language: 'vi' as const, recipes: INITIAL_RECIPES, userName: 'Minh
   assert.equal(fridgeReply.action?.type, 'open_recipe');
 }
 
-console.log('OK - chatbot engine tests passed (8/8).');
+
+
+for (const guide of APP_GUIDES) {
+  for (const keyword of guide.keywords) {
+    const reply = generateChatbotReply(keyword, ctx);
+    assert.equal(reply.matchedId, guide.id, keyword);
+    assert.ok(['navigate', 'settings'].includes(reply.action!.type));
+  }
+}
+assert.equal(parseSettingRequest('Bật nhắc uống nước mỗi 2 giờ như thế nào?'), null);
+assert.equal(parseSettingRequest('Bắt đầu học lập trình'), null);
+assert.equal(parseSettingRequest('Tắt nhắc uống nước mỗi 3 giờ'), 'unsupported');
+assert.equal(generateChatbotReply('Cách lập trình Python?', ctx).matchedId, 'fallback');
+console.log('OK - chatbot engine and app guides passed.');

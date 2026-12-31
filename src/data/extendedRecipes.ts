@@ -22,3 +22,19 @@ export const EXTENDED_RECIPES: Recipe[] = [
   ...INTERNATIONAL_RECIPES.map((r) => normalizeBuiltInRecipe(r)),
   ...GITHUB_IMPORTED_RECIPES,
 ];
+
+// Production splits the JSON into compressed assets. Retry failed fetches without
+// re-importing a rejected module. Dev and scripts already have the JSON array.
+let loading: Promise<Recipe[]> | undefined;
+export function loadExtendedRecipes(): Promise<Recipe[]> {
+  const source: unknown = githubRecipesRaw;
+  if (typeof source !== 'function') return Promise.resolve(EXTENDED_RECIPES);
+  return loading ??= (async () => {
+    const imported: Recipe[] = await source();
+    markRecipesLocalized(imported);
+    return [...EXTENDED_RECIPES, ...imported];
+  })().catch(error => {
+    loading = undefined;
+    throw error;
+  });
+}

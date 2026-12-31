@@ -188,19 +188,34 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
 
   const [budgetTier, setBudgetTier] = useState<BudgetTier>('all');
 
+  const profileAllergensKey = initialAllergens.join(',');
+  const profileDislikesKey = initialDislikes.join(',');
+  const profileInitRef = useRef({
+    allergens: profileAllergensKey,
+    dislikes: profileDislikesKey,
+    region: initialRegion || 'all',
+  });
+
   useEffect(() => {
+    if (profileInitRef.current.allergens === profileAllergensKey) return;
+    profileInitRef.current.allergens = profileAllergensKey;
     const valid = initialAllergens.filter((a): a is AllergenKey =>
       ['seafood', 'dairy', 'nuts', 'eggs'].includes(a)
     );
-    if (valid.length > 0) setExcludedAllergens(valid);
-  }, [initialAllergens.join(',')]);
+    setExcludedAllergens(valid);
+  }, [profileAllergensKey]);
 
   useEffect(() => {
-    if (initialDislikes.length > 0) setExcludedDislikes(initialDislikes);
-  }, [initialDislikes.join(',')]);
+    if (profileInitRef.current.dislikes === profileDislikesKey) return;
+    profileInitRef.current.dislikes = profileDislikesKey;
+    setExcludedDislikes(initialDislikes);
+  }, [profileDislikesKey]);
 
   useEffect(() => {
-    if (initialRegion && initialRegion !== 'all') setSelectedRegion(initialRegion);
+    const nextRegion = initialRegion || 'all';
+    if (profileInitRef.current.region === nextRegion) return;
+    profileInitRef.current.region = nextRegion;
+    setSelectedRegion(nextRegion);
   }, [initialRegion]);
 
   const needsCostIndex = budgetTier !== 'all' || sortBy === 'budget';
@@ -410,12 +425,12 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
         return false;
       }
 
-      // Max Time
+      // Max Time (240 = không giới hạn)
       const totalTime = r.prepTimeMinutes + r.cookTimeMinutes;
-      if (unverifiedDuration(r) ? maxTime < 240 : totalTime > maxTime) return false;
+      if (maxTime < 240 && (unverifiedDuration(r) || totalTime > maxTime)) return false;
 
-      // Calories
-      if (r.calories > maxCalories) return false;
+      // Calories (800 = không giới hạn)
+      if (maxCalories < 800 && r.calories > maxCalories) return false;
 
       // Smart ingredient matching (AND = đủ tất cả, OR = có ít nhất 1)
       if (normalizedSelectedIngredients.length > 0) {
@@ -1125,19 +1140,20 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
           </div>
 
           {/* Granular Sliders & Selects */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 pt-2">
             {/* Max Cooking Time */}
-            <div>
-              <div className="flex justify-between text-xs text-stone-600 dark:text-stone-300 mb-1 font-medium">
+            <div className="flex flex-col justify-end">
+              <div className="flex flex-wrap justify-between gap-x-2 text-sm text-stone-700 dark:text-stone-200 mb-2 font-medium">
                 <span>{t.prepTime}:</span>
-                <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                  &le; {maxTime} {isEn ? 'mins' : 'phút'}
+                <span className="whitespace-nowrap font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                  {maxTime >= 240 ? (isEn ? 'Any' : 'Không giới hạn') : (<>&le; {maxTime} {isEn ? 'mins' : 'phút'}</>)}
                 </span>
               </div>
               <input
                 type="range"
                 min="10"
                 max="240"
+                aria-label={t.prepTime}
                 step="5"
                 value={maxTime}
                 onChange={(e) => setMaxTime(Number(e.target.value))}
@@ -1146,17 +1162,18 @@ export const SmartSearch: React.FC<SmartSearchProps> = ({
             </div>
 
             {/* Calories Slider */}
-            <div>
-              <div className="flex justify-between text-xs text-stone-600 dark:text-stone-300 mb-1 font-medium">
+            <div className="flex flex-col justify-end">
+              <div className="flex flex-wrap justify-between gap-x-2 text-sm text-stone-700 dark:text-stone-200 mb-2 font-medium">
                 <span>{t.calories}:</span>
-                <span className="font-semibold text-orange-500 tabular-nums">
-                  &le; {maxCalories} kcal
+                <span className="whitespace-nowrap font-semibold text-orange-800 dark:text-orange-300 tabular-nums">
+                  {maxCalories >= 800 ? (isEn ? 'Any' : 'Không giới hạn') : (<>&le; {maxCalories} kcal</>)}
                 </span>
               </div>
               <input
                 type="range"
                 min="100"
                 max="800"
+                aria-label={t.calories}
                 step="25"
                 value={maxCalories}
                 onChange={(e) => setMaxCalories(Number(e.target.value))}

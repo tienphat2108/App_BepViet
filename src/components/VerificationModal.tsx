@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, BadgeCheck, Check, Clock3, Store, X } from 'lucide-react';
+import { AlertCircle, BadgeCheck, Clock3, Store, X } from 'lucide-react';
 import {
   Language,
   User,
@@ -602,9 +602,8 @@ export const VerificationModal: React.FC<VerificationModalProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleSubmit}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 min-h-11 rounded-xl text-sm leading-5 font-semibold bg-amber-600 hover:bg-amber-700 text-white transition-colors"
                 >
-                  <Check className="w-3.5 h-3.5" />
                   {isEn ? 'Submit application' : 'Gửi hồ sơ'}
                 </button>
                 <button

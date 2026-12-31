@@ -30,6 +30,7 @@ export interface AtlasCountryEntry {
   nameEn: string;
   continent: Exclude<AtlasContinentId, 'all'>;
   descriptionVi: string;
+  descriptionEn: string;
   recipes: Recipe[];
   cookedCount: number;
   unlocked: boolean;
@@ -133,6 +134,7 @@ function normalizeCountryIdentity(recipe: Recipe): {
   nameEn: string;
   continent: Exclude<AtlasContinentId, 'all'>;
   descriptionVi: string;
+  descriptionEn: string;
 } | null {
   const rawName = (recipe.country || '').trim();
   const lowerName = rawName.toLowerCase();
@@ -147,6 +149,7 @@ function normalizeCountryIdentity(recipe: Recipe): {
       nameEn: known.nameEn,
       continent: inferContinent(known.code, recipe),
       descriptionVi: known.descriptionVi,
+      descriptionEn: known.descriptionEn,
     };
   }
 
@@ -154,6 +157,7 @@ function normalizeCountryIdentity(recipe: Recipe): {
   if (byFallback) {
     return {
       ...byFallback,
+      descriptionEn: 'Explore traditional dishes from ' + byFallback.nameEn + '.',
       descriptionVi: `Khám phá hương vị truyền thống đặc trưng của ẩm thực ${byFallback.nameVi}.`,
     };
   }
@@ -165,6 +169,7 @@ function normalizeCountryIdentity(recipe: Recipe): {
       nameVi: vn?.name ?? 'Việt Nam',
       nameEn: vn?.nameEn ?? 'Vietnam',
       continent: 'asia',
+      descriptionEn: vn?.descriptionEn ?? 'Vietnamese home cooking.',
       descriptionVi: vn?.descriptionVi ?? 'Ẩm thực gia đình Việt Nam.',
     };
   }
@@ -175,6 +180,7 @@ function normalizeCountryIdentity(recipe: Recipe): {
     nameVi: rawName || code,
     nameEn: rawName || code,
     continent: inferContinent(code, recipe),
+    descriptionEn: 'Explore dishes from ' + (rawName || code) + '.',
     descriptionVi: `Tuyển chọn món ăn tiêu biểu từ ẩm thực ${rawName || code}.`,
   };
 }
@@ -196,6 +202,7 @@ export function buildWorldFoodAtlas(
       nameEn: string;
       continent: Exclude<AtlasContinentId, 'all'>;
       descriptionVi: string;
+      descriptionEn: string;
       recipes: Recipe[];
       cookedCount: number;
     }

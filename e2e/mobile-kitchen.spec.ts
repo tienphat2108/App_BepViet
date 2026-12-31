@@ -80,11 +80,10 @@ test('the installed PWA restores the complete extended catalog offline', async (
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   const urls = await page.locator(catalogLinks).evaluateAll((links: HTMLLinkElement[]) => links.map(link => link.href));
-  expect(urls.length).toBeGreaterThan(1);
+  expect(urls).toHaveLength(1);
   await context.setOffline(true);
   await page.reload();
-  const url = urls.find(href => !href.includes('/extendedRecipes-part'))!;
-  const recipes = await page.evaluate(async href => (await import(href)).EXTENDED_RECIPES, url);
+  const recipes = await page.evaluate(async href => (await import(href)).loadExtendedRecipes(), urls[0]);
   expect(recipes).toEqual(EXTENDED_RECIPES);
   await expect(page.getByRole('progressbar', { name: 'Nguyên liệu' })).toHaveAttribute('value', '0');
   await expect(page.getByText(/Trong tủ có 0\/\d+ nguyên liệu/)).toBeVisible();
@@ -165,18 +164,17 @@ test('Compact header fits and recipe search exposes filters without losing the q
   await input.fill('Tonkatsu');
   await expect(page.locator('article h3').first()).toContainText('Tonkatsu');
   const catalog = page.locator(catalogLinks);
-  expect(await catalog.count()).toBeGreaterThan(1);
+  await expect(catalog).toHaveAttribute('fetchpriority', 'low');
+  const resources = await page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(r => r.name.includes('/assets/extendedRecipes-'))
+    .map(r => (r as PerformanceResourceTiming).toJSON()));
+  expect(resources.some(r => r.name.endsWith('.bin'))).toBeTruthy();
+  expect(new Set(resources.map(r => r.name)).size).toBe(resources.length);
   let transferred = 0;
-  for (const link of await catalog.all()) {
-    await expect(link).toHaveAttribute('fetchpriority', 'low');
-    const sizes = await link.evaluate((el: HTMLLinkElement) =>
-      (performance.getEntriesByName(el.href, 'resource') as PerformanceResourceTiming[])
-        .map(({ decodedBodySize, encodedBodySize }) => ({ decodedBodySize, encodedBodySize }))
-    );
-    expect(sizes).toHaveLength(1);
-    expect(sizes[0].encodedBodySize).toBeGreaterThan(0);
-    expect(sizes[0].decodedBodySize).toBeLessThan(500_000);
-    transferred += sizes[0].encodedBodySize;
+  for (const resource of resources) {
+    expect(resource.encodedBodySize).toBeGreaterThan(0);
+    expect(resource.decodedBodySize).toBeLessThan(500_000);
+    transferred += resource.encodedBodySize;
   }
   // Tính ngân sách theo số món để daily-recipe-sync thêm món mới không phá ngưỡng tĩnh mà vẫn bắt lỗi phình bundle.
   const maxTransferred = Math.max(343_000, EXTENDED_RECIPES.length * 860);

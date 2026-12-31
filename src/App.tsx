@@ -436,6 +436,7 @@ export default function App() {
     worldRecipes,
     allRecipes: unfilteredRecipes,
     archiveReady,
+    communityServerReady,
     extendedCatalogReady,
     extendedCatalogFailed,
     retryExtendedCatalog,
@@ -567,6 +568,17 @@ export default function App() {
       shareUrlHydratedRef.current = true;
       return;
     }
+    // Chặn khách vượt rào vào Thực đơn; giữ nguyên query để nạp lại ngay sau khi đăng nhập (kể cả trên mobile).
+    if (!authed) {
+      const isMobileNow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+      if (!isMobileNow) {
+        setGatePrompt({
+          vi: 'Đăng nhập để mở thực đơn hoặc mâm tiệc được chia sẻ.',
+          en: 'Sign in to open the shared menu or feast plan.',
+        });
+      }
+      return;
+    }
     if (!extendedCatalogReady && catalogRecipes.length < 100) return;
     shareUrlHydratedRef.current = true;
 
@@ -606,7 +618,7 @@ export default function App() {
         window.history.replaceState(null, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
       }
     }
-  }, [catalogRecipes, extendedCatalogReady]);
+  }, [catalogRecipes, extendedCatalogReady, authed]);
 
   const { cookedRecipeIds, cookingDays } = useMemo(() => {
     // Re-read the journal when the recipe dialog closes after a save or deletion.
@@ -1849,7 +1861,7 @@ export default function App() {
     user,
     setUser,
     allRecipes,
-    catalogReady: extendedCatalogReady,
+    catalogReady: extendedCatalogReady && archiveReady && communityServerReady,
     setPostComments,
     setPostReports,
     selectedRecipeForDetail,
@@ -1943,6 +1955,7 @@ export default function App() {
       setDownloadedRecipeIds((prev) => { const next = loadOfflineDownloads(user); return prev.length === next.length && prev.every((id, idx) => id === next[idx]) ? prev : next; });
     }
     if (scope === 'all') {
+      if (!authed) setUser(prev => ({ ...prev, dietaryProfile: loadGuestProfile() }));
       setKitchenFinance(loadKitchenFinance(user));
       setFamilyKitchen(loadFamilyKitchen(user));
       setChatGroups(loadChatGroups(groupOwner));
@@ -2093,39 +2106,23 @@ export default function App() {
 
   // Khách chỉ xem danh sách món trên Khám Phá; bấm mở chi tiết hoặc Chế độ nấu yêu cầu đăng nhập
   // (ngoại lệ: link chia sẻ trực tiếp ?recipe= / ?sharedRecipe= mở thẳng ở effect hydrate URL).
-  const openRecipeDetail = useCallback(
-    (recipe: Recipe) => {
-      if (!requireAuthRef.current(
-        'Đăng nhập để xem chi tiết công thức, nguyên liệu và hướng dẫn nấu.',
-        'Sign in to view full recipe details, ingredients and cooking steps.',
-      )) return;
-      setSelectedRecipeForDetail(recipe);
-      setRecentRecipeIds((prev) => [recipe.id, ...prev.filter((id) => id !== recipe.id)].slice(0, 5));
-      void ensureRecipeVietnamese(recipe).then((translated) => {
-        if (translated !== recipe) {
-          setSelectedRecipeForDetail((prev) => (prev?.id === translated.id ? translated : prev));
-        }
-      });
-    },
-    [ensureRecipeVietnamese]
-  );
+  const openRecipeDetail = useCallback((recipe: Recipe) => {
+    if (!requireAuthRef.current(
+      'Đăng nhập để xem chi tiết công thức, nguyên liệu và hướng dẫn nấu.',
+      'Sign in to view full recipe details, ingredients and cooking steps.',
+    )) return;
+    setSelectedRecipeForDetail(recipe);
+    setRecentRecipeIds((prev) => [recipe.id, ...prev.filter((id) => id !== recipe.id)].slice(0, 5));
+  }, []);
   const clearRecentRecipes = useCallback(() => setRecentRecipeIds([]), []);
-  const startCooking = useCallback(
-    (recipe: Recipe, servingsOverride?: number) => {
-      if (!requireAuthRef.current(
-        'Đăng nhập để mở Chế độ nấu từng bước và hẹn giờ bếp.',
-        'Sign in to start step-by-step Cooking Mode and timers.',
-      )) return;
-      setCookingServings(servingsOverride);
-      setSelectedRecipeForCooking(recipe);
-      void ensureRecipeVietnamese(recipe).then((translated) => {
-        if (translated !== recipe) {
-          setSelectedRecipeForCooking((prev) => (prev?.id === translated.id ? translated : prev));
-        }
-      });
-    },
-    [ensureRecipeVietnamese]
-  );
+  const startCooking = useCallback((recipe: Recipe, servingsOverride?: number) => {
+    if (!requireAuthRef.current(
+      'Đăng nhập để mở Chế độ nấu từng bước và hẹn giờ bếp.',
+      'Sign in to start step-by-step Cooking Mode and timers.',
+    )) return;
+    setCookingServings(servingsOverride);
+    setSelectedRecipeForCooking(recipe);
+  }, []);
   const openPreviewPost = (recipe: Recipe) => {
     if (requireAuth(
       'Đăng nhập để xem toàn bộ bài viết và bình luận cộng đồng.',
@@ -2350,7 +2347,8 @@ export default function App() {
     setAuthScreen(null);
     setGatePrompt(null);
     setIsOpenAuth(false);
-    setCurrentTab(hasAdminPowers ? 'admin' : 'discover');
+    const hasPendingPlanShare = typeof window !== 'undefined' && /[?&](?:plan|feast)=/.test(window.location.search);
+    setCurrentTab(hasPendingPlanShare ? 'daily-menu' : (hasAdminPowers ? 'admin' : 'discover'));
   };
 
   const handleSwitchAccount = () => {
@@ -2389,8 +2387,6 @@ export default function App() {
               ...su,
               name: enforced.name,
               avatar: enforced.avatar,
-              phone: enforced.phone ?? '',
-              birthDate: enforced.birthDate,
               city: enforced.city,
               bio: enforced.bio,
             }
@@ -2691,12 +2687,26 @@ export default function App() {
     [selfKey]
   );
 
+  const groupAccounts = useMemo(() => {
+    const members = new Map<string, ChatGroupMember>();
+    for (const account of systemUsers) {
+      if (account.id === ROOT_ADMIN_ID || account.id === 'user-member') continue;
+      if (account.status !== 'active' || !account.id || !account.name?.trim() || !account.email?.trim()) continue;
+      const key = emailKey(account.email);
+      if (key !== selfKey && account.id !== user.id) members.set(key, { key, name: account.name.trim(), avatar: account.avatar });
+    }
+    return Array.from(members.values());
+  }, [systemUsers, selfKey, user.id]);
+
+  const resolveMembers = (requested: ChatGroupMember[]) =>
+    groupAccounts.filter(account => requested.some(m => m.key === account.key));
+
   const handleCreateChatGroup = (name: string, extraMembers: ChatGroupMember[]) => {
     const result = createChatGroup(
       chatGroups,
       name,
       { key: selfKey, name: user.name || 'Bạn', avatar: user.avatar },
-      extraMembers
+      resolveMembers(extraMembers)
     );
     if (!result.ok || !result.group) return;
     setChatGroups(result.groups);
@@ -2716,7 +2726,7 @@ export default function App() {
   };
 
   const handleAddChatGroupMembers = (groupId: string, newMembers: ChatGroupMember[]) => {
-    setChatGroups((prev) => addMembersToChatGroup(prev, groupId, newMembers));
+    setChatGroups((prev) => addMembersToChatGroup(prev, groupId, resolveMembers(newMembers)));
   };
 
   const handleSendGroupText = (groupId: string, text: string) => {
@@ -2852,7 +2862,7 @@ export default function App() {
           initialTab={authScreen ?? 'login'}
           onBack={forceMobileLogin ? undefined : () => { setAuthScreen(null); setAuthIntent('default'); }}
         />
-        {isOpenPolicy && <PrivacyPolicyModal language={language} onClose={() => setIsOpenPolicy(false)} />}
+        {isOpenPolicy && <PrivacyPolicyModal account={authed ? user.id : undefined} language={language} onClose={() => setIsOpenPolicy(false)} />}
         <PwaUpdatePrompt language={language} />
       </React.Suspense>
     );
@@ -3159,6 +3169,7 @@ export default function App() {
           {currentTab === 'messages' && (
             <div className="animate-in fade-in slide-in-from-bottom-3 duration-300">
               <MessagesView
+                accounts={groupAccounts}
                 authed={authed}
                 selfKey={selfKey}
                 selfName={user.name || 'Bạn'}
@@ -3367,7 +3378,11 @@ export default function App() {
             isImageCached={cachedOfflineRecipeIds.has(activeRecipeForDetail.id)}
             pantryMatch={pantryMatchMap.get(activeRecipeForDetail.id)}
             hasPantryItems={pantryItems.length > 0}
-            onDeductPantry={handleDeductPantry}
+            onDeductPantry={(items) => {
+              if (requireAuth('Đăng nhập để trừ nguyên liệu trong Tủ lạnh ảo.', 'Sign in to deduct ingredients from your Virtual Fridge.')) {
+                handleDeductPantry(items);
+              }
+            }}
             onToggleFavorite={toggleFavorite}
             onToggleDownload={toggleDownload}
             onRepairImage={requestRecipeImageRepair}
@@ -3376,7 +3391,9 @@ export default function App() {
               startCooking(r, scaledServings);
             }}
             onQuickFinishCook={(r, scaledServings, logCal) => {
-              handleQuickFinishCook(r, scaledServings, logCal, false);
+              if (requireAuth('Đăng nhập để ghi nhận món đã nấu và chuỗi ngày vào bếp.', 'Sign in to log cooked dishes and kitchen streaks.')) {
+                handleQuickFinishCook(r, scaledServings, logCal, false);
+              }
             }}
             onForkRecipe={openForkRecipe}
             existingCustomFork={customRecipes.find(
@@ -3385,10 +3402,15 @@ export default function App() {
                 (r.author.email === user.email || r.author.id === user.id)
             )}
             onOpenCustomFork={(fork) => openRecipeDetail(fork)}
-            onAddToMealPlan={(r, slot) => handleAssignDishToTodayMenu(r, slot)}
+            onAddToMealPlan={(r, slot) => {
+              if (requireAuth('Đăng nhập để thêm món vào Thực đơn hôm nay.', 'Sign in to add dishes to Today Menu.')) {
+                handleAssignDishToTodayMenu(r, slot);
+              }
+            }}
             allRecipes={suggestedRecipes}
             onSelectRelatedRecipe={(related) => openRecipeDetail(related)}
             onApplyTrioToMealPlan={(trio, meal) => {
+              if (!requireAuth('Đăng nhập để áp dụng mâm cơm vào Thực đơn hôm nay.', 'Sign in to apply this meal set to Today Menu.')) return;
               setMealPlan((prev) => ({
                 ...prev,
                 [meal]: {
@@ -3408,7 +3430,7 @@ export default function App() {
                   labelEn: 'Open Menu',
                   onClick: () => {
                     setSelectedRecipeForDetail(null);
-                    setCurrentTab('daily-menu');
+                    selectTab('daily-menu');
                   },
                 },
               });
@@ -3421,8 +3443,16 @@ export default function App() {
                 setRecipeForVerification(r);
               }
             }}
-            onAddShoppingItem={handleAddShoppingItem}
-            onAddAllIngredientsToShopping={handleAddAllIngredientsToShopping}
+            onAddShoppingItem={(item) => {
+              if (requireAuth('Đăng nhập để thêm nguyên liệu vào Danh sách đi chợ.', 'Sign in to add ingredients to Shopping List.')) {
+                handleAddShoppingItem(item);
+              }
+            }}
+            onAddAllIngredientsToShopping={(items) => {
+              if (requireAuth('Đăng nhập để thêm nguyên liệu vào Danh sách đi chợ.', 'Sign in to add ingredients to Shopping List.')) {
+                handleAddAllIngredientsToShopping(items);
+              }
+            }}
             onAddComment={(recipeId, comment) => {
               if (requireAuth('Đăng nhập để gửi bình luận và chia sẻ ảnh Cooksnap.', 'Sign in to post comments and Cooksnaps.')) {
                 handleAddComment(recipeId, comment);
@@ -3603,7 +3633,7 @@ export default function App() {
         )}
 
         {isOpenPolicy && (
-          <PrivacyPolicyModal language={language} onClose={() => setIsOpenPolicy(false)} />
+          <PrivacyPolicyModal account={authed ? user.id : undefined} language={language} onClose={() => setIsOpenPolicy(false)} />
         )}
 
         {/* 7. Lucky dish case - quay rương chọn món kiểu CS:GO */}
@@ -3807,6 +3837,9 @@ export default function App() {
 
         {chatbotOpen !== null && (
           <BepVietChatbot
+            prefs={prefs}
+            onUpdatePrefs={setPrefs}
+            onCookingReminderChange={enabled => setReminders(prev => ({ ...prev, enabled }))}
             key={authed ? user.email || user.id : 'guest'}
             language={language}
             recipes={chatbotRecipes}

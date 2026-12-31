@@ -1,4 +1,5 @@
-import type { AisleType, Ingredient, Language } from '../types';
+import type { AisleType, Ingredient, Language, Region } from '../types';
+import { scaleAmount } from './servings';
 import { formatQuantityValue, normalizeIngredientName, parseQuantityPart } from './shopping';
 
 export type TastePresetId = 'less_oil' | 'less_sugar' | 'less_salt' | 'no_spicy' | 'plant_swap';
@@ -85,6 +86,24 @@ function isAnimalProtein(norm: string, aisle: AisleType): boolean {
   return ['thit heo', 'thit ba chi', 'ba chi', 'suon', 'thit bo', 'uc ga', 'dui ga', 'thit ga', 'tom', 'muc', 'ca ', 'pork', 'beef', 'chicken', 'shrimp', 'fish'].some((kw) =>
     norm.includes(kw)
   );
+}
+
+// Gợi ý nêm từ lượng gốc, không quy định một khẩu vị chung cho cả vùng.
+export function applyRegionalTaste(ingredients: readonly Ingredient[], region: Region): Ingredient[] {
+  return ingredients.map(ingredient => {
+    if (region === 'all') return { ...ingredient };
+    const name = normalizeIngredientName(ingredient.name);
+    const sweet = name.split(' hoac ').every(part =>
+      /^(?:duong(?: trang| nau| cat| phen| thot not)?|(?:brown |white |palm )?sugar|mat ong|honey)$/.test(part)
+    );
+    const spicy = /^(?:ot(?: bot| tuoi| hiem| sung)?|bot ot|tuong ot|sa te|sriracha|chilli?(?: powder| flakes| sauce)?|cayenne)$/.test(name);
+    if (!sweet && !spicy) return { ...ingredient };
+    const factor = region === 'bac' ? 0.75 : (sweet && region === 'nam') || (spicy && region === 'trung') ? 1.25 : 1;
+    const unit = normalizeIngredientName(ingredient.unit);
+    if (!/^(?:g|kg|ml|l|(?:muong|thia) (?:canh|ca phe)|tbsp|tsp|tablespoons?|teaspoons?)$/.test(unit)) return { ...ingredient };
+    if (/\/\s*0+$/.test(ingredient.amount.trim())) return { ...ingredient };
+    return { ...ingredient, amount: scaleAmount(ingredient.amount, factor, ingredient.unit) };
+  });
 }
 
 export interface CustomizedRecipeDraft {

@@ -1,3 +1,4 @@
+import { normalizeIngredientName } from '../utils/shopping';
 import { resolveLocalImage } from '../assets/images';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Search, Trash2 } from 'lucide-react';
@@ -16,6 +17,7 @@ interface MessagesViewProps {
   authed: boolean;
   selfKey: string;
   selfName: string;
+  accounts: ChatGroupMember[];
   friends: FriendState;
   conversations: ConversationMap;
   activeFriendKey: string | null;
@@ -39,6 +41,7 @@ interface MessagesViewProps {
 export const MessagesView: React.FC<MessagesViewProps> = ({
   authed,
   selfKey,
+  accounts,
   friends,
   conversations,
   activeFriendKey,
@@ -63,10 +66,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [draft, setDraft] = useState('');
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
-  const [selectedFriendKeys, setSelectedFriendKeys] = useState<string[]>([]);
-  const [manualMemberNames, setManualMemberNames] = useState('');
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [showAddMember, setShowAddMember] = useState(false);
-  const [extraMemberInput, setExtraMemberInput] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -146,42 +147,15 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     const name = newGroupName.trim();
     if (!name) return;
 
-    const friendMembers: ChatGroupMember[] = selectedFriendKeys
-      .map((key) => friends.friends.find((f) => f.key === key))
-      .filter((f): f is FriendState['friends'][number] => Boolean(f))
-      .map((f) => ({ key: f.key, name: f.name, avatar: f.avatar }));
-
-    const manualMembers: ChatGroupMember[] = manualMemberNames
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean)
-      .map((memberName, idx) => ({
-        key: `member-${Date.now()}-${idx}-${memberName.toLowerCase().replace(/\s+/g, '-')}`,
-        name: memberName,
-      }));
-
-    onCreateGroup(name, [...friendMembers, ...manualMembers]);
+    onCreateGroup(name, accounts.filter(member => selectedKeys.includes(member.key)));
     setNewGroupName('');
-    setSelectedFriendKeys([]);
-    setManualMemberNames('');
+    setSelectedKeys([]);
     setShowCreateGroup(false);
   };
 
-  const handleAddMemberSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const addMember = (member: ChatGroupMember) => {
     if (!activeGroup) return;
-    const names = extraMemberInput
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (names.length === 0) return;
-
-    const newMembers: ChatGroupMember[] = names.map((name, idx) => ({
-      key: `member-${Date.now()}-${idx}-${name.toLowerCase().replace(/\s+/g, '-')}`,
-      name,
-    }));
-    onAddGroupMembers(activeGroup.id, newMembers);
-    setExtraMemberInput('');
+    onAddGroupMembers(activeGroup.id, [member]);
     setShowAddMember(false);
   };
 
@@ -239,56 +213,15 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   className="w-full min-h-11 sm:min-h-9 px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-stone-900 dark:focus:border-stone-300"
                 />
 
-                {friends.friends.length > 0 && (
-                  <div className="space-y-1">
-                    <span className="block text-[11px] font-medium text-stone-500 dark:text-stone-400">
-                      {isEn ? 'Pick friends (optional):' : 'Chọn bạn bè vào nhóm (tùy chọn):'}
-                    </span>
-                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                      {friends.friends.map((friend) => {
-                        const checked = selectedFriendKeys.includes(friend.key);
-                        return (
-                          <button
-                            key={friend.key}
-                            type="button"
-                            onClick={() =>
-                              setSelectedFriendKeys((prev) =>
-                                prev.includes(friend.key)
-                                  ? prev.filter((k) => k !== friend.key)
-                                  : [...prev, friend.key]
-                              )
-                            }
-                            className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
-                              checked
-                                ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border-stone-900 dark:border-stone-100'
-                                : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 border-stone-300 dark:border-stone-700'
-                            }`}
-                          >
-                            {friend.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <input
-                  type="text"
-                  value={manualMemberNames}
-                  onChange={(e) => setManualMemberNames(e.target.value)}
-                  aria-label={isEn ? 'Add member names' : 'Thêm tên thành viên'}
-                  placeholder={
-                    isEn
-                      ? 'Add member names (comma-separated, optional)'
-                      : 'Thêm tên thành viên (cách nhau bằng dấu phẩy)'
-                  }
-                  className="w-full min-h-11 sm:min-h-9 px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-stone-900 dark:focus:border-stone-300"
-                />
+                <MemberPicker accounts={accounts} isEn={isEn}
+                  selected={selectedKeys}
+                  onPick={member => setSelectedKeys(prev => prev.includes(member.key)
+                    ? prev.filter(key => key !== member.key) : [...prev, member.key])} />
 
                 <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowCreateGroup(false)}
+                    onClick={() => { setSelectedKeys([]); setShowCreateGroup(false); }}
                     className="min-h-11 sm:min-h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
                   >
                     {isEn ? 'Cancel' : 'Hủy'}
@@ -563,26 +496,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 </div>
 
                 {showAddMember && (
-                  <form onSubmit={handleAddMemberSubmit} className="flex items-center gap-2 pt-1">
-                    <input
-                      type="text"
-                      value={extraMemberInput}
-                      onChange={(e) => setExtraMemberInput(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? 'Enter member names (comma-separated)...'
-                          : 'Nhập tên thành viên mới (VD: Cô Lan, Chú Nam)...'
-                      }
-                      className="flex-1 h-8 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!extraMemberInput.trim()}
-                      className="h-8 px-3 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 disabled:opacity-40 text-xs font-semibold"
-                    >
-                      {isEn ? 'Add' : 'Thêm'}
-                    </button>
-                  </form>
+                  <MemberPicker key={activeGroup.id} isEn={isEn} onPick={addMember}
+                    accounts={accounts.filter(account => !activeGroup.members.some(m => m.key === account.key))} />
                 )}
               </div>
 
@@ -863,3 +778,40 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     </section>
   );
 };
+
+function MemberPicker({ accounts, isEn, onPick, selected }: {
+  accounts: ChatGroupMember[];
+  isEn: boolean;
+  onPick: (member: ChatGroupMember) => void;
+  selected?: string[];
+}) {
+  const [query, setQuery] = useState('');
+  const term = normalizeIngredientName(query);
+  const matches = term ? accounts.filter(m => normalizeIngredientName(m.name).includes(term)) : [];
+  const label = isEn ? 'Find an account by name' : 'Tìm tài khoản theo tên';
+  return (
+    <div className="space-y-1">
+      <input type="search" aria-label={label} placeholder={label} value={query}
+        onChange={e => setQuery(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+        className="w-full min-h-11 px-3 text-sm rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700" />
+      <p className="text-xs text-stone-600 dark:text-stone-300">
+        {isEn ? 'Only active accounts stored in this browser. Groups are local.' : 'Chỉ tìm tài khoản đang hoạt động trong trình duyệt này. Nhóm được lưu cục bộ.'}
+      </p>
+      {selected && accounts.filter(m => selected.includes(m.key)).map(m => (
+        <button type="button" key={m.key} onClick={() => onPick(m)} className="mr-2 py-1 text-sm underline">
+          {isEn ? 'Remove' : 'Bỏ'} {m.name}
+        </button>
+      ))}
+      {matches.length > 0 && <div className="max-h-36 overflow-y-auto">
+        {matches.map(m => (
+          <button type="button" key={m.key} aria-pressed={selected?.includes(m.key)}
+            onClick={() => { onPick(m); setQuery(''); }}
+            className="flex w-full items-center gap-2 text-left min-h-11 rounded-lg px-2 text-sm hover:bg-stone-100 dark:hover:bg-stone-800">
+            {m.name}
+          </button>
+        ))}
+      </div>}
+    </div>
+  );
+}

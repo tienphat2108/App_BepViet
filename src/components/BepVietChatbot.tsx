@@ -21,6 +21,10 @@ import {
   type ChatbotKnowledgeEntry,
 } from '../data/chatbotKnowledge';
 import { foldForMatch, generateChatbotReply } from '../services/chatbotEngine';
+import type { AppPreferences } from '../types';
+import { applySetting, parseSettingRequest, settingLabel, settingValue, type SettingRequest } from '../services/assistantSettings';
+import { getNextWaterReminderAt } from '../services/waterReminder';
+import { loadPreferences } from '../services/preferences';
 import {
   askTPhaseCookingAi,
   isAssistantIdentityQuestion,
@@ -64,6 +68,9 @@ interface Point {
 }
 
 export interface BepVietChatbotProps {
+  prefs: AppPreferences;
+  onUpdatePrefs: React.Dispatch<React.SetStateAction<AppPreferences>>;
+  onCookingReminderChange: (enabled: boolean) => void;
   language: Language;
   recipes: Recipe[];
   userName?: string;
@@ -215,6 +222,9 @@ function computePanelPointFromButton(btn: Point): Point {
 }
 
 export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
+  prefs,
+  onUpdatePrefs,
+  onCookingReminderChange,
   language,
   recipes,
   userName,
@@ -232,6 +242,22 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
 }) => {
   const isEn = language === 'en';
   const [mode, setMode] = useState<'chat' | 'train'>('chat');
+  const [aiConsentAgreed, setAiConsentAgreed] = useState(() => {
+    try { return localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    const syncConsent = () => {
+      try { setAiConsentAgreed(localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1'); }
+      catch { setAiConsentAgreed(false); }
+    };
+    syncConsent();
+    window.addEventListener('storage', syncConsent);
+    window.addEventListener('bepviet-consent-changed', syncConsent);
+    return () => {
+      window.removeEventListener('storage', syncConsent);
+      window.removeEventListener('bepviet-consent-changed', syncConsent);
+    };
+  }, [open]);
   const [btnPos, setBtnPos] = useState<Point>(() => loadSavedButtonPoint());
   const [panelPos, setPanelPos] = useState<Point>(() => computePanelPointFromButton(loadSavedButtonPoint()));
   const [dragging, setDragging] = useState(false);
@@ -273,6 +299,37 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   }, []);
   const [draft, setDraft] = useState('');
   const [typing, setTyping] = useState(false);
+  const [pending, setPending] = useState<SettingRequest | null>(null);
+  const [checking, setChecking] = useState<SettingRequest | null>(null);
+  useEffect(() => {
+    setPending(null);
+    setChecking(null);
+  }, [open, mode, storageOwner]);
+
+  const replySetting = (text: string) => setMessages(prev => [...prev, {
+    id: 'settings-' + Date.now(), sender: 'bot', text, createdAt: new Date().toISOString(),
+  }]);
+
+  useEffect(() => {
+    if (!checking) return;
+    // The parent saves preferences and arms the water timer in its own effects.
+    const timer = window.setTimeout(() => {
+      const { enabled, key } = checking;
+      const live = settingValue(prefs, checking) === enabled;
+      const stored = settingValue(loadPreferences(), checking) === enabled;
+      const scheduled = key !== 'water' || (getNextWaterReminderAt() !== null) === enabled;
+      const label = settingLabel(checking, isEn);
+      let result = isEn ? `${enabled ? 'Enabled' : 'Disabled'} ${label}.` : `Đã ${enabled ? 'bật' : 'tắt'} ${label}.`;
+      if (!live || !scheduled) result = isEn ? 'Could not confirm this change. Check Settings.' : 'Chưa xác nhận được thay đổi. Bạn hãy kiểm tra Cài đặt.';
+      else if (!stored) result += isEn ? ' Storage failed. This change may not persist.' : ' Chưa lưu được trên thiết bị, thay đổi có thể mất khi tải lại.';
+      else if (key === 'water' && enabled) result += isEn
+        ? ' Keep the app open. This does not enable background push.'
+        : ' Hãy giữ ứng dụng mở. Tùy chọn này không tự bật thông báo đẩy khi đóng ứng dụng.';
+      replySetting(result);
+      setChecking(null);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [checking, prefs, isEn]);
   const [customEntries, setCustomEntries] = useState<ChatbotKnowledgeEntry[]>(() =>
     loadCustomChatbotKnowledge()
   );
@@ -346,6 +403,8 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   }, [setOpen]);
 
   const handleResetChat = () => {
+    setPending(null);
+    setChecking(null);
     chatEpochRef.current += 1;
     setTyping(false);
     setMessages([createWelcomeMessage(language, userName)]);
@@ -471,7 +530,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
 
   const sendMessage = (raw: string) => {
     const text = raw.trim();
-    if (!text || typing) return;
+    if (!text || typing || checking) return;
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: 'user',
@@ -480,6 +539,26 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
     };
     setMessages((prev) => [...prev, userMsg]);
     setDraft('');
+    const answer = text.trim().toLowerCase().replace(/[.!]+$/, '');
+    const request = parseSettingRequest(text);
+    if (pending || request) {
+      setPending(null);
+      if (pending && /^(có|co|đồng ý|dong y|xác nhận|xac nhan|yes|ok)$/.test(answer)) {
+        onUpdatePrefs(prev => applySetting(prev, pending));
+        if (pending.key === 'cooking') onCookingReminderChange(pending.enabled);
+        setChecking(pending);
+      } else if (request === 'unsupported') {
+        replySetting(isEn ? 'I cannot change this setting. Nothing changed.' : 'Mình chưa hỗ trợ thay đổi này. Cài đặt vẫn giữ nguyên.');
+      } else if (request) {
+        setPending(request);
+        const label = settingLabel(request, isEn);
+        replySetting(isEn ? `Do you want to ${request.enabled ? 'enable' : 'disable'} ${label}? Reply Yes or No.`
+          : `Bạn có muốn ${request.enabled ? 'bật' : 'tắt'} ${label} không? Trả lời Có hoặc Không.`);
+      } else {
+        replySetting(isEn ? 'Cancelled. Nothing changed.' : 'Đã hủy. Cài đặt vẫn giữ nguyên.');
+      }
+      return;
+    }
     setTyping(true);
     playSound('tap');
 
@@ -1026,15 +1105,10 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
               <label className="flex items-start gap-2 px-0.5 pb-1 text-[11px] text-stone-600 dark:text-stone-300 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  defaultChecked={(() => {
-                    try {
-                      return localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1';
-                    } catch {
-                      return false;
-                    }
-                  })()}
+                  checked={aiConsentAgreed}
                   onChange={(e) => {
                     const checked = e.target.checked;
+                    setAiConsentAgreed(checked);
                     try {
                       if (checked) localStorage.setItem(AI_CHAT_CONSENT_KEY, '1');
                       else localStorage.removeItem(AI_CHAT_CONSENT_KEY);
@@ -1052,6 +1126,12 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                 </span>
               </label>
             )}
+            {pending && <div className="mb-2 flex gap-2">
+              {[isEn ? 'Yes' : 'Có', isEn ? 'No' : 'Không'].map(answer => (
+                <button type="button" key={answer} onClick={() => sendMessage(answer)}
+                  className="min-h-11 flex-1 rounded-xl border border-stone-400 text-sm font-semibold text-stone-900 dark:text-stone-100">{answer}</button>
+              ))}
+            </div>}
             <div className="flex items-center gap-2">
               <input
                 ref={inputRef}

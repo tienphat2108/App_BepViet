@@ -23,7 +23,7 @@ import {
   extractStepCookware,
   extractStepIngredients,
   getIngredientSubstitution,
-  parseVoiceCookingCommand,
+  parseVoiceCookingAction,
 } from '../utils/cookingHelpers';
 import { filterDishRescues } from '../utils/dishRescue';
 import { formatScaledMeasure, missingAmountsNotice } from '../utils/recipeLocalization';
@@ -65,6 +65,9 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
+  const secondsRemainingRef = useRef(0);
+  secondsRemainingRef.current = secondsRemaining;
+  const timerEndsAtRef = useRef<number | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
   const [largeText, setLargeText] = useState(false);
@@ -270,16 +273,17 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     setIsSpeaking(true);
   };
 
-  // Set default timer on step change & auto-read when enabled
+  // Reset default step timer only when navigating to another step (primitive deps avoid background refresh resets)
+  const stepTimerSeconds = currentStep?.timerSeconds ?? 0;
   useEffect(() => {
     setTimerFinishedNotice(null);
-    if (currentStep?.timerSeconds) {
-      setSecondsRemaining(currentStep.timerSeconds);
-      setIsTimerRunning(false);
-    } else {
-      setSecondsRemaining(0);
-      setIsTimerRunning(false);
-    }
+    timerEndsAtRef.current = null;
+    setSecondsRemaining(stepTimerSeconds);
+    setIsTimerRunning(false);
+  }, [recipe.id, currentStepIndex, stepTimerSeconds]);
+
+  // Auto-read step instruction when entering cook phase or advancing steps
+  useEffect(() => {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
@@ -287,15 +291,27 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
     if (phase === 'cook' && autoRead && scaledInstruction) {
       speakText(scaledInstruction);
     }
-  }, [currentStepIndex, currentStep, phase, autoRead]);
+  }, [recipe.id, currentStepIndex, phase, autoRead]);
 
-  // Timer interval (pure decrement without tearing down setInterval every second)
+  // Wall-clock timer countdown so screen lock or background tab never stalls the timer
   useEffect(() => {
-    if (!isTimerRunning) return;
-    timerRef.current = setInterval(() => {
-      setSecondsRemaining((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(timerRef.current);
+    if (!isTimerRunning) {
+      timerEndsAtRef.current = null;
+      return;
+    }
+    if (timerEndsAtRef.current === null) {
+      timerEndsAtRef.current = Date.now() + secondsRemainingRef.current * 1000;
+    }
+    const syncRemaining = () => {
+      if (timerEndsAtRef.current === null) return;
+      setSecondsRemaining(Math.max(0, Math.ceil((timerEndsAtRef.current - Date.now()) / 1000)));
+    };
+    timerRef.current = setInterval(syncRemaining, 500);
+    document.addEventListener('visibilitychange', syncRemaining);
+    return () => {
+      clearInterval(timerRef.current);
+      document.removeEventListener('visibilitychange', syncRemaining);
+    };
   }, [isTimerRunning]);
 
   // Spoken & audio completion notice when timer hits zero
@@ -394,9 +410,9 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
   };
 
   voiceActionRef.current = (transcript: string) => {
-    const cmd = parseVoiceCookingCommand(transcript);
-    if (!cmd) return;
-    if (cmd === 'next') {
+    const action = parseVoiceCookingAction(transcript);
+    if (!action) return;
+    if (action.type === 'next') {
       if (phase === 'prep') {
         setPhase('cook');
         setCurrentStepIndex(0);
@@ -404,20 +420,59 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
         setCurrentStepIndex((prev) => Math.min(steps.length - 1, prev + 1));
       }
       setVoiceFeedback(isEn ? 'Voice: Next step' : 'Giọng nói: Bước tiếp theo');
-    } else if (cmd === 'prev') {
+    } else if (action.type === 'prev') {
       if (phase === 'cook' && currentStepIndex === 0) {
         setPhase('prep');
       } else {
         setCurrentStepIndex((prev) => Math.max(0, prev - 1));
       }
       setVoiceFeedback(isEn ? 'Voice: Previous step' : 'Giọng nói: Quay lại bước trước');
-    } else if (cmd === 'read') {
-      toggleSpeech();
+    } else if (action.type === 'read') {
+      if (phase === 'prep') setPhase('cook');
+      if (scaledInstruction) speakText(scaledInstruction);
       setVoiceFeedback(isEn ? 'Voice: Reading step' : 'Giọng nói: Đọc lại bước này');
-    } else if (cmd === 'timer_toggle' && currentStep?.timerSeconds) {
-      setIsTimerRunning((prev) => !prev);
-      setVoiceFeedback(isEn ? 'Voice: Toggled timer' : 'Giọng nói: Bật / dừng hẹn giờ');
-    } else if (cmd === 'ingredients') {
+    } else if (action.type === 'timer_set') {
+      if (phase === 'prep') setPhase('cook');
+      setTimerFinishedNotice(null);
+      const nextSeconds = action.minutes * 60;
+      timerEndsAtRef.current = Date.now() + nextSeconds * 1000;
+      setSecondsRemaining(nextSeconds);
+      setIsTimerRunning(true);
+      setVoiceFeedback(
+        isEn ? `Voice: Timer set for ${action.minutes} min` : `Giọng nói: Đã hẹn giờ ${action.minutes} phút`
+      );
+    } else if (action.type === 'timer_pause') {
+      setIsTimerRunning(false);
+      setVoiceFeedback(isEn ? 'Voice: Timer paused' : 'Giọng nói: Đã tạm dừng hẹn giờ');
+    } else if (action.type === 'timer_start') {
+      if (phase === 'prep') setPhase('cook');
+      const nextSeconds = secondsRemaining > 0 ? secondsRemaining : (currentStep?.timerSeconds ?? 0);
+      if (nextSeconds > 0) {
+        setTimerFinishedNotice(null);
+        timerEndsAtRef.current = Date.now() + nextSeconds * 1000;
+        setSecondsRemaining(nextSeconds);
+        setIsTimerRunning(true);
+        setVoiceFeedback(isEn ? 'Voice: Timer started' : 'Giọng nói: Đã chạy hẹn giờ');
+      }
+    } else if (action.type === 'timer_toggle') {
+      if (secondsRemaining > 0) {
+        setIsTimerRunning((prev) => !prev);
+        setVoiceFeedback(isEn ? 'Voice: Toggled timer' : 'Giọng nói: Bật / dừng hẹn giờ');
+      } else if (currentStep?.timerSeconds) {
+        setTimerFinishedNotice(null);
+        timerEndsAtRef.current = Date.now() + currentStep.timerSeconds * 1000;
+        setSecondsRemaining(currentStep.timerSeconds);
+        setIsTimerRunning(true);
+        setVoiceFeedback(isEn ? 'Voice: Timer started' : 'Giọng nói: Đã chạy hẹn giờ');
+      }
+    } else if (action.type === 'rescue') {
+      if (phase === 'prep') setPhase('cook');
+      setShowIngredientsPanel(false);
+      setShowRescuePanel(true);
+      setVoiceFeedback(isEn ? 'Voice: Opened Dish Rescue' : 'Giọng nói: Đã mở Cứu món');
+    } else if (action.type === 'ingredients') {
+      if (phase === 'prep') setPhase('cook');
+      setShowRescuePanel(false);
       setShowIngredientsPanel((prev) => !prev);
       setVoiceFeedback(isEn ? 'Voice: Toggled ingredients' : 'Giọng nói: Mở / đóng nguyên liệu');
     }
@@ -477,8 +532,8 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
       setVoiceActive(true);
       setVoiceFeedback(
         isEn
-          ? 'Listening: say "Next", "Back", "Read", "Timer", "Ingredients"'
-          : 'Đang nghe: nói "Tiếp theo", "Quay lại", "Đọc lại", "Hẹn giờ", "Nguyên liệu"'
+          ? 'Listening: say "Next", "Back", "Read", "Timer 5 minutes", "Pause", "Rescue", "Ingredients"'
+          : 'Đang nghe: nói "Tiếp theo", "Quay lại", "Đọc lại", "Hẹn giờ 5 phút", "Tạm dừng", "Cứu món", "Nguyên liệu"'
       );
     } catch {
       voiceWantedRef.current = false;
@@ -1138,6 +1193,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                           type="button"
                           onClick={() => {
                             setTimerFinishedNotice(null);
+                            if (timerEndsAtRef.current !== null) timerEndsAtRef.current += 60_000;
                             setSecondsRemaining((prev) => prev + 60);
                           }}
                           className="px-3 py-2 rounded-xl text-xs font-semibold border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors tabular-nums"
@@ -1176,6 +1232,7 @@ export const CookingModeModal: React.FC<CookingModeModalProps> = ({
                         type="button"
                         onClick={() => {
                           setTimerFinishedNotice(null);
+                          timerEndsAtRef.current = Date.now() + mins * 60 * 1000;
                           setSecondsRemaining(mins * 60);
                           setIsTimerRunning(true);
                         }}
