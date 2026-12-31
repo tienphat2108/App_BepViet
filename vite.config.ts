@@ -2,87 +2,33 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'path';
+import { gzipSync } from 'node:zlib';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// Mỗi nhóm trường chỉ xuất hiện một lần trong bundle. Mỗi lần gọi vẫn tạo một đối tượng riêng.
+// Chia theo ranh giới món, đo sau nén để mỗi mô-đun còn chỗ cho mã giải nén.
 function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
-  // Chỉ đưa giá trị nguyên thủy bất biến vào hàm tạo, không dùng chung mảng hay đối tượng.
-  const constants = new Map<string, Map<string, unknown>>();
-  const counts = new Map<string, number>();
-  function scan(value: unknown) {
-    if (typeof value === 'string' && value.length >= 8) counts.set(value, (counts.get(value) ?? 0) + 1);
-    if (!value || typeof value !== 'object') return;
-    if (Array.isArray(value)) return value.forEach(scan);
-    const shape = JSON.stringify(Object.keys(value));
-    const fields = constants.get(shape);
-    if (!fields) {
-      constants.set(shape, new Map(Object.entries(value).filter(([, v]) => typeof v !== 'object')));
-    } else {
-      for (const [key, v] of fields) if (Reflect.get(value, key) !== v) fields.delete(key);
-    }
-    Object.values(value).forEach(scan);
-  }
-  scan(recipes);
-  // Chỉ lưu chuỗi lặp nhiều lần để bù chi phí bảng tra ở từng gói ngoại tuyến.
-  const strings = new Map<string, number>();
-  for (const [value, count] of counts) if (count >= 24) strings.set(value, strings.size);
-  const factories = new Map<string, string>();
-  const definitions: string[] = [];
-  // Đặt các bước cùng ngôn ngữ gần nhau để gzip tận dụng được những cụm từ lặp.
-  const vi: unknown[] = [];
-  const en: unknown[] = [];
-  function encode(value: unknown): string {
-    if (typeof value === 'string' && strings.has(value)) return `dict[${strings.get(value)}]`;
-    if (Array.isArray(value)) return `[${value.map(encode).join(',')}]`;
-    if (!value || typeof value !== 'object') return JSON.stringify(value);
-    const keys = Object.keys(value);
-    const shape = JSON.stringify(keys);
-    const fixed = constants.get(shape)!;
-    let name = factories.get(shape);
-    if (!name) {
-      name = 'row' + factories.size;
-      factories.set(shape, name);
-      const args = keys.map((_, i) => 'v' + i);
-      const fields = keys.map((key, i) => {
-        const source = fixed.has(key) ? JSON.stringify(fixed.get(key))
-          : key === 'instruction' ? 'vi[v++]' : key === 'instructionEn' ? 'en[e++]' : args[i];
-        return `[${JSON.stringify(key)}]:${source}`;
-      });
-      const params = args.filter((_, i) => !fixed.has(keys[i]) && keys[i] !== 'instruction' && keys[i] !== 'instructionEn');
-      definitions.push(`function ${name}(${params}){return {${fields}}}`);
-    }
-    const values = Object.entries(value).flatMap(([key, field]) => {
-      if (fixed.has(key)) return [];
-      if (key === 'instruction') vi.push(field);
-      else if (key === 'instructionEn') en.push(field);
-      else return [encode(field)];
-      return [];
-    });
-    return `${name}(${values})`;
-  }
-  // Chia tại ranh giới món, chừa chỗ cho mã tạo đối tượng và phần bao của bundler.
-  const batches: { row: string; vi: unknown[]; en: unknown[] }[][] = [[]];
-  let bytes = 0;
-  for (const recipe of recipes) {
-    const row = encode(recipe);
-    const size = Buffer.byteLength(row) + Buffer.byteLength(JSON.stringify([vi, en])) + 1;
-    if (bytes + size > 450_000) {
-      batches.push([]);
-      bytes = 0;
-    }
-    batches.at(-1)!.push({ row, vi: vi.splice(0), en: en.splice(0) });
-    bytes += size;
-  }
   parts.clear();
-  const constructors = `const dict=${JSON.stringify([...strings.keys()])};\n` + definitions.join('\n');
-  const imports = batches.map((rows, i) => {
-    const id = 'extendedRecipes-part' + i;
-    const steps = `const vi=${JSON.stringify(rows.flatMap(r => r.vi))},en=${JSON.stringify(rows.flatMap(r => r.en))};let v=0,e=0;`;
-    parts.set(id, constructors + '\n' + steps + '\nexport default [' + rows.map(r => r.row).join(',') + ']');
-    return `import part${i} from "${id}";`;
-  });
-  return imports.join('\n') + '\nexport default [' + batches.map((_, i) => '...part' + i).join(',') + ']';
+  function pack(batch: unknown[]): void {
+    const data = gzipSync(JSON.stringify(batch), { level: 9 }).toString('base64');
+    if (data.length > 480_000) {
+      if (batch.length < 2) throw new Error('Một công thức vượt giới hạn gói ngoại tuyến');
+      const mid = Math.floor(batch.length / 2);
+      pack(batch.slice(0, mid));
+      pack(batch.slice(mid));
+      return;
+    }
+    parts.set('extendedRecipes-part' + parts.size, `
+      const raw = atob("${data}");
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      export default await new Response(stream).json();
+    `);
+  }
+  pack(recipes);
+  const imports = Array.from(parts.keys(), (id, i) => `import part${i} from "${id}";`);
+  return imports.join('\n') + '\nexport default [' + imports.map((_, i) => '...part' + i).join(',') + ']';
 }
 
 function isLoopbackRequest(req: any): boolean {
