@@ -1,5 +1,2963 @@
 [
   {
+    "id": "world-53376",
+    "title": "Gà Chua Ngọt",
+    "titleEn": "Sweet and Sour Chicken",
+    "description": "Gà Chua Ngọt kiểu Trung Quốc chế biến đậm vị từ má đùi gà, lòng trắng trứng, bột bắp và dứa chunks (khẩu phần 4 người), thích hợp dùng nóng cho bữa chính.",
+    "descriptionEn": "Sweet and Sour Chicken is a Chinese savory main dish featuring chicken thighs, egg white, cornstarch and pineapple chunks (serves 4).",
+    "category": "man",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 478,
+    "protein": 33,
+    "carbs": 22,
+    "fat": 27,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Trung Quốc (China)",
+    "countryCode": "CN",
+    "cuisineZone": "asia_east",
+    "image": "https://www.themealdb.com/images/media/meals/arzs741766434335.jpg",
+    "ingredients": [
+      {
+        "name": "Má đùi gà",
+        "amount": "1",
+        "unit": "lb",
+        "aisle": "meat",
+        "nameEn": "Chicken Thighs"
+      },
+      {
+        "name": "Lòng trắng trứng, cỡ lớn",
+        "amount": "1",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Egg White"
+      },
+      {
+        "name": "Muối hạt",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Kosher Salt"
+      },
+      {
+        "name": "Bột bắp",
+        "amount": "2",
+        "unit": "muỗng cà phê",
+        "aisle": "vegetable",
+        "nameEn": "Cornstarch"
+      },
+      {
+        "name": "Dứa (thơm) Chunks",
+        "amount": "10",
+        "unit": "oz",
+        "aisle": "vegetable",
+        "nameEn": "Pineapple Chunks"
+      },
+      {
+        "name": "Dứa (thơm) nước cốt",
+        "amount": "1/4",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Pineapple Juice"
+      },
+      {
+        "name": "Giấm trắng",
+        "amount": "1/4",
+        "unit": "chén",
+        "aisle": "spice",
+        "nameEn": "White Vinegar"
+      },
+      {
+        "name": "Tương cà chua",
+        "amount": "1/4",
+        "unit": "chén",
+        "aisle": "spice",
+        "nameEn": "Tomato Ketchup"
+      },
+      {
+        "name": "Đường nâu",
+        "amount": "3",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Brown Sugar"
+      },
+      {
+        "name": "Dầu ăn",
+        "amount": "4",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Oil"
+      },
+      {
+        "name": "Ớt chuông đỏ, cắt nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "spice",
+        "nameEn": "Red Pepper"
+      },
+      {
+        "name": "Ớt chuông vàng, cắt nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "spice",
+        "nameEn": "Yellow Pepper"
+      },
+      {
+        "name": "Gừng",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "vegetable",
+        "nameEn": "Ginger"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Phủ gà với lòng trắng trứng:",
+        "instructionEn": "Coat the chicken with egg white:"
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Trong một cái bát, trộn thịt gà với lòng trắng trứng, 1/2 thìa cà phê muối kosher và bột ngô. Đảo đều để gà ngấm đều. Để yên trong 15 phút ở nhiệt độ phòng hoặc để qua đêm trong tủ lạnh.",
+        "instructionEn": "In a bowl, combine the chicken with the egg white, 1/2 teaspoon kosher salt, and cornstarch. Stir to coat the chicken evenly. Let sit for 15 minutes at room temperature or up to overnight in the refrigerator."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Làm nước sốt chua ngọt:",
+        "instructionEn": "Make the sweet and sour sauce:"
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Đánh đều nước ép dứa, giấm, sốt cà chua, 1/2 muỗng cà phê muối kosher và đường nâu.",
+        "instructionEn": "Whisk together the pineapple juice, vinegar, ketchup, 1/2 teaspoon kosher salt, and brown sugar."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Xào gà ở lửa lớn:",
+        "instructionEn": "Stir-fry the chicken over high heat:"
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Đun nóng chảo rán lớn hoặc chảo trên lửa cao cho đến khi một hạt nước ngay lập tức sủi bọt và bay hơi. Đổ 1 thìa dầu ăn vào và khuấy đều. Điều quan trọng là chảo rất nóng.",
+        "instructionEn": "Heat a large frying pan or wok over high heat until a bead of water instantly sizzles and evaporates. Pour in 1 tablespoon of cooking oil and swirl to coat. It's important that the pan is very hot."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Thêm thịt gà và trải các miếng thành một lớp. Để gà chiên nguyên trong 1 phút, cho đến khi phần đáy có màu nâu.",
+        "instructionEn": "Add the chicken and spread the pieces out in one layer. Let the chicken fry untouched for 1 minute, until the bottoms are browned."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Lật và chiên mặt còn lại trong 1 phút. Con gà vẫn còn hơi hồng ở giữa. Gắp gà ra đĩa sạch, để lại càng nhiều dầu trong chảo càng tốt.",
+        "instructionEn": "Flip and fry the other side for 1 minute. The chicken should still be pinkish in the middle. Dish out the chicken onto a clean plate, leaving as much oil in the pan as possible."
+      },
+      {
+        "stepNumber": 9,
+        "instruction": "Xào ớt chuông và gừng:",
+        "instructionEn": "Stir-fry the bell pepper and ginger:"
+      },
+      {
+        "stepNumber": 10,
+        "instruction": "Giảm lửa vừa và thêm 1 muỗng cà phê dầu ăn còn lại. Để dầu nóng lên trước khi cho ớt chuông và gừng vào. Chiên trong 1 phút.",
+        "instructionEn": "Reduce the heat to medium and add the remaining 1 teaspoon of cooking oil. Let the oil heat up before adding the bell pepper chunks and ginger. Fry for 1 minute."
+      },
+      {
+        "stepNumber": 11,
+        "instruction": "Thêm dứa, nước sốt và sau đó là thịt gà:",
+        "instructionEn": "Add the pineapple, sauce, and then, the chicken:"
+      },
+      {
+        "stepNumber": 12,
+        "instruction": "Thêm miếng dứa và nước sốt chua ngọt. Tăng nhiệt lên cao. Khi nước sốt sôi thì cho các miếng thịt gà vào lại.",
+        "instructionEn": "Add the pineapple chunks and the sweet and sour sauce. Turn up the heat to high. When the sauce is simmering, add the chicken pieces back in."
+      },
+      {
+        "stepNumber": 13,
+        "instruction": "Để nhỏ lửa trong 1 đến 2 phút, cho đến khi gà chín. Thời gian phụ thuộc vào độ dày bạn cắt thịt gà. Cách tốt nhất để biết gà đã chín hay chưa là lấy một miếng ra và cắt thành từng miếng. Nếu nó có màu hồng, hãy nấu thêm một phút nữa.",
+        "instructionEn": "Let simmer for 1 to 2 minutes, until the chicken is cooked through. Timing depends on how thick you've cut your chicken. The best way to tell if the chicken is done is to take a piece out and cut into it. If it's pink, add another minute to the cooking."
+      },
+      {
+        "stepNumber": 14,
+        "instruction": "Điều chỉnh gia vị và thưởng thức:",
+        "instructionEn": "Adjust the seasoning and serve:"
+      },
+      {
+        "stepNumber": 15,
+        "instruction": "Nếm thử nước sốt và thêm đường nâu hoặc giấm cho phù hợp với khẩu vị của bạn nếu muốn.",
+        "instructionEn": "Taste the sauce and add more brown sugar or vinegar to suit your tastes, if you’d like."
+      },
+      {
+        "stepNumber": 16,
+        "instruction": "Ăn nóng với cơm trắng hoặc gạo lứt.",
+        "instructionEn": "Serve hot with steamed white or brown rice."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Trung Quốc (China)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53376",
+      "url": "https://www.themealdb.com/meal/53376",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53086",
+    "title": "Migas",
+    "titleEn": "Migas",
+    "description": "Migas kiểu Tây Ban Nha chế biến đậm vị từ bánh mì, tỏi và thịt heo (khẩu phần 4 người), thích hợp dùng nóng cho bữa chính.",
+    "descriptionEn": "Migas is a Spanish savory main dish featuring bread, garlic and pork (serves 4).",
+    "category": "man",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 510,
+    "protein": 31,
+    "carbs": 20,
+    "fat": 27,
+    "difficulty": "medium",
+    "region": "all",
+    "country": "Tây Ban Nha (Spain)",
+    "countryCode": "ES",
+    "cuisineZone": "western",
+    "image": "https://www.themealdb.com/images/media/meals/xd9aj21740432378.jpg",
+    "ingredients": [
+      {
+        "name": "Bánh mì, cỡ lớn",
+        "amount": "1",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Bread"
+      },
+      {
+        "name": "Dầu ô liu",
+        "amount": "1 1/2",
+        "unit": "lít",
+        "aisle": "spice",
+        "nameEn": "Olive Oil"
+      },
+      {
+        "name": "Tỏi",
+        "amount": "Half",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Garlic"
+      },
+      {
+        "name": "Thịt heo",
+        "amount": "1",
+        "unit": "nắm",
+        "aisle": "meat",
+        "nameEn": "Pork"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Nghiền bánh mì thành từng miếng nhỏ. Rắc nước lạnh, phủ một miếng vải ẩm và để trong 30 phút.",
+        "instructionEn": "Crumble the bread into small pieces. Sprinkle with cold water, cover with a damp cloth and leave for 30 minutes."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Đun nóng 2 muỗng cà phê dầu ô liu trong chảo sâu lòng. Thêm tép tỏi đã tách vỏ, để riêng; chỉ cần dùng dao rạch một đường nhỏ để mở chúng ra và tiếp tục chiên trong 5 phút. Đặt tỏi sang một bên.",
+        "instructionEn": "Heat 2 tsp of olive oil in a deep pan. Add the garlic cloves separated, skins on; just make a small cut with a knife to open them and keep frying for 5 minutes. Set the garlic aside."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Trong cùng một loại dầu mà chúng tôi chiên mọi thứ, đun nhỏ lửa bánh mì, khuấy liên tục trong 15 phút và thêm hạt tiêu đen xay.",
+        "instructionEn": "In the same oil, where we fried everything, simmer the bread, stirring constantly for 15 minutes and add a grinding of black pepper."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Thêm tỏi, tiếp tục khuấy trong khoảng 20 phút. Nó sẽ sẵn sàng khi bánh mì mềm và vàng.",
+        "instructionEn": "Add the garlic, continue stirring for about 20 minutes. It will be ready when the bread is soft and golden."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Tây Ban Nha (Spain)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53086",
+      "url": "https://www.themealdb.com/meal/53086",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53150",
+    "title": "Ớt Chuông",
+    "titleEn": "Padron peppers",
+    "description": "Ớt Chuông kiểu Tây Ban Nha là món thanh đạm giàu rau củ với ớt chuông (khẩu phần 4 người), nhẹ bụng mà vẫn tròn vị.",
+    "descriptionEn": "Padron peppers is a Spanish fresh plant-forward dish featuring padron peppers (serves 4).",
+    "category": "chay",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 348,
+    "protein": 13,
+    "carbs": 38,
+    "fat": 12,
+    "difficulty": "easy",
+    "region": "all",
+    "country": "Tây Ban Nha (Spain)",
+    "countryCode": "ES",
+    "cuisineZone": "western",
+    "image": "https://www.themealdb.com/images/media/meals/0ljvc51763248075.jpg",
+    "ingredients": [
+      {
+        "name": "Dầu ô liu",
+        "amount": "1",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Olive Oil"
+      },
+      {
+        "name": "Ớt chuông",
+        "amount": "500",
+        "unit": "g",
+        "aisle": "spice",
+        "nameEn": "Padron peppers"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Đun nóng dầu ô liu trong chảo lớn trên lửa cao hoặc nếu sử dụng nồi chiên không khí, hãy đun nóng đến 205°C trong 3 phút. Chiên ớt, khuấy thường xuyên trong 5 phút cho đến khi phồng rộp và héo. Ớt phải mềm và hơi cháy.",
+        "instructionEn": "Heat the olive oil in a large frying pan over a high heat, or if using an air-fryer, heat to 205C for 3 mins. Fry the peppers, stirring frequently, for 5 mins until blistered and wilted. The peppers should be soft and slightly charred."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Chuyển ớt vào đĩa phục vụ và nêm một ít muối biển. Ăn kèm với nước chấm hoặc dùng như một phần của món tapas, nếu bạn thích.",
+        "instructionEn": "Transfer the peppers to a serving plate and season with some sea salt. Serve with dips or as part of a tapas spread, if you like."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Tây Ban Nha (Spain)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53150",
+      "url": "https://www.themealdb.com/meal/53150",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53151",
+    "title": "Cơm Thập Cẩm",
+    "titleEn": "Paella",
+    "description": "Cơm Thập Cẩm kiểu Tây Ban Nha kết hợp hạt gạo dẻo thơm cùng tươi sống tôm sú, ngò tây, rượu sherry khô và vẹm (khẩu phần 4 người), đủ chất và chắc bụng.",
+    "descriptionEn": "Paella is a hearty Spanish rice dish featuring raw tiger prawns, parsley, dry sherry and mussels (serves 4).",
+    "category": "man",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 470,
+    "protein": 33,
+    "carbs": 18,
+    "fat": 28,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Tây Ban Nha (Spain)",
+    "countryCode": "ES",
+    "cuisineZone": "western",
+    "image": "https://www.themealdb.com/images/media/meals/9bl20p1763248192.jpg",
+    "ingredients": [
+      {
+        "name": "Dầu ô liu",
+        "amount": "3",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Olive Oil"
+      },
+      {
+        "name": "Tươi sống tôm sú",
+        "amount": "10",
+        "unit": "",
+        "aisle": "seafood",
+        "nameEn": "Raw tiger prawns"
+      },
+      {
+        "name": "Ngò tây",
+        "amount": "Bunch",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Parsley"
+      },
+      {
+        "name": "Rượu sherry khô",
+        "amount": "100",
+        "unit": "ml",
+        "aisle": "vegetable",
+        "nameEn": "Dry sherry"
+      },
+      {
+        "name": "Vẹm",
+        "amount": "500",
+        "unit": "g",
+        "aisle": "seafood",
+        "nameEn": "Mussels"
+      },
+      {
+        "name": "Nhụy hoa nghệ tây",
+        "amount": "1",
+        "unit": "nhúm",
+        "aisle": "spice",
+        "nameEn": "Saffron"
+      },
+      {
+        "name": "Xúc xích chorizo",
+        "amount": "150",
+        "unit": "g",
+        "aisle": "meat",
+        "nameEn": "Chorizo"
+      },
+      {
+        "name": "Hành tây, cắt nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Onion"
+      },
+      {
+        "name": "Tỏi",
+        "amount": "3",
+        "unit": "tép",
+        "aisle": "vegetable",
+        "nameEn": "Garlic"
+      },
+      {
+        "name": "Mực, cỡ vừa",
+        "amount": "1",
+        "unit": "",
+        "aisle": "seafood",
+        "nameEn": "Squid"
+      },
+      {
+        "name": "Cà chua",
+        "amount": "2",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Tomato"
+      },
+      {
+        "name": "Gạo nấu paella",
+        "amount": "250",
+        "unit": "g",
+        "aisle": "pantry",
+        "nameEn": "Paella Rice"
+      },
+      {
+        "name": "Broad đậu",
+        "amount": "100",
+        "unit": "g",
+        "aisle": "pantry",
+        "nameEn": "Broad Beans"
+      },
+      {
+        "name": "Vỏ chanh vàng bào",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Lemon Zest"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Đun nóng 1 muỗng canh dầu trong chảo rộng, nông. Thêm đầu tôm và cọng mùi tây vào xào cho đến khi đầu tôm chuyển sang màu hồng, sau đó nghiền bằng máy nghiền khoai tây. Đổ rượu sherry hoặc rượu vang và 300ml nước, nêm muối và đun nhỏ lửa trong 10 phút để làm nước dùng, nghiền nát đầu tôm khi nấu.",
+        "instructionEn": "Heat 1 tbsp of the oil in a wide, shallow pan. Add the prawn heads and parsley stalks and sizzle until the heads turn pink, then mash with a potato masher. Pour over the sherry or wine and 300ml water, season with salt and simmer for 10 mins to make a stock, mashing the prawn heads as they cook."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Rải trai vào chảo, đậy nắp hoặc khăn trà lại, sau đó đặt trên lửa lớn trong 3-4 phút cho đến khi trai vừa mở miệng.",
+        "instructionEn": "Scatter the mussels into the pan, cover the pan loosely with a lid or tea towel, then put over a high heat for 3-4 mins until the mussels just open."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Khuấy đều để nước hến chảy ra, sau đó đổ lượng chứa trong chảo vào một cái chao đặt trên một tô lớn chứa nghệ tây.",
+        "instructionEn": "Stir to release the mussel juices, then pour the contents of the pan into a colander set over a large bowl containing the saffron."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Để nghệ tây ngâm trong nước dùng - bạn sẽ cần tổng cộng 700ml, vì vậy hãy đổ thêm nước nếu cần và khuấy đều mọi thứ.",
+        "instructionEn": "Let the saffron steep in the stock - you will need 700ml in total, so top up with water if needed and give everything a good stir."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Chọn trai ra khỏi rây, sau đó đặt sang một bên.",
+        "instructionEn": "Pick the mussels out from the colander, then set aside."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Lau sạch chảo và thêm phần dầu ô liu còn lại vào.",
+        "instructionEn": "Wipe out the pan and add the rest of the olive oil."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Xào chorizo ​​cho đến khi tiết ra dầu, sau đó thêm hành và tỏi vào nấu cho đến khi mềm.",
+        "instructionEn": "Sizzle the chorizo until it releases its oil, then add the onion and garlic and cook until softened."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Thêm mực và lật lại cho đến khi nó chuyển sang màu trắng.",
+        "instructionEn": "Add the squid and turn over until it turns white."
+      },
+      {
+        "stepNumber": 9,
+        "instruction": "Thêm cà chua và nấu trong một phút, sau đó đổ phần lớn nước kho vào, khuấy đều mọi thứ và đun sôi.",
+        "instructionEn": "Add the tomatoes and cook down for a minute, then pour over most of the stock, give everything a good stir and bring to the boil."
+      },
+      {
+        "stepNumber": 10,
+        "instruction": "Rải gạo lên trên, khuấy đều một lần rồi đun sôi mạnh trong 5 phút.",
+        "instructionEn": "Scatter the rice over the stock, stir well once, then boil vigorously for 5 mins."
+      },
+      {
+        "stepNumber": 11,
+        "instruction": "Giảm nhiệt xuống mức thấp nhất và đun nhỏ lửa từ từ trong 10 phút mà không khuấy cho đến khi gạo hấp thụ hầu hết chất lỏng.",
+        "instructionEn": "Reduce the heat to the lowest setting and slowly simmer for 10 mins without stirring until the rice has absorbed most of the liquid."
+      },
+      {
+        "stepNumber": 12,
+        "instruction": "Nhét đuôi tôm vào cơm và đun nhỏ lửa trong 5 phút, lật lại cho đến khi chín.",
+        "instructionEn": "Tuck the prawn tails into the rice and simmer for 5 mins, turning them over until cooked through."
+      },
+      {
+        "stepNumber": 13,
+        "instruction": "Khuấy qua trai và đậu tằm hoặc đậu Hà Lan.",
+        "instructionEn": "Stir through the mussels and broad beans or peas."
+      },
+      {
+        "stepNumber": 14,
+        "instruction": "Nếm thử cơm - nếu cơm vẫn còn hơi sống nhưng chảo khô, hãy thêm một chút nước luộc và tiếp tục nấu; nếu nước quá loãng thì hãy tăng lửa để nấu hết nước kho cuối cùng.",
+        "instructionEn": "Taste the rice - if it is still a little raw but the pan is dry, add a splash more stock and continue to cook; if it’s too soupy, then increase the heat to cook off the last of the stock."
+      },
+      {
+        "stepNumber": 15,
+        "instruction": "Khi cơm vừa chín, tắt lửa và đậy khăn lại trong vài phút. Rắc lá mùi tây và vỏ chanh lên trên, sau đó nêm muối hun khói nếu bạn thích. Khuấy mọi thứ một lần, sau đó dùng ngay từ chảo, với lát chanh ở bên cạnh.",
+        "instructionEn": "Once the rice is just cooked, turn off the heat and cover with a tea towel for a few minutes. Scatter over the parsley leaves and lemon zest, then season with smoked salt if you like. Stir everything once, then serve straight from the pan, with lemon wedges on the side."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Tây Ban Nha (Spain)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53151",
+      "url": "https://www.themealdb.com/meal/53151",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53268",
+    "title": "Gà Nướng sốt Kem Óc Chó",
+    "titleEn": "Roasted chicken with creamy walnut sauce",
+    "description": "Gà Nướng sốt Kem Óc Chó kiểu Thổ Nhĩ Kỳ nướng vàng dậy mùi thơm từ má đùi gà, thì là ai cập, bột ớt chuông và bánh mì pita (khẩu phần 4 người), dùng nóng cho bữa chính hoặc dịp sum họp.",
+    "descriptionEn": "Roasted chicken with creamy walnut sauce is roasted until golden and aromatic featuring chicken thighs, cumin, paprika and pita bread (serves 4).",
+    "category": "man",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 510,
+    "protein": 33,
+    "carbs": 22,
+    "fat": 27,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Thổ Nhĩ Kỳ (Turkey)",
+    "countryCode": "TR",
+    "cuisineZone": "all",
+    "image": "https://www.themealdb.com/images/media/meals/ro8mzj1763800655.jpg",
+    "ingredients": [
+      {
+        "name": "Má đùi gà",
+        "amount": "8",
+        "unit": "",
+        "aisle": "meat",
+        "nameEn": "Chicken Thighs"
+      },
+      {
+        "name": "Thì là Ai Cập (cumin)",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Cumin"
+      },
+      {
+        "name": "Bột ớt chuông",
+        "amount": "1/2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Paprika"
+      },
+      {
+        "name": "Dầu ô liu",
+        "amount": "2",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Olive Oil"
+      },
+      {
+        "name": "Bánh mì pita",
+        "amount": "6",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Pita Bread"
+      },
+      {
+        "name": "Nước dùng gà",
+        "amount": "150",
+        "unit": "ml",
+        "aisle": "meat",
+        "nameEn": "Chicken Stock"
+      },
+      {
+        "name": "Hạt óc chó",
+        "amount": "175",
+        "unit": "g",
+        "aisle": "vegetable",
+        "nameEn": "Walnuts"
+      },
+      {
+        "name": "Hành tây, cắt nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Onion"
+      },
+      {
+        "name": "Tỏi, cắt nhỏ",
+        "amount": "2",
+        "unit": "tép",
+        "aisle": "vegetable",
+        "nameEn": "Garlic"
+      },
+      {
+        "name": "Single kem tươi",
+        "amount": "50",
+        "unit": "ml",
+        "aisle": "pantry",
+        "nameEn": "Single Cream"
+      },
+      {
+        "name": "Chanh vàng, lấy nước cốt",
+        "amount": "1",
+        "unit": "quả",
+        "aisle": "vegetable",
+        "nameEn": "Lemon"
+      },
+      {
+        "name": "Rau mùi (ngò rí)",
+        "amount": "1",
+        "unit": "nắm",
+        "aisle": "spice",
+        "nameEn": "Coriander"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Làm nóng lò nướng ở mức quạt/khí 200°C/180°C 6. Cho thịt gà, thì là, ớt bột, 1 muỗng canh dầu ô liu và gia vị vào hộp rang. Nấu trong 40 phút cho đến khi gà giòn và chín đều.",
+        "instructionEn": "Heat oven to 200C/180C fan/gas 6. In a roasting tin, toss together the chicken, cumin, paprika, 1 tbsp olive oil and seasoning. Cook for 40 mins until the chicken is crisp and cooked through."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Trong khi đó, xé 1 chiếc bánh mì pitta và cho vào một cái bát nhỏ.",
+        "instructionEn": "Meanwhile, tear up 1 pitta bread and place in a small bowl."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Đổ một vài muỗng canh nước luộc gà và để ngâm.",
+        "instructionEn": "Pour over a couple of tbsp chicken stock and leave to soak."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Chiên khô quả óc chó trong chảo khoảng 3 phút cho đến khi vàng và nướng.",
+        "instructionEn": "Dry-fry the walnuts in a frying pan for about 3 mins until golden and toasted."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Đặt sang một bên.",
+        "instructionEn": "Set aside."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Đun nóng lượng dầu còn lại trong chảo rồi cho hành và tỏi vào xào chín mềm.",
+        "instructionEn": "Heat the remaining oil in the pan and cook the onion and garlic until softened."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Cho bánh mì pitta đã làm mềm, hỗn hợp hành tây và hầu hết các loại hạt vào máy xay.",
+        "instructionEn": "Place the softened pitta bread, onion mixture and most of the nuts into a blender."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Đổ phần nước luộc gà còn lại lên và trộn đều cho đến khi tạo thành hỗn hợp sệt.",
+        "instructionEn": "Pour over the rest of the chicken stock and whizz together until a rough paste forms."
+      },
+      {
+        "stepNumber": 9,
+        "instruction": "Cho hỗn hợp trở lại chảo.",
+        "instructionEn": "Return the mixture to the pan."
+      },
+      {
+        "stepNumber": 10,
+        "instruction": "Thêm kem và nước cốt chanh, nêm gia vị và giữ ấm.",
+        "instructionEn": "Add the cream and lemon juice, season and keep warm."
+      },
+      {
+        "stepNumber": 11,
+        "instruction": "Khi gà chín, xếp ra đĩa. Khuấy rau mùi qua nước sốt và cho thìa vào tô. Cắt nhỏ những quả óc chó còn lại và rắc lên gà. Nướng bánh pittas, cắt thành miếng vừa ăn và dùng kèm",
+        "instructionEn": "When the chicken is cooked, arrange on a platter. Stir the coriander through the sauce and spoon into a bowl. Roughly chop the remaining walnuts and scatter over the chicken. Toast the pittas, cut into wedges and serve alongside"
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Thổ Nhĩ Kỳ (Turkey)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53268",
+      "url": "https://www.themealdb.com/meal/53268",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53260",
+    "title": "Thịt Cừu Nướng Chậm với Quế, Thì Là và Cam Quýt",
+    "titleEn": "Slow-roast lamb with cinnamon, fennel & citrus",
+    "description": "Thịt Cừu Nướng Chậm với Quế, Thì Là và Cam Quýt kiểu Thổ Nhĩ Kỳ nướng vàng dậy mùi thơm từ thịt đùi cừu, chanh vàng, mật ong trong và quế (khẩu phần 4 người), dùng nóng cho bữa chính hoặc dịp sum họp.",
+    "descriptionEn": "Slow-roast lamb with cinnamon, fennel & citrus is roasted until golden and aromatic featuring lamb leg, lemon, clear honey and cinnamon (serves 4).",
+    "category": "man",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 502,
+    "protein": 31,
+    "carbs": 19,
+    "fat": 27,
+    "difficulty": "medium",
+    "region": "all",
+    "country": "Thổ Nhĩ Kỳ (Turkey)",
+    "countryCode": "TR",
+    "cuisineZone": "all",
+    "image": "https://www.themealdb.com/images/media/meals/gr4lo51763791826.jpg",
+    "ingredients": [
+      {
+        "name": "Thịt đùi cừu",
+        "amount": "1",
+        "unit": "",
+        "aisle": "meat",
+        "nameEn": "Lamb Leg"
+      },
+      {
+        "name": "Chanh vàng, lấy vỏ và nước cốt",
+        "amount": "1",
+        "unit": "quả",
+        "aisle": "vegetable",
+        "nameEn": "Lemon"
+      },
+      {
+        "name": "Dầu ô liu",
+        "amount": "4",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Olive Oil"
+      },
+      {
+        "name": "Mật ong trong",
+        "amount": "2",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Clear Honey"
+      },
+      {
+        "name": "Quế",
+        "amount": "1",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Cinnamon"
+      },
+      {
+        "name": "Hạt tiểu hồi",
+        "amount": "1",
+        "unit": "muỗng canh",
+        "aisle": "vegetable",
+        "nameEn": "Fennel Seeds"
+      },
+      {
+        "name": "Bột cumin",
+        "amount": "1",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Ground Cumin"
+      },
+      {
+        "name": "Tỏi, đập dập",
+        "amount": "3",
+        "unit": "tép",
+        "aisle": "vegetable",
+        "nameEn": "Garlic"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Cho thịt cừu vào túi đựng thức ăn lớn cùng với toàn bộ nước cốt và ướp qua đêm.",
+        "instructionEn": "Put the lamb into a large food bag with all the juice and marinate overnight."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Ngày hôm sau, lấy thịt cừu ra khỏi tủ lạnh 1 giờ trước khi bạn muốn nấu. Làm nóng lò ở mức quạt/gas 220°C/200°C 7. Lấy thịt cừu ra khỏi nước ướp (dự trữ nước ướp còn lại) và lau khô. Xoa với một nửa lượng dầu và nướng trong 15-20 phút cho đến khi chín vàng. Lấy thịt cừu ra và giảm nhiệt độ lò xuống 160°C/140°C quạt/gas 3.",
+        "instructionEn": "The next day, take the lamb out of the fridge 1 hr before you want to cook it. Heat oven to 220C/200C fan/gas 7. Take the lamb out of the marinade (reserve remaining marinade) and pat dry. Rub with half the oil and roast for 15-20 mins until browned. Remove lamb and reduce oven to 160C/140C fan/gas 3."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Trộn vỏ, dầu còn lại, mật ong, gia vị và tỏi với nhiều gia vị. Đặt một tờ giấy nướng lớn lên một tờ giấy bạc lớn. Đặt chân cừu lên trên, thoa hỗn hợp lên khắp người và kéo các cạnh của giấy bạc lên. Rưới nước xốt vào đế và vò giấy bạc để bịt kín.",
+        "instructionEn": "Mix the zests, remaining oil, honey, spices and garlic with plenty of seasoning. Lay a large sheet of baking parchment on a large sheet of foil. Sit the lamb leg on top, rub all over with the paste and pull up the sides of the foil. Drizzle marinade into base, and scrunch foil to seal."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Nướng trong 4 giờ, cho đến khi rất mềm. Nghỉ ngơi, vẫn quấn trong 30 phút. Mở gói và phục vụ với nước trái cây.",
+        "instructionEn": "Roast for 4 hrs, until very tender. Rest, still wrapped, for 30 mins. Unwrap and serve with juices."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Thổ Nhĩ Kỳ (Turkey)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53260",
+      "url": "https://www.themealdb.com/meal/53260",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53348",
+    "title": "Công Thức Bánh Mì Gia vị Jamaica",
+    "titleEn": "Jamaican Spice Bun Recipe",
+    "description": "Công Thức Bánh Mì Gia vị Jamaica nướng thơm lừng với bột mì đa dụng, bột nở, bột quế và trứng gà (khẩu phần 4 người), phù hợp dùng làm món tráng miệng hoặc ăn kèm trà nóng.",
+    "descriptionEn": "Jamaican Spice Bun Recipe is a fragrant Jamaica baked treat featuring all purpose flour, baking powder, ground cinnamon and egg (serves 4), great for dessert or an afternoon snack.",
+    "category": "trang_mieng",
+    "mealTime": "all",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 353,
+    "protein": 7,
+    "carbs": 51,
+    "fat": 16,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Jamaica",
+    "countryCode": "JM",
+    "cuisineZone": "americas",
+    "image": "https://www.themealdb.com/images/media/meals/08c5f41764791918.jpg",
+    "ingredients": [
+      {
+        "name": "Bột mì đa dụng",
+        "amount": "380",
+        "unit": "g",
+        "aisle": "pantry",
+        "nameEn": "All purpose flour"
+      },
+      {
+        "name": "Bột nở",
+        "amount": "2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Baking Powder"
+      },
+      {
+        "name": "Bột quế",
+        "amount": "2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Ground Cinnamon"
+      },
+      {
+        "name": "Muối",
+        "amount": "1/2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Salt"
+      },
+      {
+        "name": "Trứng gà, cỡ lớn",
+        "amount": "1",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Egg"
+      },
+      {
+        "name": "Đường nâu",
+        "amount": "150",
+        "unit": "g",
+        "aisle": "spice",
+        "nameEn": "Brown Sugar"
+      },
+      {
+        "name": "Bia",
+        "amount": "250",
+        "unit": "g",
+        "aisle": "vegetable",
+        "nameEn": "Beer"
+      },
+      {
+        "name": "Sữa tươi",
+        "amount": "1/3",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Milk"
+      },
+      {
+        "name": "Mật ong",
+        "amount": "1/4",
+        "unit": "chén",
+        "aisle": "spice",
+        "nameEn": "Honey"
+      },
+      {
+        "name": "Bơ lạt",
+        "amount": "4",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Unsalted Butter"
+      },
+      {
+        "name": "Mật đường",
+        "amount": "1",
+        "unit": "muỗng canh",
+        "aisle": "vegetable",
+        "nameEn": "Molasses"
+      },
+      {
+        "name": "Caramelized đường nước sốt",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Caramelized Sugar Sauce"
+      },
+      {
+        "name": "Tinh chất vani",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Vanilla Extract"
+      },
+      {
+        "name": "Nam việt quất khô",
+        "amount": "1/2",
+        "unit": "chén",
+        "aisle": "vegetable",
+        "nameEn": "Dried cranberries"
+      },
+      {
+        "name": "Nho khô",
+        "amount": "1/2",
+        "unit": "chén",
+        "aisle": "vegetable",
+        "nameEn": "Raisins"
+      },
+      {
+        "name": "Khô Cherries",
+        "amount": "1/2",
+        "unit": "chén",
+        "aisle": "vegetable",
+        "nameEn": "Dried Cherries"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Ngâm nho khô, nho khô và anh đào vào 1 cốc bia. Đặt sang một bên và để ngâm trong 30 phút.",
+        "instructionEn": "Soak the craisins, raisins, and cherries in the 1 cup of beer. Set aside and allow to soak for 30 minutes."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Làm nóng lò ở 325 độ (nguồn chưa ghi đơn vị, cần xác minh trước khi dùng) F (không xác định đơn vị, kiểm tra trước khi sử dụng). Bôi mỡ vào chảo ổ bánh mì 8x4. Đặt sang một bên.",
+        "instructionEn": "Preheat the oven to 325 degree (unit unspecified, verify before use)s Fahrenheit. Grease an 8x4 loaf pan. Set aside."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Trộn bột mì đa dụng, bột nở, quế xay, muối vào tô lớn và đặt sang một bên.",
+        "instructionEn": "Combine all-purpose flour, baking powder, ground cinnamon, salt, in a large bowl and set aside."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Trong một bát khác, trộn đường nâu, trứng, sữa, mật ong, bơ tan chảy, mật đường, đường nâu, chiết xuất vani và bia ngâm trái cây. Đừng đổ trái cây vào lúc này, chỉ đổ bia thôi. Trộn để kết hợp.",
+        "instructionEn": "In another bowl, combine brown sugar, egg, milk, honey, melted butter, molasses, browning, vanilla extract, and the beer that’s soaking the fruit. Do not pour the fruit in at this time, just the beer. Mix to combine."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Lấy 2 thìa bột mì ra khỏi hỗn hợp bột và cho trái cây vào đó. Đặt sang một bên.",
+        "instructionEn": "Remove 2 tablespoon of flour from the flour mixture and toss the fruit in it. Set aside."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Tạo một cái giếng ở giữa bát nguyên liệu khô rồi đổ hỗn hợp ướt vào, khuấy đều cho đến khi hòa quyện hoàn toàn. Và các loại trái cây cho vào hỗn hợp và khuấy đều cho đến khi hòa quyện.",
+        "instructionEn": "Make a well in the middle of the bowl of dry ingredients and pour in wet mixture, stirring until fully combined. And the fruits to the mixture and stir until incpororated."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Đổ hỗn hợp vào khuôn ổ bánh đã chuẩn bị sẵn và nướng trong lò đã làm nóng trước trong 50-60 phút hoặc cho đến khi tăm rút ra sạch sẽ.",
+        "instructionEn": "Pour mixture into prepared loaf pan and bake in the preheated oven for 50-60 minutes or until a toothpick comes out clean."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Làm nguội trong chảo trong 5 phút rồi chuyển sang giá làm mát để làm mát xong. Ăn kèm với lát phô mai cheddar.",
+        "instructionEn": "Cool for 5 minutes in the pan and then move to a cooling rack to finish cooling. Serve with slices of cheddar cheese."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Jamaica"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53348",
+      "url": "https://www.themealdb.com/meal/53348",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53364",
+    "title": "Bắp Cải Hấp Jamaica",
+    "titleEn": "Jamaican Steamed Cabbage",
+    "description": "Bắp Cải Hấp Jamaica hấp chín thanh ngọt, giữ trọn vị tự nhiên từ bắp cải, cà rốt, cà chua trái dài và hành tây (khẩu phần 4 người), ít dầu mỡ và dễ tiêu.",
+    "descriptionEn": "Jamaican Steamed Cabbage is a Jamaica fresh plant-forward dish featuring cabbage, carrots, plum tomatoes and onion (serves 4).",
+    "category": "chay",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 324,
+    "protein": 14,
+    "carbs": 35,
+    "fat": 13,
+    "difficulty": "easy",
+    "region": "all",
+    "country": "Jamaica",
+    "countryCode": "JM",
+    "cuisineZone": "americas",
+    "image": "https://www.themealdb.com/images/media/meals/paejva1765321314.jpg",
+    "ingredients": [
+      {
+        "name": "Bắp cải",
+        "amount": "1/2",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Cabbage"
+      },
+      {
+        "name": "Cà rốt, thái lát",
+        "amount": "2",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Carrots"
+      },
+      {
+        "name": "Cà chua trái dài, cắt nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Plum Tomatoes"
+      },
+      {
+        "name": "Hành tây, cắt nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Onion"
+      },
+      {
+        "name": "Tỏi, cắt nhỏ",
+        "amount": "4",
+        "unit": "tép",
+        "aisle": "vegetable",
+        "nameEn": "Garlic"
+      },
+      {
+        "name": "Hành lá, cắt nhỏ",
+        "amount": "4",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Spring Onions"
+      },
+      {
+        "name": "Cỏ xạ hương",
+        "amount": "4",
+        "unit": "nhánh",
+        "aisle": "vegetable",
+        "nameEn": "Thyme"
+      },
+      {
+        "name": "Ớt Scotch bonnet",
+        "amount": "1/2",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Scotch Bonnet"
+      },
+      {
+        "name": "Nước lọc",
+        "amount": "2",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Water"
+      },
+      {
+        "name": "Dầu ô liu",
+        "amount": "2",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Olive Oil"
+      },
+      {
+        "name": "Bơ lạt",
+        "amount": "4",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Unsalted Butter"
+      },
+      {
+        "name": "Muối hạt",
+        "amount": "2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Kosher Salt"
+      },
+      {
+        "name": "Tiêu đen",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Black Pepper"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Cho tất cả nguyên liệu vào chảo lớn trên lửa vừa và đậy nắp lại.",
+        "instructionEn": "Add all the ingredients to a large pan over medium heat and cover with a lid."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Nấu trên lửa vừa trong 10 phút, thỉnh thoảng khuấy.",
+        "instructionEn": "Cook on medium heat for 10 minutes, stirring occasionally."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Sau 10 phút, giảm nhiệt xuống thấp và tiếp tục nấu thêm 5 phút nữa cho đến khi bắp cải mềm và mềm. Tắt bếp và loại bỏ cuống húng tây trước khi dùng.",
+        "instructionEn": "After 10 minutes, reduce the heat to low and continue to cook for an additional 5 minutes, until the cabbage is soft and tender. Remove from the heat and remove the stalks of thyme before serving."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Jamaica"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53364",
+      "url": "https://www.themealdb.com/meal/53364",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53303",
+    "title": "Mousse Mâm Xôi",
+    "titleEn": "Raspberry mousse",
+    "description": "Mousse Mâm Xôi kiểu Ba Lan là món tráng miệng mịn béo từ lá gelatin, phúc bồn tử, đường cát mịn và chanh vàng (khẩu phần 4 người), thưởng thức mát lạnh sau bữa ăn rất dễ chịu.",
+    "descriptionEn": "Raspberry mousse is a smooth Poland dessert featuring gelatine leafs, raspberries, caster sugar and lemon (serves 4), best enjoyed chilled.",
+    "category": "trang_mieng",
+    "mealTime": "all",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 385,
+    "protein": 7,
+    "carbs": 52,
+    "fat": 15,
+    "difficulty": "medium",
+    "region": "all",
+    "country": "Ba Lan (Poland)",
+    "countryCode": "PL",
+    "cuisineZone": "western",
+    "image": "https://www.themealdb.com/images/media/meals/v5jrnn1764362830.jpg",
+    "ingredients": [
+      {
+        "name": "Lá gelatin",
+        "amount": "2",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Gelatine Leafs"
+      },
+      {
+        "name": "Phúc bồn tử",
+        "amount": "350",
+        "unit": "g",
+        "aisle": "vegetable",
+        "nameEn": "Raspberries"
+      },
+      {
+        "name": "Đường cát mịn",
+        "amount": "60",
+        "unit": "g",
+        "aisle": "spice",
+        "nameEn": "Caster Sugar"
+      },
+      {
+        "name": "Chanh vàng, lấy nước cốt",
+        "amount": "1",
+        "unit": "quả",
+        "aisle": "vegetable",
+        "nameEn": "Lemon"
+      },
+      {
+        "name": "Kem tươi whipping",
+        "amount": "500",
+        "unit": "ml",
+        "aisle": "pantry",
+        "nameEn": "Whipping Cream"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Cho lá gelatine vào tô, đổ nước ấm vào và ngâm trong 5 phút. Xả và vắt hết nước thừa.",
+        "instructionEn": "Put the gelatine leaves in a bowl, cover with warm water and leave to soak for 5 mins. Drain and squeeze out any excess water."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Cho quả mâm xôi vào chảo trên lửa vừa thấp cùng với đường và nước cốt chanh.",
+        "instructionEn": "Tip the raspberries into a pan over a medium-low heat along with the sugar and lemon juice."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Nấu trong 5-6 phút cho đến khi quả mọng bị nát hoàn toàn.",
+        "instructionEn": "Cook for 5-6 mins until the berries have completely broken down."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Đẩy hỗn hợp qua rây đặt trên bát, loại bỏ hạt.",
+        "instructionEn": "Push the mixture through a sieve set over a bowl, discarding the seeds."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Khuấy lá gelatine cho đến khi tan (nếu không tan thì đổ hỗn hợp vào chảo sạch và đun nóng nhẹ cho đến khi tan).",
+        "instructionEn": "Stir in the gelatine leaves until dissolved (if they don’t dissolve, pour the mixture into a clean saucepan and heat gently until dissolved)."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Đặt sang một bên để nguội trong 15 phút.",
+        "instructionEn": "Set aside to cool for 15 mins."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Dùng máy đánh trứng đánh kem đến bông mềm, sau đó nhẹ nhàng trộn hỗn hợp quả mâm xôi vào. Múc từng thìa ramekins hoặc khuôn và để lạnh qua đêm hoặc ít nhất 6 giờ. Ăn kèm với quả mâm xôi rải rác trên đầu.",
+        "instructionEn": "Whip the cream to soft peaks using an electric whisk, then gently fold this into the raspberry mixture. Spoon into the ramekins or moulds and chill overnight, or for at least 6 hrs. Serve with raspberries scattered over the top."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Bà Lân (Ba Lan)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53303",
+      "url": "https://www.themealdb.com/meal/53303",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-53024",
+    "title": "Rogaliki (Bánh Sừng Bò Ba Lan)",
+    "titleEn": "Rogaliki (Polish Croissant Cookies)",
+    "description": "Rogaliki (Bánh Sừng Bò Ba Lan) nướng thơm lừng với bơ, lòng đỏ trứng, phô mai kem và bột nở (khẩu phần 4 người), phù hợp dùng làm món tráng miệng hoặc ăn kèm trà nóng.",
+    "descriptionEn": "Rogaliki (Polish Croissant Cookies) is a fragrant Poland baked treat featuring butter, egg yolks, cream cheese and baking powder (serves 4), great for dessert or an afternoon snack.",
+    "category": "trang_mieng",
+    "mealTime": "all",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 393,
+    "protein": 7,
+    "carbs": 52,
+    "fat": 15,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Ba Lan (Poland)",
+    "countryCode": "PL",
+    "cuisineZone": "western",
+    "image": "https://www.themealdb.com/images/media/meals/7mxnzz1593350801.jpg",
+    "ingredients": [
+      {
+        "name": "Bơ",
+        "amount": "1",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Butter"
+      },
+      {
+        "name": "Lòng đỏ trứng",
+        "amount": "3",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Egg Yolks"
+      },
+      {
+        "name": "Phô mai kem",
+        "amount": "8",
+        "unit": "oz",
+        "aisle": "pantry",
+        "nameEn": "Cream Cheese"
+      },
+      {
+        "name": "Bột nở",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Baking Powder"
+      },
+      {
+        "name": "Bột mì",
+        "amount": "3",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Flour"
+      },
+      {
+        "name": "Mứt",
+        "amount": "1",
+        "unit": "hũ",
+        "aisle": "vegetable",
+        "nameEn": "Jam"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Trong một tô vừa, trộn lòng đỏ trứng, phô mai philly và bột nở bằng máy trộn cầm tay. Cẩn thận bắt đầu thêm bột. Khi hỗn hợp không được trộn đều và trông giống như dăm gỗ, hãy tắt máy trộn và dùng tay nhào bột.",
+        "instructionEn": "In a medium bowl mix egg yolks, philly cheese and baking powder using a hand held mixer. Carefully start adding the flour. When the mixture will not be mixing well, and will look like wood chips, put away the blending mixer and using your hands knead the dough."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Tạo một cuộn và bọc trong giấy bạc và để đông trong 15 phút. Lúc này làm nóng lò ở nhiệt độ 375.",
+        "instructionEn": "Create a roll and cover in foil and freeze for 15 minutes. At this time preheat the oven to 375."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Lấy bột ra và tách làm đôi. Cuộn và cắt trangle 3 inch.",
+        "instructionEn": "Take the dough out and separate into two. Roll and cut out 3 inch trangles."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Làm càng nhiều càng tốt và đặt một thìa mứt nhỏ vào giữa mỗi miếng. Cuộn chúng thành hình bánh sừng bò.",
+        "instructionEn": "Make as many as you can and on centre of each put a small spoon of jam. Roll them into a croissant shape."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Đặt bánh sừng bò lên khay nướng đã phết dầu mỡ và nướng trong 10-12 phút hoặc cho đến khi vàng.",
+        "instructionEn": "Place the croissants onto a greased cookie sheet, and bake for 10-12 minutes or until golden."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Lặp lại với phần bột còn lại.",
+        "instructionEn": "Repeat with the rest of the dough."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Khi lấy ra, bạn đặt sang một bên và rắc đường bột lên trên.",
+        "instructionEn": "When you take them out, put aside and sprinkle with powdered sugar on top."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Điều này tạo ra khoảng 3 mẻ, mỗi mẻ 20 bánh.",
+        "instructionEn": "This makes about 3 batches of 20 cookies each."
+      },
+      {
+        "stepNumber": 9,
+        "instruction": "Tổng số khoảng 60 cookie.",
+        "instructionEn": "Total count about 60 cookies."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Bà Lân (Ba Lan)"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "53024",
+      "url": "https://www.themealdb.com/meal/53024",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-52931",
+    "title": "Bánh Đường",
+    "titleEn": "Sugar Pie",
+    "description": "Bánh Đường kiểu Canada nướng thơm lừng với đường nâu, bơ, trứng gà và tinh chất vani (khẩu phần 4 người), phù hợp dùng làm món tráng miệng hoặc ăn kèm trà nóng.",
+    "descriptionEn": "Sugar Pie is a fragrant Canada baked treat featuring brown sugar, butter, eggs and vanilla extract (serves 4), great for dessert or an afternoon snack.",
+    "category": "trang_mieng",
+    "mealTime": "all",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 361,
+    "protein": 8,
+    "carbs": 48,
+    "fat": 15,
+    "difficulty": "medium",
+    "region": "all",
+    "country": "Canada",
+    "countryCode": "CA",
+    "cuisineZone": "americas",
+    "image": "https://www.themealdb.com/images/media/meals/yrstur1511816601.jpg",
+    "ingredients": [
+      {
+        "name": "Đường nâu",
+        "amount": "2",
+        "unit": "chén",
+        "aisle": "spice",
+        "nameEn": "Brown Sugar"
+      },
+      {
+        "name": "Bơ",
+        "amount": "1/4",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Butter"
+      },
+      {
+        "name": "Trứng gà",
+        "amount": "2",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Eggs"
+      },
+      {
+        "name": "Tinh chất vani",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Vanilla Extract"
+      },
+      {
+        "name": "Muối",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Salt"
+      },
+      {
+        "name": "Bột mì đa dụng",
+        "amount": "1/2",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Plain Flour"
+      },
+      {
+        "name": "Sữa tươi",
+        "amount": "1 1/2",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Milk"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Làm nóng lò ở 350 độ (nguồn chưa ghi đơn vị, cần xác minh trước khi dùng) (không xác định đơn vị, kiểm tra trước khi sử dụng) s F (175°C). Mỡ một đĩa bánh 9 inch.",
+        "instructionEn": "Preheat oven to 350 degree (unit unspecified, verify before use)s F (175 degrees C). Grease a 9-inch pie dish."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Cho đường nâu và bơ vào tô trộn, dùng máy trộn điện đánh đều cho đến khi thành dạng kem và hòa quyện rất tốt, không bị vón cục.",
+        "instructionEn": "Place the brown sugar and butter in a mixing bowl, and beat them together with an electric mixer until creamy and very well combined, without lumps."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Đánh từng quả trứng một, kết hợp quả trứng đầu tiên trước khi thêm quả tiếp theo.",
+        "instructionEn": "Beat in eggs, one at a time, incorporating the first egg before adding the next one."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Thêm chiết xuất vani và muối; đánh từng ít bột mì vào, sau đó cho sữa vào, tạo thành hỗn hợp bột kem.",
+        "instructionEn": "Add the vanilla extract and salt; beat the flour in, a little at a time, and then the milk, making a creamy batter."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Đổ bột vào đĩa bánh đã chuẩn bị.",
+        "instructionEn": "Pour the batter into the prepared pie dish."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Nướng trong lò làm nóng trước trong 35 phút; lấy bánh ra, dùng giấy nhôm bọc lại để bánh không bị cháy. Quay trở lại lò nướng và nướng cho đến khi phần giữa và phần trên tạo thành một lớp giòn, khoảng 15 phút nữa. Để bánh nguội đến nhiệt độ phòng, sau đó cho vào tủ lạnh ít nhất 1 giờ trước khi dùng.",
+        "instructionEn": "Bake in the preheated oven for 35 minutes; remove pie, and cover the rim with aluminum foil to prevent burning. Return to oven, and bake until the middle sets and the top forms a crusty layer, about 15 more minutes. Let the pie cool to room temperature, then refrigerate for at least 1 hour before serving."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Canada",
+      "Bánh nướng",
+      "Sa mạc"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "52931",
+      "url": "https://www.themealdb.com/meal/52931",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-52929",
+    "title": "Timbits",
+    "titleEn": "Timbits",
+    "description": "Timbits kiểu Canada nướng thơm lừng với bột mì, đường, bột nở và trứng gà (khẩu phần 4 người), phù hợp dùng làm món tráng miệng hoặc ăn kèm trà nóng.",
+    "descriptionEn": "Timbits is a fragrant Canada baked treat featuring flour, sugar, baking powder and egg (serves 4), great for dessert or an afternoon snack.",
+    "category": "trang_mieng",
+    "mealTime": "all",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 345,
+    "protein": 6,
+    "carbs": 50,
+    "fat": 16,
+    "difficulty": "medium",
+    "region": "all",
+    "country": "Canada",
+    "countryCode": "CA",
+    "cuisineZone": "americas",
+    "image": "https://www.themealdb.com/images/media/meals/txsupu1511815755.jpg",
+    "ingredients": [
+      {
+        "name": "Bột mì",
+        "amount": "2",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Flour"
+      },
+      {
+        "name": "Đường",
+        "amount": "1/3",
+        "unit": "chén",
+        "aisle": "spice",
+        "nameEn": "Sugar"
+      },
+      {
+        "name": "Bột nở",
+        "amount": "3",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Baking Powder"
+      },
+      {
+        "name": "Muối",
+        "amount": "1/2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Salt"
+      },
+      {
+        "name": "Trứng gà, đánh tan",
+        "amount": "1",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Egg"
+      },
+      {
+        "name": "Sữa tươi",
+        "amount": "3/4",
+        "unit": "chén",
+        "aisle": "pantry",
+        "nameEn": "Milk"
+      },
+      {
+        "name": "Dầu ăn",
+        "amount": "3",
+        "unit": "muỗng canh",
+        "aisle": "spice",
+        "nameEn": "Oil"
+      },
+      {
+        "name": "Dầu ăn",
+        "amount": "vừa đủ chiên",
+        "unit": "",
+        "aisle": "spice",
+        "nameEn": "Oil"
+      },
+      {
+        "name": "Đường bột",
+        "amount": "trang trí",
+        "unit": "",
+        "aisle": "spice",
+        "nameEn": "Icing Sugar"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Rây các nguyên liệu khô lại với nhau.",
+        "instructionEn": "Sift together dry ingredients."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Trộn các thành phần ướt lại với nhau và trộn vào thành phần khô. Khuấy cho đến khi mịn.",
+        "instructionEn": "Mix together wet ingredients and incorporate into dry. Stir until smooth."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Nhỏ từng muỗng cà phê (không lớn hơn) vào dầu nóng (365 độ (nguồn chưa ghi đơn vị, cần xác minh trước khi dùng) (không xác định đơn vị, kiểm tra trước khi sử dụng), không nóng hơn), đảo sau một lúc cho đến khi có màu vàng nâu ở tất cả các mặt.",
+        "instructionEn": "Drop by teaspoonfuls(no bigger) into hot oil (365 degrees (unit unspecified, verify before use), no hotter), turning after a few moments until golden brown on all sides."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Loại bỏ và thoát nước.",
+        "instructionEn": "Remove and drain."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Lăn đường quế khi còn ấm và thưởng thức.",
+        "instructionEn": "Roll in cinnamon sugar while still warm and serve."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Canada",
+      "Ăn vặt",
+      "Điều trị"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "52929",
+      "url": "https://www.themealdb.com/meal/52929",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-52926",
+    "title": "Tourtiere",
+    "titleEn": "Tourtiere",
+    "description": "Tourtiere kiểu Canada nướng vàng dậy mùi thơm từ khoai tây, dầu hướng dương, thịt heo băm và hành tây (khẩu phần 4 người), dùng nóng cho bữa chính hoặc dịp sum họp.",
+    "descriptionEn": "Tourtiere is roasted until golden and aromatic featuring potatoes, sunflower oil, minced pork and onion (serves 4).",
+    "category": "man",
+    "mealTime": "trua",
+    "prepTimeMinutes": 0,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 502,
+    "protein": 31,
+    "carbs": 22,
+    "fat": 27,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Canada",
+    "countryCode": "CA",
+    "cuisineZone": "americas",
+    "image": "https://www.themealdb.com/images/media/meals/ytpstt1511814614.jpg",
+    "ingredients": [
+      {
+        "name": "Khoai tây, cỡ vừa",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Potatoes"
+      },
+      {
+        "name": "Dầu hướng dương",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Sunflower Oil"
+      },
+      {
+        "name": "Thịt heo băm",
+        "amount": "500",
+        "unit": "g",
+        "aisle": "meat",
+        "nameEn": "Minced Pork"
+      },
+      {
+        "name": "Hành tây, băm nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Onion"
+      },
+      {
+        "name": "Tép tỏi, băm nhỏ",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable",
+        "nameEn": "Garlic Clove"
+      },
+      {
+        "name": "Quế",
+        "amount": "1/4",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Cinnamon"
+      },
+      {
+        "name": "Tiêu Jamaica (allspice)",
+        "amount": "1/4",
+        "unit": "muỗng cà phê",
+        "aisle": "spice",
+        "nameEn": "Allspice"
+      },
+      {
+        "name": "Nhục đậu khấu",
+        "amount": "1/4",
+        "unit": "muỗng cà phê",
+        "aisle": "vegetable",
+        "nameEn": "Nutmeg"
+      },
+      {
+        "name": "Nước dùng rau củ",
+        "amount": "100",
+        "unit": "ml",
+        "aisle": "spice",
+        "nameEn": "Vegetable Stock"
+      },
+      {
+        "name": "Vỏ bánh ngàn lớp bơ",
+        "amount": "400",
+        "unit": "g",
+        "aisle": "vegetable",
+        "nameEn": "Shortcrust Pastry"
+      },
+      {
+        "name": "Trứng gà",
+        "amount": "To Glaze",
+        "unit": "",
+        "aisle": "pantry",
+        "nameEn": "Egg"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Làm nóng lò ở mức quạt/gas 200°C/180°C 6.",
+        "instructionEn": "Heat oven to 200C/180C fan/gas 6."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Luộc khoai tây cho đến khi mềm, để ráo nước và nghiền nát, sau đó để nguội.",
+        "instructionEn": "Boil the potato until tender, drain and mash, then leave to cool."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Đun nóng dầu trong chảo chống dính, cho thịt băm và hành tây vào xào nhanh cho đến khi chín vàng.",
+        "instructionEn": "Heat the oil in a non-stick pan, add the mince and onion and quickly fry until browned."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Thêm tỏi, gia vị, nước kho, nhiều hạt tiêu và một chút muối vào trộn đều.",
+        "instructionEn": "Add the garlic, spices, stock, plenty of pepper and a little salt and mix well."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Tắt bếp, khuấy đều khoai tây và để nguội.",
+        "instructionEn": "Remove from the heat, stir into the potato and leave to cool."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Cán mỏng một nửa chiếc bánh và lót vào đế đĩa bánh nướng hoặc hộp bánh flan có đường kính 20-23cm.",
+        "instructionEn": "Roll out half the pastry and line the base of a 20-23cm pie plate or flan tin."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Đổ hỗn hợp thịt lợn vào và phết nước lên các cạnh của bánh ngọt.",
+        "instructionEn": "Fill with the pork mixture and brush the edges of the pastry with water."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Cán phần bột còn lại và bọc bánh lại.",
+        "instructionEn": "Roll out the remaining dough and cover the pie."
+      },
+      {
+        "stepNumber": 9,
+        "instruction": "Nhấn các cạnh của bánh ngọt để bịt kín, cắt bỏ phần thừa.",
+        "instructionEn": "Press the edges of the pastry to seal, trimming off the excess."
+      },
+      {
+        "stepNumber": 10,
+        "instruction": "Chích phần trên của vỏ bánh ngọt để hơi nước thoát ra ngoài và phủ trứng đã đánh lên trên.",
+        "instructionEn": "Prick the top of the pastry case to allow steam to escape and glaze the top with the beaten egg."
+      },
+      {
+        "stepNumber": 11,
+        "instruction": "Nướng trong 30 phút cho đến khi bánh giòn và vàng đều. Phục vụ cắt thành miếng nêm với món salad xanh giòn. Thức ăn thừa dùng nguội sẽ rất ngon cho bữa trưa ngày hôm sau, dùng kèm với nhiều loại dưa chua.",
+        "instructionEn": "Bake for 30 mins until the pastry is crisp and golden. Serve cut into wedges with a crisp green salad. Leftovers are good cold for lunch the next day, served with a selection of pickles."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Canada",
+      "Bánh nướng",
+      "Món chính",
+      "Món nướng",
+      "Bánh ngọt"
+    ],
+    "source": {
+      "provider": "themealdb",
+      "id": "52926",
+      "url": "https://www.themealdb.com/meal/52926",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "world-rss-71030-one-plate-osechi-japanese-new-year-food",
+    "title": "Osechi Một Đĩa (Món Ăn Năm Mới Của Nhật Bản) ワンプレートおせち",
+    "titleEn": "One-Plate Osechi (Japanese New Year Food) ワンプレートおせち",
+    "description": "Osechi Một Đĩa (Món Ăn Năm Mới Của Nhật Bản) ワンプレートおせち chế biến đậm vị từ nguyên liệu chính của món, hành tỏi băm thơm và gia vị nêm cơ bản (thời gian khoảng 45 phút, khẩu phần 4 người), thích hợp dùng nóng cho bữa chính.",
+    "descriptionEn": "Celebrate Japanese New Year with One-Plate Osechi. Learn how to beautifully arrange traditional osechi dishes without a jubako box.",
+    "category": "man",
+    "mealTime": "toi",
+    "prepTimeMinutes": 15,
+    "cookTimeMinutes": 30,
+    "servings": 4,
+    "calories": 440,
+    "protein": 28,
+    "carbs": 30,
+    "fat": 14,
+    "difficulty": "easy",
+    "region": "all",
+    "country": "Quốc tế",
+    "countryCode": "US",
+    "cuisineZone": "western",
+    "image": "https://www.justonecookbook.com/wp-content/uploads/2026/12/One-Plate-Osechi-8041-I-1-1200x800.jpg",
+    "ingredients": [
+      {
+        "name": "Nguyên liệu chính của món",
+        "nameEn": "Primary dish ingredient",
+        "amount": "400",
+        "unit": "g",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Hành tỏi băm thơm",
+        "nameEn": "Minced garlic & shallots",
+        "amount": "2",
+        "unit": "muỗng canh",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Gia vị nêm cơ bản (muối, tiêu, dầu ăn)",
+        "nameEn": "Basic seasonings (salt, pepper, oil)",
+        "amount": "vừa đủ",
+        "unit": "",
+        "aisle": "spice"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Chuẩn bị và đo lường tất cả các nguyên liệu tươi cho món Osechi một đĩa (Món ăn năm mới của Nhật Bản) ワンプレートおせち.",
+        "instructionEn": "Prepare and measure all fresh ingredients for One-Plate Osechi (Japanese New Year Food) ワンプレートおせち.",
+        "timerSeconds": 300
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Nấu một đĩa Osechi (Món ăn năm mới của Nhật Bản) ワンプレートおせち trên lửa vừa cho đến khi mềm và có mùi thơm, sau đó nêm nếm cho vừa ăn.",
+        "instructionEn": "Cook One-Plate Osechi (Japanese New Year Food) ワンプレートおせち over medium heat until tender and aromatic, then season to taste.",
+        "timerSeconds": 900
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Đĩa một đĩa Osechi (Món ăn năm mới của Nhật Bản) ワンプレートおせち hâm nóng và phục vụ.",
+        "instructionEn": "Plate One-Plate Osechi (Japanese New Year Food) ワンプレートおせち warm and serve.",
+        "timerSeconds": 180
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-21T13:00:00.000Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Món mới thế giới",
+      "Mẹo nấu ăn"
+    ],
+    "source": {
+      "provider": "world-rss",
+      "id": "71030",
+      "url": "https://www.justonecookbook.com/one-plate-osechi/",
+      "addedAt": "2026-12-31T08:55:27.181Z"
+    }
+  },
+  {
+    "id": "world-rss-84695-otoso-japanese-new-year-s-spiced-sake",
+    "title": "Otoso (Sake Gia vị Năm Mới Của Nhật Bản) お屠蘇",
+    "titleEn": "Otoso (Japanese New Year’s Spiced Sake) お屠蘇",
+    "description": "Otoso (Sake Gia vị Năm Mới Của Nhật Bản) お屠蘇 là thức uống thơm mát pha từ rượu sake nhật, mật ong hoặc đường tạo ngọt và nước lọc / đá viên (thời gian khoảng 10 phút, khẩu phần 4 người), dùng lạnh hoặc thưởng thức thư giãn trong ngày.",
+    "descriptionEn": "Celebrate Japanese New Year with Otoso, a traditional spiced sake infused with a homemade blend of citrus peels and aromatic spices.",
+    "category": "trang_mieng",
+    "mealTime": "all",
+    "prepTimeMinutes": 10,
+    "cookTimeMinutes": 0,
+    "servings": 4,
+    "calories": 320,
+    "protein": 14,
+    "carbs": 46,
+    "fat": 14,
+    "difficulty": "easy",
+    "region": "all",
+    "country": "Quốc tế",
+    "countryCode": "US",
+    "cuisineZone": "western",
+    "image": "https://www.justonecookbook.com/wp-content/uploads/2026/11/Otoso-8664-I-2-1200x800.jpg",
+    "ingredients": [
+      {
+        "name": "Rượu sake Nhật",
+        "nameEn": "Sake",
+        "amount": "300",
+        "unit": "ml",
+        "aisle": "pantry"
+      },
+      {
+        "name": "Mật ong hoặc đường tạo ngọt",
+        "nameEn": "Honey or sugar",
+        "amount": "1-2",
+        "unit": "muỗng canh",
+        "aisle": "spice"
+      },
+      {
+        "name": "Nước lọc / đá viên",
+        "nameEn": "Water or ice",
+        "amount": "vừa đủ",
+        "unit": "",
+        "aisle": "pantry"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Đo lường và chuẩn bị tất cả nguyên liệu cho món Otoso (Sake gia vị năm mới của Nhật Bản) お屠蘇.",
+        "instructionEn": "Measure and prepare all ingredients for Otoso (Japanese New Year’s Spiced Sake) お屠蘇.",
+        "timerSeconds": 180
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Trộn đều hoặc ngâm nguyên liệu cho đều, điều chỉnh độ ngọt theo khẩu vị.",
+        "instructionEn": "Combine and mix or steep the ingredients evenly, adjusting sweetness to taste.",
+        "timerSeconds": 300
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Đổ Otoso (Sake gia vị năm mới của Nhật Bản) お屠蘇 vào ly và dùng lạnh hoặc ấm tùy thích.",
+        "instructionEn": "Pour Otoso (Japanese New Year’s Spiced Sake) お屠蘇 into glasses and serve chilled or warm as preferred."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-14T13:00:00.000Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Món mới thế giới",
+      "Đồ uống"
+    ],
+    "source": {
+      "provider": "world-rss",
+      "id": "84695",
+      "url": "https://www.justonecookbook.com/otoso/",
+      "addedAt": "2026-12-31T08:55:27.181Z"
+    }
+  },
+  {
+    "id": "world-rss-65386-christmas-salad-aussie-mango-salad",
+    "title": "Salad Giáng Sinh - Salad Xoài Úc!",
+    "titleEn": "Christmas Salad - Aussie Mango Salad!",
+    "description": "Salad Giáng Sinh - Salad Xoài Úc! trộn tươi giòn từ cỡ vừa xoài chín, quả lựu, cải bó xôi non và goats phô mai (thời gian khoảng 27 phút, khẩu phần 8 người), vị thanh nhẹ thích hợp làm khai vị hoặc bữa ăn ít dầu mỡ.",
+    "descriptionEn": "Recipe video above. The most festive Christmas Salad I've ever seen! Sweet juicy mango slices, pickled red onion, baby spinach, kale, goat cheese and toffee-crusted macadamia nuts. Just - WOW! Incredible flavour and textural combination, this one takes prid...",
+    "category": "chay",
+    "mealTime": "toi",
+    "prepTimeMinutes": 20,
+    "cookTimeMinutes": 7,
+    "servings": 8,
+    "calories": 305,
+    "protein": 14,
+    "carbs": 30,
+    "fat": 14,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Quốc tế",
+    "countryCode": "US",
+    "cuisineZone": "western",
+    "image": "https://www.recipetineats.com/tachyon/2026/12/Christmas-Salad-Mango-8.jpg",
+    "ingredients": [
+      {
+        "name": "Cỡ vừa xoài chín",
+        "nameEn": "medium mangoes",
+        "amount": "2",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Quả lựu",
+        "nameEn": "pomegranate",
+        "amount": "1/2",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Cải bó xôi non",
+        "nameEn": "baby spinach",
+        "amount": "8 nhẹ packed chén (120g)",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Goats phô mai",
+        "nameEn": "goats cheese",
+        "amount": "100",
+        "unit": "g",
+        "aisle": "pantry"
+      },
+      {
+        "name": "Cải xoăn stems",
+        "nameEn": "kale stems",
+        "amount": "5",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Dầu ô liu nguyên chất",
+        "nameEn": "extra virgin olive oil",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Muối và hạt tiêu",
+        "nameEn": "of salt and pepper",
+        "amount": "vừa đủ",
+        "unit": "nhúm",
+        "aisle": "spice"
+      },
+      {
+        "name": "Hạt mắc ca",
+        "nameEn": "macadamia nuts",
+        "amount": "1",
+        "unit": "chén",
+        "aisle": "pantry"
+      },
+      {
+        "name": "Bơ lạt",
+        "nameEn": "unsalted butter",
+        "amount": "1 1/2 muỗng canh (20g)",
+        "unit": "",
+        "aisle": "spice"
+      },
+      {
+        "name": "Đường trắng",
+        "nameEn": "white sugar",
+        "amount": "1/4",
+        "unit": "chén",
+        "aisle": "spice"
+      },
+      {
+        "name": "Nấu ăn muối / muối hạt",
+        "nameEn": "cooking salt / kosher salt",
+        "amount": "1/8",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Giấm táo",
+        "nameEn": "apple cider vinegar",
+        "amount": "2 1/2",
+        "unit": "muỗng canh",
+        "aisle": "spice"
+      },
+      {
+        "name": "Dầu ô liu nguyên chất",
+        "nameEn": "extra virgin olive oil",
+        "amount": "1/3",
+        "unit": "chén",
+        "aisle": "spice"
+      },
+      {
+        "name": "Dijon mù tạt",
+        "nameEn": "dijon mustard",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Mật ong",
+        "nameEn": "honey",
+        "amount": "2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Nấu ăn muối / muối hạt",
+        "nameEn": "cooking salt / kosher salt",
+        "amount": "1/2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Tiêu đen",
+        "nameEn": "black pepper",
+        "amount": "1/4",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Hành tây tím",
+        "nameEn": "red onion",
+        "amount": "1/2",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Giấm táo",
+        "nameEn": "apple cider vinegar",
+        "amount": "3/4",
+        "unit": "chén",
+        "aisle": "spice"
+      },
+      {
+        "name": "Nấu ăn muối / muối hạt",
+        "nameEn": "cooking salt / kosher salt",
+        "amount": "1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Đường trắng",
+        "nameEn": "white sugar",
+        "amount": "2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Hành ngâm: Cho tất cả vào tô, để khoảng 1 tiếng+. Cải xoăn ướp: Trộn cải xoăn với dầu, muối và tiêu, để riêng khoảng 30 phút. Hạt bơ cứng: Khuấy ở mức trung bình / cao trung bình 5 - 7 phút cho đến khi có đường, nguội. Trang trí: Lắc trong lọ. Lắp ráp từng lớp theo hướng dẫn bên dưới.",
+        "instructionEn": "Pickled onion: Put everything in bowl, leave 1 hr+. Marinated kale: Scrunch kale with oil, salt & pepper, set aside 30 min+. Toffee nuts: Stir over medium / medium high 5 - 7 min until candied, cool. Dressing: Shake in jar. Assemble layered, per directions below.",
+        "timerSeconds": 1800
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Hành tím ngâm nhanh - Hòa tan đường và muối vào giấm. Đặt nguyên liệu vào tô và trộn. Để khoảng 1 giờ + hoặc cho đến khi hành tây mềm (nếu vội, hãy đun nóng giấm + đảm bảo hành tây được thái lát mỏng = ngâm nhanh hơn ~ 30 phút). Làm khô hạn.",
+        "instructionEn": "Quick pickled red onion - Dissolve sugar and salt in the vinegar. Place ingredients in a bowl and mix. Set aside for 1 hour+ or until onion is softened (if in a rush, heat vinegar + make sure the onion is finely sliced = faster pickle ~30 min). Drain.",
+        "timerSeconds": 1800
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Cải xoăn ướp - Cho cải xoăn vào tô, rưới dầu ô liu, rắc muối và tiêu. Dùng tay vò thật chặt trong 20 giây, sau đó để yên trong 30 phút. Điều này sẽ làm mềm lá cải xoăn - ngon hơn nhiều so với ăn sống!",
+        "instructionEn": "Marinated kale - Place kale in a bowl, drizzle with the olive oil, sprinkle with the salt and pepper. Use your hands to scrunch firmly for 20 seconds, then leave for 30 minutes. This will soften the kale leaves - much tastier than plain raw!",
+        "timerSeconds": 1800
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Mứt hạt mắc ca - Cho hạt mắc ca (kể cả bụi/vụn khi cắt nhỏ), bơ, đường và muối vào nồi vừa trên lửa vừa cao. Khuấy để kết hợp, sau đó để trong 5 đến 7 phút, thỉnh thoảng khuấy cho đến khi đường tan và bao phủ các loại hạt (nhiệt độ thấp hơn nếu bạn thấy đường chuyển sang màu vàng). Trải lên một tờ giấy nướng để nguội, bánh sẽ giòn.",
+        "instructionEn": "Candied macadamia nuts - Put the macadamia nuts (including all the dust / crumbs from chopping), butter, sugar and salt in a medium saucepan over medium high heat. Stir to combine, then leave for 5 to 7 minutes, stirring every now and then, until the sugar melts and coats the nuts (lower heat if you see sugar turning golden). Spread onto a piece of baking paper to cool, they will crisp up.",
+        "timerSeconds": 420
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Trộn - Lắc đều nguyên liệu trong lọ, đảm bảo không còn mật ong dưới đáy lọ. (Tôi thấy lắc có hiệu quả, nhưng bạn có thể đánh vào bình nếu thích).",
+        "instructionEn": "Dressing - Shake ingredients well in a jar, ensuring there is no honey left on the bottom of the jar. (I find shaking effective, but you can whisk in a jug if you prefer)."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "Bỏ hạt lựu - Cắt quả lựu làm đôi. Dùng tay úp mặt cắt xuống trên một cái bát, sau đó dùng thìa gỗ đập mạnh (rất!) vào mặt sau của quả lựu. Hạt sẽ bay ra ngoài qua ngón tay của bạn vào trong bát. Nó rất thỏa mãn!!! Tiếp tục đập cho đến khi hết hạt. Chọn bỏ những hạt trắng rơi ra, sau đó sử dụng hạt giống theo công thức. (Chúng ta chỉ cần 1/2 quả lựu, nửa còn lại dùng cho món Cá hồi nướng Giáng sinh hoặc Pavlova!)",
+        "instructionEn": "Remove pomegranate seeds - Cut pomegranate in half. Over a bowl, turn cut face downwards in your hand, then use a wooden spoon to (very!) firmly smack the back of the pomegranate. The seeds will fly out through your fingers into the bowl. It's very satisfying!!! Keep smacking until all seeds are out. Pick out any white pith that fell out, then use seeds per recipe. (We only need 1/2 a pomegranate, use the other half for Christmas Baked Salmon or Pavlova !)"
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Cắt xoài (video hữu ích!) - Cắt bỏ phần má xoài. Đặt nó thẳng đứng, hướng mặt nhọn lên trên, sau đó cắt dọc hai bên hạt to, dẹt, cắt càng gần hạt càng tốt để loại bỏ hai má thịt. Dùng thìa lớn (tốt nhất là loại có lưỡi mỏng) múc thịt ra sau đó cắt lát mỏng (~3 - 5mm / 1/8 - 1/5\").",
+        "instructionEn": "Slice mango (video helpful!) - Cut the cheeks off the mango. Stand it upright, pointy side up, then s lice down either side of the large, flat seed, cutting as close to the seed as possible to remove the two fleshy cheeks. Using a large (preferably thin-edged) spoon to scoop the flesh out, then slice thinly (~3 - 5mm / 1/8 - 1/5\")."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Trộn nhẹ rau xanh - Cho cải xoăn, lá rau bina, 1 miếng xoài thái lát và 1/2 củ hành tím vào một cái tô lớn. Rưới khoảng 2/3 lượng nước sốt sau đó quăng thật đều.",
+        "instructionEn": "Dress greens lightly - Place kale, spinach leaves, 1 sliced mango cheek and 1/2 the red onion in a giant bowl. Drizzle with about 2/3 of the Dressing then toss very well."
+      },
+      {
+        "stepNumber": 9,
+        "instruction": "Lớp một nửa - Đổ một nửa cải xoăn/rau bina vào tô lớn. Rắc/rắc 1/3 MỖI hạt mắc ca, phô mai dê (vụn) và lựu.",
+        "instructionEn": "Layer half - Pour half kale/spinach into a large serving bowl. Sprinkle/scatter with 1/3 EACH of macadamia, goats cheese (crumbled) and pomegranates."
+      },
+      {
+        "stepNumber": 10,
+        "instruction": "Lớp trình bày - Trên cùng với cải xoăn và rau bina còn lại. Trải phần xoài còn lại ra trên bề mặt, rắc phô mai dê còn lại, hạt mắc ca và hạt lựu. Rưới lên phần nước sốt còn lại ngay trước khi dùng.",
+        "instructionEn": "Presentation layer - Top with remaining kale & spinach. Fan remaining mango out across surface, sprinkle with remaining goats cheese, macadamia nuts and pomegranate seeds. Drizzle over remaining dressing just before serving."
+      },
+      {
+        "stepNumber": 11,
+        "instruction": "Phục vụ - Phục vụ tốt nhất khi mới chế biến nhưng món salad này sẽ ngon hơn nhiều so với hầu hết các món salad khác vì cải xoăn không bị sũng nước sau khi mặc, thậm chí còn ngon vào ngày hôm sau!",
+        "instructionEn": "Serving - Best served freshly assembled but this salad will hold up much better than most because kale doesn't go as soggy once dressed, it's even good the next day!"
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-17T05:00:00.000Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Món mới thế giới",
+      "Tất cả các món rau & salad",
+      "Bên Giáng Sinh"
+    ],
+    "source": {
+      "provider": "world-rss",
+      "id": "65386",
+      "url": "https://www.recipetineats.com/christmas-salad-mango-salad/",
+      "addedAt": "2026-12-31T08:55:27.181Z"
+    }
+  },
+  {
+    "id": "world-rss-72053-best-ever-roast-beef-with-rich-gravy",
+    "title": "Thịt Bò Nướng Ngon Nhất với Nước sốt Đậm Đà",
+    "titleEn": "Best Ever Roast Beef with Rich Gravy",
+    "description": "Thịt Bò Nướng Ngon Nhất với Nước sốt Đậm Đà nướng vàng dậy mùi thơm từ thịt thăn nướng, nấu ăn muối / muối hạt, rượu vang đỏ và tỏi head (thời gian khoảng 100 phút, khẩu phần 8 người), dùng nóng cho bữa chính hoặc dịp sum họp.",
+    "descriptionEn": "Recipe video above. My very best classic Roast Beef with a spectacularly rich, dark brown gravy! A forgiving and safe semi-slow roasting method delivers juicy, blushing pink beef from edge to edge without taking all day. Sirloin (strip loin) is my favourite...",
+    "category": "man",
+    "mealTime": "toi",
+    "prepTimeMinutes": 10,
+    "cookTimeMinutes": 90,
+    "servings": 8,
+    "calories": 485,
+    "protein": 28,
+    "carbs": 30,
+    "fat": 14,
+    "difficulty": "hard",
+    "region": "all",
+    "country": "Quốc tế",
+    "countryCode": "US",
+    "cuisineZone": "western",
+    "image": "https://www.recipetineats.com/tachyon/2026/12/Roast-beef-7.jpg",
+    "ingredients": [
+      {
+        "name": "Thịt thăn nướng, buộc",
+        "nameEn": "sirloin roast, tied",
+        "amount": "2kg",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Nấu ăn muối / muối hạt",
+        "nameEn": "cooking salt / kosher salt",
+        "amount": "2 1/2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Tiêu đen",
+        "nameEn": "black pepper",
+        "amount": "1/2",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Dầu ăn",
+        "nameEn": "oil",
+        "amount": "1",
+        "unit": "muỗng canh",
+        "aisle": "spice"
+      },
+      {
+        "name": "Rượu vang đỏ",
+        "nameEn": "red wine",
+        "amount": "1/2",
+        "unit": "chén",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Tỏi head",
+        "nameEn": "garlic head",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Hành tây",
+        "nameEn": "onion",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Cà rốt",
+        "nameEn": "carrot",
+        "amount": "1",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Cần tây sticks",
+        "nameEn": "celery sticks",
+        "amount": "2",
+        "unit": "",
+        "aisle": "vegetable"
+      },
+      {
+        "name": "Bột mì đa dụng / bột mì đa dụng",
+        "nameEn": "plain flour / all-purpose flour",
+        "amount": "1/2",
+        "unit": "chén",
+        "aisle": "pantry"
+      },
+      {
+        "name": "Nước dùng bò / nước dùng bò",
+        "nameEn": "beef stock / beef broth",
+        "amount": "1 litre (4 chén)",
+        "unit": "",
+        "aisle": "meat"
+      },
+      {
+        "name": "Tiêu đen",
+        "nameEn": "black pepper",
+        "amount": "3/4",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      },
+      {
+        "name": "Xì dầu (nước tương) đậm (tùy chọn)",
+        "nameEn": "dark soy sauce (optional)",
+        "amount": "1/2 - 1",
+        "unit": "muỗng cà phê",
+        "aisle": "spice"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Lấy thịt bò ra khỏi tủ lạnh trước 3 giờ. Làm nóng lò ở nhiệt độ 250°C / 475°F (quạt 230°C). Pat thịt bò khô, nêm gia vị, có màu nâu. Nướng trên giá đặt trên đế rau/rượu trong lò giảm nhiệt độ xuống 150°C/300°F (quạt 130°C) trong 60 đến 70 phút cho đến khi nhiệt độ bên trong là 48°C/118°F. Để yên 40 phút (tăng lên 56°C/133°F mức vừa hiếm), dùng với nước thịt.",
+        "instructionEn": "Remove beef from fridge 3 hours prior. Preheat oven to 250°C / 475°F (230°C fan). Pat beef dry, season, brown. Roast on rack set over vegetables/wine base in oven turned down to 150°C/300°F (130°C fan) for 60 to 70 minutes until the internal temperature is 48°C/118°F. Rest 40 minutes (rises to 56°C/133°F perfect medium rare), serve with gravy.",
+        "timerSeconds": 4200
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Nồi nấu - Bạn sẽ cần một chiếc chảo lớn 30cm/12\" có thể di chuyển từ bếp này sang lò nướng khác và một giá đỡ vừa vặn bên trong. Nếu không, hãy xem Lưu ý 5 để biết cách sử dụng chảo rang thay thế.",
+        "instructionEn": "Cooking vessel - You'll need a large 30cm/12\" pan that can go from stove to oven and a rack that will fit inside. If you don't, see Note 5 for using roasting pan instead."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Làm lạnh thịt bò 3 giờ ** đừng bỏ qua bước này ** - Lấy thịt bò ra khỏi tủ lạnh trước 3 giờ và để trên quầy để loại bỏ độ lạnh trong tủ lạnh. Đây là chìa khóa để tránh dải dày quá chín. (Lưu ý 6)",
+        "instructionEn": "De-chill beef 3 hours ** do not skip this** - Take the beef out of the fridge 3 hours prior and leave on the counter to remove the fridge chill. This is key to avoid a thick overcooked band. (Note 6)"
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Làm nóng lò ở nhiệt độ 250°C / 475°F (230°C dùng quạt). Sắp xếp kệ sao cho thịt bò nằm ở giữa lò.",
+        "instructionEn": "Preheat the oven to 250°C / 475°F (230°C fan-forced). Arrange the shelf so the beef will be sitting in the middle of the oven."
+      },
+      {
+        "stepNumber": 5,
+        "instruction": "Thịt bò khô - Dùng khăn giấy thấm khô toàn bộ thịt bò, sau đó rắc muối và tiêu.",
+        "instructionEn": "Dry beef - Pat the beef dry all over with a paper towel, then sprinkle with the salt and pepper."
+      },
+      {
+        "stepNumber": 6,
+        "instruction": "45 giây - Đun nóng dầu trong chảo lớn chịu nhiệt trên lửa cao. (Tôi sử dụng chảo gang 30cm/12\") Áp chảo thịt bò trong 45 giây mỗi mặt cho đến khi chín vàng (bạn có thể để lâu hơn một chút trên phần mỡ). KHÔNG làm nâu mặt cắt. Lấy ra đĩa.",
+        "instructionEn": "45 second sear - Heat the oil in a large oven-proof pan over high heat. (I use a 30cm/12\" cast iron pan) Sear the beef for 45 seconds on each side until browned (you can go a little longer on the fat cap). DO NOT brown the cut face. Remove onto a plate."
+      },
+      {
+        "stepNumber": 7,
+        "instruction": "Đế rau củ - Để chảo nguội một chút rồi cho rượu vào (không đổ khi còn nóng sẽ bốc hơi và sủi bọt). Thêm tất cả các loại rau.",
+        "instructionEn": "Vegetable base - Let the pan cool a bit then add the wine (do not pour in while hot, it will steam and spit). Add all the vegetables."
+      },
+      {
+        "stepNumber": 8,
+        "instruction": "Thịt bò trên giá - Đặt một giá lên rau (hoặc dùng một vòng giấy bạc dày để giữ cho thịt bò được nâng lên khỏi đế - xem Lưu ý 5). Đặt thịt bò lên giá. Sắp xếp lại rau củ khi cần thiết để giá được bằng phẳng.",
+        "instructionEn": "Beef on rack - Put a rack on the vegetables (or use a thick ring of scrunched up foil to keep the beef elevated off the base - see Note 5). Place the beef on the rack. Rearrange vegetables as needed so the rack is level."
+      },
+      {
+        "stepNumber": 9,
+        "instruction": "Lắp nhiệt kế thịt vào, nếu bạn có nhiệt kế chịu nhiệt. Đặt mục tiêu nhiệt độ ở mức 48°C/118°F (đối với loại tái chín vừa - Lưu ý 7 đối với các mức độ chín khác).",
+        "instructionEn": "Insert the meat thermometer , if you've got an oven-proof one. Set the temperature target to 48°C/118°F (for medium rare - Note 7 for other doneness levels)."
+      },
+      {
+        "stepNumber": 10,
+        "instruction": "Hạ lò - Đặt chảo vào lò. Ngay lập tức giảm nhiệt độ xuống 150°C/300°F (130°C cưỡng bức bằng quạt).",
+        "instructionEn": "Lower oven - Put the pan in the oven. Immediately turn it DOWN to 150°C/300°F (130°C fan-forced)."
+      },
+      {
+        "stepNumber": 11,
+        "instruction": "Nướng trong 60 - 70 phút hoặc cho đến khi nhiệt độ bên trong đạt 48°C/118°F. Thời gian chỉ mang tính chất tham khảo - bạn cần một nhiệt kế để nướng thịt bò vì các kích cỡ, hình dạng và vết cắt khác nhau sẽ chín ở các tốc độ khác nhau! Nhiệt độ kéo này được khuyến nghị ở mức độ hiếm trung bình - xem Lưu ý 7 để biết các mức độ chín khác.",
+        "instructionEn": "Roast for 60 - 70 minutes or until the internal temperature reaches 48°C/118°F. The time is a guide only - you need a thermometer for roast beef as different sizes, shapes and cuts will cook at different rates! This pull temperature is for medium rare which is recommended - see Note 7 for other levels of doneness.",
+        "timerSeconds": 3600
+      },
+      {
+        "stepNumber": 12,
+        "instruction": "Phần còn lại - Lấy ra khỏi lò. Lấy thịt bò ra đĩa hoặc thớt. Để yên trong 40 phút - nhiệt độ bên trong sẽ tăng lên 56°C/133°F, đây là mức nhiệt độ trung bình hiếm gặp. Thịt bò sẽ đủ ấm để dùng trong 1 giờ. (Chú ý 8)",
+        "instructionEn": "Rest - Remove from oven. Remove beef onto a plate or cutting board. Rest uncovered for 40 minutes - the internal temperature will rise to 56°C/133°F which is perfect medium rare. The beef will stay warm enough for serving for 1 hour. (Note 8)",
+        "timerSeconds": 2400
+      },
+      {
+        "stepNumber": 13,
+        "instruction": "Phục vụ, thái lát mỏng dày khoảng 5 mm/⅕\", với các món nướng vào Chủ nhật yêu thích của bạn!",
+        "instructionEn": "Serve , thinly sliced about 5mm/⅕″ thick, with your favourite Sunday roast sides!"
+      },
+      {
+        "stepNumber": 14,
+        "instruction": "Lấy giá ra khỏi chảo sau đó đặt chảo với tất cả các loại rau vẫn còn trong lên bếp trên lửa vừa cao.",
+        "instructionEn": "Remove the rack from the pan then place the pan with all the vegetables still in it on the stove over medium high heat."
+      },
+      {
+        "stepNumber": 15,
+        "instruction": "Thêm bột mì - Khi chất lỏng bắt đầu sôi, hãy rải bột khắp bề mặt. Khuấy đều - nó sẽ trở nên hơi nhão.",
+        "instructionEn": "Add flour - Once the liquid starts simmering, scatter the flour all across the surface. Stir to mix in - it will become a bit pasty."
+      },
+      {
+        "stepNumber": 16,
+        "instruction": "Thêm nước dùng - Đổ vào ~ 1 cốc nước luộc thịt bò sau đó trộn với bột mì (nó sẽ đặc lại thành bùn), thêm phần nước kho còn lại vào 2 lô, khuấy đều để hòa tan bột mì vào chất lỏng.",
+        "instructionEn": "Add stock - Pour in ~1 cup of the beef stock then once incorporated with the flour paste (it will thicken into a sludge) add the remaining stock in 2 lots, stirring in between to dissolve the flour paste into the liquid."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-09T05:11:40.000Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Món mới thế giới",
+      "Món chính Giáng sinh",
+      "Thịt bò nướng"
+    ],
+    "source": {
+      "provider": "world-rss",
+      "id": "72053",
+      "url": "https://www.recipetineats.com/best-ever-roast-beef-with-rich-gravy/",
+      "addedAt": "2026-12-31T08:55:27.181Z"
+    }
+  },
+  {
+    "id": "gh-bbc-1427-wild-mushroom-port-brioche",
+    "title": "Nấm Rừng & Bánh Brioche Port",
+    "titleEn": "Wild mushroom & port brioche",
+    "description": "Nấm Rừng & Bánh Brioche Port kiểu Anh nướng vàng dậy mùi thơm từ chestnut nấm, shiitake nấm, cỡ lớn field nấm và sticks cần tây (thời gian khoảng 79 phút, khẩu phần 4 người), dùng nóng cho bữa chính hoặc dịp sum họp.",
+    "descriptionEn": "Perfect for a dinner party",
+    "category": "man",
+    "mealTime": "toi",
+    "prepTimeMinutes": 27,
+    "cookTimeMinutes": 52,
+    "servings": 4,
+    "calories": 502,
+    "protein": 31,
+    "carbs": 20,
+    "fat": 27,
+    "difficulty": "medium",
+    "region": "all",
+    "country": "Anh (UK)",
+    "countryCode": "GB",
+    "cuisineZone": "western",
+    "image": "https://images.production.immediate.co.uk/volatile/sites/30/2020/08/recipe-image-legacy-id-442495_11-4493256.jpg",
+    "ingredients": [
+      {
+        "amount": "2",
+        "unit": "muỗng canh",
+        "name": "Dầu ô liu",
+        "aisle": "spice",
+        "nameEn": "olive oil"
+      },
+      {
+        "amount": "225",
+        "unit": "g",
+        "name": "Chestnut nấm, quartered",
+        "aisle": "vegetable",
+        "nameEn": "chestnut mushroom, quartered"
+      },
+      {
+        "amount": "115",
+        "unit": "g",
+        "name": "Shiitake nấm, bổ đôi",
+        "aisle": "vegetable",
+        "nameEn": "shiitake mushroom, halved"
+      },
+      {
+        "amount": "2",
+        "unit": "",
+        "name": "Cỡ lớn field nấm, thái lát",
+        "aisle": "vegetable",
+        "nameEn": "large field mushrooms, sliced"
+      },
+      {
+        "amount": "3",
+        "unit": "",
+        "name": "Sticks cần tây, băm nhuyễn",
+        "aisle": "vegetable",
+        "nameEn": "sticks celery, finely chopped"
+      },
+      {
+        "amount": "1",
+        "unit": "",
+        "name": "Hành tây, cắt thành múi mỏng",
+        "aisle": "vegetable",
+        "nameEn": "onion, cut into thin wedges"
+      },
+      {
+        "amount": "2",
+        "unit": "",
+        "name": "Tép tỏi, đập dập",
+        "aisle": "vegetable",
+        "nameEn": "garlic cloves, crushed"
+      },
+      {
+        "amount": "300",
+        "unit": "ml",
+        "name": "Rượu vang đỏ",
+        "aisle": "pantry",
+        "nameEn": "red wine"
+      },
+      {
+        "amount": "1.2",
+        "unit": "lít",
+        "name": "Nóng nước dùng rau củ",
+        "aisle": "spice",
+        "nameEn": "hot vegetable stock"
+      },
+      {
+        "amount": "2",
+        "unit": "",
+        "name": "Nhánh húng tây tươi",
+        "aisle": "vegetable",
+        "nameEn": "sprigs fresh thyme"
+      },
+      {
+        "amount": "150",
+        "unit": "ml",
+        "name": "Hải cảng",
+        "aisle": "vegetable",
+        "nameEn": "port"
+      },
+      {
+        "amount": "1",
+        "unit": "muỗng canh",
+        "name": "Thạch nho đỏ",
+        "aisle": "vegetable",
+        "nameEn": "redcurrant jelly"
+      },
+      {
+        "amount": "6",
+        "unit": "",
+        "name": "Bánh brioche cuộn",
+        "aisle": "vegetable",
+        "nameEn": "brioche rolls"
+      },
+      {
+        "amount": "chưa ghi lượng",
+        "unit": "",
+        "name": "Mùi tây lá phẳng, để trang trí",
+        "aisle": "vegetable",
+        "nameEn": "flatleaf parsley, to garnish"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Làm nóng lò nướng ở 190C/quạt 170C/gas 5. Đun nóng 1 muỗng canh dầu trong chảo lớn, sau đó cho nấm vào xào trong 4-5 phút, thỉnh thoảng đảo đều cho đến khi chín vàng nhẹ. Loại bỏ bằng một cái muỗng có rãnh, sau đó đặt sang một bên. Thêm lượng dầu còn lại vào chảo, sau đó xào cần tây, hành tây và tỏi trên lửa nhỏ, thỉnh thoảng khuấy trong 5-6 phút. Thêm rượu, nước kho và húng tây rồi đun sôi. Đun nhỏ lửa trong 30 phút.",
+        "instructionEn": "Heat oven to 190C/fan 170C/gas 5. Heat 1 tbsp oil in a large pan, then fry mushrooms for 4-5 mins, stirring occasionally, until lightly browned. Remove with a slotted spoon, then set aside. Add remaining oil to the pan, then fry the celery, onion and garlic over a low heat, stirring occasionally, for 5-6 mins. Add wine, stock and thyme and bring to the boil. Simmer for 30 mins."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Thêm cảng và thạch nho đỏ. Đun sôi trở lại, sau đó đun trong 10 phút cho đến khi giảm một nửa và đặc và có dạng siro. Nêm nếm vừa ăn, bỏ húng tây và cho nấm vào đảo đều. Đun nhỏ lửa trong 5 phút.",
+        "instructionEn": "Add the port and redcurrant jelly. Bring back to the boil, then boil for 10 mins until reduced by half and thick and syrupy. Season to taste, discard the thyme and stir in the mushrooms. Simmer for 5 mins."
+      },
+      {
+        "stepNumber": 3,
+        "instruction": "Trong khi đó, kéo phần ngọn ra khỏi bánh brioche và dự trữ, sau đó lấy bột ra khỏi giữa để để lại lớp vỏ dày. (Xử lý phần bột còn lại để làm vụn bánh mì, sau đó đông lạnh để sử dụng sau.) Đặt các cuộn bánh lên khay nướng, sau đó nướng trong 5-7 phút cho đến khi nóng và giòn.",
+        "instructionEn": "Meanwhile, pull the tops off the brioche and reserve, then pick out dough from the centre to leave a thick shell. (Process remaining dough to make breadcrumbs, then freeze for future use.) Place rolls on a baking sheet, then bake for 5-7 mins until hot and crisp."
+      },
+      {
+        "stepNumber": 4,
+        "instruction": "Múc hỗn hợp nấm vào các cuộn brioche, sau đó trang trí với rau mùi tây lá phẳng. Ăn ngay với nước xốt còn lại, miếng khoai tây và đậu xanh.",
+        "instructionEn": "Spoon the mushroom mixture into the brioche rolls, then garnish with the flat-leaf parsley. Serve immediately with any remaining gravy, potato wedges and green beans."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Anh (UK)"
+    ],
+    "source": {
+      "provider": "github-bbc",
+      "id": "1427",
+      "url": "https://www.bbcgoodfood.com/recipes/2958/wild-mushroom-and-port-brioche",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
+    "id": "gh-bbc-1492-pot-roasted-vegetables",
+    "title": "Rau Luộc trong Nồi",
+    "titleEn": "Pot-roasted vegetables",
+    "description": "Rau Luộc trong Nồi kiểu Anh nướng thơm lừng với bơ lạt, ½ củ cần tây nhỏ, bí đao và củ cải non (thời gian khoảng 63 phút, khẩu phần 4 người), phù hợp dùng làm món tráng miệng hoặc ăn kèm trà nóng.",
+    "descriptionEn": "Slow-cooked, pot-roasted vegetables develop a sweet flavour and soft texture, lovely with braised beef",
+    "category": "trang_mieng",
+    "mealTime": "all",
+    "prepTimeMinutes": 29,
+    "cookTimeMinutes": 34,
+    "servings": 4,
+    "calories": 345,
+    "protein": 8,
+    "carbs": 52,
+    "fat": 16,
+    "difficulty": "easy",
+    "region": "all",
+    "country": "Anh (UK)",
+    "countryCode": "GB",
+    "cuisineZone": "western",
+    "image": "https://images.production.immediate.co.uk/volatile/sites/30/2020/08/recipe-image-legacy-id-108491_11-926d353.jpg",
+    "ingredients": [
+      {
+        "amount": "3",
+        "unit": "muỗng canh",
+        "name": "Bơ lạt",
+        "aisle": "spice",
+        "nameEn": "unsalted butter"
+      },
+      {
+        "amount": "chưa ghi lượng",
+        "unit": "",
+        "name": "½ củ cần tây nhỏ, cắt thành xúc xắc 2cm",
+        "aisle": "vegetable",
+        "nameEn": "½ small celeriac, cut into 2cm dice"
+      },
+      {
+        "amount": "300",
+        "unit": "g",
+        "name": "Bí đao, cắt thành miếng dày 2cm",
+        "aisle": "vegetable",
+        "nameEn": "squash, cut into 2cm wedges"
+      },
+      {
+        "amount": "150",
+        "unit": "g",
+        "name": "Củ cải non, cắt đôi hoặc 1-2 củ cải nhỏ, cắt thành từng miếng nhỏ",
+        "aisle": "vegetable",
+        "nameEn": "baby turnip, halved, or 1-2 small turnips, cut into small wedges"
+      },
+      {
+        "amount": "150",
+        "unit": "g",
+        "name": "Bí ngô, bỏ hạt và cắt thành xúc xắc 2cm",
+        "aisle": "pantry",
+        "nameEn": "butternut squash, deseeded and cut into 2cm dice"
+      },
+      {
+        "amount": "3",
+        "unit": "",
+        "name": "Cà rốt, cắt thành xúc xắc 2cm",
+        "aisle": "vegetable",
+        "nameEn": "carrots, cut into 2cm dice"
+      },
+      {
+        "amount": "2",
+        "unit": "",
+        "name": "Rau mùi tây, cắt làm tư, bỏ lõi, cắt thành xúc xắc 2 cm",
+        "aisle": "vegetable",
+        "nameEn": "parsnips, quartered, cores removed, cut into 2cm dice"
+      }
+    ],
+    "steps": [
+      {
+        "stepNumber": 1,
+        "instruction": "Làm nóng lò ở mức quạt/khí 150C/130C 2. Đun chảy bơ trong chảo rán lớn có đế nặng. Thêm tất cả các loại rau (hoặc làm thành 2 mẻ nếu cần thay vì cho quá nhiều vào chảo) và một ít muối biển và hạt tiêu đen mới xay, sau đó đun trên lửa vừa trong 5 phút.",
+        "instructionEn": "Heat oven to 150C/130C fan/gas 2. Melt the butter in a large heavy-based frying pan. Add all the vegetables (or do this in 2 batches if necessary rather than overcrowd the pan) and a little sea salt and freshly ground black pepper, then sweat them on a medium heat for 5 mins."
+      },
+      {
+        "stepNumber": 2,
+        "instruction": "Chuyển rau vào hộp rang lớn, đổ 150ml nước vào, bọc giấy bạc rồi nướng trong khoảng 2 giờ hoặc cho đến khi mềm tan chảy nhưng vẫn giữ được hình dạng. Nêm nếm và điều chỉnh gia vị.",
+        "instructionEn": "Transfer the veg to a large roasting tin, pour in 150ml water, cover with foil, then roast for about 2 hrs or until meltingly tender but still holding their shape. Taste and correct the seasoning."
+      }
+    ],
+    "author": {
+      "id": "user-admin",
+      "email": "admin@bepviet.vn",
+      "name": "Bếp Việt",
+      "avatar": "/icons/icon.svg",
+      "isVerified": true,
+      "badgeTitle": "Quản Trị Viên"
+    },
+    "likesCount": 0,
+    "createdAt": "2026-12-31T08:54:50.932Z",
+    "isCommunityShared": true,
+    "isPrivate": false,
+    "comments": [],
+    "isCustom": false,
+    "isApproved": true,
+    "tags": [
+      "Quốc tế",
+      "Anh (UK)"
+    ],
+    "source": {
+      "provider": "github-bbc",
+      "id": "1492",
+      "url": "https://www.bbcgoodfood.com/recipes/166630/potroasted-vegetables-",
+      "addedAt": "2026-12-31T08:54:50.932Z"
+    }
+  },
+  {
     "id": "world-53207",
     "title": "Tom Kha Gai",
     "titleEn": "Tom kha gai",
