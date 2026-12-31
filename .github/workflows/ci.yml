@@ -39,11 +39,11 @@ jobs:
       - name: Legal & privacy compliance check
         run: npm run check:legal
 
-      - name: Run unit, backend and local PostgreSQL tests
-        run: npm run test:unit
-
       - name: Production build
         run: npm run build
+
+      - name: Run unit, PWA budget, backend and local PostgreSQL tests
+        run: npm run test:unit
 
       - name: Scan public and dist for secrets
         run: npm run check:secrets
