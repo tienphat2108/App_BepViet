@@ -2675,8 +2675,8 @@
         "nameEn": "Beef Gravy"
       },
       {
-        "name": "Khoai tây",
-        "amount": "5 cắt mỏng",
+        "name": "Khoai tây, thái lát mỏng",
+        "amount": "5",
         "unit": "",
         "aisle": "vegetable",
         "nameEn": "Potatoes"
@@ -2788,8 +2788,8 @@
       },
       {
         "name": "Nước dùng gà",
-        "amount": "4 qt",
-        "unit": "",
+        "amount": "4",
+        "unit": "qt",
         "aisle": "meat",
         "nameEn": "Chicken Stock"
       },
@@ -5495,8 +5495,8 @@
       },
       {
         "name": "Cà chua cắt hạt lựu",
-        "amount": "3 400g lon",
-        "unit": "",
+        "amount": "3",
+        "unit": "lon (400 g/lon)",
         "aisle": "vegetable",
         "nameEn": "Chopped Tomatoes"
       },
@@ -5509,8 +5509,8 @@
       },
       {
         "name": "Phô mai mascarpone",
-        "amount": "2 tubs",
-        "unit": "",
+        "amount": "2",
+        "unit": "hộp",
         "aisle": "vegetable",
         "nameEn": "Mascarpone"
       },
@@ -5551,8 +5551,8 @@
       },
       {
         "name": "Phô mai ricotta",
-        "amount": "3 tubs",
-        "unit": "",
+        "amount": "3",
+        "unit": "hộp",
         "aisle": "vegetable",
         "nameEn": "Ricotta"
       },
@@ -5854,8 +5854,8 @@
       },
       {
         "name": "Bột ớt chuông",
-        "amount": "2 nhúm",
-        "unit": "",
+        "amount": "2",
+        "unit": "nhúm",
         "aisle": "spice",
         "nameEn": "Paprika"
       },

@@ -38,6 +38,7 @@ const names: Record<string, string> = {
 };
 
 const measureUnits: Record<string, string> = {
+  qt: 'qt', tub: 'hộp', tubs: 'hộp', pinches: 'nhúm', 'nhúm': 'nhúm',
   tbs: 'muỗng canh', ounces: 'oz', pounds: 'lb', ounce: 'oz', parts: 'phần', handful: 'nắm', pinch: 'nhúm', cup: 'chén', cups: 'chén', tsp: 'muỗng cà phê', teaspoon: 'muỗng cà phê', teaspoons: 'muỗng cà phê',
   tbsp: 'muỗng canh', tblsp: 'muỗng canh', tablespoon: 'muỗng canh', tablespoons: 'muỗng canh',
   clove: 'tép', cloves: 'tép', g: 'g', kg: 'kg', ml: 'ml', oz: 'oz', lb: 'lb', lbs: 'lb',
@@ -45,6 +46,7 @@ const measureUnits: Record<string, string> = {
   sticks: 'thanh', sprigs: 'nhánh', sprig: 'nhánh', bunch: 'bó', leaves: 'lá', strips: 'dải',
 };
 const prep: Record<string, string> = {
+  'cắt mỏng': 'thái lát mỏng', 'thin cut': 'thái lát mỏng',
   'large chopped': 'cỡ lớn, cắt nhỏ', 'medium chopped': 'cỡ vừa, cắt nhỏ', 'finely sliced': 'thái lát mỏng',
   'peeled and chopped': 'gọt vỏ, cắt nhỏ', 'cut thin wedges': 'bổ múi cau mỏng', 'medium finely diced': 'cỡ vừa, cắt hạt lựu nhỏ',
   'small finely diced': 'cỡ nhỏ, cắt hạt lựu nhỏ', dried: 'khô', mashed: 'nghiền', ground: 'xay', shredded: 'thái sợi',
@@ -69,6 +71,8 @@ export function reviewIngredient(i: Ingredient, rawMeasure: string): Ingredient 
     .replace(/([½¼¾⅓⅔⅛])/g, (_, glyph) => ' ' + fractions[glyph]).trim().replace(/\s+/g, ' ');
   const quantity = (amount: string, unit: string, note = '') =>
     ({ ...base, name: note && !name.endsWith(note) ? name + ', ' + note : name, amount, unit });
+  const cans = text.match(/^(\d+)\s+(?:x\s*)?(\d+)\s*g\s+(?:lon|cans?|tins?)$/);
+  if (cans) return quantity(cans[1], 'lon (' + cans[2] + ' g/lon)');
   if (text === 'splash' || text === 'drizzle') return quantity('một ít', '');
   if (text === 'knob') return quantity('một miếng nhỏ', '');
   if (text === '5 chopped cloves' && key === 'garlic') return quantity('5', 'tép', 'băm nhỏ');
@@ -124,7 +128,7 @@ export function reviewIngredient(i: Ingredient, rawMeasure: string): Ingredient 
     return quantity(citrus[2], 'quả', note);
   }
   if (text === 'pinch' || text === 'handful') return { ...base, amount: '1', unit: measureUnits[text] };
-  const match = text.replace(/^(\d+)(?:-\s*| and )(\d+\/\d+)/, '$1 $2').match(/^(\d+ \d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?(?:\s*[-\u2013]\s*\d+(?:[.,]\d+)?)?)\s*([a-z ]*)$/);
+  const match = text.replace(/^(\d+)(?:-\s*| and )(\d+\/\d+)/, '$1 $2').match(/^(\d+ \d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?(?:\s*[-\u2013]\s*\d+(?:[.,]\d+)?)?)\s*([\p{L} ]*)$/u);
   if (!match) return base;
   const [, amount, tail] = match;
   const [first, ...rest] = tail.split(' ');

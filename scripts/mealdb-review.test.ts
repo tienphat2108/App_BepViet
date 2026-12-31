@@ -2,12 +2,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Recipe } from '../src/types';
 import catalog from '../src/data/githubRecipes.json';
-import { reviewMealDb, timeLabel, unverifiedDuration } from '../src/utils/mealDbReview';
+import { reviewIngredient, reviewMealDb, timeLabel, unverifiedDuration } from '../src/utils/mealDbReview';
 import { scaleAmount, scaleInstructionText } from '../src/utils/servings';
 import { buildRecipeFromMeal } from '../src/services/dishSync';
 
 const meals = (catalog as Recipe[]).filter(r => r.source?.provider === 'themealdb');
 const meal = (id: string) => meals.find(r => r.source?.id === id)!;
+
+test('TheMealDB separates counts, package sizes and preparation notes after translation', () => {
+  for (const [raw, amount, unit] of [
+    ['5 cắt mỏng', '5', ''], ['4 qt', '4', 'qt'], ['3 400g lon', '3', 'lon (400 g/lon)'],
+    ['2 tubs', '2', 'hộp'], ['3 tubs', '3', 'hộp'], ['2 nhúm', '2', 'nhúm'],
+  ]) {
+    const i = reviewIngredient({ name: 'Khoai tây', amount: raw, unit: '', aisle: 'vegetable' }, raw);
+    assert.deepEqual([i.amount, i.unit], [amount, unit]);
+    if (raw === '5 cắt mỏng') assert.equal(i.name, 'Khoai tây, thái lát mỏng');
+  }
+});
 
 test('TheMealDB import keeps mixed measures scalable without altering temperature or minutes', () => {
   const r = buildRecipeFromMeal({
