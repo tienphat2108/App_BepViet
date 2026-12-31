@@ -10,7 +10,15 @@ import { VitePWA } from 'vite-plugin-pwa';
 function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
   parts.clear();
   function pack(batch: unknown[]): void {
-    const data = gzipSync(JSON.stringify(batch), { level: 9 }).toString('base64');
+    // Đặt các bước cùng ngôn ngữ cạnh nhau để gzip tìm được nhiều cụm từ lặp hơn.
+    const vi: string[] = [];
+    const en: string[] = [];
+    const rows = JSON.stringify(batch, (key, value) => {
+      if (key === 'instruction') vi.push(value);
+      else if (key === 'instructionEn') en.push(value);
+      else return value;
+    });
+    const data = gzipSync(`[${rows},${JSON.stringify(vi)},${JSON.stringify(en)}]`, { level: 9 }).toString('base64');
     if (data.length > 480_000) {
       if (batch.length < 2) throw new Error('Một công thức vượt giới hạn gói ngoại tuyến');
       const mid = Math.floor(batch.length / 2);
@@ -23,7 +31,15 @@ function catalogModule(recipes: unknown[], parts: Map<string, string>): string {
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
       const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-      export default await new Response(stream).json();
+      const [recipes, vi, en] = await new Response(stream).json();
+      let index = 0;
+      for (const recipe of recipes) {
+        for (const step of recipe.steps) {
+          step.instruction = vi[index];
+          step.instructionEn = en[index++];
+        }
+      }
+      export default recipes;
     `);
   }
   pack(recipes);
