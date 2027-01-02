@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { createRateLimiter } from './lib/rate-limit.mjs';
+import { readLimitedBody } from './lib/read-body.mjs';
 
 const MODEL = process.env.GEMINI_VISION_MODEL || 'gemini-2.5-flash';
 const MAX_BASE64_CHARS = 8_000_000;
@@ -178,20 +179,8 @@ export async function resolveRateKey(
   return { key: `ip:${ipHash}` };
 }
 
-export async function readImageBody(request) {
-  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return null;
-  if (!request.body) return '';
-
-  // Đếm byte trong lúc đọc vì Content-Length có thể thiếu và tiếng Việt dùng nhiều byte.
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  let text = '';
-  for await (const chunk of request.body) {
-    bytes += chunk.byteLength;
-    if (bytes > MAX_BODY_BYTES) return null;
-    text += decoder.decode(chunk, { stream: true });
-  }
-  return text + decoder.decode();
+export function readImageBody(request) {
+  return readLimitedBody(request, MAX_BODY_BYTES);
 }
 
 function parseDataUrl(value) {

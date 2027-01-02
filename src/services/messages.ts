@@ -1,3 +1,4 @@
+import { CHATBOT_KB_PREFIX } from './chatbotCustomKnowledge';
 import type {
   ChatGroup,
   ChatGroupMember,
@@ -161,6 +162,7 @@ export const CHAT_HISTORY_PREFIX = 'bepviet_chatbot_history_persisted_v1:';
 export function removeOwnerChats(email: string) {
   const owner = groupOwnerKey(email);
   localStorage.removeItem(CHAT_HISTORY_PREFIX + owner);
+  localStorage.removeItem(CHATBOT_KB_PREFIX + owner);
   const store = readAllChatGroups();
   if (!Object.hasOwn(store.byOwner, owner) || Array.isArray(store.byOwner)) return;
   delete store.byOwner[owner];

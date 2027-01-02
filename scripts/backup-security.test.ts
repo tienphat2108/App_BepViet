@@ -38,6 +38,38 @@ test('weekly budget reset and undo isolate guest session and member accounts', t
   assert.equal(JSON.parse(store.get(profiles)!)['a@example.test'].id, 'a');
 });
 import { CHAT_GROUPS_STORAGE_KEY as groupsKey, CHAT_HISTORY_PREFIX as historyPrefix, removeOwnerChats } from '../src/services/messages';
+import { CHATBOT_CUSTOM_KB_KEY, CHATBOT_KB_PREFIX, loadCustomChatbotKnowledge, saveCustomChatbotKnowledge, createCustomKnowledgeEntry } from '../src/services/chatbotCustomKnowledge';
+import { hasChatConsent } from '../src/services/tphaseChat';
+import { AI_CHAT_CONSENT_KEY } from '../src/data/privacy';
+
+test('AI consent and private teaching entries cannot transfer to another member or guest', async () => {
+  const store = installMemoryLocalStorage();
+  const email = 'a@example.test';
+  const entry = createCustomKnowledgeEntry({ keywordsText: 'súp', answer: 'riêng tư' })!;
+  store.set('bepviet_user_v1', JSON.stringify({ id: 'a', email }));
+  store.set(AI_CHAT_CONSENT_KEY, '1');
+  store.set(CHATBOT_CUSTOM_KB_KEY, JSON.stringify([entry]));
+  assert.equal(hasChatConsent('a'), false);
+  assert.deepEqual(loadCustomChatbotKnowledge(email), []);
+  store.set(AI_CHAT_CONSENT_KEY, 'a');
+  assert.equal(hasChatConsent('a'), true);
+  assert.equal(hasChatConsent('b'), false);
+  assert.equal(hasChatConsent(), false);
+  saveCustomChatbotKnowledge(email, [entry]);
+  assert.deepEqual(loadCustomChatbotKnowledge('b@example.test'), []);
+  const backup = buildBackup('a');
+  assert.ok(backup.data[CHATBOT_KB_PREFIX + email]);
+  assert.ok(!backup.data[CHATBOT_CUSTOM_KB_KEY] && !backup.data[AI_CHAT_CONSENT_KEY]);
+  removeOwnerChats(email);
+  await applyBackup(backup, 'b');
+  assert.deepEqual(loadCustomChatbotKnowledge(email), []);
+  await applyBackup(backup, 'a');
+  resetScope('all');
+  assert.equal(loadCustomChatbotKnowledge(email).length, 1);
+  resetScope('all', 'a');
+  assert.deepEqual(loadCustomChatbotKnowledge(email), []);
+  assert.ok(store.has(CHATBOT_CUSTOM_KB_KEY));
+});
 
 test('chat backups, guest reset, undo and cloud cleanup keep other owners intact', async () => {
   const store = installMemoryLocalStorage();

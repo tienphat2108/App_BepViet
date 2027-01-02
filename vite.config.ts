@@ -95,21 +95,23 @@ function devDemoAccounts(): Plugin {
 // Máy chủ phân tích ảnh món dùng chung một handler với Netlify Function,
 // để dev/preview localhost và bản deploy chạy đúng một logic.
 function recipeApis(): Plugin {
+  const routes = {
+    '/tphase-chat': () => import('./netlify/functions/tphase-chat.mjs'),
+    '/analyze-food': () => import('./netlify/functions/analyze-food.mjs'),
+    '/search-locations': () => import('./netlify/functions/search-locations.mjs'),
+    '/import-recipe-url': () => import('./netlify/functions/import-recipe-url.mjs'),
+  };
   const attach = (middlewares: any) => {
     middlewares.use('/api', async (req: any, res: any, next: any) => {
       const route = req.url.split('?')[0];
-      if (!['/analyze-food', '/import-recipe-url', '/search-locations'].includes(route)) return next();
+      if (!Object.hasOwn(routes, route)) return next();
       if (req.method !== 'GET' && req.method !== 'POST') {
         next();
         return;
       }
       try {
         // Handler đọc cấu hình xác thực khi import, sau khi Vite đã nạp .env.
-        const { default: handler, MAX_BODY_BYTES } = route === '/analyze-food'
-          ? await import('./netlify/functions/analyze-food.mjs')
-          : route === '/search-locations'
-            ? await import('./netlify/functions/search-locations.mjs')
-            : await import('./netlify/functions/import-recipe-url.mjs');
+        const { default: handler, MAX_BODY_BYTES } = await routes[route as keyof typeof routes]();
         const declared = Number(req.headers['content-length'] || 0);
         if (declared > MAX_BODY_BYTES) {
           res.statusCode = 413;
@@ -167,7 +169,7 @@ function recipeApis(): Plugin {
 
 
 export default defineConfig(({ mode, command }) => {
-  const env = loadEnv(mode, process.cwd(), '');
+  const env = mode === 'test' ? process.env : loadEnv(mode, process.cwd(), '');
   const cloudEnabled = env.VITE_SUPABASE_URL?.trim() && env.VITE_SUPABASE_ANON_KEY?.trim();
   const serverKey = env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? env.GEMINI_API_KEY : '';
   if (serverKey) process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || serverKey;
@@ -175,6 +177,11 @@ export default defineConfig(({ mode, command }) => {
   // Biến máy chủ cho endpoint phân tích ảnh (không có tiền tố VITE_).
   if (env.SUPABASE_URL) process.env.SUPABASE_URL = process.env.SUPABASE_URL || env.SUPABASE_URL;
   if (env.SUPABASE_ANON_KEY) process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY;
+  if (command === 'serve') {
+    for (const key of ['TPHASE_CHAT_URL', 'TPHASE_BEPVIET_TOKEN']) {
+      if (env[key]) process.env[key] ||= env[key];
+    }
+  }
   return {
     plugins: [
       {
@@ -182,15 +189,12 @@ export default defineConfig(({ mode, command }) => {
         apply: 'build',
         configResolved({ env }) {
           // Địa chỉ máy phát triển không dùng được trên điện thoại của người thử.
-          for (const key of ['VITE_FOOD_VISION_URL', 'VITE_TPHASE_CHAT_URL']) {
-            const value = env[key]?.trim();
-            if (!value) continue;
-            const url = new URL(value, 'https://app.invalid');
-            const host = url.hostname.replace(/\.$/, '');
-            if (host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) ||
-                host === '[::1]' || host === '0.0.0.0') {
-              env[key] = '';
-            }
+          const value = env.VITE_FOOD_VISION_URL?.trim();
+          if (!value) return;
+          const host = new URL(value, 'https://app.invalid').hostname.replace(/\.$/, '');
+          if (host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) ||
+              host === '[::1]' || host === '0.0.0.0') {
+            env.VITE_FOOD_VISION_URL = '';
           }
         },
       },

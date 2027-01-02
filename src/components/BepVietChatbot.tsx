@@ -28,7 +28,7 @@ import { loadPreferences } from '../services/preferences';
 import {
   askTPhaseCookingAi,
   isAssistantIdentityQuestion,
-  isTPhaseChatConfigured,
+  hasChatConsent,
 } from '../services/tphaseChat';
 import {
   actionToTarget,
@@ -52,6 +52,7 @@ import type {
 import { dateKey, loadFoodLog, summarizeDay } from '../services/foodApi';
 import { loadWellnessLog } from '../services/wellnessLog';
 import { AI_CHAT_CONSENT_KEY, updateConsentPurposes } from '../data/privacy';
+import { getCloudClient } from '../services/cloudSync';
 
 interface ChatMessage {
   id: string;
@@ -59,6 +60,7 @@ interface ChatMessage {
   text: string;
   action?: ChatbotAction;
   aiAssisted?: boolean;
+  localFallback?: boolean;
   createdAt: string;
 }
 
@@ -75,6 +77,7 @@ export interface BepVietChatbotProps {
   recipes: Recipe[];
   userName?: string;
   storageOwner?: string;
+  account?: string;
   extraKnowledge?: ChatbotKnowledgeEntry[];
   activeRecipe?: Recipe | null;
   pantryItems?: PantryItem[];
@@ -229,6 +232,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   recipes,
   userName,
   storageOwner = 'guest',
+  account,
   extraKnowledge,
   activeRecipe,
   pantryItems = [],
@@ -242,22 +246,44 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
 }) => {
   const isEn = language === 'en';
   const [mode, setMode] = useState<'chat' | 'train'>('chat');
-  const [aiConsentAgreed, setAiConsentAgreed] = useState(() => {
-    try { return localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1'; } catch { return false; }
-  });
+  const [aiConsentAgreed, setAiConsentAgreed] = useState(() => hasChatConsent(account));
+  const [sessionReady, setSessionReady] = useState(false);
+  const pendingAi = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!account) return;
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void getCloudClient().then(client => {
+      if (disposed) return;
+      const { data } = client.auth.onAuthStateChange((_, session) => {
+        const ready = session?.user.id === account && !session.user.is_anonymous;
+        if (!ready) pendingAi.current?.abort();
+        setSessionReady(ready);
+      });
+      unsubscribe = () => data.subscription.unsubscribe();
+    }).catch(() => setSessionReady(false));
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+      pendingAi.current?.abort();
+    };
+  }, [account]);
   useEffect(() => {
     const syncConsent = () => {
-      try { setAiConsentAgreed(localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1'); }
-      catch { setAiConsentAgreed(false); }
+      const agreed = hasChatConsent(account);
+      if (!agreed) pendingAi.current?.abort();
+      setAiConsentAgreed(agreed);
     };
     syncConsent();
     window.addEventListener('storage', syncConsent);
     window.addEventListener('bepviet-consent-changed', syncConsent);
+    window.addEventListener('bepviet:withdraw-all', syncConsent);
     return () => {
       window.removeEventListener('storage', syncConsent);
       window.removeEventListener('bepviet-consent-changed', syncConsent);
+      window.removeEventListener('bepviet:withdraw-all', syncConsent);
     };
-  }, [open]);
+  }, [open, account]);
   const [btnPos, setBtnPos] = useState<Point>(() => loadSavedButtonPoint());
   const [panelPos, setPanelPos] = useState<Point>(() => computePanelPointFromButton(loadSavedButtonPoint()));
   const [dragging, setDragging] = useState(false);
@@ -330,17 +356,15 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [checking, prefs, isEn]);
-  const [customEntries, setCustomEntries] = useState<ChatbotKnowledgeEntry[]>(() =>
-    loadCustomChatbotKnowledge()
+  const [customEntries, setCustomEntries] = useAccountScopedState<ChatbotKnowledgeEntry[]>(
+    storageOwner,
+    () => loadCustomChatbotKnowledge(storageOwner),
+    entries => saveCustomChatbotKnowledge(storageOwner, entries),
   );
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [kbKeywords, setKbKeywords] = useState('');
   const [kbAnswer, setKbAnswer] = useState('');
   const [kbActionTarget, setKbActionTarget] = useState<CustomChatbotActionTarget>('none');
-
-  useEffect(() => {
-    saveCustomChatbotKnowledge(customEntries);
-  }, [customEntries]);
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -403,6 +427,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
   }, [setOpen]);
 
   const handleResetChat = () => {
+    pendingAi.current?.abort();
     setPending(null);
     setChecking(null);
     chatEpochRef.current += 1;
@@ -595,17 +620,14 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
       let finalText = localReply.text;
       let finalAction = localReply.action;
       let usedExternalAi = false;
-      const hasAiChatConsent = (() => {
-        try {
-          return localStorage.getItem(AI_CHAT_CONSENT_KEY) === '1';
-        } catch {
-          return false;
-        }
-      })();
-
-      if (isTPhaseChatConfigured() && hasAiChatConsent && !isAppContext) {
-        const aiReply = await askTPhaseCookingAi(text);
-        if (aiReply) {
+      let localFallback = false;
+      if (account && sessionReady && aiConsentAgreed && !isAppContext && epoch === chatEpochRef.current) {
+        const controller = new AbortController();
+        pendingAi.current = controller;
+        const aiReply = await askTPhaseCookingAi(text, account, controller.signal);
+        if (pendingAi.current === controller) pendingAi.current = null;
+        localFallback = !aiReply && !controller.signal.aborted;
+        if (aiReply && !controller.signal.aborted) {
           if (aiReply.blocked) {
             finalText = aiReply.reply;
             finalAction = undefined;
@@ -629,6 +651,7 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
           text: finalText,
           action: finalAction,
           aiAssisted: usedExternalAi,
+          localFallback,
           createdAt: new Date().toISOString(),
         },
       ]);
@@ -1042,9 +1065,11 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
                         : 'bg-white dark:bg-stone-800/90 text-stone-800 dark:text-stone-100 border border-stone-200/80 dark:border-stone-700/80 rounded-bl-md'
                     }`}
                   >
-                    {msg.aiAssisted && (
+                    {(msg.aiAssisted || msg.localFallback) && (
                       <span className="mb-1 inline-block px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                        {isEn ? 'AI-generated suggestion (for reference)' : 'Gợi ý bởi AI - chỉ mang tính tham khảo'}
+                        {msg.aiAssisted
+                          ? (isEn ? 'AI-generated suggestion (for reference)' : 'Gợi ý bởi AI - chỉ mang tính tham khảo')
+                          : (isEn ? 'Answered on this device' : 'Trả lời trên thiết bị này')}
                       </span>
                     )}
                     <div>{msg.text}</div>
@@ -1101,28 +1126,29 @@ export const BepVietChatbot: React.FC<BepVietChatbotProps> = ({
             onSubmit={handleSubmit}
             className="p-3 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 space-y-1.5"
           >
-            {isTPhaseChatConfigured() && (
+            {account && sessionReady && (
               <label className="flex items-start gap-2 px-0.5 pb-1 text-[11px] text-stone-600 dark:text-stone-300 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={aiConsentAgreed}
                   onChange={(e) => {
                     const checked = e.target.checked;
-                    setAiConsentAgreed(checked);
+                    if (!checked) pendingAi.current?.abort();
                     try {
-                      if (checked) localStorage.setItem(AI_CHAT_CONSENT_KEY, '1');
+                      if (checked) localStorage.setItem(AI_CHAT_CONSENT_KEY, account);
                       else localStorage.removeItem(AI_CHAT_CONSENT_KEY);
+                      setAiConsentAgreed(checked);
+                      updateConsentPurposes({ aiChatAssistant: checked });
                     } catch {
-                      // Bỏ qua nếu bộ nhớ bị khóa.
+                      setAiConsentAgreed(false);
                     }
-                    updateConsentPurposes({ aiChatAssistant: checked });
                   }}
                   className="mt-0.5 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
                 />
                 <span>
                   {isEn
-                    ? 'Allow sending cooking questions to AI assistant (no personal profile sent)'
-                    : 'Đồng ý gửi câu hỏi nấu ăn tới Trợ lý AI (không kèm thông tin cá nhân)'}
+                    ? 'Allow TPhase to process my questions. Avoid personal details. History stays on this device.'
+                    : 'Đồng ý gửi câu hỏi tới TPhase. Tránh nhập thông tin cá nhân. Lịch sử chỉ lưu trên thiết bị này.'}
                 </span>
               </label>
             )}

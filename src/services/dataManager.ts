@@ -6,6 +6,7 @@ import { loadProgress, parseProgress } from './academyProgress';
 import { journalOwner, parseJournal } from './cookJournal';
 import { MEMORY_PREFIX, parseMemories } from './kitchenStories';
 import { CHAT_GROUPS_STORAGE_KEY, CHAT_HISTORY_PREFIX } from './messages';
+import { CHATBOT_CUSTOM_KB_KEY, CHATBOT_KB_PREFIX } from './chatbotCustomKnowledge';
 import { hydrateWorldRecipes, saveWorldRecipes, mergeWorldRecipesRaw, worldRecipesRaw, USER_PROFILES_KEY } from './storage';
 import { FAMILY_KITCHEN_KEY } from './familyKitchen';
 import { KITCHEN_FINANCE_KEY } from './kitchenFinance';
@@ -103,6 +104,7 @@ const accountStores = new Set([
 ]);
 
 const PROTECTED_SYSTEM_KEYS = new Set([
+  CHATBOT_CUSTOM_KB_KEY, // Legacy entries have no verifiable owner.
   'bepviet_cloud_meta_v1',
   'bepviet_consent_v1',
   'bepviet_ai_vision_consent_v1',
@@ -142,7 +144,6 @@ export const BACKUP_ALLOWED_KEYS = new Set<string>([
   'bepviet_theme_v1',
   'bepviet_prefs_v1',
   'bepviet_chatbot_pos_v1',
-  'bepviet_chatbot_custom_kb_v1',
 ]);
 
 function sanitizeUserExport(rawJson: string): string {
@@ -288,6 +289,12 @@ function validAccountData(key: string, value: unknown): boolean {
         fields(m, 'id', 'senderKey', 'senderName', 'text', 'createdAt') && record(m) &&
         (m.sharedRecipe === undefined || fields(m.sharedRecipe, 'recipeId', 'title'))));
   }
+  if (key.startsWith(CHATBOT_KB_PREFIX)) {
+    return Array.isArray(value) && value.length <= 100 && value.every(item =>
+      fields(item, 'id', 'answerVi', 'answerEn') && item.id.startsWith('custom-kb-') &&
+      strings(item.keywords) && item.keywords.length > 0 &&
+      (item.action === undefined || fields(item.action, 'type', 'labelVi', 'labelEn')));
+  }
   if (key.startsWith(CHAT_HISTORY_PREFIX)) {
     return Array.isArray(value) && value.length <= 40 && value.every(m =>
       fields(m, 'id', 'text', 'createdAt') && ['bot', 'user'].includes(m.sender) &&
@@ -390,11 +397,11 @@ function scopedItem(key: string, raw: string, userId: string): string | null {
     if (!parseMemories(raw)) throw new Error('invalid-memories');
     return raw;
   }
-  if (key === CHAT_GROUPS_STORAGE_KEY || key.startsWith(CHAT_HISTORY_PREFIX)) {
+  if (key === CHAT_GROUPS_STORAGE_KEY || key.startsWith(CHAT_HISTORY_PREFIX) || key.startsWith(CHATBOT_KB_PREFIX)) {
     const owner = userId === 'guest' ? 'guest' : activeOwnerEmail(userId);
     if (!owner) return null;
     if (key !== CHAT_GROUPS_STORAGE_KEY) {
-      if (key !== CHAT_HISTORY_PREFIX + owner) return null;
+      if (key !== CHAT_HISTORY_PREFIX + owner && key !== CHATBOT_KB_PREFIX + owner) return null;
       if (!validAccountData(key, JSON.parse(raw))) throw new Error('invalid-chat-history');
       return raw;
     }
@@ -474,7 +481,8 @@ function allowedItem(key: string, value: string, userId: string) {
 export function buildBackup(userId = 'guest'): BackupBundle {
   const data: Record<string, string> = {};
   for (const key of allKeys()) {
-    if (!BACKUP_ALLOWED_KEYS.has(key) && !key.startsWith(CHAT_HISTORY_PREFIX) && journalOwner(key)?.[0] !== userId && key !== MEMORY_PREFIX + userId) continue;
+    if (!BACKUP_ALLOWED_KEYS.has(key) && !key.startsWith(CHAT_HISTORY_PREFIX) && !key.startsWith(CHATBOT_KB_PREFIX)
+        && journalOwner(key)?.[0] !== userId && key !== MEMORY_PREFIX + userId) continue;
     const raw = key === 'bepviet_world_recipes_v1' ? worldRecipesRaw() : localStorage.getItem(key);
     const value = raw == null ? null : scopedItem(key, raw, userId);
     if (value !== null) {
@@ -647,6 +655,7 @@ export function resetScope(scope: ResetScope, userId = 'guest'): { keys: string[
     if (key.startsWith(MEMORY_PREFIX)) return userId !== 'guest' && key === MEMORY_PREFIX + userId;
     if (key.startsWith(WEEKLY_BUDGET_PREFIX)) return !!owner && key.startsWith(WEEKLY_BUDGET_PREFIX + owner + ':');
     if (key.startsWith(CHAT_HISTORY_PREFIX)) return !!bucketKey && key === CHAT_HISTORY_PREFIX + bucketKey;
+    if (key.startsWith(CHATBOT_KB_PREFIX)) return !!bucketKey && key === CHATBOT_KB_PREFIX + bucketKey;
     const journal = journalOwner(key);
     if (journal) return journal[0] === userId;
     if (key.startsWith('academy:')) return key === 'academy:' + userId || key === 'academy:v2:' + userId;

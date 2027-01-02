@@ -2352,6 +2352,7 @@ export default function App() {
   };
 
   const handleSwitchAccount = () => {
+    setChatbotOpen(null);
     saveAuthSession(false);
     setUser(GUEST_USER);
     setIsOpenAuth(false);
@@ -2361,6 +2362,7 @@ export default function App() {
   };
 
   const handleSignOut = () => {
+    setChatbotOpen(null);
     saveAuthSession(false);
     setUser(GUEST_USER);
     setIsOpenAuth(false);
@@ -3840,7 +3842,8 @@ export default function App() {
             prefs={prefs}
             onUpdatePrefs={setPrefs}
             onCookingReminderChange={enabled => setReminders(prev => ({ ...prev, enabled }))}
-            key={authed ? user.email || user.id : 'guest'}
+            key={authed ? user.id : 'guest'}
+            account={authed && isCloudConfigured ? user.id : undefined}
             language={language}
             recipes={chatbotRecipes}
             userName={authed ? user.name : undefined}

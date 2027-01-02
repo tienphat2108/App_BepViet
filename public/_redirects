@@ -1,3 +1,4 @@
 /api/search-locations  /.netlify/functions/search-locations  200
 /api/analyze-food  /.netlify/functions/analyze-food  200
+/api/tphase-chat  /.netlify/functions/tphase-chat  200
 /api/import-recipe-url  /.netlify/functions/import-recipe-url  200

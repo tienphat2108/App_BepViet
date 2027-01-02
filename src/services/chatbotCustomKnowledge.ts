@@ -1,6 +1,7 @@
 import type { ChatbotAction, ChatbotKnowledgeEntry } from '../data/chatbotKnowledge';
 
 export const CHATBOT_CUSTOM_KB_KEY = 'bepviet_chatbot_custom_kb_v1';
+export const CHATBOT_KB_PREFIX = CHATBOT_CUSTOM_KB_KEY + ':';
 
 export type CustomChatbotActionTarget =
   | 'none'
@@ -101,17 +102,18 @@ export function deleteCustomKnowledgeEntry(
   return entries.filter((entry) => entry.id !== id);
 }
 
-export function loadCustomChatbotKnowledge(): ChatbotKnowledgeEntry[] {
+export function loadCustomChatbotKnowledge(owner: string): ChatbotKnowledgeEntry[] {
   try {
-    const raw = localStorage.getItem(CHATBOT_CUSTOM_KB_KEY);
+    const raw = localStorage.getItem(CHATBOT_KB_PREFIX + owner.trim().toLowerCase());
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (item): item is ChatbotKnowledgeEntry =>
         Boolean(item) &&
-        typeof item.id === 'string' &&
+        typeof item.id === 'string' && item.id.startsWith('custom-kb-') &&
         Array.isArray(item.keywords) &&
+        item.keywords.every((word: unknown) => typeof word === 'string') &&
         item.keywords.length > 0 &&
         typeof item.answerVi === 'string'
     );
@@ -120,9 +122,9 @@ export function loadCustomChatbotKnowledge(): ChatbotKnowledgeEntry[] {
   }
 }
 
-export function saveCustomChatbotKnowledge(entries: ChatbotKnowledgeEntry[]): void {
+export function saveCustomChatbotKnowledge(owner: string, entries: ChatbotKnowledgeEntry[]): void {
   try {
-    localStorage.setItem(CHATBOT_CUSTOM_KB_KEY, JSON.stringify(entries.slice(0, 100)));
+    localStorage.setItem(CHATBOT_KB_PREFIX + owner.trim().toLowerCase(), JSON.stringify(entries.slice(0, 100)));
   } catch {
     // Bỏ qua lỗi lưu bộ nhớ cục bộ.
   }
